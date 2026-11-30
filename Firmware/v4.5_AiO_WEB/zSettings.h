@@ -104,6 +104,8 @@ void roleLoad();                      // from settingsLoad()
 void roleSave(uint8_t role);          // the page (zWeb.ino): saved now, taken at the next start
 void implementSend(const char* line, size_t n);                // zImplement.ino: one sentence to UDP 9990
 void implementNoteProgram(const uint8_t* ip, bool hello);       // ...the program's computer heard (its hello, or corrections)
+void implementWorkPoll();                                      // ...the WORK input read, from loop(): a level is taken when steady
+bool implementWorkClosed();                                    // ...the level taken: closed to ground (sent as W1 / W0)
 
 // AiO_WEB, 3 Nov 2026: a free-text note about this installation (wiring, calibration values, what was changed and when),
 // typed on the web page (Settings tab) and kept in the EEPROM away from the settings block:

@@ -14,7 +14,7 @@
 //    geometry (247): programPacket (Autosteer.ino). Only the subnet (201), so it stays on the program's network;
 //  - no steering at all (Autosteer_running false, autosteerSetup), IP .130 (zEthernet.ino), mDNS aio-implement.local;
 //  - one sentence per fix ($PANDA with an F9P / X20P, $PAOGI with a UM982 or a dual F9P: outClassicNow, zStatus.ino),
-//    so the logger writes one line per fix, with the roll in it.
+//    so the logger writes one line per fix, with the roll in it and the WORK input at its end (implementWorkClosed).
 // They go to the program's computer (the address its hellos come from, or with no hello its corrections, heard in the
 // last 5 s and on the module's own subnet), where the logger runs; with no program heard, to everyone on the subnet
 // (x.x.x.255). The positions are not secret on the tractor's own network: the tractor's module broadcasts its own too.
@@ -79,6 +79,49 @@ void implementSend(const char* line, size_t n)
     implSecN++;
 }
 
+// The WORK input in this role (AmpSeal pin 9, the board's WORK LED and button), README "Implement mode": a sensor on the
+// implement closes it to ground, for example a proximity sensor that sees the wheel arm when the seed drill's wheels are
+// lifted off the ground, in work. It goes with each position as the sentence's last field, after the yaw rate: "W1"
+// closed to ground, "W0" open (sendClassic, zHandlers.ino); a program that does not know the field never reads that far.
+// The steer module's own reading (autosteerLoop, PGN 253) does not run in this role. The pin is read on every pass of
+// loop() and a new level is taken only when the pin has read the same for IMPL_WORK_STEADY_MS: the program may switch the
+// sections by this input, so a switch's bounce or a spike on the cable must never go out as "lifted" and "in work" again.
+#define IMPL_WORK_STEADY_MS 30
+
+static bool     implWorkRead    = false;    // read at least once
+static bool     implWorkPin     = false;    // the pin as last read: closed to ground
+static uint32_t implWorkPinMs   = 0;        // millis() when the pin last read differently from the read before
+static bool     implWorkLast    = false;    // the level taken (steady): closed to ground
+static uint32_t implWorkChanges = 0;        // times the level taken changed since start-up
+
+// Every pass of loop(), and before each use of the level
+void implementWorkPoll()
+{
+    if (!implementMode()) return;
+    const bool     pin = digitalRead(WORKSW_PIN) == LOW;     // pulled up (autosteerSetup): low = closed to ground
+    const uint32_t now = millis();
+    if (!implWorkRead)                                       // the first read is the level at start-up, not a change
+    {
+        implWorkRead  = true;
+        implWorkPin   = implWorkLast = pin;
+        implWorkPinMs = now;
+        return;
+    }
+    if (pin != implWorkPin) { implWorkPin = pin; implWorkPinMs = now; return; }     // it moved: steady is counted from here
+    if (pin == implWorkLast || now - implWorkPinMs < IMPL_WORK_STEADY_MS) return;
+    implWorkLast = pin;
+    implWorkChanges++;
+    if (implWorkChanges == 1)                                // one line only: a day's work lifts it hundreds of times
+        StatusLog.line("[status] Implement: WORK input %s, its first change since the start (the page counts them)",
+                       pin ? "closed" : "open");
+}
+
+bool implementWorkClosed()
+{
+    implementWorkPoll();
+    return implWorkLast;
+}
+
 // For /api/status (zWeb.ino) and the XIAO page (PGN 141)
 FLASHMEM void implementJson(Json& j, uint32_t now)
 {
@@ -94,5 +137,10 @@ FLASHMEM void implementJson(Json& j, uint32_t now)
     else if (implUnicast == 0) snprintf(ip, sizeof(ip), "%u.%u.%u.255", Eth_myip[0], Eth_myip[1], Eth_myip[2]);
     j.str("to", ip);                                  // where the last one went ("" none yet)
     j.str("by", implUnicast == 1 ? implProgFrom : "");
+    if (implementMode())                              // the WORK input: closed to ground, and its changes since start-up
+    {
+        j.bo("work", implementWorkClosed());
+        j.u("workCh", implWorkChanges);
+    }
     j.close();
 }

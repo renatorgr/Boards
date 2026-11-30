@@ -131,7 +131,7 @@ The files are flat, but they group into modules like the AiO 26 `lib/aio_*` fold
 | `zStatus.ino`, `zStatusLog.h` | `[status]` messages, which program talks to the module (PGN 200 hello) |
 | `zLeds.ino` | The three two-colour LEDs on the board, with the AiO 26 meanings (link / program, fix quality + RTCM flick, steering state + button flick) |
 | `zSettings.ino` / `.h` | Web page settings block in the EEPROM (address 200); the installation note (address 1024, `cfgNote`, `noteLoad` / `noteSave`); the module's role (address 240, `roleNow` / `roleSaved`, `implementMode()`) |
-| `zImplement.ino` | Implement mode (README "Implement mode"): the module as a GPS on an implement, its sentences to UDP 9990 (`implementSend`, from `sendLine`), the program's computer heard (`implementNoteProgram`), the page's `impl` object |
+| `zImplement.ino` | Implement mode (README "Implement mode"): the module as a GPS on an implement, its sentences to UDP 9990 (`implementSend`, from `sendLine`), the program's computer heard (`implementNoteProgram`), the WORK input read on every pass of `loop()` and taken when steady for 30 ms (`implementWorkPoll`), sent as the sentence's last field `W1` / `W0` (`implementWorkClosed`, from `sendClassic`), the page's `impl` object |
 
 ### Companion modules
 | File | Purpose |
@@ -195,7 +195,7 @@ There is no scheduler (AiO 26 has `SimpleScheduler`): every part runs each loop 
 | 9999 | in | Machine module PGNs (`Eth_udpModules`, zMachine.ino) |
 | 2233 | in | NTRIP RTCM from the program |
 | 5120 | out | source port of the GNSS output (`Eth_udpPAOGI`) |
-| 9990 | out | implement mode only: the GNSS sentences, to the program's computer or x.x.x.255 (`IMPLEMENT_PORT`, zImplement.ino); then nothing goes to 9999 |
+| 9990 | out | implement mode only: the GNSS sentences (`$PANDA` / `$PAOGI` with one more field at the end, the WORK input: `W1` closed to ground, `W0` open), to the program's computer or x.x.x.255 (`IMPLEMENT_PORT`, zImplement.ino); then nothing goes to 9999 |
 | 80 | TCP | web page |
 
 IP: `<networkAddress>.126` (`.120` when there is no ADS1115: GPS only, no autosteer; `.130` in implement mode); the first three numbers

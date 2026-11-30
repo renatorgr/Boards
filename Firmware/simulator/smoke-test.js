@@ -949,6 +949,12 @@ async function teensy(browser, port, q, name) {
   if (has(c, "steering")) fail.push(what + ": the Steering card still shows on Status");
   for (const n of ["gnss", "dual-antenna heading", "imu", "connections", "rtcm corrections"]) if (!has(c, n)) fail.push(what + ": the «" + n + "» card is gone from Status");
   await expect(pg, what, "#mode", /^\$PAOGI, one per fix$/);
+  // its WORK input: on the page's note, and at the end of each position (W1 closed to ground, W0 open), the two alike
+  await expectSoon(pg, what, "#implNote", /WORK input \(AmpSeal pin 9\): (closed to ground, sent as W1|open, sent as W0) at the end of each position; changed \d+ times? since start-up\./);
+  await expectSoon(pg, what, "#sent", /^\$PAOGI,.*,0,W[01]\*[0-9A-F]{2}$/);
+  const wk = await pg.evaluate(() => [document.getElementById("implNote").textContent, document.getElementById("sent").textContent]);
+  if (/sent as W1/.test(wk[0]) !== /,W1\*/.test(wk[1]))
+   fail.push(what + ": the note and the sentence do not agree on the WORK input («" + wk[1] + "»)");
   if (await pg.locator("#modeSel").isVisible()) fail.push(what + ": the sentence choice still shows in Connections");
   if (!(await pg.locator("#alert.hidden").count())) fail.push(what + ": a warning shows: «" + (await pg.locator("#alert").innerText()) + "»");
   await shot(pg, "teensy-implement-status");
