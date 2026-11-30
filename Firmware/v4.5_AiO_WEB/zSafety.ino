@@ -329,10 +329,6 @@ int16_t wasTestPush(int16_t pwm, float angle, float setPoint)
     const uint32_t now = millis();
     if (!testOn)
     {
-        const int hi = steerSettings.highPWM, lo = steerSettings.minPWM;
-        int t = lo + (hi > lo ? (hi - lo) * WAS_TEST_PCT / 100 : 0);
-        if (t > hi) t = hi;                               // never above the Max Limit (Min To Move above it)
-        testPwm = (int16_t)t;
         // the PID's way; but when the program asks past its maximum wheel angle (PGN 247; 35 deg without it) and the
         // wheels are already well over to that side, they may stand at the stop (the steer wizard's Maximum Steering
         // Angle step): then towards straight ahead. "Well over": 10 deg short of it, and at least half of it (a small
@@ -340,6 +336,11 @@ int16_t wasTestPush(int16_t pwm, float angle, float setPoint)
         const float lockDeg = aowMaxSteerDeg ? aowMaxSteerDeg + 2.0f : 35.0f;
         const bool atStop = fabsf(setPoint) > lockDeg && angle * setPoint > 0 && fabsf(angle) > fmaxf(lockDeg - 10.0f, lockDeg * 0.5f);
         testDir = atStop ? (angle > 0 ? -1 : 1) : (pwm > 0 ? -1 : 1);
+        // that side's Min To Move and Max Limit (the left / right balance, AutosteerPID.ino; the settings with none)
+        const int hi = steerSideMax(testDir > 0), lo = steerSideMin(testDir > 0);
+        int t = lo + (hi > lo ? (hi - lo) * WAS_TEST_PCT / 100 : 0);
+        if (t > hi) t = hi;                               // never above the Max Limit (Min To Move above it)
+        testPwm = (int16_t)t;
         testFrom = angle;
         testSeen = 0;
         testUsed = 0;
@@ -405,7 +406,9 @@ bool steerStuckCheck(bool on, int16_t pwm, float angle, float setPoint)
     static int8_t   pushDir = 0;   // the way the angle must go: +1 / -1
     static bool     pushFirst = false;   // the first stretch of this push (the steering's reaction time in it)
     const uint32_t now = millis();
-    const int hi = steerSettings.highPWM, lo = steerSettings.minPWM;
+    // that side's Max Limit and Min To Move (the left / right balance lowers the Max Limit of a side that turns faster,
+    // AutosteerPID.ino; the settings with none): + = the angle must go down = to the left
+    const int hi = steerSideMax(pwm < 0), lo = steerSideMin(pwm < 0);
     // Pushing hard: the PID at its Max Limit, a large error. Not judged:
     //  - a Max Limit hardly above Min To Move (the wheels may only creep at it);
     //  - a set point past the program's maximum wheel angle (PGN 247; 35 deg when the program does not send it):

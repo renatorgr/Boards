@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 30 Nov 2026 | A press of the program's AutoSteer button is kept until the steering reads it ([WiFi bridge](#wifi-bridge)). [Implement mode](#implement-mode): the WORK input (seed drill in work or lifted) ends each position, `W1` / `W0`, steady 30 ms. Not compiled here. |
+| 30 Nov 2026 | [Left / right balance](#left--right-balance) from AgOpenWeb (PGN 251). AutoSteer press kept until read ([WiFi bridge](#wifi-bridge)). [Implement mode](#implement-mode): the WORK input ends each position, `W1` / `W0`. Not compiled here. |
 | 27 Nov 2026 | The TM171's quality (QoS, 0 to 5) on the IMU card and tab ([IMU](#imu-tm171-or-bno085)). [Implement mode](#implement-mode): a spare module as a seed drill's GPS, to UDP 9990, never steers; role kept through a power cut; no steering cards on its page. Not compiled here. |
 | 26 Nov 2026 | After a WAS jump, a gentle [test push](#test-push-after-a-jump): autosteer steers on only if the wheel angle follows it. A green dot on the Firmware button when [a newer firmware is on GitHub](#new-versions-from-github). Not compiled here. |
 | 24 Nov 2026 | When the program asks to steer and two things block, its screen shows the fault still there (a silent Keya), not the one that is over (`WAS in range again`) ([Bench and messages](#bench-and-messages)). Not compiled here. |
@@ -725,6 +725,29 @@ The output follows the program's steer settings ("Motor driver" and the rest):
 
 - The Steering card shows them (under «Settings received from the program») next to the firmware's.
 - The firmware does not cut on them: its own limits above stay. This was chosen on 3 Nov 2026, so that a limit typed in the program never surprises on the tractor.
+
+### Left / right balance
+
+Some steering does not answer the same way to each side: a single-rod cylinder turns the wheels faster one way (the
+rod's side holds less oil), and a valve can need more PWM to start one way than the other. AgOpenWeb's steer wizard
+(*Tune the Wheel Response*) measures each side and sends two numbers in PGN 251, bytes 10 and 11:
+
+| Byte | Name | What it does |
+|---|---|---|
+| 10 | balance | +n: the drive to the **right** above its Min To Move is (100 - n) %; -n: the same for the **left**. So the faster side is slowed down to the other one's speed |
+| 11 | Min To Move extra | +n: the **right** side's Min To Move is the setting + n; -n: the **left** side's |
+
+- Both from -50 to 50 (a value beyond is held there, and the Messages say "limited to 50").
+- The side is the way the wheels must turn, decided before *Invert Motor*, so the numbers mean the same whichever way
+  the motor is wired.
+- The balance only lowers the faster side: the PWM never goes above the Max Limit.
+- With both at 0 the output is exactly as before. AgOpenGPS sends 0 there, so with AgOpenGPS nothing changes.
+- They are not kept in the EEPROM: every PGN 251 carries them, so they are 0 until the program's first one after a
+  restart (the program sends 251 when it connects).
+- The safety checks use each side's own limits: the "wheels did not follow" check (90 % of that side's most) and the
+  [test push after a jump](#test-push-after-a-jump).
+- The web page, Steering card, shows them in «Settings received from the program» (Left / right), and the Messages
+  get one line when they change.
 
 ### Keya kickout
 

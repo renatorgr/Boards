@@ -1,4 +1,4 @@
-/* AutosteerPID.ino - steering PID and output (Cytron, IBT2, Danfoss, Keya).
+/* AutosteerPID.ino - steering PID, the left / right balance and output (Cytron, IBT2, Danfoss, Keya).
    Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.
    From the AgOpenGPS AiO v4 Teensy firmware (AgOpenGPS project), as in
    Balázs Gunics' fork of the AgOpenGPS boards (github.com/gunicsba/agopengps_boards, firmware V4.1).
@@ -49,6 +49,55 @@ static int16_t steerRamp(int16_t pwm)
     return out;
 }
 
+// Left / right balance (README "Left / right balance"). A steering can turn faster one way at the same output (a
+// single-rod cylinder: less oil fills the rod side) or need more to start one way (a valve's spool). AgOpenWeb's
+// steer wizard measures both sides and sends the two values in PGN 251 (Autosteer.ino). The side is the way the
+// WHEELS are driven, before the motor direction: the PID's output + = the angle must go down = to the left.
+// With both at 0 every output is as before, bit for bit.
+#define SIDE_LIMIT 50
+
+static int8_t sideClamp(int8_t v) { return v > SIDE_LIMIT ? SIDE_LIMIT : v < -SIDE_LIMIT ? -SIDE_LIMIT : v; }
+
+// PGN 251 bytes 10 and 11: kept within -50..50, a line in the Messages when they change (not time-critical: in flash)
+FLASHMEM void steerSideTake(int8_t balance, int8_t minExtra)
+{
+    const int8_t b = sideClamp(balance), m = sideClamp(minExtra);
+    if (b == sideBalance && m == sideMinExtra) return;
+    sideBalance = b;
+    sideMinExtra = m;
+    char bal[64] = "", min[48] = "";
+    if (b) snprintf(bal, sizeof(bal), "the %s side driven at %d %% above its Min To Move", b < 0 ? "left" : "right", 100 - abs(b));
+    if (m) snprintf(min, sizeof(min), "the %s side's Min To Move +%d", m < 0 ? "left" : "right", abs(m));
+    if (!b && !m)
+        StatusLog.line("[status] Left / right balance: both sides the same");
+    else
+        StatusLog.line("[status] Left / right balance from the program: %s%s%s%s", bal, b && m ? ", " : "", min,
+                       b != balance || m != minExtra ? " (limited to 50)" : "");
+}
+
+// The Min To Move of the side the wheels are driven to (toRight: to the right)
+int16_t steerSideMin(bool toRight)
+{
+    const int extra = toRight ? sideMinExtra : -sideMinExtra;
+    const int m = steerSettings.minPWM + (extra > 0 ? extra : 0);
+    return m > 255 ? 255 : m;
+}
+
+// The share (%) of the drive above Min To Move that side gets
+int16_t steerSidePct(bool toRight)
+{
+    const int b = toRight ? sideBalance : -sideBalance;
+    return b > 0 ? 100 - b : 100;
+}
+
+// The most that side is driven: the Max Limit, less the balance (never more)
+int16_t steerSideMax(bool toRight)
+{
+    const int16_t hi = steerSettings.highPWM, lo = steerSideMin(toRight);
+    if (hi <= lo) return hi;
+    return lo + (int16_t)(((int32_t)(hi - lo) * steerSidePct(toRight) + 50) / 100);
+}
+
 void calcSteeringPID(void)
 {
     //Proportional only
@@ -58,9 +107,22 @@ void calcSteeringPID(void)
     errorAbs = abs(steerAngleError);
     int16_t newMax = 0;
 
+    // AiO_WEB: the Min To Move of the side the wheels are driven to (left / right balance, above); its low PWM and
+    // slope near the set point as PGN 252 makes them from the setting (Min x 1.2), so a side that needs more to
+    // start is not held under it there
+    const bool toRight = pwmDrive < 0;
+    const int16_t sideMin = steerSideMin(toRight);
+    float lowSide = steerSettings.lowPWM, perDegSide = highLowPerDeg;
+    if (sideMin != steerSettings.minPWM)
+    {
+        const float t = (float)sideMin * 1.2f;
+        lowSide = t < 255 ? (float)(uint8_t)t : 255.0f;
+        perDegSide = ((float)steerSettings.highPWM - lowSide) / LOW_HIGH_DEGREES;
+    }
+
     if (errorAbs < LOW_HIGH_DEGREES)
     {
-        newMax = (errorAbs * highLowPerDeg) + steerSettings.lowPWM;
+        newMax = (errorAbs * perDegSide) + lowSide;
     }
     else newMax = steerSettings.highPWM;
     // AiO_WEB: never above the Max Limit. With Min To Move above it the low PWM (Min x 1.2) is above it too, and the
@@ -68,8 +130,8 @@ void calcSteeringPID(void)
     if (newMax > steerSettings.highPWM) newMax = steerSettings.highPWM;
 
     //add min throttle factor so no delay from motor resistance.
-    if (pwmDrive < 0) pwmDrive -= steerSettings.minPWM;
-    else if (pwmDrive > 0) pwmDrive += steerSettings.minPWM;
+    if (pwmDrive < 0) pwmDrive -= sideMin;
+    else if (pwmDrive > 0) pwmDrive += sideMin;
 
     //Serial.print(newMax); //The actual steering angle in degrees
     //Serial.print(",");
@@ -77,6 +139,16 @@ void calcSteeringPID(void)
     //limit the pwm drive
     if (pwmDrive > newMax) pwmDrive = newMax;
     if (pwmDrive < -newMax) pwmDrive = -newMax;
+
+    // AiO_WEB: the side that turns faster gets only its share of the drive above its Min To Move, so both sides
+    // answer alike; it only ever lowers the output (left / right balance, above)
+    const int16_t sidePct = steerSidePct(toRight);
+    if (sidePct < 100 && pwmDrive != 0)
+    {
+        int16_t mag = abs(pwmDrive);
+        if (mag > sideMin) mag = sideMin + (int16_t)(((int32_t)(mag - sideMin) * sidePct + 50) / 100);
+        pwmDrive = toRight ? -mag : mag;
+    }
 
     pwmDrive = steerRamp(pwmDrive);    // AiO_WEB: soft start (off by default)
     // AiO_WEB: after a WAS jump, the first push is a short test the wheel angle must follow (zSafety.ino)

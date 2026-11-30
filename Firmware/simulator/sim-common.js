@@ -600,12 +600,15 @@ function Module(key) {
  }
  function steerCfg() {
   const base = {kp: 12, hiPwm: 235, minPwm: 9, lowPwm: 28, counts: 134, offset: -36, ackerman: 97, invertWas: false, singleWas: true, relayHigh: false,
-   motorDir: false, cytron: true, danfoss: false, sw: false, btn: true, encoder: false, pressure: true, current: false, kickMax: 92, yAxis: false};
+   motorDir: false, cytron: true, danfoss: false, sw: false, btn: true, encoder: false, pressure: true, current: false, kickMax: 92, yAxis: false,
+   bal: 0, minX: 0};
   // a valve (Cytron, Danfoss) with a pressure sensor; a motor (IBT2, Keya) with the current sensor (the Keya: its own
   // current, 0-255 = 0-8 A, so 160 is a limit of 5 A)
   if (h.motor === "Danfoss") Object.assign(base, {cytron: false, danfoss: true, sw: true, btn: false, counts: 118, offset: 12});
   if (h.motor === "IBT2") Object.assign(base, {cytron: false, pressure: false, current: true, kickMax: 70, sw: true, btn: false, counts: 118, offset: 12});
   if (h.motor === "Keya") Object.assign(base, {kp: 40, minPwm: 20, lowPwm: 30, counts: 1, offset: 0, cytron: false, pressure: false, current: true, kickMax: 160});
+  // a single-rod cylinder (the IBT2 kit's): the steer wizard slowed its faster side (the right) and found the left needs 4 more to start
+  if (h.motor === "IBT2") Object.assign(base, {bal: 22, minX: -4});
   return base;
  }
  // the sentences sent to the program (zHandlers.ino sendStandard / sendClassic)

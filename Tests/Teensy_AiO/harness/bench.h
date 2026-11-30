@@ -58,6 +58,9 @@ struct SteerConfig
     bool steerSwitch = false, steerButton = false, encoder = false;
     uint8_t pulseCountMax = 3, minKmhX10 = 5;
     bool danfoss = false, pressure = false, current = false, yAxis = false;
+    // bytes 10 and 11: the left / right balance AgOpenWeb's steer wizard sets (+ = the right side, - = the left):
+    // that side's drive above its Min To Move at (100 - |sideBalance|) %, its Min To Move + |sideMinExtra|
+    int8_t sideBalance = 0, sideMinExtra = 0;
 };
 
 struct Http
@@ -141,6 +144,8 @@ struct Tractor
     float wheelbase = 3.0f;
     float rollDeg = 0;
     float maxRateDps = 30;                  // the steering's top speed, degrees a second
+    float rightRateScale = 1.0f;            // the wheels turn this much faster to the right at the same output (a single-rod
+                                            // cylinder: its rod side fills with less oil); under 1 = slower
     int   deadPwm = 20;                     // PWM under this does not move the wheels (valve / motor)
     bool  wiredBackwards = false;           // the valve coils / motor wires swapped: the wheels go the other way
     bool  lockValveFitted = true;           // Cytron / Danfoss: pin 3 drives a valve (or the PVE's power) that must be on

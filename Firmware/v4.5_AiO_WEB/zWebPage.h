@@ -184,7 +184,7 @@ p.chk{text-align:right;margin:4px 0 0}
    <dt>Low PWM</dt><dd id="scLow">–</dd><dt>Counts per degree</dt><dd id="scCounts">–</dd><dt>WAS offset</dt><dd id="scOff">–</dd><dt>Ackermann</dt><dd id="scAck">–</dd>
    <dt>WAS</dt><dd id="scWas">–</dd><dt>Motor</dt><dd id="scMotor">–</dd><dt>Relay active</dt><dd id="scRelay">–</dd><dt>Switch type</dt><dd id="scSw">–</dd>
    <dt>Sensor</dt><dd id="scSens">–</dd><dt>Kickout limit</dt><dd id="scKick">–</dd><dt>IMU axis (roll)</dt><dd id="scAxis">–</dd><dt>Wheelbase</dt><dd id="scWb">–</dd>
-   <dt>Max wheel angle</dt><dd id="scMaxDeg">–</dd><dt>Min steer speed</dt><dd id="scMinKmh">–</dd></dl>
+   <dt>Max wheel angle</dt><dd id="scMaxDeg">–</dd><dt>Min steer speed</dt><dd id="scMinKmh">–</dd><dt>Left / right</dt><dd id="scSide">–</dd></dl>
   <p class="note">Max wheel angle and min steer speed are the program's own limits (AgOpenWeb sends them), shown only: the firmware cuts beyond ±50° and uses the speeds of its Settings.</p>
   </details></div>
  <div class="card" id="dualCard"><h2>Dual-antenna heading</h2>
@@ -669,6 +669,9 @@ function render(s){
   // the program's own limits, shown only: the firmware cuts beyond ±50° and below / above the speeds in Settings
   set("scMaxDeg",sc.aowMaxDeg?sc.aowMaxDeg+"°":"not sent");
   set("scMinKmh",sc.aowMinKmhX10?fmt(sc.aowMinKmhX10/10,1," km/h"):"off");
+  /* the left / right balance AgOpenWeb's steer wizard sets (PGN 251): + = the right side, - = the left */
+  const sb=sc.bal||0,sm=sc.minX||0,sd=v=>v<0?"left":"right";
+  set("scSide",!sb&&!sm?"both sides the same":[sb?sd(sb)+" side at "+(100-Math.abs(sb))+" % above Min To Move":"",sm?sd(sm)+" side's Min To Move +"+Math.abs(sm):""].filter(x=>x).join(" · "));
  }
  const al=[],impl=!!(s.impl&&s.impl.on);   /* an implement's GPS: no warnings about steering or the program's simulator */
  if(impl){}
