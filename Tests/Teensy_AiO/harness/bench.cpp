@@ -754,7 +754,19 @@ void World::programStep(Program& a, uint64_t ms)
             }
             // as AgOpenWeb (AutoSteerService, SteerStatusHoldTicks): the packet with a changed AutoSteer button goes at
             // once, the unchanged ones after it wait 30 ms, so the firmware's 25 ms steering block sees the change
-            if (a.engage != a.lastEngageSent) { a.lastEngageSent = a.engage; a.holdUntilMs = ms + 30; }
+            if (a.engage != a.lastEngageSent)
+            {
+                a.lastEngageSent = a.engage;
+                a.holdUntilMs = ms + 30;
+                if (a.gluedEngage)
+                {
+                    // ... unless the WiFi glued it to the next one: both arrive together, the next one unchanged
+                    const auto p = a.packet254(a.kmhOverride >= 0 ? a.kmhOverride : tractor.kmh);
+                    a.send(p);
+                    a.send(p);
+                    return;
+                }
+            }
             else if (ms < a.holdUntilMs) return;
             a.send(a.packet254(a.kmhOverride >= 0 ? a.kmhOverride : tractor.kmh));
         }
