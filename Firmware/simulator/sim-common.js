@@ -585,10 +585,15 @@ function Module(key) {
   return j;
  }
  // implement mode (zImplement.ino implementJson): its positions to UDP 9990, at the program's computer once its hello is heard
+ // ...and its WORK input (implementWorkClosed): the pretend implement is lifted for 10 s in every 30 (the input open), then
+ // in work for 20 s (closed to ground)
+ const implWork = t => t > 0 && t % 30 >= 10;
  function implJson(t) {
   const on = implNow(), going = on && t > 5, prog = on && t >= 6;
-  return {on: on, next: st.role === 1, port: 9990, sent: going ? Math.floor((t - 5) * 10) : 0, rate: going ? 10 : 0,
+  const j = {on: on, next: st.role === 1, port: 9990, sent: going ? Math.floor((t - 5) * 10) : 0, rate: going ? 10 : 0,
    to: going ? st.net + (prog ? ".10" : ".255") : "", by: prog ? "hello" : ""};
+  if (on) { j.work = implWork(t); j.workCh = t > 0 ? 2 * Math.floor(t / 30) + (t % 30 >= 10 ? 1 : 0) : 0; }
+  return j;
  }
  function xiaoInfo(up) {
   return {v: VERSION, c: opt.chip === "s3" ? "ESP32-S3" : "ESP32-C3", ap: "XIAO-3F2A", apIp: "192.168.4.1", cl: 1, sta: "Farm WiFi", st: "ok", ip: "192.168.1.57", rssi: -61, t: 44.3, br: 0, up: up};
@@ -613,8 +618,9 @@ function Module(key) {
    nmea(d.ok ? "GNTHS," + hdgStr + ",A" : "GNTHS,,V"),
    nmea(imuOk ? "INHPR," + time + "," + outH.toFixed(2) + "," + roll.toFixed(2) + "," + pitch.toFixed(2) + ",4,,," : "INHPR," + time + ",,,,0,,,")];
   const common = time + "," + la + "," + ns + "," + lo + "," + ew + "," + f.q + "," + f.sats + "," + f.hdop + "," + alt.toFixed(3) + "," + f.age + "," + kn + ",";
-  if (dualNow) return [nmea("PAOGI," + common + (d.ok ? hdgStr : outH.toFixed(2)) + "," + roll.toFixed(2) + "," + pitch.toFixed(2) + ",0")];
-  return [nmea("PANDA," + common + (imuOk ? String(Math.round(outH * 10) % 3600) : "65535") + "," + Math.round(roll * 10) + "," + Math.round(pitch * 10) + ",0")];
+  const work = implNow() ? ",W" + (implWork(t) ? 1 : 0) : "";   // an implement's GPS: its WORK input as one more field
+  if (dualNow) return [nmea("PAOGI," + common + (d.ok ? hdgStr : outH.toFixed(2)) + "," + roll.toFixed(2) + "," + pitch.toFixed(2) + ",0" + work)];
+  return [nmea("PANDA," + common + (imuOk ? String(Math.round(outH * 10) % 3600) : "65535") + "," + Math.round(roll * 10) + "," + Math.round(pitch * 10) + ",0" + work)];
  }
  // the sprayer at time t: the sections the program asks for (PGN 254 / 239: on while the tractor sprays a pass), the ones
  // open a moment later (sec: the module lags 0.6 s): every row of the seed drill, or every section of the sprayer's boom,

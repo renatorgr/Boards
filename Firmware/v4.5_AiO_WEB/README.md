@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 30 Nov 2026 | [Implement mode](#implement-mode): the module's WORK input (a sensor for the seed drill in work or lifted) goes at the end of each position, `W1` closed to ground or `W0` open, and shows on the page. Not compiled here. |
 | 27 Nov 2026 | The TM171's quality (QoS, 0 to 5) on the IMU card and tab ([IMU](#imu-tm171-or-bno085)). [Implement mode](#implement-mode): a spare module as a seed drill's GPS, to UDP 9990, never steers; role kept through a power cut; no steering cards on its page. Not compiled here. |
 | 26 Nov 2026 | After a WAS jump, a gentle [test push](#test-push-after-a-jump): autosteer steers on only if the wheel angle follows it. A green dot on the Firmware button when [a newer firmware is on GitHub](#new-versions-from-github). Not compiled here. |
 | 24 Nov 2026 | When the program asks to steer and two things block, its screen shows the fault still there (a silent Keya), not the one that is over (`WAS in range again`) ([Bench and messages](#bench-and-messages)). Not compiled here. |
@@ -1032,6 +1033,7 @@ As an implement's GPS the module:
   tractor's module;
 - **never steers**, whatever the program asks (no outputs, the STEER LED off);
 - still takes the program's subnet (PGN 201);
+- reads its own **WORK input** and sends it at the end of each position (*The WORK input* below);
 - is at **x.x.x.130**, its page at `http://aio-implement.local/`. The page header ends in **· implement** and a note at the
   top of the Status tab says where the positions go;
 - shows on its page only what an implement's GPS uses. Not shown: the **Steering** card on Status, and on Settings the
@@ -1052,6 +1054,24 @@ receiver to get them too, switch on **Network IO > Broadcast corrections** in Ag
 **A dual F9P on the implement.** The two antennas across the implement, at the same height, about 3 m apart. Looking
 forward, the first F9P's antenna (GPS port, the position) on the **right**, the second F9P's (GPS2 port) on the **left**:
 swapped, the heading reads 180° off ([Dual F9P](#dual-f9p-second-f9p-on-the-gps2-port)).
+
+**The WORK input: in work or lifted.** A trailed seed drill does not follow the tractor the same way in work (its wheels
+off the ground, the discs holding it sideways) and lifted (rolling on its wheels), so the program needs to know which.
+A sensor on the implement tells it, wired to the implement module's own WORK input, AmpSeal **pin 9** (the board's WORK
+LED and button are on the same input):
+
+- a 3-wire inductive proximity sensor, **NPN, normally open**, 10 to 30 V (M18, IP67): brown to +12 V through a fuse, blue
+  to GND (AmpSeal 23), black to pin 9. A plain switch between pin 9 and GND works too. A **PNP** sensor does not: the input
+  is on when it is pulled to ground;
+- on the frame, facing the wheel arm, so that it sees metal only with the wheels fully off the ground, in work. Then the
+  sensor on means in work, and a broken wire reads as lifted.
+
+The module reads the input at each fix and adds one field at the end of the sentence, after the yaw rate: `W1` closed to
+ground, `W0` open (`$PAOGI,...,0,W1*hh`). A program that does not know the field never reads that far. The note at the top
+of the Status tab shows the input and how many times it changed since start-up, with or without an antenna: hold a piece of
+metal in front of the sensor on the bench and watch it. The first change also goes to the Messages. What the input means
+(closed = in work, or the other way round) is the program's setting, not the module's. In the Tractor role nothing
+changes: the work switch goes to the program in PGN 253 and the sentences have no such field.
 
 > **Never run the implement's module as Tractor on the tractor's network.** Its positions would go to the program's
 > UDP 9999 and the program would get two GPS. Set the role to Implement on the bench, before its cable goes into the

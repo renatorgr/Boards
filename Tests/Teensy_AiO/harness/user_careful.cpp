@@ -352,6 +352,26 @@ static ImplSeen implSince(World& w, uint64_t sinceMs, const char* head)
     return r;
 }
 
+// The sentences that reached UDP 9990 since a time: how many, and how many end with the WORK input's field (",W1" closed to
+// ground, ",W0" open) after the yaw rate, with a right checksum
+struct ImplWork { size_t n = 0, w0 = 0, w1 = 0; std::string last; };
+static ImplWork implWorkSince(World& w, uint64_t sinceMs)
+{
+    ImplWork r;
+    for (const auto& p : w.to9990)
+    {
+        if (p.ms < sinceMs) continue;
+        const std::string l = p.line.substr(0, p.line.find('\r'));
+        const size_t star = l.find('*');
+        r.n++;
+        r.last = l;
+        if (star == std::string::npos || star < 5 || !nmeaSumOk(l)) continue;
+        if (l.compare(star - 5, 5, ",0,W0") == 0) r.w0++;
+        if (l.compare(star - 5, 5, ",0,W1") == 0) r.w1++;
+    }
+    return r;
+}
+
 SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the seed drill's GPS (Settings > Module role: Implement), restarts it while AgOpenWeb asks to steer, then back to Tractor",
          { Kit::F9pDanfoss, Kit::PumaCytron, Kit::Um982Keya })
 {
@@ -396,6 +416,26 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
          fmt("rate %g, to %s", st["impl"]["rate"].num(), st["impl"]["to"].str().c_str()));
     tell("says-implement", w.aio.logHas("[boot] Implement mode"), "Its Messages say it runs as an implement's GPS", w.aio.logLine("Implement"));
 
+    // its WORK input (AmpSeal pin 9): a sensor on the seed drill closes it to ground with the wheels off the ground, in work.
+    // It goes at the end of each position, and the page shows it
+    ImplWork wk = implWorkSince(w, w.now() - 2000);
+    must("work-open", wk.n >= 15 && wk.w0 == wk.n && st["impl"]["work"].num() == 0 && st["impl"]["workCh"].num() == 0,
+         "With its WORK input open, each position ends with W0 and the page says open", fmt("%zu of %zu; last: %s", wk.w0, wk.n, wk.last.c_str()));
+    w.sw.workClosed = true;                    // the drill goes into the ground: the sensor sees the wheel arm
+    w.run(2000);
+    wk = implWorkSince(w, w.now() - 1500);
+    Json sw = w.status();
+    must("work-closed", wk.n >= 10 && wk.w1 == wk.n && sw["impl"]["work"].num() == 1 && sw["impl"]["workCh"].num() == 1,
+         "With it closed to ground, each position ends with W1 and the page says closed, changed once",
+         fmt("%zu of %zu, %g changes; last: %s", wk.w1, wk.n, sw["impl"]["workCh"].num(), wk.last.c_str()));
+    tell("says-work", w.aio.logHas("Implement: WORK input closed"), "Its Messages say the WORK input changed, the first time", w.aio.logLine("WORK input"));
+    w.sw.workClosed = false;                   // lifted for the headland
+    w.run(2000);
+    wk = implWorkSince(w, w.now() - 1500);
+    sw = w.status();
+    must("work-open-again", wk.n >= 10 && wk.w0 == wk.n && sw["impl"]["work"].num() == 0 && sw["impl"]["workCh"].num() == 2,
+         "Open again: W0, changed twice", fmt("%zu of %zu, %g changes; last: %s", wk.w0, wk.n, sw["impl"]["workCh"].num(), wk.last.c_str()));
+
     // the tablet off: the positions go to everyone on the subnet, and back to the tablet when it is on again
     w.aow.on = false;
     w.run(8000);
@@ -436,5 +476,13 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
     must("tractor-again", w.aio.dev.ip == IPAddress(192, 168, 5, 126) && !w.aow.heardPgn(126, w.now() - 3000).empty() && w.netTo9990 == to9990,
          "As Tractor again: IP .126, answers AgOpenWeb, nothing to UDP 9990", fmt("IP %s, %u to 9990", w.aio.dev.ip.str().c_str(), w.netTo9990 - to9990));
     must("steers-again", w.engagedMs - e1 > 5000, "Steers when asked", fmt("%llu ms", (unsigned long long)(w.engagedMs - e1)));
+    // the tractor's classic sentence stays as AgOpenGPS knows it: no WORK field (the steer module's switch goes in PGN 253)
+    w.sw.workClosed = true;
+    w.http("POST", "/api/settings", "outputMode=1");
+    w.run(2000);
+    const std::string sent = w.status()["out"]["lines"][0].str();
+    must("tractor-no-work-field", sent.compare(0, 3, "$PA") == 0 && sent.find(",W0*") == std::string::npos && sent.find(",W1*") == std::string::npos
+         && sent.find(",0*") != std::string::npos && !w.status()["impl"].has("work"),
+         "As Tractor its $PANDA / $PAOGI to the program has no WORK field, and the page shows none", sent);
     reportRules(w);
 }

@@ -552,6 +552,7 @@ function render(s){
   document.body.classList.toggle("impl",!!im.on);   /* .noImpl: no steering cards, no program sentences */
   if(im.on){$("hdr").textContent+=" · implement";
    t="Implement mode: this module is a GPS on an implement. Its positions go to UDP "+im.port+(im.to?" at "+im.to:"")+", "+im.rate+" a second ("+im.sent+" so far), never to AgOpenWeb; it answers no hello and never steers.";
+   if(im.work!==undefined)t+=" WORK input (AmpSeal pin 9): "+(im.work?"closed to ground, sent as W1":"open, sent as W0")+" at the end of each position; changed "+im.workCh+(im.workCh===1?" time":" times")+" since start-up.";
    if(!im.next)t+=" Tractor saved: it takes effect when the module restarts.";}
   else if(im.next)t="Implement mode saved: it takes effect when the module restarts. Until then this is the tractor's steer module.";
   n.textContent=t;n.classList.toggle("hidden",!t);}
