@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 30 Nov 2026 | [Implement mode](#implement-mode): the module's WORK input (a sensor for the seed drill in work or lifted) goes at the end of each position, `W1` closed to ground or `W0` open, and shows on the page. Not compiled here. |
+| 30 Nov 2026 | [Implement mode](#implement-mode): the module's WORK input (a sensor for the seed drill in work or lifted) goes at the end of each position, `W1` closed to ground or `W0` open (steady for 30 ms), and shows on the page. Not compiled here. |
 | 27 Nov 2026 | The TM171's quality (QoS, 0 to 5) on the IMU card and tab ([IMU](#imu-tm171-or-bno085)). [Implement mode](#implement-mode): a spare module as a seed drill's GPS, to UDP 9990, never steers; role kept through a power cut; no steering cards on its page. Not compiled here. |
 | 26 Nov 2026 | After a WAS jump, a gentle [test push](#test-push-after-a-jump): autosteer steers on only if the wheel angle follows it. A green dot on the Firmware button when [a newer firmware is on GitHub](#new-versions-from-github). Not compiled here. |
 | 24 Nov 2026 | When the program asks to steer and two things block, its screen shows the fault still there (a silent Keya), not the one that is over (`WAS in range again`) ([Bench and messages](#bench-and-messages)). Not compiled here. |
@@ -1066,8 +1066,9 @@ LED and button are on the same input):
 - on the frame, facing the wheel arm, so that it sees metal only with the wheels fully off the ground, in work. Then the
   sensor on means in work, and a broken wire reads as lifted.
 
-The module reads the input at each fix and adds one field at the end of the sentence, after the yaw rate: `W1` closed to
-ground, `W0` open (`$PAOGI,...,0,W1*hh`). A program that does not know the field never reads that far. The note at the top
+The module adds one field at the end of each sentence, after the yaw rate: `W1` closed to ground, `W0` open
+(`$PAOGI,...,0,W1*hh`). A program that does not know the field never reads that far. A new level is taken only when the
+input has read the same for 30 ms, so a switch's bounce or a spike on the cable never goes out as a change. The note at the top
 of the Status tab shows the input and how many times it changed since start-up, with or without an antenna: hold a piece of
 metal in front of the sensor on the bench and watch it. The first change also goes to the Messages. What the input means
 (closed = in work, or the other way round) is the program's setting, not the module's. In the Tractor role nothing

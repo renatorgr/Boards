@@ -435,6 +435,29 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
     sw = w.status();
     must("work-open-again", wk.n >= 10 && wk.w0 == wk.n && sw["impl"]["work"].num() == 0 && sw["impl"]["workCh"].num() == 2,
          "Open again: W0, changed twice", fmt("%zu of %zu, %g changes; last: %s", wk.w0, wk.n, sw["impl"]["workCh"].num(), wk.last.c_str()));
+    // down again, the sensor at the edge of the wheel arm: the input flickers (3 to 13 ms each way) for 0.4 s before it
+    // stays closed. The program may switch the sections by it, so the flicker must never go out as in work, lifted, in work
+    const uint64_t tFlicker = w.now();
+    static const uint32_t FLICKER_MS[] = { 3, 9, 5, 13, 7, 11 };
+    for (int i = 0; i < 48; i++) { w.sw.workClosed = !w.sw.workClosed; w.run(FLICKER_MS[i % 6]); w.status(); }    // the page open too
+    w.sw.workClosed = true;
+    w.run(1500);
+    wk = implWorkSince(w, tFlicker);
+    sw = w.status();
+    size_t firstW1 = 0, w0AfterW1 = 0, seen = 0;
+    for (const auto& p : w.to9990)
+    {
+        if (p.ms < tFlicker) continue;
+        seen++;
+        const bool w1 = p.line.find(",W1*") != std::string::npos;
+        if (w1 && !firstW1) firstW1 = seen;
+        if (!w1 && firstW1) w0AfterW1++;
+    }
+    must("work-flicker", w.sw.workClosed && firstW1 >= 4 && firstW1 <= 7 && w0AfterW1 == 0 && sw["impl"]["work"].num() == 1 && sw["impl"]["workCh"].num() == 3,
+         "A WORK input that flickers for 0.4 s as it closes goes out as one change, when it is steady: W0 until then, W1 after",
+         fmt("first W1 at sentence %zu of %zu, %zu W0 after it, %g changes", firstW1, wk.n, w0AfterW1, sw["impl"]["workCh"].num()));
+    w.sw.workClosed = false;                   // and lifted, for what follows
+    w.run(500);
 
     // the tablet off: the positions go to everyone on the subnet, and back to the tablet when it is on again
     w.aow.on = false;
