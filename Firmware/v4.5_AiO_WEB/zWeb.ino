@@ -504,6 +504,8 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
         j.i("hiPwm", steerSettings.highPWM);
         j.i("minPwm", steerSettings.minPWM);
         j.i("lowPwm", steerSettings.lowPWM);
+        j.i("bal", sideBalance);           // the left / right balance (PGN 251 bytes 10, 11; AutosteerPID.ino)
+        j.i("minX", sideMinExtra);
         j.num("counts", steerSettings.steerSensorCounts, 1);
         j.i("offset", steerSettings.wasOffset);
         j.num("ackerman", steerSettings.AckermanFix * 100.0f, 0);

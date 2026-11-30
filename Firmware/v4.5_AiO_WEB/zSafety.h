@@ -75,6 +75,9 @@ void  wasTestIdle();                  // steering off: a test push under way is 
 bool  wasTestFailed();                // after the PID: the angle did not follow the test push, autosteer off (once)
 extern bool wasTestNeed;              // zSafety.ino: a jump seen, the wheels not yet seen to answer a test push (zLeds.ino)
 extern int16_t pwmAsk;                // Autosteer.ino: the PID's output before the motor direction (AutosteerPID.ino)
+void    steerSideTake(int8_t balance, int8_t minExtra);   // AutosteerPID.ino: PGN 251's left / right balance (Autosteer.ino)
+int16_t steerSideMin(bool toRight);   // AutosteerPID.ino: that side's Min To Move
+int16_t steerSideMax(bool toRight);   // AutosteerPID.ino: the most that side is driven (Max Limit less the balance)
 void  blockedAskNote();
 uint32_t msStamp(uint32_t now);       // the start of a timer where 0 means "not running": never 0, never ahead of now
 bool  keyaCheck();                    // KeyaCANBUS.ino

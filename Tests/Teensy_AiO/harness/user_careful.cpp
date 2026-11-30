@@ -6,6 +6,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later
 */
 #include "helpers.h"
+#include <algorithm>
 
 using namespace bench;
 using namespace chk;
@@ -507,5 +508,136 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
     must("tractor-no-work-field", sent.compare(0, 3, "$PA") == 0 && sent.find(",W0*") == std::string::npos && sent.find(",W1*") == std::string::npos
          && sent.find(",0*") != std::string::npos && !w.status()["impl"].has("work"),
          "As Tractor its $PANDA / $PAOGI to the program has no WORK field, and the page shows none", sent);
+    reportRules(w);
+}
+
+// The fastest the module turned the wheels (degrees a second) while it drove them from where they are to toDeg
+static float stepTopSpeed(World& w, float toDeg)
+{
+    float top = 0;
+    w.aow.setDeg = toDeg;
+    w.watchers.push_back([&] { top = fmaxf(top, fabsf(w.tractor.moduleDps)); });
+    w.runUntil([&] { return fabsf(w.tractor.wheelDeg - toDeg) < 0.3f; }, 4000);
+    w.run(1000);
+    w.watchers.pop_back();
+    return top;
+}
+
+// The right step's top speed over the left one's: 8 deg each way from straight ahead
+static float sideRatio(World& w)
+{
+    stepTopSpeed(w, 0);
+    const float right = stepTopSpeed(w, 8);
+    stepTopSpeed(w, 0);
+    const float left = stepTopSpeed(w, -8);
+    stepTopSpeed(w, 0);
+    return left > 0 ? right / left : 0;
+}
+
+// The PWM the module reports (PGN 253) while it holds the set point at deg, the wheels not moving: the median of the last 0.5 s
+static int heldPwm(World& w, float deg)
+{
+    w.aow.setDeg = deg;
+    w.run(1500);
+    std::vector<int> p;
+    for (const auto& h : w.aow.heardPgn(253, w.now() - 500))
+        if (h.data.size() > 12) p.push_back(h.data[12]);
+    if (p.empty()) return -1;
+    std::sort(p.begin(), p.end());
+    return p[p.size() / 2];
+}
+
+SCENARIO(User::Careful, "careful-side-balance",
+         "A single-rod cylinder (the wheels turn 1.5x faster to the right): AgOpenWeb sends the left / right balance its steer wizard found (PGN 251 bytes 10, 11)",
+         allKits())
+{
+    for (int inverted = 0; inverted < 2; inverted++)
+    {
+        World w(kit);
+        w.tractor.rightRateScale = 1.5f;
+        if (inverted) { w.tractor.wiredBackwards = true; w.aow.sc.motorDir = true; }   // the motor wired the other way, Invert Motor on
+        const std::string how = inverted ? " (motor wired the other way, Invert Motor on)" : "";
+        const std::string k = inverted ? "-inverted" : "";
+        w.startUp();
+        w.aow.guide = false;
+        w.aow.setDeg = 0;
+        w.tractor.kmh = 3;
+        engage(w, true);
+        w.run(2000);
+        const float before = sideRatio(w);
+        note("ratio-before" + k, fmt("right / left top speed %.2f with no balance%s", before, how.c_str()));
+        must("unbalanced" + k, before > 1.35f, "With no balance the right side turns about 1.5x faster (the bench works)" + how, fmt("%.2f", before));
+
+        const size_t mark = w.aio.logMark();
+        w.aow.sc.sideBalance = 33;                 // the right side at 67 %: what the wizard finds for 1.5x
+        w.aow.send251();
+        w.run(500);
+        const float after = sideRatio(w);
+        note("ratio-after" + k, fmt("right / left top speed %.2f with the right side at 67 %%%s", after, how.c_str()));
+        must("balanced" + k, after > 0.88f && after < 1.12f, "With the balance the two sides turn alike (within 12 %)" + how, fmt("%.2f", after));
+        tell("says-balance" + k, w.aio.logHas("Left / right balance from the program", mark), "Its Messages say the balance it took",
+             logSince(w, mark, 240));
+        const Json st = w.status();
+        must("page-balance" + k, st["steerCfg"]["bal"].num() == 33 && st["steerCfg"]["minX"].num() == 0,
+             "Its page shows the balance it uses", fmt("bal %g, minX %g", st["steerCfg"]["bal"].num(), st["steerCfg"]["minX"].num()));
+        engage(w, false);
+        w.run(1000);
+        if (inverted) { reportRules(w); continue; }
+
+        // out of range: kept at 50; AgOpenGPS's 0 puts both sides back the same
+        const size_t mark2 = w.aio.logMark();
+        w.aow.sc.sideBalance = 90;
+        w.aow.sc.sideMinExtra = -80;
+        w.aow.send251();
+        w.run(500);
+        const Json st2 = w.status();
+        must("limited" + k, st2["steerCfg"]["bal"].num() == 50 && st2["steerCfg"]["minX"].num() == -50, "Values past 50 are kept at 50",
+             fmt("bal %g, minX %g", st2["steerCfg"]["bal"].num(), st2["steerCfg"]["minX"].num()));
+        tell("says-limited" + k, w.aio.logHas("(limited to 50)", mark2), "Says it limited them", logSince(w, mark2, 240));
+        w.aow.sc.sideBalance = 0;
+        w.aow.sc.sideMinExtra = 0;
+        w.aow.send251();
+        w.run(500);
+        const Json st3 = w.status();
+        must("back-to-same" + k, st3["steerCfg"]["bal"].num() == 0 && st3["steerCfg"]["minX"].num() == 0 && w.aio.logHas("both sides the same", mark2),
+             "PGN 251 with 0 in bytes 10 and 11 (AgOpenGPS) puts both sides back the same", logSince(w, mark2, 200));
+        reportRules(w);
+    }
+}
+
+SCENARIO(User::Careful, "careful-side-min-to-move",
+         "A valve that needs more PWM to start to the left: AgOpenWeb sends the left side's extra Min To Move (PGN 251 byte 11)",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.tractor.deadPwm = 255;                       // the wheels stay where they are: the PWM held is the module's own
+    w.startUp();
+    w.aow.guide = false;
+    w.aow.setDeg = 0;
+    w.tractor.kmh = 3;
+    engage(w, true);
+    w.run(2000);
+    const int right0 = heldPwm(w, 0.5f), left0 = heldPwm(w, -0.5f);
+    note("same", fmt("0.5 deg off: PWM %d to the right, %d to the left (Min To Move %d)", right0, left0, w.aow.ss.minPwm));
+    must("same-both-sides", right0 > 0 && abs(right0 - left0) <= 1, "With no extra both sides get the same PWM", fmt("%d / %d", right0, left0));
+
+    w.aow.sc.sideMinExtra = -10;                   // the left side's Min To Move 10 higher
+    w.aow.send251();
+    w.run(500);
+    const int right1 = heldPwm(w, 0.5f), left1 = heldPwm(w, -0.5f);
+    note("left-extra", fmt("0.5 deg off: PWM %d to the right, %d to the left", right1, left1));
+    must("right-unchanged", abs(right1 - right0) <= 1, "The right side's PWM is as before", fmt("%d, was %d", right1, right0));
+    must("left-plus-10", abs(left1 - (left0 + 10)) <= 2, "The left side's PWM is 10 more (its own Min To Move)", fmt("%d, was %d", left1, left0));
+    // far off (the wheels held, so the module soon lets go: "the wheels did not follow"): the most it drove meanwhile
+    const uint64_t t0 = w.now();
+    w.aow.setDeg = -12.0f;
+    w.run(1500);
+    int leftFar = 0;
+    for (const auto& h : w.aow.heardPgn(253, t0))
+        if (h.data.size() > 12) leftFar = std::max(leftFar, (int)h.data[12]);
+    must("max-limit", leftFar > 0 && leftFar <= w.aow.ss.highPwm, "Never above the Max Limit", fmt("PWM up to %d at 12 deg off, Max Limit %d", leftFar, w.aow.ss.highPwm));
+    engage(w, false);
+    w.run(1000);
+    w.ruleRightWay = false;                        // wheels that cannot move: the push is not judged
     reportRules(w);
 }

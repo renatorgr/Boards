@@ -321,7 +321,7 @@ void Program::send251()
     const uint8_t s0 = (sc.invertWas << 0) | (sc.relayActiveHigh << 1) | (sc.motorDir << 2) | (sc.singleWas << 3) | (sc.cytron << 4) |
                        (sc.steerSwitch << 5) | (sc.steerButton << 6) | (sc.encoder << 7);
     const uint8_t s1 = (sc.danfoss << 0) | (sc.pressure << 1) | (sc.current << 2) | (sc.yAxis << 3);
-    send(pgn(251, { s0, sc.pulseCountMax, sc.minKmhX10, s1, 0, 0, 0, 0 }));
+    send(pgn(251, { s0, sc.pulseCountMax, sc.minKmhX10, s1, 0, (uint8_t)sc.sideBalance, (uint8_t)sc.sideMinExtra, 0 }));
 }
 
 void Program::sendSubnet(uint8_t a, uint8_t b, uint8_t c)
@@ -483,6 +483,7 @@ void World::tickSteering(uint64_t)
         break;
     }
     if (t.wiredBackwards) dps = -dps;
+    if (dps > 0) dps *= t.rightRateScale;
     t.moduleDps = dps;
     float w = t.wheelDeg + (dps + t.handDps) * 0.001f;
     if (w > t.lockDeg) w = t.lockDeg;

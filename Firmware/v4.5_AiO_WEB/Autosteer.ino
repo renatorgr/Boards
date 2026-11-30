@@ -185,6 +185,12 @@ float steerAngleError = 0; //setpoint - actual
 //pwm variables
 int16_t pwmDrive = 0, pwmDisplay = 0;
 int16_t pwmAsk = 0;   // AiO_WEB: the PID's output before the motor direction, + = the angle must go down (zSafety.ino)
+// AiO_WEB: the left / right balance AgOpenWeb sends in PGN 251 bytes 10 and 11 (AgOpenGPS sends 0 there: both sides the
+// same), for steering that turns faster one way (a single-rod cylinder) or starts later one way (AutosteerPID.ino):
+//  sideBalance  +n: the drive to the right above its Min To Move is (100 - n) %; -n: the drive to the left
+//  sideMinExtra +n: the right side's Min To Move is the setting + n;            -n: the left side's
+// Both -50..50. Not kept in the EEPROM: every PGN 251 carries them, so they are 0 until the program's first one.
+int8_t sideBalance = 0, sideMinExtra = 0;
 float pValue = 0;
 float errorAbs = 0;
 float highLowPerDeg = 0;
@@ -1098,6 +1104,9 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				if (bitRead(sett, 1)) steerConfig.PressureSensor = 1; else steerConfig.PressureSensor = 0;
 				if (bitRead(sett, 2)) steerConfig.CurrentSensor = 1; else steerConfig.CurrentSensor = 0;
 				if (bitRead(sett, 3)) steerConfig.IsUseY_Axis = 1; else steerConfig.IsUseY_Axis = 0;
+
+				// AiO_WEB: bytes 10 and 11, AgOpenWeb's left / right balance (above; 0 from AgOpenGPS)
+				steerSideTake((int8_t)autoSteerUdpData[10], (int8_t)autoSteerUdpData[11]);   // AutosteerPID.ino
 
 				//crc
 				//autoSteerUdpData[13];
