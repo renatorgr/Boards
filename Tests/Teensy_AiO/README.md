@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 30 Nov 2026 | `careful-implement-gps`: the implement's WORK input at the end of each position (`W0`, `W1`) and on the page, a flickering input as one change; no such field from a tractor ([The users](#the-users)). 67 scenarios, about 1182 checks. |
+| 30 Nov 2026 | `wifi-bridge-engage-glued`: AutoSteer presses glued to the next steering packet (found presses lost; fixed). `careful-implement-gps`: the implement's WORK input (`W0`, `W1`), a flicker as one change ([The users](#the-users)). 69 scenarios, about 1206 checks. |
 | 27 Nov 2026 | Implement mode: `careful-implement-gps` (never steers, nothing to UDP 9999, its sentences to UDP 9990), `implement-on-tractor-module`, `power-cut-role-save` ([The users](#the-users)). 67 scenarios, about 1162 checks. |
 | 26 Nov 2026 | `was-unplugged-reengage`: after a WAS jump, the next engage starts with a short test push (paused below the minimum speed), off again with the plug out, steering on once it is back ([The users](#the-users)). 64 scenarios, about 1072 checks. |
 | 22 Nov 2026 | The five firmware bugs fixed, `known-bugs.txt` empty ([What it found](#what-it-found)). A pretend XIAO and a tablet on its WiFi: 9 scenarios for the WiFi bridge, this page through it, the Machine tab ([The users](#the-users)). Now 63 scenarios, 133 runs, about 1005 checks. |
@@ -201,6 +201,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - The WiFi bridge:
   - `wifi-bridge-xiao-stops`: the XIAO stops while it carries the steering, then comes back.
   - `wifi-bridge-tablet-leaves`: 100 steering packets a second, nothing on the cable meanwhile, then the tablet out of range.
+  - `wifi-bridge-engage-glued`: 100 steering packets a second, each press of the AutoSteer button glued to the next packet (a WiFi hop that held it back): the module follows 10 presses on and 10 off.
   - `page-through-xiao-phone-leaves`.
 
 ## The checks

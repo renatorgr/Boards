@@ -666,6 +666,37 @@ SCENARIO(User::FieldFailures, "wifi-bridge-tablet-leaves", "Steering through the
     reportRules(w);
 }
 
+// A WiFi hop sometimes holds a packet back and lets it go with the next one. AgOpenWeb sends the packet with a changed
+// AutoSteer button and holds the next one 30 ms, so the firmware's 25 ms steering block sees the change; glued together,
+// the second (unchanged) packet came before that block and the press was lost (30 Nov 2026)
+SCENARIO(User::FieldFailures, "wifi-bridge-engage-glued", "Through the XIAO's WiFi bridge, every press of AgOpenWeb's AutoSteer button arrives glued to the next steering packet", allKits())
+{
+    World w(kit);
+    w.cableIn = false;
+    wifiTablet(w);
+    w.tab.period254 = 10;                           // AgOpenWeb's 100 steering packets a second
+    w.tab.gluedEngage = true;
+    w.startUp();
+    w.tractor.kmh = 8;
+    w.run(1000);
+    int ons = 0, offs = 0;
+    std::string missed;
+    for (int k = 1; k <= 10; k++)
+    {
+        engageWifi(w, true);
+        w.run(1500);
+        if (w.engaged()) ons++; else missed += fmt(" on %d", k);
+        engageWifi(w, false);
+        w.expectOff("the program disengaged", 200);
+        w.run(1500);
+        w.expectOffEnd();
+        if (!w.engaged()) offs++; else missed += fmt(" off %d", k);
+    }
+    must("every-on", ons == 10, "Steers after every press of the screen's button (10 of 10)", fmt("%d of 10 (missed:%s)", ons, missed.empty() ? " none" : missed.c_str()));
+    must("every-off", offs == 10, "Stops after every press off (10 of 10)", fmt("%d of 10", offs));
+    reportRules(w);
+}
+
 // The module's page through the XIAO when the phone or the link fails, a tablet steering through the bridge all along
 SCENARIO(User::FieldFailures, "page-through-xiao-phone-leaves", "The module's page through the XIAO: the phone walks away mid-page, a XIAO that stops taking, a piece lost on the link", { Kit::PumaCytron, Kit::F9pIbt2 })
 {

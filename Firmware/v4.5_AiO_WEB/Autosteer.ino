@@ -453,7 +453,7 @@ void autosteerLoop()
 			// AiO_WEB (Claude (Anthropic) for renatorgr): the program's on-screen autosteer button does the
 			// same as the physical button. Screen on = autosteer on, screen off = autosteer off; the
 			// physical button still toggles and a kickout still turns it off. The change is used once
-			// (cleared here), so a button press right after it is not undone before the next packet.
+			// (cleared below), so a button press right after it is not undone before the next packet.
 			if (guidanceStatusChanged)
 			{
 				if (bitRead(guidanceStatus, 0) == 1 && steerSwitch == 1)
@@ -467,7 +467,6 @@ void autosteerLoop()
 					steerSwitch = 1;
 					steerOffByProgram = true;   // the program: its button, outside the boundary, speed, RTK lost...
 				}
-				guidanceStatusChanged = false;
 			}
 		}
 		else                                      // No steer switch and no steer button
@@ -488,6 +487,8 @@ void autosteerLoop()
 				previous = 0;
 			}
 		}
+		// AiO_WEB: the program's change is used by this block only (any switch mode): the packet sets it, this clears it
+		guidanceStatusChanged = false;
 
 		if (steerConfig.ShaftEncoder && pulseCount >= steerConfig.PulseCountMax)
 		{
@@ -928,7 +929,11 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				prevGuidanceStatus = guidanceStatus;
 
 				guidanceStatus = autoSteerUdpData[7];
-				guidanceStatusChanged = (guidanceStatus != prevGuidanceStatus);
+				// AiO_WEB: a change is kept until the steering block (40 Hz, autosteerLoop) has used it; it clears it. A
+				// second packet before that block no longer hides the press: AgOpenWeb holds the unchanged packets 30 ms
+				// for that block, but a WiFi hop (the XIAO's bridge) or a busy computer can deliver both together
+				// (30 Nov 2026; Teensy harness, wifi-bridge-engage-glued).
+				if (guidanceStatus != prevGuidanceStatus) guidanceStatusChanged = true;
 
 				//Bit 8,9    set point steer angle * 100 is sent
 				steerAngleSetPoint = ((float)(autoSteerUdpData[8] | ((int8_t)autoSteerUdpData[9]) << 8)) * 0.01; //high low bytes
