@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 30 Nov 2026 | `wifi-bridge-engage-glued`: each AutoSteer press arrives glued to the next steering packet, 10 on and 10 off ([The users](#the-users)). It found presses lost; fixed in the firmware. 69 scenarios, about 1188 checks. |
 | 27 Nov 2026 | Implement mode: `careful-implement-gps` (never steers, nothing to UDP 9999, its sentences to UDP 9990), `implement-on-tractor-module`, `power-cut-role-save` ([The users](#the-users)). 67 scenarios, about 1162 checks. |
 | 26 Nov 2026 | `was-unplugged-reengage`: after a WAS jump, the next engage starts with a short test push (paused below the minimum speed), off again with the plug out, steering on once it is back ([The users](#the-users)). 64 scenarios, about 1072 checks. |
 | 22 Nov 2026 | The five firmware bugs fixed, `known-bugs.txt` empty ([What it found](#what-it-found)). A pretend XIAO and a tablet on its WiFi: 9 scenarios for the WiFi bridge, this page through it, the Machine tab ([The users](#the-users)). Now 63 scenarios, 133 runs, about 1005 checks. |
@@ -198,6 +199,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - The WiFi bridge:
   - `wifi-bridge-xiao-stops`: the XIAO stops while it carries the steering, then comes back.
   - `wifi-bridge-tablet-leaves`: 100 steering packets a second, nothing on the cable meanwhile, then the tablet out of range.
+  - `wifi-bridge-engage-glued`: 100 steering packets a second, each press of the AutoSteer button glued to the next packet (a WiFi hop that held it back): the module follows 10 presses on and 10 off.
   - `page-through-xiao-phone-leaves`.
 
 ## The checks

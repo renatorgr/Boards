@@ -241,6 +241,8 @@ struct Program
     uint64_t  last254Ms = 0, lastHelloMs = 0;
     bool      lastEngageSent = false;   // AgOpenWeb holds an unchanged steering packet back for 30 ms after its AutoSteer
     uint64_t  holdUntilMs = 0;          // button changed (the firmware reads the change every 25 ms; matters at 100 a second)
+    bool      gluedEngage = false;      // the packet with a changed button arrives glued to the next one (a WiFi hop that
+                                        // held it back and let both go at once): the 30 ms gap above is gone
     uint32_t  dropEvery = 0;            // the network loses every Nth packet to the module (0 = none)
     uint32_t  sentToModule = 0;
     std::deque<fake::UdpPacket> out;    // sent, not delivered yet
