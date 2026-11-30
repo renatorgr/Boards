@@ -108,7 +108,8 @@ void KeyaBus_Receive()
 
             if (!isKeya)
             {
-                StatusLog.line("[status] Keya motor found on the CAN bus (heartbeat): steering by the Keya");
+                if (implementMode()) StatusLog.line("[status] Keya motor heard on the CAN bus: not used, this module is an implement's GPS (no steering)");
+                else StatusLog.line("[status] Keya motor found on the CAN bus (heartbeat): steering by the Keya");
                 isKeya = true;
             }
             // 0-1 - Cumulative value of angle (360 def / circle)

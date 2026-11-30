@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 30 Nov 2026 | `careful-side-balance`, `careful-side-min-to-move`: AgOpenWeb's left / right balance. `wifi-bridge-engage-glued` (lost presses; fixed). `careful-implement-gps`: the WORK input ([The users](#the-users)). 71 scenarios, about 1296 checks. |
+| 30 Nov 2026 | `careful-side-balance`, `careful-side-min-to-move`: left / right balance. `wifi-bridge-engage-glued` (lost presses; fixed). `careful-implement-gps`: the WORK input, Messages with no steering lines ([The users](#the-users)). 71 scenarios, about 1300 checks. |
 | 27 Nov 2026 | Implement mode: `careful-implement-gps` (never steers, nothing to UDP 9999, its sentences to UDP 9990), `implement-on-tractor-module`, `power-cut-role-save` ([The users](#the-users)). 67 scenarios, about 1162 checks. |
 | 26 Nov 2026 | `was-unplugged-reengage`: after a WAS jump, the next engage starts with a short test push (paused below the minimum speed), off again with the plug out, steering on once it is back ([The users](#the-users)). 64 scenarios, about 1072 checks. |
 | 22 Nov 2026 | The five firmware bugs fixed, `known-bugs.txt` empty ([What it found](#what-it-found)). A pretend XIAO and a tablet on its WiFi: 9 scenarios for the WiFi bridge, this page through it, the Machine tab ([The users](#the-users)). Now 63 scenarios, 133 runs, about 1005 checks. |
@@ -161,6 +161,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - `careful-implement-gps`: a spare module set as the seed drill's GPS (Module role: Implement) and restarted.
   - AgOpenWeb asks it to steer: it never does, and sends nothing to UDP 9999 (no GPS, no hello reply, no scan reply).
   - Its sentences go to UDP 9990, 10 a second, to the tablet; to x.x.x.255 while the tablet is off. IP .130, `aio-implement`.
+  - Its Messages since that restart say nothing about steering, a Keya search or sending to the program: the ports line and the link line name UDP 9990, and a Keya on its CAN bus is "heard, not used".
   - Its WORK input (the bench's work switch, pin 34) goes at the end of each sentence, `W0` open and `W1` closed to ground, and the page counts its changes.
   - The input flickering for 0.4 s as it closes (a sensor at the edge of the wheel arm, a switch's bounce) goes out as one change, when it has been steady for 30 ms: never `W1`, `W0`, `W1`.
   - Restore defaults keeps the role; back to Tractor, it steers again, and its classic sentence has no WORK field.

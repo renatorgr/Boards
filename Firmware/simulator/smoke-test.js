@@ -962,6 +962,12 @@ async function teensy(browser, port, q, name) {
   await expectSoon(pg, what, "#log", /Program: AgOpenWeb \(hello from 192\.168\.5\.10\), not answered: this module is an implement's GPS/, 12000);
   if (/Automatic mode: standard sentences|sent as \$GNTHS/.test((await pg.locator("#log").textContent()).split("Implement mode: no steering").pop()))
    fail.push(what + ": the Messages speak of the program's standard sentences");
+  // ... and since that restart nothing about the steering it does not have, a Keya search or sending to the program's port
+  const since = (await pg.locator("#log").textContent()).split("Start: restart by software").pop();
+  const odd = since.match(/\[boot\] Steering:|\[boot\] WAS check|settings saved: output|WAS check (on|OFF), watchdog|No Keya heartbeat|steering in \/ out|sending to |by the program's hello/);
+  if (odd) fail.push(what + ": the Messages of an implement's GPS speak of «" + odd[0] + "»");
+  if (!/UDP ports 5120 positions out \(to 9990\)/.test(since) || !/link up, module IP 192\.168\.5\.130 .*, positions to UDP 9990/.test(since))
+   fail.push(what + ": the Messages do not say its ports and its positions to UDP 9990");
   await pg.close();
  }
  // the seed drill's module with the network cable unplugged: sections closed, the program's request still outlined

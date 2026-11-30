@@ -158,8 +158,8 @@ Browser ──► port 80 ──► webLoop() (zWeb.ino)
 ### setup() order
 `bootCapture` → `faultHookInstall` → LEDs → NMEA handlers → `settingsLoad` → serial ports → `xiaoSetup` →
 `autosteerSetup` (ADS1115, EEPROM) → `EthernetStart` → `webSetup` → `netPollFromLoop` → `imuSetup` →
-`CAN_Setup` → 2 s Keya heartbeat search (still polling IMU, GPS2, network) → `gnssFlushAfterSetup` →
-`wdtStart` (2 s hardware watchdog).
+`CAN_Setup` → 2 s Keya heartbeat search (still polling IMU, GPS2, network; not in implement mode, which has no motor to
+choose) → `gnssFlushAfterSetup` → `wdtStart` (2 s hardware watchdog).
 
 ### loop() steps
 `loop()` sets `loopStep` before each part so a watchdog reset or crash can say where it was
@@ -425,7 +425,10 @@ The addresses must not move: settings must survive a firmware update.
   2026): the day's README changelog row and the commit message say what changed.
 - Comments say why, in plain words; keep the existing density.
 - Status messages: `[boot]` once per fact at start-up, `[status]` only on a change, `[web]` for page
-  actions, `[xiao]` for the XIAO.
+  actions, `[xiao]` for the XIAO. In implement mode they say only what an implement's GPS does: no steering, WAS,
+  Keya-search or operating-mode lines, UDP 9990 where a tractor's module names the program's 9999, and
+  `classicReader()` (zStatus.ino) for who reads the classic sentence. A new line about steering or the program
+  gets an `implementMode()` branch, and the same words in `Firmware/simulator/sim-common.js`.
 
 ## Third-Party Code (change only with a note in the file header)
 

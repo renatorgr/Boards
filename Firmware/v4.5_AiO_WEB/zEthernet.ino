@@ -66,9 +66,14 @@ void EthernetStart()
   const bool nOk = Eth_udpNtrip.begin(AOGNtripPort);
   const bool aOk = Eth_udpAutoSteer.begin(AOGAutoSteerPort);
   const bool mOk = Eth_udpModules.begin(portDestination);    // the machine module's PGNs (zMachine.ino)
-  StatusLog.line("[boot] Ethernet: UDP ports %u GNSS out%s, %u NTRIP in%s, %u steering in / out%s, %u machine module in%s",
-                 portMy, gOk ? "" : " (FAILED)", AOGNtripPort, nOk ? "" : " (FAILED)", AOGAutoSteerPort, aOk ? "" : " (FAILED)",
-                 portDestination, mOk ? "" : " (FAILED)");
+  if (implementMode())                                       // an implement's GPS: no steering, nothing to the program (zImplement.ino)
+    StatusLog.line("[boot] Ethernet: UDP ports %u positions out (to %u)%s, %u NTRIP in%s, %u the program's hello and subnet in%s, %u machine module in%s",
+                   portMy, IMPLEMENT_PORT, gOk ? "" : " (FAILED)", AOGNtripPort, nOk ? "" : " (FAILED)", AOGAutoSteerPort, aOk ? "" : " (FAILED)",
+                   portDestination, mOk ? "" : " (FAILED)");
+  else
+    StatusLog.line("[boot] Ethernet: UDP ports %u GNSS out%s, %u NTRIP in%s, %u steering in / out%s, %u machine module in%s",
+                   portMy, gOk ? "" : " (FAILED)", AOGNtripPort, nOk ? "" : " (FAILED)", AOGAutoSteerPort, aOk ? "" : " (FAILED)",
+                   portDestination, mOk ? "" : " (FAILED)");
  #endif
 }
 

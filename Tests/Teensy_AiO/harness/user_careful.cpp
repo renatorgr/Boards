@@ -389,6 +389,7 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
     tell("says-restart", w.aio.logHas("implement from the next start"), "Says the choice takes effect when the module restarts", w.aio.logLine("Module role"));
 
     // restarted from the page
+    const size_t bootMark = w.aio.logMark();   // its Messages from this restart on
     w.http("POST", "/api/reboot", "");
     w.runUntil([&] { return w.aio.boots == 2; }, 6000);
     const uint32_t to9999 = w.netTo9999, gga = w.aow.nmeaGga;
@@ -416,6 +417,19 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
     must("page-counts", st["impl"]["rate"].num() >= 8 && st["impl"]["to"].str() == "192.168.5.10", "The page shows them going (rate, address)",
          fmt("rate %g, to %s", st["impl"]["rate"].num(), st["impl"]["to"].str().c_str()));
     tell("says-implement", w.aio.logHas("[boot] Implement mode"), "Its Messages say it runs as an implement's GPS", w.aio.logLine("Implement"));
+    // ... and only what an implement's GPS does: nothing about the steering it does not have, nor the program's port
+    {
+        std::string odd;
+        for (const char* t : { "[boot] Steering:", "WAS check", "No Keya heartbeat", "steering by the Keya", "steering in / out", "sending to", "AgOpenGPS gets",
+                               "by the program's hello" })
+            if (w.aio.logHas(t, bootMark)) odd += (odd.empty() ? "" : " | ") + w.aio.logLine(t, bootMark);
+        tell("says-only-its-own", odd.empty() && w.aio.logHas("positions out (to 9990)", bootMark) && w.aio.logHas("positions to UDP 9990", bootMark),
+             "Its Messages say nothing about steering, a Keya search or sending to the program: its ports and its positions to UDP 9990",
+             odd.empty() ? w.aio.logLine("UDP ports", bootMark) : odd);
+        if (w.ki.act == Act::Keya)
+            tell("says-keya-not-used", w.aio.logHas("Keya motor heard on the CAN bus: not used", bootMark),
+                 "With a Keya on its CAN bus, its Messages say the motor is heard and not used", w.aio.logLine("Keya", bootMark));
+    }
 
     // its WORK input (AmpSeal pin 9): a sensor on the seed drill closes it to ground with the wheels off the ground, in work.
     // It goes at the end of each position, and the page shows it
