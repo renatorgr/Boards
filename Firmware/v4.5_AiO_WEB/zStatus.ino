@@ -38,6 +38,8 @@ static const char* dualSentence() { return outClassicNow() ? "$PAOGI" : "$GNTHS"
 static const char* imuSentence()  { return outClassicNow() ? (receiverIsDual() ? "$PAOGI" : "$PANDA") : "$INHPR"; }
 // AiO_WEB: the dual heading comes from the UM982 (HPR) or from the second F9P (RELPOSNED, zDualF9P.ino)
 static const char* dualMsg() { return dualSrc == 'F' ? "RELPOSNED" : "HPR"; }
+// Who reads the classic sentence: AgOpenGPS, or for an implement's GPS (zImplement.ino) whoever listens on UDP 9990
+static const char* classicReader() { return implementMode() ? "the program (UDP 9990)" : "AgOpenGPS"; }
 // After a line that says what goes to the program: in the simulator mode nothing goes (zHandlers.ino)
 static const char* simHeldTag() { return cfg.simMode && !implementMode() ? " (now held back: simulator mode)" : ""; }
 
@@ -327,6 +329,9 @@ FLASHMEM static void statusNoDualWhy(bool force, const char* meanwhile)   // mea
         else if (now - hprMs > 500)
             snprintf(b, sizeof(b), "[status] Dual: no dual-antenna heading - %s stopped sending %s (last one %lu ms ago)",
                      dualSrc == 'F' ? "the second F9P" : "the receiver", dualMsg(), (unsigned long)(now - hprMs));
+        else if (ggaUtcCs < 0)                      // no satellites yet: the GGA has no time, so nothing can match it (not a fault to send)
+            snprintf(b, sizeof(b), "[status] Dual: no dual-antenna heading yet - the receiver has no time (no satellites since power-on: "
+                                   "antennas, cables, a clear sky), so its %s has no position to go with", dualMsg());
         else
             snprintf(b, sizeof(b), "[status] Dual: no dual-antenna heading - %s arrives but its time (%s) does not match "
                                    "the GGA time (%s). Please send this line", dualMsg(), tH, tG);
@@ -359,10 +364,18 @@ void statusUpdate()
                 StatusLog.print(Ethernet.localIP());
                 StatusLog.print(" (web page http://");
                 StatusLog.print(Ethernet.localIP());
-                StatusLog.print("/), sending to ");
-                StatusLog.print(Eth_ipDestination);
-                StatusLog.print(":");
-                StatusLog.println(portDestination);
+                if (implementMode())               // an implement's GPS: nothing to the program's 9999; where to, zImplement.ino says
+                {
+                    StatusLog.print("/), positions to UDP ");
+                    StatusLog.println(IMPLEMENT_PORT);
+                }
+                else
+                {
+                    StatusLog.print("/), sending to ");
+                    StatusLog.print(Eth_ipDestination);
+                    StatusLog.print(":");
+                    StatusLog.println(portDestination);
+                }
             }
             else StatusLog.println("[status] Ethernet: cable unplugged / no link");
         }
@@ -474,10 +487,10 @@ void statusUpdate()
                 if (outClassicNow())
                 {
                     if (tmHeadingUsable())
-                        snprintf(m, sizeof(m), "[status] Dual: meanwhile AgOpenGPS gets the %s heading in $PAOGI (%s)", imuName(),
+                        snprintf(m, sizeof(m), "[status] Dual: meanwhile %s gets the %s heading in $PAOGI (%s)", classicReader(), imuName(),
                                  offsetFrom == 'C' ? "aligned to the GPS course" : "aligned to the dual heading, corrected by the GPS course");
                     else
-                        snprintf(m, sizeof(m), "[status] Dual: meanwhile AgOpenGPS gets the GPS course in $PAOGI while moving (%s %s)", imuName(),
+                        snprintf(m, sizeof(m), "[status] Dual: meanwhile %s gets the GPS course in $PAOGI while moving (%s %s)", classicReader(), imuName(),
                                  !epochTmOk ? "lost" : !yawSignLocked ? "turning direction not known yet - set it on the Settings page or drive a few curves"
                                                                       : "not aligned yet - drive straight above 3 km/h");
                 }
@@ -489,15 +502,15 @@ void statusUpdate()
             {
                 if (receiverIsDual() && dualSrc == 'F')
                     StatusLog.line("[status] Dual: the second F9P stopped sending RELPOSNED, %s gets the %s heading (%s) - check the second F9P (UBX-NAV-RELPOSNED on UART1, 460800)",
-                                   outClassicNow() ? "AgOpenGPS" : "AgOpenWeb", imuName(), outClassicNow() ? "$PAOGI" : imuSentence());
+                                   outClassicNow() ? classicReader() : "AgOpenWeb", imuName(), outClassicNow() ? "$PAOGI" : imuSentence());
                 else if (!outClassicNow())
                     StatusLog.line("[status] Single antenna: no HPR from the receiver (%s, or HPR off), AgOpenWeb uses the %s heading (%s) - set Dual GPS off%s",
                                    rxShortName("F9P / X20P"), imuName(), imuSentence(), simHeldTag());
                 else if (receiverIsDual())
-                    StatusLog.line("[status] Dual: the UM982 stopped sending HPR, AgOpenGPS gets the %s heading ($PAOGI) - check the UM982 output (GPHPR 0.1)", imuName());
+                    StatusLog.line("[status] Dual: the UM982 stopped sending HPR, %s gets the %s heading ($PAOGI) - check the UM982 output (GPHPR 0.1)", classicReader(), imuName());
                 else
-                    StatusLog.line("[status] Single antenna: no HPR from the receiver (%s), sending $PANDA with the %s heading - set the AgOpenGPS heading source to Fix%s",
-                                   rxShortName("F9P / X20P"), imuName(), simHeldTag());
+                    StatusLog.line("[status] Single antenna: no HPR from the receiver (%s), sending $PANDA with the %s heading%s%s",
+                                   rxShortName("F9P / X20P"), imuName(), implementMode() ? "" : " - set the AgOpenGPS heading source to Fix", simHeldTag());
                 if (dualSrc != 'F' && hprRawMs != 0 && now - hprRawMs < RECEIVER_SEEN_MS)
                 {
                     // HPR lines ARE coming in, but none reached HPR_Handler: the parser rejects them

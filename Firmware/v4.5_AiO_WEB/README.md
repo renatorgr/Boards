@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 30 Nov 2026 | [Left / right balance](#left--right-balance) from AgOpenWeb (PGN 251). AutoSteer press kept until read ([WiFi bridge](#wifi-bridge)). [Implement mode](#implement-mode): the WORK input ends each position, `W1` / `W0`. Not compiled here. |
+| 30 Nov 2026 | [Left / right balance](#left--right-balance) (PGN 251). AutoSteer press kept until read ([WiFi bridge](#wifi-bridge)). [Implement mode](#implement-mode): WORK input `W1` / `W0`; Messages without steering lines, no Keya wait. Not compiled here. |
 | 27 Nov 2026 | The TM171's quality (QoS, 0 to 5) on the IMU card and tab ([IMU](#imu-tm171-or-bno085)). [Implement mode](#implement-mode): a spare module as a seed drill's GPS, to UDP 9990, never steers; role kept through a power cut; no steering cards on its page. Not compiled here. |
 | 26 Nov 2026 | After a WAS jump, a gentle [test push](#test-push-after-a-jump): autosteer steers on only if the wheel angle follows it. A green dot on the Firmware button when [a newer firmware is on GitHub](#new-versions-from-github). Not compiled here. |
 | 24 Nov 2026 | When the program asks to steer and two things block, its screen shows the fault still there (a silent Keya), not the one that is over (`WAS in range again`) ([Bench and messages](#bench-and-messages)). Not compiled here. |
@@ -1064,6 +1064,15 @@ As an implement's GPS the module:
   the one setting of it that still works). No warning about the WAS, the ADS1115 or the Simulator setting. What is not
   shown is not sent by a Save there, so it keeps the value it had, and back in the Tractor role it is all as before. Only
   **Restore defaults** puts it back to the defaults too (the question says so first).
+
+**Its Messages say only what it does.** In this role the start-up lines leave out the steering the module does not have:
+no *Steering: minimum ...* line, no WAS check line, and the output line reads *one $PAOGI / $PANDA per fix (implement mode:
+the operating mode is not used)*. The ports line reads *5120 positions out (to 9990), 2233 NTRIP in, 8888 the program's
+hello and subnet in, 9999 machine module in*, and *Ethernet: link up* ends in *positions to UDP 9990*, not in the program's
+9999, and a Save on its page is told without the operating mode and the WAS check. The module does not wait 2 s for a Keya's heartbeat at start-up (no motor to choose), so it is ready 2 s sooner; a
+Keya on its CAN bus is told once as *heard, not used*. Lines about the heading name *the program (UDP 9990)* as the reader,
+not AgOpenGPS. In both roles, a dual receiver with no satellites since power-on (no antenna on a bench) says so, where it
+said that the heading's time does not match the GGA's and asked to send the line.
 
 The role has its own place in the EEPROM (two records at 240 and 248, written in turn): **Restore defaults** does not
 change it, and an empty or damaged place reads as Tractor (a new board is always a tractor's module). A save cut short by

@@ -738,13 +738,18 @@ static void apiSettingsPost(Client& c, const char* body)
         if (!cfg.wdtOff) wdtStart();
         else if (wdtRunning) StatusLog.line("[web] Watchdog switched off: it stops at the next start of the Teensy");
     }
-    StatusLog.line("[web] settings saved: output %s%s, float heading %s, epoch wait %u ms, IMU roll/pitch swap %s, yaw %s, GPS2 port %s, WAS check %s, watchdog %s",
-                   cfg.outputMode == OUT_AUTO ? "automatic" : cfg.outputMode == OUT_CLASSIC ? "classic" : "standard",
-                   cfg.outputMode == OUT_AUTO ? (outClassicNow() ? " (now classic)" : " (now standard, AgOpenWeb)") :
-                   cfg.outputMode == OUT_CLASSIC ? " ($PAOGI with UM982, $PANDA with F9P / X20P)" : "",
-                   cfg.hprAcceptFloat ? "yes" : "no", cfg.epochWaitMs, cfg.tm171SwapRollPitch ? "yes" : "no",
-                   cfg.tm171YawSign == 0 ? "auto" : cfg.tm171YawSign > 0 ? "+1" : "-1", gps2Name(),
-                   cfg.wasCheckOff ? "OFF" : "on", cfg.wdtOff ? "off" : "on");
+    if (implementMode())                 // an implement's GPS: no operating mode and no WAS check (its page does not show them)
+        StatusLog.line("[web] settings saved: float heading %s, epoch wait %u ms, IMU roll/pitch swap %s, yaw %s, GPS2 port %s, watchdog %s",
+                       cfg.hprAcceptFloat ? "yes" : "no", cfg.epochWaitMs, cfg.tm171SwapRollPitch ? "yes" : "no",
+                       cfg.tm171YawSign == 0 ? "auto" : cfg.tm171YawSign > 0 ? "+1" : "-1", gps2Name(), cfg.wdtOff ? "off" : "on");
+    else
+        StatusLog.line("[web] settings saved: output %s%s, float heading %s, epoch wait %u ms, IMU roll/pitch swap %s, yaw %s, GPS2 port %s, WAS check %s, watchdog %s",
+                       cfg.outputMode == OUT_AUTO ? "automatic" : cfg.outputMode == OUT_CLASSIC ? "classic" : "standard",
+                       cfg.outputMode == OUT_AUTO ? (outClassicNow() ? " (now classic)" : " (now standard, AgOpenWeb)") :
+                       cfg.outputMode == OUT_CLASSIC ? " ($PAOGI with UM982, $PANDA with F9P / X20P)" : "",
+                       cfg.hprAcceptFloat ? "yes" : "no", cfg.epochWaitMs, cfg.tm171SwapRollPitch ? "yes" : "no",
+                       cfg.tm171YawSign == 0 ? "auto" : cfg.tm171YawSign > 0 ? "+1" : "-1", gps2Name(),
+                       cfg.wasCheckOff ? "OFF" : "on", cfg.wdtOff ? "off" : "on");
     if (umChanged)
         StatusLog.line(cfg.umSingle ? "[web] UM982 with one antenna: no dual-antenna heading on the page, AgOpenGPS settings ConfigUM982S.txt"
                                     : "[web] UM982 with two antennas: AgOpenGPS settings ConfigUM982D.txt");

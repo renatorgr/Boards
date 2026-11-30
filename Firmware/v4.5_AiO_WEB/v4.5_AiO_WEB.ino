@@ -226,16 +226,24 @@ void setup()
 #endif
     bootReport();                       // power on / restart / watchdog / crash (zSafety.ino)
     settingsLoad();                     // web page settings from the EEPROM (defaults if none)
-    StatusLog.line("[boot] Settings %s: output %s%s, GPS2 port %s",
-                   cfgFromEeprom ? "from the EEPROM" : "at defaults (nothing saved yet)",
-                   cfg.outputMode == OUT_AUTO ? "automatic (by the program's hello; classic until then)" :
-                   cfg.outputMode == OUT_CLASSIC ? "classic $PAOGI/$PANDA" : "standard set",
-                   settingsAutoSetNow ? " (set to automatic by this version, once; can be changed on the web page)" : "",
-                   gps2Name());
-    StatusLog.line("[boot] Steering: minimum %u.%u km/h, maximum %u km/h, soft start %u ms (0 = off), current kickout delay %u ms, loop %u Hz",
-                   cfg.steerMinKmhX10 / 10, cfg.steerMinKmhX10 % 10, cfg.steerMaxKmh,
-                   (unsigned)cfg.softStartX10ms * 10, (unsigned)cfg.currentKickX10ms * 10, cfg.steerLoop100 ? 100u : 40u);
-    if (cfg.wasCheckOff) StatusLog.line("[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer");
+    // An implement's GPS (zImplement.ino) says only what it does: its one sentence per fix whatever the operating mode
+    // says, and nothing about the steering it does not have (its settings, the WAS check, the Keya search below).
+    if (implementMode())
+        StatusLog.line("[boot] Settings %s: output one $PAOGI / $PANDA per fix (implement mode: the operating mode is not used), GPS2 port %s",
+                       cfgFromEeprom ? "from the EEPROM" : "at defaults (nothing saved yet)", gps2Name());
+    else
+    {
+        StatusLog.line("[boot] Settings %s: output %s%s, GPS2 port %s",
+                       cfgFromEeprom ? "from the EEPROM" : "at defaults (nothing saved yet)",
+                       cfg.outputMode == OUT_AUTO ? "automatic (by the program's hello; classic until then)" :
+                       cfg.outputMode == OUT_CLASSIC ? "classic $PAOGI/$PANDA" : "standard set",
+                       settingsAutoSetNow ? " (set to automatic by this version, once; can be changed on the web page)" : "",
+                       gps2Name());
+        StatusLog.line("[boot] Steering: minimum %u.%u km/h, maximum %u km/h, soft start %u ms (0 = off), current kickout delay %u ms, loop %u Hz",
+                       cfg.steerMinKmhX10 / 10, cfg.steerMinKmhX10 % 10, cfg.steerMaxKmh,
+                       (unsigned)cfg.softStartX10ms * 10, (unsigned)cfg.currentKickX10ms * 10, cfg.steerLoop100 ? 100u : 40u);
+        if (cfg.wasCheckOff) StatusLog.line("[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer");
+    }
     if (cfg.simMode && implementMode())
         StatusLog.line("[boot] Simulator mode is on, but not used: an implement's GPS sends its positions to UDP %u", IMPLEMENT_PORT);
     else if (cfg.simMode) StatusLog.line("[boot] Simulator mode ON (for the program's simulator only): GPS data is not sent to the program");
@@ -265,6 +273,8 @@ void setup()
     // Auto-detect Keya motor by listening for its CAN heartbeat (ID 0x07000001).
     // Listen for 2 seconds - Keya heartbeats every 20ms so plenty of time.
     // If no heartbeat seen, assume hydraulic via Cytron.
+    // An implement's GPS has no steering to choose a motor for: it does not wait (its positions start 2 s sooner).
+    if (!implementMode())
     {
         uint32_t detectStart = millis();
         while (millis() - detectStart < 2000)
@@ -281,7 +291,7 @@ void setup()
             if (isKeya) break;
         }
     }
-    if (!isKeya)
+    if (!isKeya && !implementMode())
         StatusLog.line("[boot] No Keya heartbeat: steering by the valve / motor driver set in the program (Cytron, IBT2, Danfoss); a Keya found later will be used");
 
     gnssFlushAfterSetup();   // drop the stale GPS data that piled up while setup() was blocking
