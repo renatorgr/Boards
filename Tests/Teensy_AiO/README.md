@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Dec 2026 | `careful-implement-gps`: Restore defaults and a Keya's fault on an implement's GPS, no steering lines in its Messages ([The users](#the-users)). 71 scenarios, about 1300 checks. |
+| 2 Dec 2026 | `careful-implement-gps`: Restore defaults and a Keya's fault on an implement's GPS, no steering lines in its Messages; `careful-side-min-soft-start` ([The users](#the-users)). 72 scenarios, about 1300 checks. |
 | 30 Nov 2026 | `careful-side-balance`, `careful-side-min-to-move`: left / right balance. `wifi-bridge-engage-glued` (lost presses; fixed). `careful-implement-gps`: the WORK input, Messages with no steering lines ([The users](#the-users)). 71 scenarios, about 1300 checks. |
 | 27 Nov 2026 | Implement mode: `careful-implement-gps` (never steers, nothing to UDP 9999, its sentences to UDP 9990), `implement-on-tractor-module`, `power-cut-role-save` ([The users](#the-users)). 67 scenarios, about 1162 checks. |
 | 26 Nov 2026 | `was-unplugged-reengage`: after a WAS jump, the next engage starts with a short test push (paused below the minimum speed), off again with the plug out, steering on once it is back ([The users](#the-users)). 64 scenarios, about 1072 checks. |
@@ -174,6 +174,8 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - `careful-side-min-to-move`: a valve that needs more PWM to start to the left (PGN 251 byte 11, -10), the wheels held still.
   - Half a degree off, both sides get the same PWM without it; with it the left gets 10 more and the right the same.
   - Far off, the PWM is never above the Max Limit.
+- `careful-side-min-soft-start`: the same valve with a 1 s soft start: the output rises from the left side's own Min To Move
+  (2 Dec 2026, a Sourcery review: it rose from the setting's, 25 where the left side needs 35).
 
 **Never set up**
 

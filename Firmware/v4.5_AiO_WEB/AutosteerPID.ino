@@ -23,7 +23,8 @@ void steerRampReset()
     rampLast = 0;
 }
 
-static int16_t steerRamp(int16_t pwm)
+// sideLo: the Min To Move of the side driven to (steerSideMin), the least the ramp gives
+static int16_t steerRamp(int16_t pwm, int16_t sideLo)
 {
     const uint32_t startMs = (uint32_t)cfg.softStartX10ms * 10;
     if (startMs == 0) { rampMode = 3; rampLast = pwm; return pwm; }
@@ -43,8 +44,9 @@ static int16_t steerRamp(int16_t pwm)
     const uint32_t el  = now - rampMs;
     if (el >= dur) { rampMode = 3; return pwm; }
     int16_t out = (int16_t)((float)pwm * (float)el / (float)dur);
-    // keep at least minPWM, so the valve / motor moves at all during the ramp
-    const int16_t floorPwm = abs(pwm) < lo ? abs(pwm) : lo;
+    // keep at least that side's Min To Move, so the valve / motor moves at all during the ramp (a side with an extra
+    // Min To Move was held under it, at the setting's, for the start of the ramp)
+    const int16_t floorPwm = abs(pwm) < sideLo ? abs(pwm) : sideLo;
     if (pwm != 0 && abs(out) < floorPwm) out = pwm > 0 ? floorPwm : -floorPwm;
     return out;
 }
@@ -150,7 +152,7 @@ void calcSteeringPID(void)
         pwmDrive = toRight ? -mag : mag;
     }
 
-    pwmDrive = steerRamp(pwmDrive);    // AiO_WEB: soft start (off by default)
+    pwmDrive = steerRamp(pwmDrive, sideMin);    // AiO_WEB: soft start (off by default)
     // AiO_WEB: after a WAS jump, the first push is a short test the wheel angle must follow (zSafety.ino)
     pwmDrive = wasTestPush(pwmDrive, steerAngleActual, steerAngleSetPoint);
     pwmAsk = pwmDrive;                 // AiO_WEB: before the direction and the Danfoss scale (zSafety.ino steerStuckCheck)

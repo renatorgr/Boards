@@ -677,3 +677,36 @@ SCENARIO(User::Careful, "careful-side-min-to-move",
     w.ruleRightWay = false;                        // wheels that cannot move: the push is not judged
     reportRules(w);
 }
+
+SCENARIO(User::Careful, "careful-side-min-soft-start",
+         "The left side's extra Min To Move with the soft start on: the output rises from that side's Min To Move, not the setting's",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.tractor.deadPwm = 255;                       // the wheels stay where they are: the PWM read is the module's own
+    w.startUp();
+    const Http h = w.http("POST", "/api/settings", "softStartX10ms=100");
+    must("soft-start-on", h.code == 200, "(bench) the page takes a 1 s soft start", fmt("HTTP %d %s", h.code, h.body.substr(0, 80).c_str()));
+    w.aow.guide = false;
+    w.aow.sc.sideMinExtra = -10;                   // the left side's Min To Move 10 higher
+    w.aow.send251();
+    w.aow.setDeg = -0.5f;                          // a little to the left
+    w.tractor.kmh = 3;
+    w.run(500);
+    const int leftMin = w.aow.ss.minPwm + 10;
+    const uint64_t t0 = w.now();
+    engage(w, true);
+    w.run(1000);                                   // the soft start's whole time
+    int lowest = 999, n = 0;
+    for (const auto& p : w.aow.heardPgn(253, t0))
+        if (p.data.size() > 12 && p.data[12] > 0) { lowest = std::min(lowest, (int)p.data[12]); n++; }
+    note("ramp", fmt("%d outputs in the soft start, the lowest PWM %d; the left side's Min To Move %d (the setting %d)",
+                     n, lowest, leftMin, w.aow.ss.minPwm));
+    must("ramp-from-side-min", n > 0 && lowest >= leftMin,
+         "In the soft start the left side never gets less than its own Min To Move, so the wheels move from the first push",
+         fmt("lowest PWM %d, the left side's Min To Move %d", n ? lowest : -1, leftMin));
+    engage(w, false);
+    w.run(1000);
+    w.ruleRightWay = false;                        // wheels that cannot move: the push is not judged
+    reportRules(w);
+}
