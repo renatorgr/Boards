@@ -287,7 +287,19 @@ function say(el,cls,text){const s=document.createElement('span');s.className=cls
 function bit(h,i){const k=h.length-1-(i>>2);return k>=0&&(parseInt(h[k],16)>>(i&3)&1)===1}
 // the sections of a hex mask as a short list: "7-8", "2, 9-12"
 function secList(h){const r=[];for(let i=0;i<64;i++)if(bit(h,i)){let j=i;while(j<63&&bit(h,j+1))j++;r.push(j>i?(i+1)+'-'+(j+1):''+(i+1));i=j}return r.join(', ')}
-const pw=()=>askText('Password of the own Wi-Fi network');   // a Promise: await it
+// the own network's password, typed once: every box that asks for it (Save on the Settings tab, Restart module, Install) and
+// the Network settings field (Module tab) offer it again. Kept while this browser tab stays open, also when the page is opened
+// again in it (a reload, a web card closed and opened); forgotten when the module refuses it
+const PW_KEY='seederPw';
+let pwKeep='';try{pwKeep=sessionStorage.getItem(PW_KEY)||''}catch(e){}
+function pwSet(p){pwKeep=p||'';if($('pwW').value!==pwKeep)$('pwW').value=pwKeep;
+  try{if(pwKeep)sessionStorage.setItem(PW_KEY,pwKeep);else sessionStorage.removeItem(PW_KEY)}catch(e){}}
+$('pwW').value=pwKeep;$('pwW').addEventListener('input',()=>pwSet($('pwW').value));
+// the box with the password field, filled with the one kept: answers the password, or null for Cancel
+async function pwAsk(o){
+  if(!await askShow(Object.assign({input:true,pw:pwKeep,pwLabel:'Password of the own Wi-Fi network'},o)))return null;
+  pwSet($('askIn').value);return pwKeep}
+const pw=()=>pwAsk({text:'Password of the own Wi-Fi network',pwLabel:''});   // a Promise: await it
 function cells(id,n,from){let h='';for(let i=0;i<n;i++)h+='<span id="'+id+(from+i)+'">'+(from+i+1)+'</span>';return h}
 let nSecs=0,nRelays=0;
 function ago(s){return s<0?'never':s===0?'now':s+' s ago'}
@@ -364,6 +376,7 @@ async function post(url,fields,msgId,pass){
   const body=new URLSearchParams(Object.assign({pw:p},fields));
   const m=$(msgId);m.textContent='…';
   try{const r=await fetch(url,{method:'POST',body});const d=await r.json();
+    if(r.status===403)pwSet('');   // the module refused the password: the boxes ask for it again
     // saved: the fields show what the module kept, before "done" (a restart: once it is back)
     if(d.ok&&d.restart)settingsLoaded=false;
     else if(d.ok)try{await loadSettings()}catch(e){}
@@ -376,7 +389,9 @@ async function saveWifi(){const m=$('msgWifi');
   if($('apPass').value&&$('apPass').value.length<8){m.innerHTML='<span class="bad">The password must have 8 characters or more.</span>';return}
   if(!$('pwW').value){m.innerHTML='<span class="bad">Type the password of the own Wi-Fi network.</span>';$('pwW').focus();return}
   if(!await ask('Save and restart the module? Its Wi-Fi goes off for a few seconds and every section closes.'))return;
-  post('/api/wifi',{apSsid:$('apSsid').value,apPass:$('apPass').value,staOn:$('staOn').checked?'1':'0',staSsid:$('staSsid').value,staPass:$('staPass').value,host:$('host').value,subnet:$('subnetIn').value.trim(),ipLast:$('ipLast').value},'msgWifi',$('pwW').value)}
+  const np=$('apPass').value;   // a new own-network password: the one kept from now on
+  const d=await post('/api/wifi',{apSsid:$('apSsid').value,apPass:$('apPass').value,staOn:$('staOn').checked?'1':'0',staSsid:$('staSsid').value,staPass:$('staPass').value,host:$('host').value,subnet:$('subnetIn').value.trim(),ipLast:$('ipLast').value},'msgWifi',$('pwW').value);
+  if(d&&d.ok&&np)pwSet(np)}
 // Enter in the Save card's password saves, as its button does (the box is not in a form, so on its own it did nothing);
 // an empty box or a held key does nothing
 $('pwW').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();if(!e.repeat&&$('pwW').value)saveWifi()};
@@ -413,7 +428,7 @@ async function report(){
   m.className='note ok';m.textContent='Downloaded: '+name;b.disabled=false;
 }
 // ---- the firmware: the one on GitHub, or a chosen .bin; both are checked here before they are sent, and every installation
-// is confirmed in one box (fwAsk) that shows what is in the file, compared with what runs now, and asks the own network's password.
+// is confirmed in one box (pwAsk) that shows what is in the file, compared with what runs now, and asks the own network's password.
 // What a .bin is: an ESP32 program (first byte 0xE9, chip 0 = the plain ESP32 of both boards) and, from the text every
 // build carries (the start of its /api/status answer, zNet.ino), which program, version, board and build.
 async function binInfo(blob,name){
@@ -438,14 +453,13 @@ async function updateCheck(p){
   try{const r=await fetch('/api/update-check',{method:'POST',body:new URLSearchParams({pw:p}),signal:ac.signal});
     let j={};try{j=await r.json()}catch(e){}
     if(r.ok&&j.ok)return null;
-    if(r.status===403)return {text:'Wrong password: nothing was sent. Type it again.',forget:()=>{pwKeep=''}};
+    if(r.status===403)return {text:'Wrong password: nothing was sent. Type it again.',forget:()=>{pwSet('')}};
     const w=j.error||('error '+r.status);return {text:w.charAt(0).toUpperCase()+w.slice(1)+'. Nothing was sent.'}}
   catch(e){return {text:'No answer from the module: nothing was sent. Try again.'}}
   finally{clearTimeout(t)}}
 function infoText(i){return i.fw+' '+verText(i.ver,i.built)+(i.board?' for the '+i.board:'')}
 function progMsg(t,c){const m=$('msgProg');m.className='msg'+(c?' '+c:'');m.textContent=t}
-// pwKeep: the password typed in the box, offered again while this page stays open (forgotten when the module refuses it)
-let busy=false,waitBoot=false,upBefore=0,fwNow=null,pwKeep='';
+let busy=false,waitBoot=false,upBefore=0,fwNow=null;
 // what the module runs; after an installation, the restart is seen when it is up again for less time than before
 function running(d){
   const k=d.fw+' '+d.ver+' '+d.built+' '+d.board,was=fwNow&&fwNow.key;
@@ -463,11 +477,6 @@ function fwButtons(){
 // newer, the same or older than the firmware running now
 function cmpNow(ver,built){return fwNow?(ver&&fwNow.ver?verCmp(ver,fwNow.ver):0)||builtCmp(built,fwNow.built):NaN}
 function verdict(c){return c>0?['✓ Newer than the one installed.','ok']:c===0?['The same as the one installed.','']:c<0?['Older than the one installed.','warn']:null}
-// the one confirmation box of this tab, with the own network's password: answers the password, or null for Cancel
-async function fwAsk(o){
-  if(!await askShow(Object.assign({input:true,pw:pwKeep,pwLabel:'Password of the own Wi-Fi network'},o)))return null;
-  pwKeep=$('askIn').value;return pwKeep;
-}
 // Install from a file: the file is read as soon as it is chosen, and the box says what it is
 async function binChosen(){
   const inp=$('bin'),f=inp.files[0];inp.value='';   // choosing the same file again is a new choice
@@ -478,7 +487,7 @@ async function binChosen(){
   if(i.error){
     if(await askShow({title:'This file cannot be installed',rows:[['File',file]],verdict:['✗ '+i.error,'bad'],okText:'Choose another file',noText:'Close'}))inp.click();
     return}
-  const p=await fwAsk({title:'Install this file?',rows:[['File',file],['Inside',infoText(i)],['Runs now',infoText(fwNow)]],
+  const p=await pwAsk({title:'Install this file?',rows:[['File',file],['Inside',infoText(i)],['Runs now',infoText(fwNow)]],
     verdict:verdict(cmpNow(i.ver,i.built)),text:'Every section closes during the update.',okText:'Install',check:updateCheck});
   if(p===null)return;
   busy=true;fwButtons();const g=$('prog');g.hidden=false;g.value=0;
@@ -493,17 +502,16 @@ function sendBin(blob,name,pass,p0){
   const fail=t=>{busy=false;g.hidden=true;progMsg(t,'bad');fwButtons()};
   x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
     if(x.status===200&&j.ok){g.value=100;waitBoot=true;progMsg('Installed. The module is restarting…','warn')}
-    else{if(x.status===403)pwKeep='';fail('Not installed: '+(j.error||('error '+x.status))+'. The current firmware keeps running.')}};
+    else{if(x.status===403)pwSet('');fail('Not installed: '+(j.error||('error '+x.status))+'. The current firmware keeps running.')}};
   x.onerror=()=>fail('The connection failed. The current firmware keeps running.');
   x.send(fd);
 }
 // Restart module: the same box, with the password
 async function restartModule(){
   if(busy)return;
-  const p=await fwAsk({title:'Restart the module?',text:'Every section closes for a few seconds.',okText:'Restart'});
+  const p=await pwAsk({title:'Restart the module?',text:'Every section closes for a few seconds.',okText:'Restart'});
   if(p===null)return;
-  const d=await post('/api/restart',{},'msgProg',p);
-  if(d&&!d.ok&&/password/.test(d.error||''))pwKeep='';
+  post('/api/restart',{},'msgProg',p);
 }
 
 // ---- a newer firmware on GitHub (renatorgr/Boards, Seeder/Seeder_ESP32/Seeder_ESP32.ino.bin). firmware.json, written
@@ -553,7 +561,7 @@ function renderGh(){
 async function ghInstall(){
   if(!ghNewer()||busy)return;
   const name=gh.file.split('/').pop(),want=gh.size||0;
-  const pass=await fwAsk({title:'Install from GitHub?',rows:[['On GitHub',fwNow.fw+' '+verText(gh.version,gh.built)],['Runs now',infoText(fwNow)]],
+  const pass=await pwAsk({title:'Install from GitHub?',rows:[['On GitHub',fwNow.fw+' '+verText(gh.version,gh.built)],['Runs now',infoText(fwNow)]],
     verdict:verdict(ghCmp()),text:'Every section closes during the update.',okText:'Install',check:updateCheck});
   if(pass===null)return;
   busy=true;fwButtons();const g=$('prog');g.hidden=false;g.value=0;
