@@ -940,7 +940,10 @@ async function teensy(browser, port, q, name) {
   const kept = await pg.evaluate(() => { const f = document.getElementById("fs");
    return [f.steerMaxKmh.value, f.wasCheckOn.checked, f.simMode.checked, f.querySelector("input[name=outputMode]:checked").value].join(" "); });
   if (kept !== "25 true false 2") fail.push(what + ": a save changed settings that are not shown (maximum speed, WAS check, simulator, operating mode: " + kept + ")");
-  // Restore defaults resets those too, and says so
+  // Restore defaults resets those too, and says so. Changed by another client first (the page does not send them), so the
+  // defaults change them back: the Messages still say nothing of the WAS check, the simulator mode or the steering
+  await pg.evaluate(() => fetch("/api/settings", {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"},
+   body: "steerMaxKmh=10&wasCheckOff=1&simMode=1"}));
   await pg.click("#defaults");
   await expectSoon(pg, what, "#setMsg", /^Saved\.$/);
   await askedSays(pg, what, /steering settings, not shown on an implement's GPS, go back to their defaults too/);
@@ -964,7 +967,7 @@ async function teensy(browser, port, q, name) {
    fail.push(what + ": the Messages speak of the program's standard sentences");
   // ... and since that restart nothing about the steering it does not have, a Keya search or sending to the program's port
   const since = (await pg.locator("#log").textContent()).split("Start: restart by software").pop();
-  const odd = since.match(/\[boot\] Steering:|\[boot\] WAS check|settings saved: output|WAS check (on|OFF), watchdog|No Keya heartbeat|steering in \/ out|sending to |by the program's hello/);
+  const odd = since.match(/\[boot\] Steering:|\[boot\] WAS check|settings saved: output|WAS check (on|OFF), watchdog|No Keya heartbeat|steering in \/ out|sending to |by the program's hello|\[web\] (Steering:|WAS check|Simulator mode)/);
   if (odd) fail.push(what + ": the Messages of an implement's GPS speak of «" + odd[0] + "»");
   if (!/UDP ports 5120 positions out \(to 9990\)/.test(since) || !/link up, module IP 192\.168\.5\.130 .*, positions to UDP 9990/.test(since))
    fail.push(what + ": the Messages do not say its ports and its positions to UDP 9990");

@@ -427,8 +427,30 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
              "Its Messages say nothing about steering, a Keya search or sending to the program: its ports and its positions to UDP 9990",
              odd.empty() ? w.aio.logLine("UDP ports", bootMark) : odd);
         if (w.ki.act == Act::Keya)
+        {
             tell("says-keya-not-used", w.aio.logHas("Keya motor heard on the CAN bus: not used", bootMark),
                  "With a Keya on its CAN bus, its Messages say the motor is heard and not used", w.aio.logLine("Keya", bootMark));
+            // the motor it does not use reports a fault: not an autosteer stop of an implement's GPS
+            const size_t faultMark = w.aio.logMark();
+            w.keya.faults = 1 << 6;                // byte 7 bit 6: over current
+            w.run(500);
+            w.keya.faults = 0;
+            w.run(500);
+            tell("keya-fault-not-told", !w.aio.logHas("Keya motor fault", faultMark) && !w.aio.logHas("autosteer off", faultMark),
+                 "A fault of the Keya it does not use is not told as an autosteer stop", w.aio.logLine("Keya", faultMark));
+        }
+        // its page's Restore defaults also resets the steering settings it does not show (another client changed them first):
+        // its Messages say nothing of the WAS check, the simulator mode or the steering
+        const size_t defMark = w.aio.logMark();
+        w.http("POST", "/api/settings", "steerMaxKmh=10&wasCheckOff=1&simMode=1");
+        Http d = w.http("POST", "/api/settings", "defaults=1");
+        w.run(500);                                // its Messages written out
+        std::string said;
+        for (const char* t : { "[web] Steering:", "[web] WAS check", "[web] Simulator mode" })
+            if (w.aio.logHas(t, defMark)) said += (said.empty() ? "" : " | ") + w.aio.logLine(t, defMark);
+        tell("defaults-say-only-its-own", d.code == 200 && said.empty() && w.aio.logHas("settings saved", defMark),
+             "Restore defaults says nothing of the WAS check, the simulator mode or the steering it does not have",
+             said.empty() ? w.aio.logLine("settings saved", defMark) : said);
     }
 
     // its WORK input (AmpSeal pin 9): a sensor on the seed drill closes it to ground with the wheels off the ground, in work.
