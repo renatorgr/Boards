@@ -7,7 +7,7 @@ Each section is one linear actuator, switched by a 12 V DPDT relay. Two boards:
 - the **[Relay24_ESP32](../../Relay24_ESP32)** board of this repository (the default): an ESP32 DevKitC on a board with 24 DPDT relays and a network socket, the actuators wired straight to it
 - a **KinCony KC868-A32** (ESP32, 32 relays, network socket), each relay switching an external DPDT relay
 
-Version 0.2.17, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
+Version 0.2.19, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 2 Dec 2026 | **0.2.19**: the own network's password is typed once: every box that asks for it and the *Network settings* field offer it again, also when the page is opened again in the same browser tab, as on the sprayer page ([The web page](#the-web-page)). |
 | 24 Nov 2026 | **0.2.18**: an install asks the module for the password before the file is downloaded or sent: a wrong one is said at once in the box, which stays open to type it again ([The web page](#the-web-page)). |
 | 23 Nov 2026 | **0.2.17**: the page's [dot at the top](#the-dot-at-the-top) has three colours, as on the sprayer, Teensy and XIAO pages: green = program talking, orange = module answers but the program is silent, red = no answer. |
 | 22 Nov 2026 | **0.2.15**, **0.2.16**: on a tractor with no router the module joins the Wi-Fi of the AiO board's XIAO and works through its WiFi bridge, with the subnet it has (192.168.5) ([No router on the tractor](#no-router-on-the-tractor)). |
@@ -101,13 +102,19 @@ It has four tabs, as the sprayer page:
 Each install and the restart are confirmed in one box:
 
 - what the file holds against what runs now
-- the own network's password (offered again while the page stays open). For an install it is checked with the module **before** the file is downloaded or sent: a wrong one is said at once under the field (*Wrong password: nothing was sent*), and the box stays open to type it again.
+- the own network's password. For an install it is checked with the module **before** the file is downloaded or sent: a wrong one is said at once under the field (*Wrong password: nothing was sent*), and the box stays open to type it again.
 
 Every question the page asks (save and restart, install a program, the password) opens in a box of the page itself, not a browser pop-up. Inside an AgOpenWeb web card the browser's pop-ups show nothing, so those buttons did nothing there.
 
 - Enter is its OK, but not in an empty password field.
 - A held Enter answers nothing: the key that pressed a button cannot also confirm it.
 - Enter in the password at the end of *Network settings* saves, as its button does.
+
+The own network's password is typed once, as on the sprayer page:
+
+- every box that asks for it (*Save* on the Settings tab, *Restart module*, an install) and the field at the end of *Network settings* offer it again;
+- while the browser tab stays open, also after a reload or a web card closed and opened again;
+- it is forgotten when the module refuses it, and a new one saved in *Network settings* takes its place.
 
 The tabs at the top are 44 px high, with the same 8 px corners as that box's buttons: a size a finger hits on the cab's screen.
 
@@ -179,7 +186,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.17` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.19` and `ready`.
 
 ### Later program updates
 
@@ -396,6 +403,7 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
 
 ## Notes
 
+- **0.2.19**: only the page. The own network's password is kept in the browser tab (sessionStorage, key `seederPw`) and offered in every box and in *Network settings*, as on the sprayer page since its 0.10.9 ([The web page](#the-web-page)). Also: after a restart the page reads the module's settings again when its first try fell while the module was going down (they stayed unread until the page was opened again).
 - **0.2.17**: only the page. Its [dot at the top](#the-dot-at-the-top) is orange when the module answers but the program is silent (it was red, as with no answer), as on the sprayer, Teensy and XIAO pages.
 - **0.2.16**: only words on the page. On the XIAO's WiFi the subnet stays as it is (192.168.5), since the XIAO's network takes the AiO module's numbers with its bridge on.
 - **0.2.15**: a tractor with no router ([No router on the tractor](#no-router-on-the-tractor)).
