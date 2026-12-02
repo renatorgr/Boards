@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Dec 2026 | [Implement mode](#implement-mode): Restore defaults and a Keya's fault say nothing of steering; a GGA with no time is told as such. The AutoSteer press note says 40 or 100 Hz ([WiFi bridge](#wifi-bridge)). Not compiled here. |
+| 2 Dec 2026 | [Implement mode](#implement-mode): Restore defaults, a Keya's fault and a GGA with no time told right. Press note 40 or 100 Hz ([WiFi bridge](#wifi-bridge)). [Soft start](#soft-start) from a side's own Min To Move. Not compiled here. |
 | 30 Nov 2026 | [Left / right balance](#left--right-balance) (PGN 251). AutoSteer press kept until read ([WiFi bridge](#wifi-bridge)). [Implement mode](#implement-mode): WORK input `W1` / `W0`; Messages without steering lines, no Keya wait. Not compiled here. |
 | 27 Nov 2026 | The TM171's quality (QoS, 0 to 5) on the IMU card and tab ([IMU](#imu-tm171-or-bno085)). [Implement mode](#implement-mode): a spare module as a seed drill's GPS, to UDP 9990, never steers; role kept through a power cut; no steering cards on its page. Not compiled here. |
 | 26 Nov 2026 | After a WAS jump, a gentle [test push](#test-push-after-a-jump): autosteer steers on only if the wheel angle follows it. A green dot on the Firmware button when [a newer firmware is on GitHub](#new-versions-from-github). Not compiled here. |
@@ -253,7 +253,8 @@ Automatic: a XIAO ESP32 (its hello) or a second F9P (its UBX or NMEA data) is fo
 
 #### Soft start
 
-When autosteer engages, the valve / motor output rises from 0 over this time (never below the program's minimum PWM).
+When autosteer engages, the valve / motor output rises from 0 over this time (never below the program's minimum PWM,
+or below a side's own Min To Move when the program sends one: [Left / right balance](#left--right-balance)).
 
 - On a big step or a change of direction it rises again over half of it, as in the AiO 26 firmware.
 - Try 0.5 s.
@@ -747,6 +748,8 @@ rod's side holds less oil), and a valve can need more PWM to start one way than 
   restart (the program sends 251 when it connects).
 - The safety checks use each side's own limits: the "wheels did not follow" check (90 % of that side's most) and the
   [test push after a jump](#test-push-after-a-jump).
+- The [soft start](#soft-start) never drives a side below its own Min To Move. It took the setting's before (2 Dec 2026, a
+  Sourcery review), so with a soft start the side that needs more held the wheels still for the start of the ramp.
 - The web page, Steering card, shows them in «Settings received from the program» (Left / right), and the Messages
   get one line when they change.
 
