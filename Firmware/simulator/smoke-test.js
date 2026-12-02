@@ -566,7 +566,8 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#ago229", /now/);
   await expect(pg, what, "#invert", /relay on = pin high$/);
   // the Wi-Fi settings as on the XIAO page: "Search for networks" lists what the module hears, strongest first, and a tap
-  // chooses one; Save wants the password typed in its card (nothing is saved here: the module would restart)
+  // chooses one; Save wants the password typed in its card (nothing is saved here: the module would restart). The one typed in
+  // the Save box of the Settings tab is already in that field: emptied, Save asks for it
   await pg.click("#scan");
   await expectSoon(pg, what, "#scanMsg", /^4 networks · tap one to choose it$/);
   if ((await pg.locator("#netList button").count()) !== 4) fail.push(what + ": expected 4 networks in the list");
@@ -574,6 +575,8 @@ async function teensy(browser, port, q, name) {
   await pg.locator("#netList button", {hasText: "Phone hotspot"}).click();
   if (await pg.inputValue("#staSsid") !== "Phone hotspot" || !(await pg.isChecked("#staOn"))) fail.push(what + ": a tap on a network does not choose it");
   if ((await pg.locator("#netList button.sel").count()) !== 1) fail.push(what + ": the network chosen is not marked");
+  if (await pg.inputValue("#pwW") !== "agopengps") fail.push(what + ": the password typed in the boxes is not in the Network settings field");
+  await pg.fill("#pwW", "");
   await pg.click("button[onclick='saveWifi()']");
   await expectSoon(pg, what, "#msgWifi", /^Type the password of the own Wi-Fi network\.$/);
   await shot(pg, "seeder-network");
@@ -859,6 +862,55 @@ async function teensy(browser, port, q, name) {
    if (await fr.inputValue("#pwW") !== "") fail.push(what + ": a refused password stays in the Network settings field");
    await fr.fill("#askIn", "agopengps"); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Install with the right password");
    await expectSoon(fr, what, "#msgProg", /^(Sending|Installed)/);
+  }
+  await pg.close();
+ }
+ // the seed drill page inside a web card, as the sprayer's: the own network's password typed once. The one typed in Network
+ // settings is offered in the install and restart boxes; a wrong one is refused and forgotten (also in Network settings); the
+ // right one restarts the module and is offered again after the restart and when the page is opened again in the same tab
+ {
+  const what = "Seed drill page in a web card";
+  const [pg, fr] = await card(browser, port, "/Boards/seeder/#module", what);
+  if (fr) {
+   if (!(await fr.locator("#t-module").isVisible())) fail.push(what + ": #module in the address does not open the Module tab");
+   if (await fr.inputValue("#pwW") !== "") fail.push(what + ": a new tab offers a password nobody typed");
+   await fr.fill("#pwW", "agopengps");
+   await fr.click('nav button[data-t="firmware"]'); await fr.waitForTimeout(300);
+   const onMain = path.join(__dirname, "..", "..", "Seeder", "Seeder_ESP32", "Seeder_ESP32.ino.bin");
+   await fr.setInputFiles("#bin", onMain);
+   await askShown(fr, what, /^Every section closes during the update\.$/, true, /^Install this file\?$/);
+   await expect(fr, what, "#askPwL", /^Password of the own Wi-Fi network$/);
+   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password typed in Network settings is not offered in the install box");
+   await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
+   await fr.click("#restart");
+   await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
+   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password is not offered again in the restart box");
+   await shot(pg, "seeder-card-password");
+   await fr.fill("#askIn", "wrongpass"); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Enter");
+   await expectSoon(fr, what, "#msgProg", /^wrong password$/);
+   if (await fr.inputValue("#pwW") !== "") fail.push(what + ": a refused password stays in the Network settings field");
+   await fr.click("#restart");
+   await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
+   if (await fr.inputValue("#askIn") !== "") fail.push(what + ": a refused password is offered again");
+   await fr.fill("#askIn", "agopengps"); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Enter");
+   await expectSoon(fr, what, "#msgProg", /^done, restarting/);
+   if (await fr.inputValue("#pwW") !== "agopengps") fail.push(what + ": the password typed in the restart box is not in the Network settings field");
+   await fr.waitForTimeout(3000);
+   await fr.click("#restart");
+   await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
+   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password is not offered again after the restart");
+   await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
+   await fr.evaluate(() => location.reload()); await fr.waitForTimeout(2500);   // the page opened again in the same tab
+   if (await fr.inputValue("#pwW") !== "agopengps") fail.push(what + ": the password is forgotten when the page is opened again");
+   // a .bin with a wrong password: said in the box at once and forgotten, in Network settings too; nothing sent
+   await fr.click('nav button[data-t="firmware"]'); await fr.waitForTimeout(300);
+   await fr.setInputFiles("#bin", onMain);
+   await askShown(fr, what, /^Every section closes during the update\.$/, true, /^Install this file\?$/);
+   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password is not offered in the install box after the page was opened again");
+   await wrongPassword(fr, what + " (Install with a wrong password)");
+   if (await fr.inputValue("#pwW") !== "") fail.push(what + ": a password refused in the install box stays in the Network settings field");
+   await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
+   await expect(fr, what, "#msgProg", /^$/);
   }
   await pg.close();
  }
