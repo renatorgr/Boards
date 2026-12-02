@@ -326,12 +326,13 @@ function Module(key) {
   L.push([1.6, {tm171: "[boot] IMU: TM171 on Serial5", bno: "[boot] IMU: BNO085 on I2C 0x4A (pins 18 / 19)", rvc: "[boot] IMU: BNO085 on Serial5 (RVC mode)",
    none: "[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 on I2C 0x4A / 0x4B - no roll, no IMU heading (still listening on Serial5)"}[opt.imu]]);
   // an implement's GPS does not wait 2 s for a Keya's heartbeat: no motor to choose, and it is ready 2 s sooner
-  if (implNow()) { if (keya) L.push([1.9, "[status] Keya motor heard on the CAN bus: not used, this module is an implement's GPS (no steering)"]); }
-  else if (!keya) L.push([3.7, "[boot] No Keya heartbeat: steering by the valve / motor driver set in the program (Cytron, IBT2, Danfoss); a Keya found later will be used"]);
-  else L.push([2.1, "[status] Keya motor found on the CAN bus (heartbeat): steering by the Keya"]);
+  if (!implNow() && !keya) L.push([3.7, "[boot] No Keya heartbeat: steering by the valve / motor driver set in the program (Cytron, IBT2, Danfoss); a Keya found later will be used"]);
+  else if (!implNow()) L.push([2.1, "[status] Keya motor found on the CAN bus (heartbeat): steering by the Keya"]);
   const done = implNow() ? 1.8 : 3.8;
   L.push([done, "[boot] Setup done in " + done.toFixed(1) + " s"]);
   if (st.wdt) L.push([done, "[boot] Watchdog on: the Teensy restarts if the firmware stops for 2 s"]);
+  // the implement's GPS hears the Keya in loop(), after the setup (the list is told in its order)
+  if (implNow() && keya) L.push([1.9, "[status] Keya motor heard on the CAN bus: not used, this module is an implement's GPS (no steering)"]);
   L.push([4.1, "[status] Ethernet: link up, module IP " + ip() + " (web page http://" + ip() + "/), " + (implNow() ? "positions to UDP 9990" : "sending to " + st.net + ".255:9999")]);
   L.push([4.5, "[status] GPS receiver: " + rx.maker + " " + rx.model + ", firmware " + rx.fw]);
   if (isTm) L.push([4.6, "[status] TM171: settings read from ID 1 (switches 0x" + (st.tm.sw >>> 0).toString(16).toUpperCase().padStart(8, "0") + ", UART 115200 bps, inhibit " + st.tm.inhibit + " ms, " + st.tm.odr + " Hz; bytes " + tmRaw() + ")"]);
@@ -821,7 +822,8 @@ function Module(key) {
    if (s.simMode) st.simSince = t; else st.heldBase += (t - st.simSince) * 10;
   }
   Object.assign(cfg, s); st.saved = true;
-  if (cfg.wasCheckOff !== was.wasCheckOff) line(cfg.wasCheckOff ? "[web] WAS check OFF (bench setting): a broken WAS wire will NOT stop autosteer" : "[web] WAS check on");
+  // an implement's GPS says nothing of the WAS check, the simulator mode or the steering (zWeb.ino apiSettingsPost)
+  if (cfg.wasCheckOff !== was.wasCheckOff && !implNow()) line(cfg.wasCheckOff ? "[web] WAS check OFF (bench setting): a broken WAS wire will NOT stop autosteer" : "[web] WAS check on");
   if (cfg.wdtOff !== was.wdtOff) { if (!cfg.wdtOff) st.wdt = true; else line("[web] Watchdog switched off: it stops at the next start of the Teensy"); }
   const outT = cfg.outputMode === 2 ? "automatic" + (implNow() || hostName === "AgOpenGPS" ? " (now classic)" : " (now standard, AgOpenWeb)") : cfg.outputMode === 1 ? "classic ($PAOGI with UM982, $PANDA with F9P / X20P)" : "standard";
   // an implement's GPS: no operating mode and no WAS check in the line (its page does not show them; zWeb.ino apiSettingsPost)
@@ -829,8 +831,8 @@ function Module(key) {
    (cfg.tm171SwapRollPitch ? "yes" : "no") + ", yaw " + (cfg.tm171YawSign === 0 ? "auto" : cfg.tm171YawSign > 0 ? "+1" : "-1") + ", GPS2 port " +
    gps2Name() + (implNow() ? "" : ", WAS check " + (cfg.wasCheckOff ? "OFF" : "on")) + ", watchdog " + (cfg.wdtOff ? "off" : "on"));
   if (cfg.umSingle !== was.umSingle) line(cfg.umSingle ? "[web] UM982 with one antenna: no dual-antenna heading on the page, AgOpenGPS settings ConfigUM982S.txt" : "[web] UM982 with two antennas: AgOpenGPS settings ConfigUM982D.txt");
-  if (cfg.simMode !== was.simMode) line(cfg.simMode ? "[web] Simulator mode ON (for the program's simulator only): the GPS is not sent to the program" : "[web] Simulator mode off: the GPS goes to the program again");
-  if (["steerMinKmhX10", "steerMaxKmh", "softStartX10ms", "currentKickX10ms", "steerLoop100"].some(n => cfg[n] !== was[n]))
+  if (cfg.simMode !== was.simMode && !implNow()) line(cfg.simMode ? "[web] Simulator mode ON (for the program's simulator only): the GPS is not sent to the program" : "[web] Simulator mode off: the GPS goes to the program again");
+  if (!implNow() && ["steerMinKmhX10", "steerMaxKmh", "softStartX10ms", "currentKickX10ms", "steerLoop100"].some(n => cfg[n] !== was[n]))
    line("[web] Steering: minimum " + (cfg.steerMinKmhX10 / 10).toFixed(1) + " km/h, maximum " + cfg.steerMaxKmh + " km/h, soft start " + cfg.softStartX10ms * 10 + " ms (0 = off), kickout delay " + cfg.currentKickX10ms * 10 + " ms, loop " + (cfg.steerLoop100 ? 100 : 40) + " Hz");
   return ok(settingsJson());
  }

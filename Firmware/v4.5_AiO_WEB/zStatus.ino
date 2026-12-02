@@ -329,9 +329,9 @@ FLASHMEM static void statusNoDualWhy(bool force, const char* meanwhile)   // mea
         else if (now - hprMs > 500)
             snprintf(b, sizeof(b), "[status] Dual: no dual-antenna heading - %s stopped sending %s (last one %lu ms ago)",
                      dualSrc == 'F' ? "the second F9P" : "the receiver", dualMsg(), (unsigned long)(now - hprMs));
-        else if (ggaUtcCs < 0)                      // no satellites yet: the GGA has no time, so nothing can match it (not a fault to send)
-            snprintf(b, sizeof(b), "[status] Dual: no dual-antenna heading yet - the receiver has no time (no satellites since power-on: "
-                                   "antennas, cables, a clear sky), so its %s has no position to go with", dualMsg());
+        else if (ggaUtcCs < 0)                      // the GGA has no time (most often no satellites yet), so nothing can match it
+            snprintf(b, sizeof(b), "[status] Dual: no dual-antenna heading yet - the receiver's GGA has no time (most often: no "
+                                   "satellites since it started; antennas, cables, a clear sky), so its %s has no position to go with", dualMsg());
         else
             snprintf(b, sizeof(b), "[status] Dual: no dual-antenna heading - %s arrives but its time (%s) does not match "
                                    "the GGA time (%s). Please send this line", dualMsg(), tH, tG);

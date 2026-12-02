@@ -729,8 +729,9 @@ static void apiSettingsPost(Client& c, const char* body)
     }
     if (loopChanged) steerLoopApply();   // Autosteer.ino: the loop time, the ADS1115 rate, the kickout filters
     if (xiaoChanged) { gps2Begin(); xiaoSettingsChanged(); }   // AiO_WEB: Serial2 at the new speed (zDualF9P.ino)
-    // zSafety.ino
-    if (wasChanged)
+    // zSafety.ino. An implement's GPS has no WAS check, no simulator mode and no steering (its page does not show them;
+    // only Restore defaults changes them there): it says nothing of them
+    if (wasChanged && !implementMode())
         StatusLog.line(cfg.wasCheckOff ? "[web] WAS check OFF (bench setting): a broken WAS wire will NOT stop autosteer"
                                        : "[web] WAS check on");
     if (wdtChanged)
@@ -753,10 +754,10 @@ static void apiSettingsPost(Client& c, const char* body)
     if (umChanged)
         StatusLog.line(cfg.umSingle ? "[web] UM982 with one antenna: no dual-antenna heading on the page, AgOpenGPS settings ConfigUM982S.txt"
                                     : "[web] UM982 with two antennas: AgOpenGPS settings ConfigUM982D.txt");
-    if (simChanged)
+    if (simChanged && !implementMode())
         StatusLog.line(cfg.simMode ? "[web] Simulator mode ON (for the program's simulator only): the GPS is not sent to the program"
                                    : "[web] Simulator mode off: the GPS goes to the program again");
-    if (steerChanged)
+    if (steerChanged && !implementMode())
         StatusLog.line("[web] Steering: minimum %u.%u km/h, maximum %u km/h, soft start %u ms (0 = off), kickout delay %u ms, loop %u Hz",
                        cfg.steerMinKmhX10 / 10, cfg.steerMinKmhX10 % 10, cfg.steerMaxKmh,
                        (unsigned)cfg.softStartX10ms * 10, (unsigned)cfg.currentKickX10ms * 10, cfg.steerLoop100 ? 100u : 40u);

@@ -139,9 +139,10 @@ void KeyaBus_Receive()
                 counter = 0;
             }
 
-            // check if there's any motor diag/error data: autosteer off
+            // check if there's any motor diag/error data: autosteer off. An implement's GPS steers nothing and does not
+            // use the motor (its heartbeat line says so): its faults are not told as an autosteer stop.
             const uint16_t faults = ((uint16_t)KeyaBusReceiveData.buf[6] << 8) | (KeyaBusReceiveData.buf[7] & 0xFE);
-            if (faults != (keyaFaults & 0xFFFE))
+            if (faults != (keyaFaults & 0xFFFE) && !implementMode())
             {
                 if (faults)
                 {
@@ -154,7 +155,7 @@ void KeyaBus_Receive()
             keyaFaults = faults | (KeyaBusReceiveData.buf[7] & 1);
             if (faults)
             {
-                if (steerSwitch == 0) steerKick(SO_KEYA_FAULT, faults);
+                if (steerSwitch == 0 && !implementMode()) steerKick(SO_KEYA_FAULT, faults);
                 steerSwitch = 1;
                 currentState = 1;
                 previous = 0;
