@@ -892,10 +892,12 @@ function Module(key) {
   // the firmware running now is kept as the previous one (zOTA.ino otaPrevSave, the flash from 2 MB to 4 MB)
   st.prev = {fw: fwName() + " " + fwVer(), built: built(), size: st.fwSize || 688128};
   st.fwSize = n;
-  // the module then runs the version in the file (another firmware: the simulator keeps showing this one)
+  // the module then runs the version in the file (another firmware: the simulator keeps showing this one), from its
+  // restart on. Its "built" is __DATE__ " " __TIME__ as the firmware sends it: on the 1st to the 9th of a month two
+  // spaces before the day. Made one space, the same file read as another build at once, the XIAO page said "Done"
+  // before the module restarted, and its Go back met the restart (the smoke test, 2 Dec 2026)
   const m = /\[boot\] (v[\w.]+_AiO_WEB), built ([A-Z][a-z]{2} [ \d]\d \d{4} \d\d:\d\d:\d\d)/.exec(data);
-  st.fwOver = m ? {fw: m[1], built: m[2].replace("  ", " ")} : null;
-  restart(5000);
+  restart(5000, m ? {fw: m[1], built: m[2]} : null);
   return ok({ok: true, size: n});
  }
  // back to the previous firmware (zWeb.ino apiRevert, zXiao.ino, zOTA.ino otaRevertInstall): the kept copy replaces the
@@ -906,14 +908,16 @@ function Module(key) {
   if (steering()) { line(tag + " going back to the previous firmware REFUSED: " + ENGAGED); return err(409, ENGAGED); }
   if (!st.prev) { line(tag + " going back to the previous firmware REFUSED: no previous firmware kept"); return err(409, "no previous firmware kept (it is kept from the next update on)"); }
   line(tag + " going back to the previous firmware: " + st.prev.fw + ", built " + st.prev.built + " - installing and restarting");
-  st.fwOver = {fw: st.prev.fw.split(" ")[0], built: st.prev.built};
+  const fw = {fw: st.prev.fw.split(" ")[0], built: st.prev.built};
   st.fwSize = st.prev.size; st.prev = null;
-  restart(5000);
+  restart(5000, fw);
   return ok();
  }
- // the Teensy restarts: offMs without an answer, then up again from 0 with a new log
- function restart(offMs) {
+ // the Teensy restarts: offMs without an answer, then up again from 0 with a new log; fw: the firmware it runs from then
+ // on (an update, going back; null: this one), as a real Teensy runs the old one until it restarts
+ function restart(offMs, fw) {
   setTimeout(() => {
+   if (fw !== undefined) st.fwOver = fw;
    st.t0 = Date.now() + offMs; st.boot = "restart"; st.bootN++; st.wdt = !cfg.wdtOff; st.roleNow = st.role || 0;
    st.log = []; st.logNext = 1; st.tlAt = -1; st.simSince = cfg.simMode ? 0 : -1; st.heldBase = 0;
    st.id = {st: "done", at: 4.5}; st.ubx.op = st.um.op = st.ck.op = ""; st.ubx.at = rx.kind === "ublox" ? 5 : -1; st.um.at = rx.kind === "um982" ? 5 : -1;

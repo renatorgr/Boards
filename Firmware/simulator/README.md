@@ -74,7 +74,9 @@ On the seed drill's Relay24_ESP32 this choice is the network cable: plugged in, 
 
 The module refuses some things while autosteer is on. With the tractor **parked** you can try them:
 
-- the firmware update: choose any `.hex` from this repository, or any other file to see it refused
+- the firmware update: choose any `.hex` from this repository, or any other file to see it refused. As a real Teensy, the
+  module runs the new firmware from its restart on, and reports its build as the firmware does (`__DATE__ __TIME__`: on
+  the 1st to the 9th of a month, two spaces before the day)
 - after the update, **Go back to the previous firmware** the module keeps
 - the TM171 calibrations
 - writing the receiver settings
@@ -104,7 +106,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Dec 2026 | The pretend implement's GPS says nothing of steering after Restore defaults, and tells a Keya after its setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. Module pages: [Other modules](#choosing-the-set-up). |
+| 2 Dec 2026 | Implement GPS: no steering words after Restore defaults; a Keya told after setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)). [Other modules](#choosing-the-set-up). [Update](#with-the-tractor-parked): new build from the restart. |
 | 30 Nov 2026 | The pretend implement's GPS has a WORK input, open 10 s in every 30: `W0` / `W1` ends its sentence and shows in the page's note; its Messages have no steering lines ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. |
 | 27 Nov 2026 | The pretend TM171 sends its quality (QoS): 3 for 20 s, then 4 ([the page](../v4.5_AiO_WEB/README.md#imu-tm171-or-bno085)). Settings > Module role: Implement, after a restart a pretend implement's GPS, its page without the steering cards ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. |
 | 26 Nov 2026 | The check looks for the green dot on the Firmware button of the Teensy and XIAO pages: there with a newer build on GitHub (on the XIAO page also for the module's), gone with nothing newer. |
