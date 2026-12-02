@@ -362,7 +362,8 @@ async function refresh(){
     $('ver').textContent=d.fw+' '+verText(d.ver,d.built);$('board').textContent=d.board||'–';
     $('up').textContent=Math.floor(d.up/60)+' min';$('heap').textContent=Math.round(d.heap/1024)+' kB';$('name').textContent=d.name;
     running(d);
-    if(!settingsLoaded){settingsLoaded=true;loadSettings()}
+    // the settings once the module answers; not read (it went down for a restart meanwhile): asked again at the next answer
+    if(!settingsLoaded){settingsLoaded=true;loadSettings().catch(()=>{settingsLoaded=false})}
   }catch(e){$('sub').textContent='no answer from the module';setDot('');if(waitBoot)progMsg('The module is restarting…','warn')}
 }
 async function loadSettings(){

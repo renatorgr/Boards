@@ -403,7 +403,7 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
 
 ## Notes
 
-- **0.2.19**: only the page. The own network's password is kept in the browser tab (sessionStorage, key `seederPw`) and offered in every box and in *Network settings*, as on the sprayer page since its 0.10.9 ([The web page](#the-web-page)).
+- **0.2.19**: only the page. The own network's password is kept in the browser tab (sessionStorage, key `seederPw`) and offered in every box and in *Network settings*, as on the sprayer page since its 0.10.9 ([The web page](#the-web-page)). Also: after a restart the page reads the module's settings again when its first try fell while the module was going down (they stayed unread until the page was opened again).
 - **0.2.17**: only the page. Its [dot at the top](#the-dot-at-the-top) is orange when the module answers but the program is silent (it was red, as with no answer), as on the sprayer, Teensy and XIAO pages.
 - **0.2.16**: only words on the page. On the XIAO's WiFi the subnet stays as it is (192.168.5), since the XIAO's network takes the AiO module's numbers with its bridge on.
 - **0.2.15**: a tractor with no router ([No router on the tractor](#no-router-on-the-tractor)).
