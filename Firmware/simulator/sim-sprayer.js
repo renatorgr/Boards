@@ -30,7 +30,7 @@ if (X.ipLast === undefined) Object.assign(X, {ipLast: 123, secTop: 0});   // and
 if (X.rate === undefined) Object.assign(X, SPRAY);                  // and before v0.10
 const T = () => (Date.now() - X.t0) / 1000;
 S.bar("Made-up values, no board behind this page. Password agopengps. Park the tractor to close the sections.",
- ["wifi", "park"], [KEY, MKEY]);
+ ["wifi", "other", "park"], [KEY, MKEY]);
 
 // on the tractor's Wi-Fi from 3.2 s; the program talks (PGN 239 ten times a second) from 5.5 s
 const cut = () => NET === "ap" || (NET === "lost" && T() > LOST_AT);
@@ -57,7 +57,11 @@ function events() {
   // the module logs the first eight; AgOpenWeb's pin config has sections 1-8 here
   L.push([5.7, "output functions from the program: relays 1 2 3 4 5 6 7 8"]);
   if (NET === "lost") L.push([LOST_AT, "lost the tractor network '" + X.sta + "'"]);
+  // the "Other modules" choice (zPgnPeers.ino): a seed drill module at .124, or one left at .123
+  if (S.opt.other !== "0") L.push([4.2, "seed drill module " + OTHER + " at " + X.subnet + (S.opt.other === "ok" ? ".124" : ".123") + ", sections 1-19"]);
+  if (S.opt.other === "clash" && X.ipLast === 123) L.push([4.3, "same IP " + ip() + " as " + OTHER + ": change one of them (Module tab)"]);
  }
+ L.sort((a, b) => a[0] - b[0]);
  const tB = T();
  for (const [t, x] of L) if (t > X.evAt && t <= tB) event(x, t);
  X.evAt = tB;
@@ -114,6 +118,16 @@ function rate(sp, link) {
 
 // what relay i does (relayFn): the program's pin config, AgOpenWeb's default here (sections 1-8)
 const relayFn = i => i < 8 ? i + 1 : 0;
+const OTHER = "Seeder-91D0";                                     // the seed drill module of the "Other modules" choice
+// the other modules on the tractor network, as their "I am here" tells (zPgnPeers.ino, peersJson), the "Other modules" choice:
+// none; the seed drill module at .124; or the seed drill module left at .123, as it came. Sections are compared between seed
+// drill modules only: a sprayer and a seed drill on the same sections is no mistake
+function peers() {
+ if (S.opt.other === "0" || !staUp() || T() < 4) return {list: [], sameIp: "", twice: "0", twiceWith: ""};
+ const at = S.opt.other === "ok" ? ".124" : ".123";
+ return {list: [{name: OTHER, kind: "seed drill", ip: X.subnet + at, secs: "7ffff", ago: 0}],
+  sameIp: X.subnet + at === ip() ? OTHER : "", twice: "0", twiceWith: ""};
+}
 const hex = v => v.toString(16);                                    // sections as the module sends them (jsonHex)
 // the sections of the boom (the tool's, or the most asked for) that no relay follows (noRelaySections, up to 31 here)
 function noRelay(fn) {
@@ -137,7 +151,7 @@ function status() {
    tram: 0, geo: 0, uturn: link && tr.moving && !tr.straight ? 1 : 0, req: hex(sp.req), secTop: X.secTop, ago229: !many ? -1 : link ? 0 : silent,
    n239: Math.floor(talking() * 10), n229: many ? Math.floor(talking() * 10) : 0, nHello: Math.floor(talking()),
    crcErr: 0, beside: 0, invert: 0, hydEn: 0, raise: 2, lower: 4},
-  out: {bits: bits, on: hex(on), noRelay: hex(noRelay(fn)), onHigh: true, fn: fn},
+  out: {bits: bits, on: hex(on), noRelay: hex(noRelay(fn)), onHigh: true, fn: fn}, peers: peers(),
   spr: {bar: S.r2(sp.bar, 2), lpm: S.r2(sp.lpm, 2), total: S.r2(sp.total, 1), master: true, volts: X.sensors & 1 ? S.r2(0.5 + sp.bar / X.pmax * 4, 2) : 0,
    pulses: Math.round(sp.total * X.ppl)},
   cal: {sensors: X.sensors, ppl: X.ppl, pmax: X.pmax, pdiv: X.pdiv},

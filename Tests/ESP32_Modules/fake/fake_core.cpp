@@ -8,6 +8,7 @@
 // Linked into the harness program (not into the firmware library), so what the firmware does to its
 // pretend board stays in fake::Device when the firmware is loaded again after a restart.
 #include "fake_core.h"
+#include <algorithm>
 
 namespace fake
 {
@@ -255,12 +256,14 @@ wifi_auth_mode_t WiFiClass::encryptionType(int) { return WIFI_AUTH_WPA2_PSK; }
 
 // ---------------------------------------------------------------- UDP
 WiFiUDP::WiFiUDP() {}
-uint8_t WiFiUDP::begin(uint16_t port) { cur->udpPort = port; return 1; }
+uint8_t WiFiUDP::begin(uint16_t port) { port_ = port; cur->udpPorts.insert(port); return 1; }
 int WiFiUDP::parsePacket()
 {
-    if (cur->rx.empty()) { haveIn_ = false; return 0; }
-    fake::Packet p = cur->rx.front();
-    cur->rx.pop_front();
+    // the first packet for this socket's port (each socket has its own queue on the chip)
+    auto it = std::find_if(cur->rx.begin(), cur->rx.end(), [this](const fake::Packet& q) { return q.dstPort == port_; });
+    if (it == cur->rx.end()) { haveIn_ = false; return 0; }
+    fake::Packet p = *it;
+    cur->rx.erase(it);
     in_ = p.data;
     inIp_ = p.src;
     haveIn_ = true;
@@ -294,7 +297,7 @@ int WiFiUDP::endPacket()
     fake::Packet p;
     p.ms = fake::clockMs;
     p.src = cur->tractorIp();
-    p.srcPort = cur->udpPort;
+    p.srcPort = port_;
     p.dst = outIp_;
     p.dstPort = outPort_;
     p.data = out_;

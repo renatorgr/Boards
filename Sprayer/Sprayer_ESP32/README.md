@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.21, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.24, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
 | 24 Nov 2026 | **0.10.22**: an install checks the password before the file is sent ([The Firmware tab](#the-firmware-tab)). **0.10.23**: flow through the meter with every section closed is not counted as applied ([The litres applied](#the-litres-applied)). |
 | 23 Nov 2026 | **0.10.18-20**: after a restart nobody asked for, the module says which watchdog, what it was doing, the last relay change, the crash record ([Why the module started](#why-the-module-started)). **0.10.21**: [dot at the top](#the-dot-at-the-top) orange when the program is silent. |
@@ -173,6 +174,19 @@ The usual causes:
 - AgOpenWeb's pin config as it comes (pins 7–8 empty, see *Setup*)
 - two relays on one section
 - more sections than relays
+
+### Other modules on the network
+
+**Other modules on the network.** A module hears the program, but never the other modules: they all send to the program. So a second module left at IP .123 too, as every module comes (a front sprayer with a seed drill module, say), went unsaid: the program, the AiO page and a web card reach only one of the two at that address.
+
+Now every module says "I am here" once a second to the other modules (PGN 180, on its own UDP port 8890, so the program, AgIO, the AiO module and the XIAO's WiFi bridge never see it; the layout is in the [seed drill's README](../../Seeder/Seeder_ESP32/README.md#pgn-180-i-am-here)). With another module heard:
+
+- the Module tab lists it under *Other modules*: its name, what it is and its IP;
+- the same IP: the Spraying tab says so in red, the log has a line, and the program's screen shows *Sprayer: same IP .123 as Seeder-91D0, change one*: when it starts, when it ends, when the program comes back, and every 60 s while it lasts.
+
+A module silent for 5 s is forgotten. A sprayer and a seed drill module on the same sections is no mistake: only the IP is compared.
+
+On the [XIAO's WiFi](#no-router-on-the-tractor) (no router) the message reaches the other modules only if the XIAO passes it on between them. If it does not, nothing is said there, never a false alarm.
 
 ### The web page
 
@@ -468,6 +482,7 @@ The same from the Serial Monitor: `wifi-reset`.
 | 160 | module → program | once a second, only with a sensor ticked: pressure (bar × 100), flow (L/min × 100), total (L × 10, uint32), master switch, sections open 1–8 (byte 14) and 9–16 (byte 15). See `Docs/PGN.md` of the AgOpenWeb fork, which reads byte 14 |
 | 161 | module → program | right after each 160: ISOBUS process data, 8 bytes per value (table below) |
 | 221 | module → program | the text message the program shows on its screen, as the AiO Teensy sends it. When it is sent: [below](#pgn-221-the-text-message) |
+| 180 | module → other modules | once a second, on UDP 8890 only: "I am here" ([Other modules on the network](#other-modules-on-the-network)) |
 
 All messages:
 
@@ -475,7 +490,7 @@ All messages:
 - source `0x7B` from the module
 - checksum = sum of the bytes from the source byte to the one before the checksum
 
-The module only accepts messages with a right checksum from source `0x7F` (the program).
+The module only accepts messages with a right checksum from source `0x7F` (the program), and on UDP 8890 the other modules' PGN 180 (source `0x7B`).
 
 ### PGN 221, the text message
 
@@ -484,6 +499,7 @@ Byte 5 is the seconds to show, byte 6 the colour (0 warning, 1 normal), the text
 The module sends it:
 
 - when a section has no relay (*Sections with no relay* in [How it works](#how-it-works))
+- when another module has the sprayer's IP (*Other modules on the network* in [How it works](#how-it-works))
 - when an alarm comes on or goes off, and every 10 s while one is on
 - once after a start nobody asked for (*Why the module started* in [How it works](#how-it-works))
 
@@ -550,6 +566,7 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.24**: the sprayer and the seed drill modules hear each other: a second module at the same IP is said ([Other modules on the network](#other-modules-on-the-network)). Tested in `Tests/ESP32_Modules` (scenario *sprayer-and-seeder-same-ip*). Not yet run on the sprayer.
 - **0.10.23**: on 22 Nov 2026 the litres applied went up at the end of a job with every section closed.
   - No tap was open: the water ran back through the flow meter to the tank when the pump slowed, with the hoses at 6-7 bar, and the module counted it as applied.
   - Now the litres count only while a section is open and for 3 s after (*The litres applied* in [How it works](#how-it-works)).

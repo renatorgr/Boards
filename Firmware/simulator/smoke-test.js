@@ -538,7 +538,7 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#sub", /^on the cable as 192\.168\.5\.123 · program talking/);
   if (!(await pg.locator("#dot.on").count())) fail.push(what + ": the page is not connected to the pretend module");
   if (!(await pg.locator("#t-work").isVisible())) fail.push(what + ": the Sowing tab does not show first");
-  if (await pg.locator("#simBar select").count() !== 2) fail.push(what + ": the strip should offer only the network and the tractor");
+  if (await pg.locator("#simBar select").count() !== 3) fail.push(what + ": the strip should offer only the network, the other modules and the tractor");
   if ((await pg.locator("#secs span").count()) !== 19) fail.push(what + ": expected the 19 sections");
   if ((await pg.locator("#secs span.on").count()) !== 19) fail.push(what + ": expected 19 sections open while sowing");
   await expect(pg, what, "#detail", /^19 of 19 open · [\d.]+ km\/h · lift (idle|lowering|raising)/);
@@ -1049,6 +1049,26 @@ async function teensy(browser, port, q, name) {
   if ((await pg.locator("#secs span").count()) !== 19) fail.push(what + ": expected the 19 sections set, with the program silent");
   if ((await pg.locator("#secs span.on, #secs span.req").count()) !== 0) fail.push(what + ": a section is open or asked for with the program silent");
   await expect(pg, what, "#detail", /^0 of 19 open/);
+  await pg.close();
+ }
+ // the other modules on the tractor network (zPgnPeers.ino): none, then a second seed drill module left as it came (IP .123,
+ // relay 1 = section 1): both warnings on the seed drill page, the IP one on the sprayer page, and the Module tab lists it
+ for (const [mod, name, twice] of [["seeder", "Seed drill page", true], ["sprayer", "Sprayer page", false]]) {
+  let what = name + ", no other module";
+  let pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/" + mod + "/#module", what);
+  await pg.waitForTimeout(5000);
+  if (await pg.locator("#peerIp").isVisible() || await pg.locator("#peerTwice").isVisible()) fail.push(what + ": a warning about other modules shows");
+  await expect(pg, what, "#peers", /^none heard$/);
+  await pg.close();
+  what = name + ", a second seed drill module at .123";
+  pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/" + mod + "/?other=clash", what);
+  await pg.waitForTimeout(5000);
+  await expect(pg, what, "#peerIp", /^Seeder-91D0 has this module's IP too \(192\.168\.5\.123\)/);
+  if (twice) await expect(pg, what, "#peerTwice", /^Sections 1-19 are also on Seeder-91D0/);
+  else if (await pg.locator("#peerTwice").count()) fail.push(what + ": the sprayer page has a sections warning");
+  await expect(pg, what, "#peers", twice ? /^Seeder-91D0 \(seed drill, 192\.168\.5\.123, sections 1-19\)$/ : /^Seeder-91D0 \(seed drill, 192\.168\.5\.123\)$/);
+  await expect(pg, what, "#log", /same IP 192\.168\.5\.123 as Seeder-91D0/);
+  if (twice) await shot(pg, "seeder-other-modules");
   await pg.close();
  }
  // the sprayer's module that lost the tractor's Wi-Fi

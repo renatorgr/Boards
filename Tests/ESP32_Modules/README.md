@@ -25,6 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 2 Dec 2026 | The modules hear each other's "I am here" on UDP 8890, each socket on its own port ([How it works](#how-it-works)). `two-seeders-same-first`, `two-seeders-same-ip`: now a must. `sprayer-and-seeder-same-ip`. 45 scenarios ([The users](#the-users)). |
 | 24 Nov 2026 | `install-wrong-password`: a wrong password before an install is refused at once ([The users](#the-users)). `sprayer-litres-sections-closed`: water running back through the meter adds no litres applied. 44 scenarios. |
 | 23 Nov 2026 | RTC memory kept through a restart, the crash record in flash, core 0 or the loop held ([How it works](#how-it-works)). `sprayer-restart-says-before`, `sprayer-crash-record`: which watchdog, what the sprayer did before. 42 scenarios. |
 | 22 Nov 2026 | No router: a pretend XIAO with its WiFi bridge, and a tablet's hotspot ([How it works](#how-it-works), [The users](#the-users)). `sprayer-litres-kept`: litres kept through a brownout, a power cut and the night. 40 scenarios. |
@@ -84,6 +85,8 @@ On GitHub the **Module harness** check runs it on every pull request that change
 
 **The network.** The tractor's router (it can be switched off), the cable (it can be pulled out), a static IP or one from the router.
 
+**The modules among themselves.** Each socket of a program listens on its own port (`WiFiUDP::begin`), as on the chip. A module's "I am here" to the other modules (UDP 8890) reaches every module on the router's network, the sender too (an access point may send a broadcast back), and none on the XIAO's WiFi: whether the XIAO passes a broadcast on between its stations is not known.
+
 **The AiO board's XIAO as the tractor network** (`w.useXiao()`, `onXiaoWifi()`): no router, the tablet on the XIAO's WiFi with its WiFi bridge on.
 
 - As the XIAO program does, it sends each packet of AgOpenWeb to every module it has heard in the last 3 s, at once and to that module's own address.
@@ -133,7 +136,8 @@ On GitHub the **Module harness** check runs it on every pull request that change
 **Wrong slots**
 
 - `two-relays-one-section`, `relay-on-missing-section`, `more-sections-than-relays`.
-- `two-seeders-right`, `two-seeders-same-first`, `two-seeders-same-ip`.
+- `two-seeders-right`, `two-seeders-same-first`, `two-seeders-same-ip`: two seed drill modules for one wide drill. They must list each other on their pages; a second one left at IP .123 or at "relay 1 = section 1" must be said on both pages and on the screen; set up right, nothing is said, not even when one is switched off.
+- `sprayer-and-seeder-same-ip`: a sprayer and a seed drill module both at .123: both say so; the seed drill moved to .124, the sprayer says its IP is its own again.
 - `seeder-fewer-sections`, `seeder-pin-config-19`, `sensors-swapped`.
 - `other-modules-program`: the other module's .bin, a .merged.bin.
 

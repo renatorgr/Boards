@@ -122,6 +122,8 @@ p.chk{text-align:right;margin:4px 0 0}
 <section id="t-work">
 <div class="silent" id="silent" hidden>No messages from AgOpenWeb: every section is closed.</div>
 <div class="silent" id="noRelay" hidden></div>
+<div class="silent" id="peerIp" hidden></div>
+<div class="silent" id="peerTwice" hidden></div>
 <div class="card"><h2>Sections</h2>
 <div class="secs work" id="secs"></div>
 <p class="note">Green = open. Orange outline = asked for by the program but not open (program silent). Red dashes = no relay follows that section.</p>
@@ -174,6 +176,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <dt>Module IP</dt><dd id="ip">–</dd>
 <dt>Signal</dt><dd id="rssi">–</dd>
 <dt>Program subnet</dt><dd id="subnet">–</dd>
+<dt>Other modules</dt><dd id="peers">–</dd>
 </dl>
 <p class="note">The program looks for the machine module at &lt;subnet&gt;.123 on the tractor network. The subnet comes from the program (PGN 201), or is set below.</p>
 </div>
@@ -286,6 +289,15 @@ function say(el,cls,text){const s=document.createElement('span');s.className=cls
 // sections come as hex digits, section 1 = the lowest bit ("7ffff" = sections 1-19)
 function bit(h,i){const k=h.length-1-(i>>2);return k>=0&&(parseInt(h[k],16)>>(i&3)&1)===1}
 // the sections of a hex mask as a short list: "7-8", "2, 9-12"
+// The other modules heard on the tractor network (each says "I am here" once a second): another one with this module's IP,
+// or another seed drill module whose relays follow some of the same sections (zPgnPeers.ino)
+function peersShow(d){
+  const p=d.peers||{list:[]},twl=secList(p.twice||'0'),many=/[-,]/.test(twl);
+  $('peerIp').hidden=!p.sameIp;$('peerIp').textContent=p.sameIp?p.sameIp+' has this module\'s IP too ('+d.wifi.ip+'): AgOpenWeb and this page reach only one of the two. Give one of them another number: Module tab → Network settings → "Module IP, last number" (on that module\'s own Wi-Fi network).':'';
+  $('peerTwice').hidden=!twl;
+  $('peerTwice').textContent=twl?(many?'Sections ':'Section ')+twl+(many?' are':' is')+' also on '+p.twiceWith+': both modules sow those rows together. On one of them, set "Relay 1 follows section" (Settings tab) to the section after the other one\'s last.':'';
+  $('peers').textContent=p.list.length?p.list.map(m=>m.name+' ('+m.kind+', '+m.ip+(m.kind=='seed drill'?', sections '+(secList(m.secs)||'none'):'')+')').join(' · '):'none heard';
+}
 function secList(h){const r=[];for(let i=0;i<64;i++)if(bit(h,i)){let j=i;while(j<63&&bit(h,j+1))j++;r.push(j>i?(i+1)+'-'+(j+1):''+(i+1));i=j}return r.join(', ')}
 // the own network's password, typed once: every box that asks for it (Save on the Settings tab, Restart module, Install) and
 // the Network settings field (Module tab) offer it again. Kept while this browser tab stays open, also when the page is opened
@@ -337,6 +349,7 @@ async function refresh(){
     $('noRelay').hidden=!nrl;
     $('noRelay').textContent=nrl?(one?'Section ':'Sections ')+nrl+(one?' has no relay, so it never sows':' have no relay, so they never sow')+'. '+
       (d.out.first?'Check "Relay 1 follows section" and "Sections on the seed drill" on the Settings tab.':'Set them in AgOpenWeb: Tool → Machine → Pin config, or set "Relay 1 follows section" on the Settings tab.'):'';
+    peersShow(d);
     const lift=d.aog.hyd==1?'lowering':d.aog.hyd==2?'raising':'idle',tram=((d.aog.tram&1?'right ':'')+(d.aog.tram&2?'left':'')).trim();
     $('detail').textContent=open+' of '+nSecs+' open · '+f1(d.aog.kmh)+' km/h · lift '+lift+(tram?' · tramline '+tram:'');
     // Settings tab: the relays

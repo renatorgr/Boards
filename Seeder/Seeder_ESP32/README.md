@@ -7,7 +7,7 @@ Each section is one linear actuator, switched by a 12 V DPDT relay. Two boards:
 - the **[Relay24_ESP32](../../Relay24_ESP32)** board of this repository (the default): an ESP32 DevKitC on a board with 24 DPDT relays and a network socket, the actuators wired straight to it
 - a **KinCony KC868-A32** (ESP32, 32 relays, network socket), each relay switching an external DPDT relay
 
-Version 0.2.19, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
+Version 0.2.20, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Dec 2026 | **0.2.19**: the own network's password is typed once: every box that asks for it and the *Network settings* field offer it again, also when the page is opened again in the same browser tab, as on the sprayer page ([The web page](#the-web-page)). |
+| 2 Dec 2026 | **0.2.19**, **0.2.20**: the own network's password is typed once ([The web page](#the-web-page)); a second module at the same IP, or a second seed drill module on the same sections, is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 24 Nov 2026 | **0.2.18**: an install asks the module for the password before the file is downloaded or sent: a wrong one is said at once in the box, which stays open to type it again ([The web page](#the-web-page)). |
 | 23 Nov 2026 | **0.2.17**: the page's [dot at the top](#the-dot-at-the-top) has three colours, as on the sprayer, Teensy and XIAO pages: green = program talking, orange = module answers but the program is silent, red = no answer. |
 | 22 Nov 2026 | **0.2.15**, **0.2.16**: on a tractor with no router the module joins the Wi-Fi of the AiO board's XIAO and works through its WiFi bridge, with the subnet it has (192.168.5) ([No router on the tractor](#no-router-on-the-tractor)). |
@@ -75,6 +75,26 @@ Which sections count:
 - With *Relay 1 follows section* at 0 (the pin config), the module drives the whole drill. So every section of the drill, or asked for, counts (the pin config only knows 1–16).
 - With the relays in a row, a second module may drive the other sections. So only a section asked for past *Sections on the seed drill* counts.
 - *Relay 1 follows section* past the drill's last section is refused.
+
+### Other modules on the network
+
+**Other modules on the network.** A module hears the program, but never the other modules: they all send to the program. So a second module left as it came went unsaid:
+
+- at IP .123 too: the program, the AiO page and a web card reach only one of the two at that address;
+- or a second seed drill module at *Relay 1 follows section* 1: its rows sow with the first module's sections, and the sections after them have no relay.
+
+Now every module says "I am here" once a second to the other modules ([PGN 180](#pgn-180-i-am-here), on its own UDP port 8890, so the program, AgIO, the AiO module and the XIAO's WiFi bridge never see it). With another module heard:
+
+- the Module tab lists it under *Other modules*: its name, what it is, its IP and, for a seed drill module, the sections its relays follow;
+- the same IP: the Sowing tab says so in red, the log has a line, and the program's screen shows *Seed drill: same IP .123 as Seeder-91D0, change one*;
+- the same sections on two seed drill modules: the Sowing tab, the log, and *Seed drill: sections 1-24 also on Seeder-91D0 (Settings)*;
+- the sections no relay follows on any of the seed drill modules heard count as [sections with no relay](#sections-with-no-relay), and are said the same way.
+
+On the screen: when it starts, when it ends, when the program comes back, and every 60 s while it lasts. A module silent for 5 s is forgotten, and nothing new is said then: a module switched off is no mistake.
+
+A sprayer and a seed drill module on the same sections is no mistake: only the IP is compared between them.
+
+On the [XIAO's WiFi](#no-router-on-the-tractor) (no router) the message reaches the other modules only if the XIAO passes it on between them. If it does not, nothing is said there, never a false alarm.
 
 ### Safety
 
@@ -369,6 +389,7 @@ The same with the **IO0 / BOOT** button held for 5 seconds while the board runs:
 | 202 → 203 | scan / reply | the module's IP |
 | 221 | module → program | the text message the program shows on its screen, as the AiO Teensy sends it: [below](#pgn-221-the-text-message) |
 | 237 | module → network | every 200 ms, 14 data bytes in the layout of the AgOpenGPS AiO v26 firmware: [below](#pgn-237-the-sections-open) |
+| 180 | module → other modules | once a second, on UDP 8890 only: "I am here", [below](#pgn-180-i-am-here) |
 
 
 ### PGN 221, the text message
@@ -391,6 +412,19 @@ Every 200 ms, 14 data bytes, in the layout of the AgOpenGPS AiO v26 firmware:
 
 The official Machine_UDP_v5 sends 8 bytes of fixed content here. The AiO Teensy reads the sections from it.
 
+### PGN 180, I am here
+
+Once a second, to `<subnet>.255`, UDP port **8890** (the modules' own port: nothing else listens there), from every sprayer and seed drill module of this repository:
+
+- 5: the layout (1)
+- 6: what it is (1 sprayer, 2 seed drill)
+- 7–12: its chip id (the ESP32's MAC): a module knows its own message, which an access point may send back
+- 13–16: its IP
+- 17–24: the sections its relays follow (section 1 = byte 17 bit 0)
+- 25: n, the length of its name; 26 on: the name (its own Wi-Fi network's, 32 bytes at most)
+
+What a module does with it: [Other modules on the network](#other-modules-on-the-network).
+
 ### All messages
 
 All messages:
@@ -399,9 +433,11 @@ All messages:
 - source `0x7B` from the module
 - checksum = sum of the bytes from the source byte to the one before the checksum
 
-The module only accepts messages with a right checksum from source `0x7F` (the program).
+The module only accepts messages with a right checksum from source `0x7F` (the program), and on UDP 8890 the other modules' PGN 180 (source `0x7B`).
 
 ## Notes
+
+- **0.2.20**: the module harness had four mistakes the modules did not tell: a second seed drill module at the same IP, or at the same first section (on both boards). The modules now hear each other ([Other modules on the network](#other-modules-on-the-network)); the harness requires it (scenarios *two-seeders-same-ip*, *two-seeders-same-first*, *sprayer-and-seeder-same-ip*). Not yet run on a board.
 
 - **0.2.19**: only the page. The own network's password is kept in the browser tab (sessionStorage, key `seederPw`) and offered in every box and in *Network settings*, as on the sprayer page since its 0.10.9 ([The web page](#the-web-page)). Also: after a restart the page reads the module's settings again when its first try fell while the module was going down (they stayed unread until the page was opened again).
 - **0.2.17**: only the page. Its [dot at the top](#the-dot-at-the-top) is orange when the module answers but the program is silent (it was red, as with no answer), as on the sprayer, Teensy and XIAO pages.

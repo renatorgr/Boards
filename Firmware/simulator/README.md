@@ -34,6 +34,7 @@ A strip at the top of each page chooses the set-up:
 | Tractor | driving with autosteer on, or parked |
 | XIAO chip | ESP32-C3 or ESP32-S3 (XIAO page only) |
 | Wi-Fi | module pages only, see below |
+| Other modules | module pages only, see below |
 
 **Machine module**:
 
@@ -62,6 +63,12 @@ The seed drill page is always the seed drill, and the sprayer page the sprayer.
 - not set yet
 
 On the seed drill's Relay24_ESP32 this choice is the network cable: plugged in, unplugged, or never plugged in.
+
+**Other modules** (module pages only), the other modules the page's module hears on the tractor network:
+
+- none
+- another of ours at .124: a sprayer on the seed drill page, a seed drill module on the sprayer page. The Module tab lists it.
+- a second seed drill module left as it came: IP .123, relay 1 = section 1. The page says in red that it has the same IP, and on the seed drill page that sections 1-19 are on both. Change *Module IP, last number* on the page and the first warning goes.
 
 ### With the tractor parked
 
@@ -97,7 +104,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Dec 2026 | The pretend implement's GPS says nothing of steering after Restore defaults, and tells a Keya after its setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. |
+| 2 Dec 2026 | The pretend implement's GPS says nothing of steering after Restore defaults, and tells a Keya after its setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. Module pages: [Other modules](#choosing-the-set-up). |
 | 30 Nov 2026 | The pretend implement's GPS has a WORK input, open 10 s in every 30: `W0` / `W1` ends its sentence and shows in the page's note; its Messages have no steering lines ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. |
 | 27 Nov 2026 | The pretend TM171 sends its quality (QoS): 3 for 20 s, then 4 ([the page](../v4.5_AiO_WEB/README.md#imu-tm171-or-bno085)). Settings > Module role: Implement, after a restart a pretend implement's GPS, its page without the steering cards ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. |
 | 26 Nov 2026 | The check looks for the green dot on the Firmware button of the Teensy and XIAO pages: there with a newer build on GitHub (on the XIAO page also for the module's), gone with nothing newer. |

@@ -24,7 +24,7 @@ const X = S.load(KEY, () => ({t0: Date.now() - S.RUNNING * 1000, ap: AP, pass: "
 const T = () => (Date.now() - X.t0) / 1000;
 S.bar("Made-up values, no board behind this page. Password agopengps. Park the tractor to close the sections." +
  " \"Tractor network lost\" = the network cable unplugged.",
- ["wifi", "park"], [KEY, MKEY]);
+ ["wifi", "other", "park"], [KEY, MKEY]);
 
 // on the tractor network from 2.5 s on the cable (3.2 s on the tractor's Wi-Fi, when chosen on the page instead);
 // the program talks (PGN 239 ten times a second, and 229 with it on the 19 sections) from 5.5 s
@@ -56,6 +56,14 @@ function events() {
   L.push([5.7, "output functions from the program: relays 1 2 3 4 5 6 7 8" + (X.first ? " (not used: the relays follow the sections in a row)" : "")]);
   if (NET === "lost") L.push([LOST_AT, sta ? "lost the tractor network '" + X.sta + "'" : "network cable: no link (unplugged, or the switch is off)"]);
  }
+ if ((sta || eth) && NET !== "ap" && S.opt.other === "ok") L.push([4, "sprayer module Sprayer-2B61 at " + X.subnet + ".124"]);
+ if ((sta || eth) && NET !== "ap" && S.opt.other === "clash") {
+  const n = Math.min(RELAYS, X.secs || 31), secs = n > 1 ? "sections 1-" + n : "section 1";
+  L.push([4, "seed drill module " + OTHER + " at " + X.subnet + ".123, " + secs]);
+  if (X.ipLast === 123) L.push([4.1, "same IP " + ip() + " as " + OTHER + ": change one of them (Module tab)"]);
+  if (X.first === 1) L.push([4.2, secs + ": the relays of the other module " + OTHER + " follow " + (n > 1 ? "them" : "it") + " too"]);
+ }
+ L.sort((a, b) => a[0] - b[0]);
  const tB = T();
  for (const [t, x] of L) if (t > X.evAt && t <= tB) event(x, t);
  X.evAt = tB;
@@ -87,6 +95,21 @@ function noRelay(fn) {
  return (X.first > X.secs ? drill : asked & ~drill) >>> 0;
 }
 
+const OTHER = "Seeder-91D0";                                     // the second seed drill module of the "Other modules" choice
+// the other modules on the tractor network, as their "I am here" tells (zPgnPeers.ino, peersJson), the "Other modules" choice:
+// none; a sprayer at .124 (a front tank); or a second seed drill module left as it came: IP .123, relay 1 follows section 1
+function peers(fn) {
+ const none = {list: [], sameIp: "", twice: "0", twiceWith: ""};
+ if (S.opt.other === "0" || !netUp() || T() < 4) return none;      // heard a second or so after the network is up
+ if (S.opt.other === "ok") return {list: [{name: "Sprayer-2B61", kind: "sprayer", ip: X.subnet + ".124", secs: "ff", ago: 0}], sameIp: "", twice: "0", twiceWith: ""};
+ let mine = 0, theirs = 0;
+ fn.forEach(f => { if (f >= 1 && f <= 31) mine |= 1 << (f - 1); });
+ for (let k = 1; k <= Math.min(RELAYS, X.secs || 31); k++) theirs |= 1 << (k - 1);      // its relays 1-24 follow sections 1-24
+ const name = OTHER, twice = (mine & theirs) >>> 0;
+ return {list: [{name: name, kind: "seed drill", ip: X.subnet + ".123", secs: hex(theirs >>> 0), ago: 0}], sameIp: X.ipLast === 123 ? name : "",
+  twice: hex(twice), twiceWith: twice ? name : ""};
+}
+
 function status() {
  const t = T(), up = netUp(), link = linkOk(), sd = seeder(), tr = M.tractor(Math.max(0, M.T()));
  const silent = NET === "lost" && t > LOST_AT ? Math.floor(t - LOST_AT) : -1;     // s since the program was last heard
@@ -103,7 +126,7 @@ function status() {
    n239: Math.floor(talking() * 10), n229: many ? Math.floor(talking() * 10) : 0, nHello: Math.floor(talking()),
    crcErr: 0, beside: 0, invert: 0, hydEn: 0, raise: 2, lower: 4},
   out: {bits: bits, on: hex(on), first: X.first, secs: X.secs, noRelay: hex(noRelay(fn)), onHigh: true, fn: fn},
-  log: X.ev.slice()};
+  peers: peers(fn), log: X.ev.slice()};
 }
 const settings = () => ({apSsid: X.ap, staOn: X.staOn, staSsid: X.sta, staPassSet: X.staPassSet, host: X.host, eth: true, ipLast: X.ipLast,
  first: X.first, secs: X.secs, subnet: X.subnet});

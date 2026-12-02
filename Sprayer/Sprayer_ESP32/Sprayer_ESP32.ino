@@ -31,6 +31,8 @@
 //       boom (or one the program asks for) has no relay following it (a hole in the pin config, more sections than
 //       relays), again every 60 s while the program asks for it. The log and the page say it too.
 //   - no message from the program for 2 s (Wi-Fi gone, tablet frozen): every section closes.
+//   - once a second "I am here" to the other sprayer and seed drill modules (UDP 8890, zPgnPeers.ino): another module
+//       with its IP is said on the page, in the log and on the program's screen.
 //   - the litres applied are kept in flash (every 10 s while they change, and before a restart it is asked for), so a
 //       restart or a power cut does not lose them; only "Total back to 0" on the page (or "total-reset") clears them.
 //   - why the chip started (power on, a drop of the supply voltage, a crash, a watchdog) is in the events and on the
@@ -65,7 +67,7 @@
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.23"
+#define FW_VERSION          "0.10.24"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -134,6 +136,7 @@ const uint8_t RELAY_PIN[] = { 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 
 #define TOTAL_SAVE_S        10      // the litres applied go to flash this often while they change (zSensors.ino)
 #define START_WARNING_S     30      // how long the program's screen shows a restart nobody asked for (zPgn.ino)
 #define SCREEN_NAME         "Sprayer"   // how the module's messages start on the program's screen
+#define MODULE_KIND         KIND_SPRAYER   // what it tells the other modules it is (zPgnPeers.ino)
 #define MAX_TOOL_SECTIONS   16      // PGN 235 has the widths of sections 1-16
 
 // Output functions in the program's pin config (PGN 236), as the official Machine_UDP_v5 maps them:
@@ -311,6 +314,12 @@ void totalSave();
 void totalTick();
 void startNoteTick();
 const char* noRelayWhere();
+void peersStart();
+void peersPoll();
+void peersTick();
+uint64_t relaySections();
+uint64_t peerSections(bool* heard);
+String peersJson();
 void rateTick();
 void outputsInit();
 void outputsAllOff();
@@ -337,6 +346,7 @@ uint8_t pgnChecksum(const uint8_t* msg, size_t length)
 
 bool staUp() { return cfg.staOn && WiFi.status() == WL_CONNECTED; }
 // ==== end shared "pgn-checksum"
+bool netUp() { return staUp(); }                  // on the tractor network (the sprayer has no network cable)
 
 // ==== shared "xiao-network": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
 // A tractor with no router (22 Nov 2026): the tablet and this module join the WiFi of the AiO board's XIAO, with
@@ -633,6 +643,7 @@ void setup()
     sensorsInit();
     wifiStart();
     udpStart();
+    peersStart();
     webStart();
     logEvent("ready: module IP %u.%u.%u.%u on the tractor network, page at %s", cfg.subnet[0], cfg.subnet[1], cfg.subnet[2], cfg.ipLast, apIp().toString().c_str());
 }
@@ -646,6 +657,7 @@ void loop()
     lastRun.passMs = now;
     lastRun.step = STEP_UDP;
     udpPoll();                      // messages from the program
+    peersPoll();                    // the other modules' "I am here"
     lastRun.step = STEP_WEB;
     server.handleClient();          // the web page
     lastRun.step = STEP_DNS;
@@ -692,6 +704,7 @@ void loop()
         startNoteTick();            // a restart nobody asked for, on the program's screen
         noRelayTick();              // a section with no relay: the log, the page, the program's screen
         invertTick();               // outputs inverted on a board that closes one way only
+        peersTick();                // "I am here" to the other modules; the same IP as another one
         lastRun.step = STEP_WIFI;
         wifiWatch();
         lastRun.step = STEP_TOTAL;

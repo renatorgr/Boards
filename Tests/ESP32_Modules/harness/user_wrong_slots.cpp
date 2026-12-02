@@ -68,7 +68,18 @@ SCENARIO(User::WrongSlots, "more-sections-than-relays", "12-section boom on the 
          "the module says sections 9-12 have no relay (8 relays for 12 sections)", said);
 }
 
-// Two seed drill modules for one wide drill: A = sections 1..R, B = sections R+1..2R (R = the board's relays)
+// The names of the other modules a module's page lists (zPgnPeers.ino)
+static std::string peerNames(const Json& s)
+{
+    std::string o;
+    for (auto& p : s["peers"]["list"].a) o += (o.empty() ? "" : ", ") + p["name"].str() + " (" + p["kind"].str() + ", " + p["ip"].str() + ")";
+    return o.empty() ? "none" : o;
+}
+static uint64_t hexOf(const Json& v) { return strtoull(v.str().c_str(), nullptr, 16); }
+
+// Two seed drill modules for one wide drill: A = sections 1..R, B = sections R+1..2R (R = the board's relays). They
+// tell each other who they are and which sections their relays follow (zPgnPeers.ino), so a second module left at A's
+// IP, or at "relay 1 = section 1", is said on both pages and on AgOpenWeb's screen.
 static void twoSeeders(Board board, bool rightFirst, bool rightIp)
 {
     World w;
@@ -87,12 +98,27 @@ static void twoSeeders(Board board, bool rightFirst, bool rightIp)
     w.run(500);
     const std::vector<int> ra = inARow(R, 1, total), rb = inARow(R, R + 1, total);
     const bool okA = a.relays() == expected(ra, pattern), okB = b.relays() == expected(rb, pattern);
+    const Json sa = a.status(), sb = b.status();
+    note("module A's page lists", peerNames(sa));
+    note("module B's page lists", peerNames(sb));
+    must("hear-each-other", sa["peers"]["list"].size() == 1 && sb["peers"]["list"].size() == 1,
+         "each module lists the other one on its page (and not itself)", "A: " + peerNames(sa) + "; B: " + peerNames(sb));
     if (rightFirst && rightIp)
     {
         must("both-follow", okA && okB, chk::fmt("module A follows sections 1-%d and module B %d-%d", R, R + 1, total),
              fmt("A %s, B %s", hex(a.relays()).c_str(), hex(b.relays()).c_str()));
-        const std::string said = pageLog(a) + pageLog(b) + screenMessages(w, from);
+        std::string said = pageLog(a) + pageLog(b) + screenMessages(w, from);
         must("no-false-no-relay", !contains(said, NO_RELAY_WORDS), "no 'no relay' warning: each module drives its own half", said);
+        must("no-false-clash", !contains(said, "same IP") && !contains(said, "also on") && sa["peers"]["sameIp"].str().empty() &&
+             hexOf(sa["peers"]["twice"]) == 0 && hexOf(sb["peers"]["twice"]) == 0,
+             "no 'same IP' and no 'sections on two modules' warning", said);
+        // module B switched off: A forgets it, and says nothing new (it cannot know B's half is not sown)
+        const uint64_t off = w.now();
+        b.powerOff();
+        w.run(7000);
+        said = pageLog(a) + screenMessages(w, off);
+        must("other-off-quiet", a.status()["peers"]["list"].size() == 0 && !contains(said, NO_RELAY_WORDS) && !contains(said, "same IP"),
+             "module B switched off: A forgets it after 5 s and gives no warning", "A lists " + peerNames(a.status()) + "; said: " + said);
         return;
     }
     // who answers on 192.168.5.123
@@ -103,17 +129,58 @@ static void twoSeeders(Board board, bool rightFirst, bool rightIp)
     note("AgOpenWeb hears PGN 237 from", who);
     const std::string said = pageLog(a) + pageLog(b) + screenMessages(w, from);
     if (!rightFirst)
-        tell("overlap-said", contains(said, NO_RELAY_WORDS) || contains(said, "other module"),
-             chk::fmt("module B left at 'relay 1 = section 1': the modules say sections 1-%d are doubled and %d-%d have no relay", R, R + 1, total),
-             fmt("B drives %s (= A's sections), nobody drives %d-%d; nothing is said", hex(b.relays()).c_str(), R + 1, total));
+    {
+        // both modules start at "relay 1 = section 1": the clash is said from the moment they hear each other, before
+        // the user's set-up, so the whole run counts here
+        const std::string all = pageLog(a) + pageLog(b) + screenMessages(w, 0);
+        const std::string rest = chk::fmt("sections %d-%d", R + 1, total);
+        must("overlap-said", contains(all, chk::fmt("sections 1-%d also on", R)) && contains(all, rest + " have " + NO_RELAY_WORDS),
+             chk::fmt("module B left at 'relay 1 = section 1': the modules say sections 1-%d are on two modules and %d-%d have no relay", R, R + 1, total),
+             all);
+        must("overlap-on-page", hexOf(sa["peers"]["twice"]) == first(R) && hexOf(sb["peers"]["twice"]) == first(R) &&
+             hexOf(sa["out"]["noRelay"]) == (first(total) & ~first(R)),
+             "both pages show the sections on two modules and those with no relay",
+             "A twice " + sa["peers"]["twice"].str() + " noRelay " + sa["out"]["noRelay"].str() + ", B twice " + sb["peers"]["twice"].str());
+    }
     if (!rightIp)
-        tell("same-ip-said", contains(said, "same IP") || contains(said, "123 is taken") || contains(said, "another module"),
-             "module B left at IP .123 like A: a module says the IP is taken", "both answer as 192.168.5.123; AgOpenWeb cannot tell them apart");
+        must("same-ip-said", contains(said, "Seed drill: same IP .123 as ") && !sa["peers"]["sameIp"].str().empty() && !sb["peers"]["sameIp"].str().empty(),
+             "module B left at IP .123 like A: both say the IP is taken, naming the other", said);
 }
 
 SCENARIO(User::WrongSlots, "two-seeders-right", "two seed drill modules for one wide drill, set up right", seederBoards()) { twoSeeders(board, true, true); }
 SCENARIO(User::WrongSlots, "two-seeders-same-first", "second seed drill module left at 'relay 1 = section 1'", seederBoards()) { twoSeeders(board, false, true); }
 SCENARIO(User::WrongSlots, "two-seeders-same-ip", "second seed drill module left at IP .123", seederBoards()) { twoSeeders(board, true, false); }
+
+// A front sprayer and a seed drill at once, both left at IP .123 as they come: both say so; the seed drill moved to .124,
+// both are quiet again
+SCENARIO(User::WrongSlots, "sprayer-and-seeder-same-ip", "a sprayer (Wi-Fi) and a seed drill module (cable) both left at IP .123", seederBoards())
+{
+    World w;
+    Module& s = readyModule(w, Board::SprayerX8, "sprayer", 123);
+    Module& d = readyModule(w, board, "seed drill", 123);
+    w.aow.startup();
+    const uint64_t from = w.now();
+    w.aow.sections = first(8);
+    w.run(3000);
+    const Json ss = s.status(), sd = d.status();
+    note("the sprayer's page lists", peerNames(ss));
+    note("the seed drill's page lists", peerNames(sd));
+    const std::string said = pageLog(s) + pageLog(d) + screenMessages(w, from);
+    must("same-ip-said", contains(said, "Sprayer: same IP .123 as ") && contains(said, "Seed drill: same IP .123 as ") &&
+         !ss["peers"]["sameIp"].str().empty() && !sd["peers"]["sameIp"].str().empty(),
+         "both modules say the other one has their IP, on their page and on AgOpenWeb's screen", said);
+    must("no-overlap-across-kinds", hexOf(ss["peers"]["twice"]) == 0 && hexOf(sd["peers"]["twice"]) == 0 && !contains(said, "also on"),
+         "a sprayer and a seed drill following the same sections is no mistake: nothing said about sections", said);
+    // the seed drill moved to .124 (its page, as readyModule does it)
+    d.http(HTTP_POST, "/api/wifi", { { "pw", "agopengps" }, { "apSsid", d.dev.apSsid }, { "apPass", "" }, { "staOn", "0" },
+                                     { "staSsid", "" }, { "staPass", "" }, { "host", "seeder" }, { "subnet", "192.168.5" }, { "ipLast", "124" } });
+    const uint64_t moved = w.now();
+    w.run(4000);
+    const std::string after = screenMessages(w, moved);
+    must("same-ip-cleared", s.status()["peers"]["sameIp"].str().empty() && d.status()["peers"]["sameIp"].str().empty() &&
+         contains(after, "Sprayer: IP .123 is its own again") && s.status()["peers"]["list"].size() == 1,
+         "the seed drill at .124: the sprayer says its IP is its own again and still lists the seed drill", after);
+}
 
 SCENARIO(User::WrongSlots, "seeder-fewer-sections", "seed drill page set to 16 sections, the drill (and AgOpenWeb) has 19", seederBoards())
 {
