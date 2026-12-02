@@ -184,7 +184,7 @@ void Module::unload()
     dev.staStatic = false;
     dev.ethBegun = dev.ethOk = false;
     dev.mdnsOn = false;
-    dev.udpPort = 0;
+    dev.udpPorts.clear();
     dev.rx.clear();
     dev.tx.clear();
     dev.scanState = -2;
@@ -433,11 +433,14 @@ SprayerRig& World::addRig(Module& m)
     return *rig;
 }
 
+// The modules' own port for their "I am here" to each other (PEER_PORT in zPgnPeers.ino)
+static const uint16_t PEER_PORT = 8890;
+
 static uint32_t key(IPAddress a) { return (uint32_t)a[0] << 24 | (uint32_t)a[1] << 16 | (uint32_t)a[2] << 8 | a[3]; }
 
 static bool reachesModule(const fake::Packet& p, const Module& m)
 {
-    if (!m.on() || !m.dev.onTractorNet() || m.dev.udpPort != p.dstPort) return false;
+    if (!m.on() || !m.dev.onTractorNet() || !m.dev.listens(p.dstPort)) return false;
     const IPAddress me = m.dev.tractorIp();
     if (p.dst == IPAddress(255, 255, 255, 255) || p.dst == me) return true;
     return p.dst == IPAddress(me[0], me[1], me[2], 255);        // its own subnet's broadcast only
@@ -506,6 +509,16 @@ void World::run(uint32_t ms)
         {
             for (auto& p : m->dev.tx)
             {
+                if (p.dstPort == PEER_PORT)
+                {
+                    // A module's "I am here" to the other modules (zPgnPeers.ino) on the router's network: every module
+                    // that listens there gets it, the sender too (an access point may send a broadcast back: the
+                    // program must know its own). On the XIAO's WiFi it reaches nobody: whether the XIAO passes a
+                    // broadcast on from one of its stations to another is not known (the modules must then stay quiet).
+                    if (xiao.on || !m->dev.onTractorNet()) continue;
+                    for (auto& o : mods) if (reachesModule(p, *o)) o->dev.rx.push_back(p);
+                    continue;
+                }
                 if (p.dstPort != 9999) continue;
                 const bool toAll = p.dst == IPAddress(255, 255, 255, 255) || p.dst == IPAddress(aow.ip[0], aow.ip[1], aow.ip[2], 255);
                 if (xiao.on)

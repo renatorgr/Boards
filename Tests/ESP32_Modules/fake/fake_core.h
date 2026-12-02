@@ -22,6 +22,7 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include <set>
 #include <map>
 #include <deque>
 #include <functional>
@@ -282,6 +283,7 @@ private:
     std::vector<uint8_t> out_, in_;
     IPAddress outIp_, inIp_;
     uint16_t  outPort_ = 0;
+    uint16_t  port_ = 0;                    // the port this socket listens on (each socket its own: begin())
     bool      haveIn_ = false;
 };
 
@@ -522,8 +524,9 @@ struct Device
     std::string mdnsHost, mdnsInstance;
 
     // UDP
-    uint16_t    udpPort = 0;
-    std::deque<Packet> rx;                  // to the module's port, waiting for parsePacket()
+    std::set<uint16_t> udpPorts;            // the ports its sockets listen on (WiFiUDP::begin)
+    bool        listens(uint16_t port) const { return udpPorts.count(port) != 0; }
+    std::deque<Packet> rx;                  // to one of the module's ports, waiting for that socket's parsePacket()
     std::vector<Packet> tx;                 // sent by the module (the harness takes them away)
 
     // web

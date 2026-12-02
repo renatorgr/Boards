@@ -39,6 +39,7 @@ const CHOICES = {
  park:  {label: "Tractor", dflt: "0", options: [["0", "driving, autosteer on"], ["1", "parked"]]},
  chip:  {label: "XIAO chip", dflt: "c3", options: [["c3", "ESP32-C3"], ["s3", "ESP32-S3"]]},
  wifi:  {label: "Wi-Fi", dflt: "sta", options: [["sta", "on the tractor network"], ["lost", "tractor network lost"], ["ap", "tractor network not set"]]},
+ other: {label: "Other modules", dflt: "0", options: [["0", "none"], ["ok", "another of ours at .124"], ["clash", "a second seed drill module left as it came (.123)"]]},
 };
 const opt = {};
 for (const [k, c] of Object.entries(CHOICES)) {

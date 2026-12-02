@@ -35,6 +35,9 @@
 //       Teensy's Machine tab shows them all), and 221 (a text on the program's screen) when a section this module
 //       should drive has no relay following it, again every 60 s while the program asks for it (noRelaySections()).
 //   - no message from the program for 2 s (cable or Wi-Fi gone, tablet frozen): every section closes.
+//   - once a second "I am here" to the other sprayer and seed drill modules (UDP 8890, zPgnPeers.ino): another module
+//       with its IP, or another seed drill module on some of its sections, is said on the page, in the log and on the
+//       program's screen.
 //   - own Wi-Fi network "Seeder-xxxx" (password "agopengps" until changed), always on: the page at
 //       http://192.168.4.1/ (192.168.40.1 when the tractor network is 192.168.4.x: the "xiao-network" notes
 //       below). On the tractor network, the AiO board's XIAO's too: http://<subnet>.123/ or http://seeder.local/
@@ -64,7 +67,7 @@
 #include "dPage.h"
 
 #define FW_NAME             "Seeder_ESP32"
-#define FW_VERSION          "0.2.18"
+#define FW_VERSION          "0.2.20"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -135,6 +138,7 @@ const uint8_t RELAY_CHIP[4] = { 0x24, 0x25, 0x21, 0x22 };
 #define INVERT_REPEAT_S     10      // while the outputs are inverted, that warning comes again this often
 #define NO_RELAY_REPEAT_S   60      // while the program asks for a section no relay follows, that warning comes again this often
 #define SCREEN_NAME         "Seed drill"   // how the module's messages start on the program's screen
+#define MODULE_KIND         KIND_SEED_DRILL   // what it tells the other modules it is (zPgnPeers.ino)
 
 // Output functions in the program's pin config (PGN 236), as the official Machine_UDP_v5 maps them:
 //   0 nothing, 1-16 section 1-16, 17 hydraulic lower, 18 hydraulic raise, 19 tramline right,
@@ -214,6 +218,12 @@ void noRelayTick();
 void invertTick();
 uint64_t noRelaySections();
 const char* noRelayWhere();
+void peersStart();
+void peersPoll();
+void peersTick();
+uint64_t relaySections();
+uint64_t peerSections(bool* heard);
+String peersJson();
 void logEvent(const char* fmt, ...);
 String defaultApSsid();
 String moduleName();
@@ -332,6 +342,7 @@ void setup()
     settingsLoad();
     wifiStart();
     udpStart();
+    peersStart();
     webStart();
     logEvent("ready: module IP %u.%u.%u.%u on the tractor network, page at %s", cfg.subnet[0], cfg.subnet[1], cfg.subnet[2], cfg.ipLast, apIp().toString().c_str());
 }
@@ -342,6 +353,7 @@ void loop()
     const uint32_t now = millis();
 
     udpPoll();                      // messages from the program
+    peersPoll();                    // the other modules' "I am here"
     server.handleClient();          // the web page
     dns.processNextRequest();       // captive page on the own network
     serialCommands();
@@ -365,6 +377,7 @@ void loop()
         last1000 = now;
         noRelayTick();              // a section with no relay: the log, the page, the program's screen
         invertTick();               // outputs inverted ("relay active high" ticked by mistake)
+        peersTick();                // "I am here" to the other modules; the same IP or sections as another one
         wifiWatch();
     }
 

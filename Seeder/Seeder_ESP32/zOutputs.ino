@@ -58,21 +58,18 @@ uint8_t relayFn(uint8_t i)
 //     the pin config, or sections past 16 (the pin config only knows 1-16).
 //   - with the relays in a row (first section 1-64) a second module may drive the other sections: only those the
 //     program asks for past the drill's last section (Settings), or all of them when relay 1 is past it.
+//   - while other seed drill modules are heard (zPgnPeers.ino), the drill's sections and those asked for are shared out
+//     among all of them: the ones no relay follows on any of them (a second module left at "relay 1 follows section 1").
+//     A module that goes silent is not counted: the rules above again, so nothing new is said when one is switched off.
 uint64_t noRelaySections()
 {
     const uint8_t n = cfg.numSections;
     const uint64_t drill = n >= 64 ? ~(uint64_t)0 : ((uint64_t)1 << n) - 1;
     const uint64_t asked = secTop >= 64 ? ~(uint64_t)0 : ((uint64_t)1 << secTop) - 1;
-    if (cfg.firstSection == 0)
-    {
-        uint64_t covered = 0;
-        for (uint8_t i = 0; i < NUM_RELAYS; i++)
-        {
-            const uint8_t f = relayFn(i);
-            if (f >= 1 && f <= MAX_SECTIONS) covered |= (uint64_t)1 << (f - 1);
-        }
-        return (drill | asked) & ~covered;
-    }
+    bool others = false;
+    const uint64_t theirs = peerSections(&others);
+    if (cfg.firstSection == 0) return (drill | asked) & ~relaySections() & ~theirs;
+    if (others) return (drill | asked) & ~relaySections() & ~theirs;
     if (!n) return 0;
     if (cfg.firstSection > n) return drill;
     return asked & ~drill;

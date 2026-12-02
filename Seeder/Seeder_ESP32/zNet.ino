@@ -259,6 +259,7 @@ static void apiStatus()
     j += ",\"onHigh\":" + String(RELAY_ON_HIGH ? "true" : "false") + ",\"fn\":[";
     for (uint8_t i = 0; i < NUM_RELAYS; i++) { if (i) j += ","; j += String(relayFn(i)); }
     j += "]}";
+    j += ",\"peers\":" + peersJson();             // the other modules heard (zPgnPeers.ino)
 
     // ==== shared "status-log": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
     j += ",\"log\":[";
