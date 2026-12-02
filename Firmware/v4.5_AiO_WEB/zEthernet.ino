@@ -22,6 +22,19 @@ void EthernetStart()
   Ethernet.setStackHeap(96 * 1024);
   Ethernet.setSocketSize(NET_SOCKET_SIZE);    // 8 KB (zNet.h; the web server's listening socket uses the same)
 
+  // The Ethernet MAC: the Teensy's own. PJRC writes a different one into every Teensy 4.1 (its fuses, OCOTP).
+  // The AiO firmware gave every board the same 00:00:56:00:00:78, and two AiO boards on one switch (the tractor's
+  // module and a seed drill's GPS in Implement mode) then had the same address: the switch sent the traffic for
+  // both to one board, and the other one's page and mDNS name could not be reached. The fixed one stays only for
+  // a Teensy with no MAC in its fuses.
+  const uint32_t macHi = HW_OCOTP_MAC1, macLo = HW_OCOTP_MAC0;
+  if (macHi || macLo)
+  {
+    mac[0] = (uint8_t)(macHi >> 8);  mac[1] = (uint8_t)macHi;
+    mac[2] = (uint8_t)(macLo >> 24); mac[3] = (uint8_t)(macLo >> 16);
+    mac[4] = (uint8_t)(macLo >> 8);  mac[5] = (uint8_t)macLo;
+  }
+
   // try to congifure using IP:
   Ethernet.begin(mac,0);          // Start Ethernet with IP 0.0.0.0
 
@@ -52,6 +65,8 @@ void EthernetStart()
   }
 
   Ethernet.setLocalIP(Eth_myip);  // Change IP address to IP set by user
+  StatusLog.line("[boot] Ethernet: MAC %02X:%02X:%02X:%02X:%02X:%02X%s", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
+                 (macHi || macLo) ? " (this Teensy's own)" : " (the fixed one: no MAC in the Teensy's fuses)");
 
   Ethernet_running = true;
   mdnsStart();                    // http://aio.local/, aio-implement.local (after the IP: the name is announced with it)
@@ -84,7 +99,7 @@ void EthernetStart()
 // addresses; and as "_aowcard._tcp", the official AgOpenWeb add-on card announcement (Docs/ADD_ON_CARDS.md:
 // TXT v=1 is required, path says where the page is). The instance name of both is what the operator will see in
 // AgOpenWeb's list, so it has to tell this module from another one on the same network: "AiO" and four digits
-// of the Teensy's own serial id (mdnsName; the Ethernet MAC is the same on every AiO board). It is FNET's own
+// of the Teensy's own serial id (mdnsName: the last four digits of its Ethernet MAC, EthernetStart). It is FNET's own
 // responder (fnet_mdns, built into NativeEthernet), run from loop() by netPoll() like the rest of the stack; it
 // answers queries sent from any port by unicast (RFC 6762 6.7), which is how AgOpenWeb asks. A name clash on
 // the network is settled by FNET (it adds a number to the name). The name is written like the XIAO's ("XIAO-3F2A") and the

@@ -406,10 +406,11 @@ MDNSClass MDNS;
 static int udpMarker;                                       // what a UDP socket looks like in socket_ptr[]
 static int listenMarker;
 
-int EthernetClass::begin(uint8_t*, unsigned long timeout, unsigned long)
+int EthernetClass::begin(uint8_t* mac, unsigned long timeout, unsigned long)
 {
     for (auto& s : socket_ptr) s = nullptr;
     if (!cur->ethChip) return 0;
+    if (mac) memcpy(cur->ethMac, mac, 6);
     cur->ethBegun = true;
     fake::advance((uint64_t)timeout * 1000 + 50000);       // the PHY start, then DHCP waits (0 = none)
     _fnet_poll.begin(fnet_poll, 1000);

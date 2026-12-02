@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Dec 2026 | [Implement mode](#implement-mode): Restore defaults, a Keya's fault and a GGA with no time told right. Press note 40 or 100 Hz ([WiFi bridge](#wifi-bridge)). [Soft start](#soft-start) from a side's own Min To Move. Not compiled here. |
+| 2 Dec 2026 | Own Teensy MAC: two AiO boards on one switch ([Network stack](#network-stack)). [Implement mode](#implement-mode): defaults, Keya fault, GGA with no time told right. Press note 40/100 Hz ([WiFi bridge](#wifi-bridge)). [Soft start](#soft-start) per side. Not compiled here. |
 | 30 Nov 2026 | [Left / right balance](#left--right-balance) (PGN 251). AutoSteer press kept until read ([WiFi bridge](#wifi-bridge)). [Implement mode](#implement-mode): WORK input `W1` / `W0`; Messages without steering lines, no Keya wait. Not compiled here. |
 | 27 Nov 2026 | The TM171's quality (QoS, 0 to 5) on the IMU card and tab ([IMU](#imu-tm171-or-bno085)). [Implement mode](#implement-mode): a spare module as a seed drill's GPS, to UDP 9990, never steers; role kept through a power cut; no steering cards on its page. Not compiled here. |
 | 26 Nov 2026 | After a WAS jump, a gentle [test push](#test-push-after-a-jump): autosteer steers on only if the wheel angle follows it. A green dot on the Firmware button when [a newer firmware is on GitHub](#new-versions-from-github). Not compiled here. |
@@ -951,7 +951,13 @@ NativeEthernet runs the network stack (FNET) from a 1 ms timer interrupt. That c
 
 - The page is announced as `_http._tcp`, for the fork's **Search the network**.
 - And as `_aowcard._tcp` with TXT `v=1` and `path=/`, for the official AgOpenWeb's add-on cards (`Docs/ADD_ON_CARDS.md`).
-- Both under the instance name `AiO-xxxx`. The four digits come from the Teensy's serial id, because the Ethernet MAC is the same on every AiO board.
+- Both under the instance name `AiO-xxxx`. The four digits are the last four of the board's Ethernet MAC.
+
+**Ethernet MAC.** Each board uses its Teensy's own MAC, the one PJRC writes into every Teensy 4.1 (`EthernetStart` in `zEthernet.ino`). The `[boot]` messages show it (`Ethernet: MAC 04:E9:E5:...`).
+
+- Until 2 Dec 2026 every AiO board had the same MAC, `00:00:56:00:00:78`, from the AiO v4 firmware.
+- With two AiO boards on one switch or router (the tractor's module and a seed drill's GPS in [Implement mode](#implement-mode)), the switch sent the traffic for both to one board. The other one's page and name could not be found.
+- A Teensy with no MAC in its fuses keeps the old one.
 
 ## Main loop
 
