@@ -535,6 +535,7 @@ struct Device
     bool     ethChip = true;            // the Teensy 4.1's network chip is there
     bool     cableIn = true;            // a cable to the tractor's switch
     bool     ethBegun = false;
+    uint8_t  ethMac[6] = {};            // the MAC the firmware started Ethernet with
     IPAddress ip;
     std::map<uint16_t, std::deque<UdpPacket>> udpIn;    // per open port
     std::vector<UdpPacket> udpOut;

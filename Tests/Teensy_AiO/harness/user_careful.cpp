@@ -403,6 +403,14 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
     must("implement", st["impl"]["on"].num() == 1, "Runs as an implement's GPS after the restart (the page says so)");
     must("ip-130", w.aio.dev.ip == IPAddress(192, 168, 5, 130) && st["ip"].str() == "192.168.5.130", "IP .130, never the tractor's .126 / .120", st["ip"].str());
     must("mdns", w.aio.dev.mdnsHost == "aio-implement", "Its page at aio-implement.local (the tractor's module stays aio.local)", w.aio.dev.mdnsHost);
+    {
+        const uint8_t* m = w.aio.dev.ethMac;
+        const uint32_t hi = HW_OCOTP_MAC1, lo = HW_OCOTP_MAC0;
+        const uint8_t own[6] = { (uint8_t)(hi >> 8), (uint8_t)hi, (uint8_t)(lo >> 24), (uint8_t)(lo >> 16), (uint8_t)(lo >> 8), (uint8_t)lo };
+        must("own-mac", memcmp(m, own, 6) == 0,
+             "Its Ethernet MAC is its Teensy's own, not the 00:00:56:00:00:78 every AiO board had (two boards on one switch)",
+             fmt("%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]));
+    }
     must("no-steer", w.engagedMs == engaged0, "Never steers, while AgOpenWeb asks to", fmt("%llu ms of outputs", (unsigned long long)(w.engagedMs - engaged0)));
     must("nothing-to-9999", w.netTo9999 == to9999 && w.aow.nmeaGga == gga,
          "Sends nothing to AgOpenWeb's UDP 9999: no GPS, no hello reply, no PGN 253, no scan reply",
