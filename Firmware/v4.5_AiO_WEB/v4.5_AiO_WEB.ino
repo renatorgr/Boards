@@ -99,7 +99,7 @@ struct ConfigIP {
 }; ConfigIP networkAddress;
 
 byte Eth_myip[4] = {0, 0, 0, 0};
-byte mac[] = {0x00, 0x00, 0x56, 0x00, 0x00, 0x78};    // replaced by the Teensy's own MAC at start (EthernetStart)
+byte mac[] = {0x00, 0x00, 0x56, 0x00, 0x00, 0x78};
 
 unsigned int portMy           = 5120;
 unsigned int AOGNtripPort     = 2233;
