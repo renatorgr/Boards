@@ -935,7 +935,7 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				prevGuidanceStatus = guidanceStatus;
 
 				guidanceStatus = autoSteerUdpData[7];
-				// AiO_WEB: a change is kept until the steering block (40 Hz, autosteerLoop) has used it; it clears it. A
+				// AiO_WEB: a change is kept until the steering block (autosteerLoop, 40 or 100 Hz: Settings > Steering, steerLoopApply) has used it; it clears it. A
 				// second packet before that block no longer hides the press: AgOpenWeb holds the unchanged packets 30 ms
 				// for that block, but a WiFi hop (the XIAO's bridge) or a busy computer can deliver both together
 				// (30 Nov 2026; Teensy harness, wifi-bridge-engage-glued).

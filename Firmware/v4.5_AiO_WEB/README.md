@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Dec 2026 | [Implement mode](#implement-mode): Restore defaults and a Keya's fault say nothing of steering; a GGA with no time is told as such. Not compiled here. |
+| 2 Dec 2026 | [Implement mode](#implement-mode): Restore defaults and a Keya's fault say nothing of steering; a GGA with no time is told as such. The AutoSteer press note says 40 or 100 Hz ([WiFi bridge](#wifi-bridge)). Not compiled here. |
 | 30 Nov 2026 | [Left / right balance](#left--right-balance) (PGN 251). AutoSteer press kept until read ([WiFi bridge](#wifi-bridge)). [Implement mode](#implement-mode): WORK input `W1` / `W0`; Messages without steering lines, no Keya wait. Not compiled here. |
 | 27 Nov 2026 | The TM171's quality (QoS, 0 to 5) on the IMU card and tab ([IMU](#imu-tm171-or-bno085)). [Implement mode](#implement-mode): a spare module as a seed drill's GPS, to UDP 9990, never steers; role kept through a power cut; no steering cards on its page. Not compiled here. |
 | 26 Nov 2026 | After a WAS jump, a gentle [test push](#test-push-after-a-jump): autosteer steers on only if the wheel angle follows it. A green dot on the Firmware button when [a newer firmware is on GitHub](#new-versions-from-github). Not compiled here. |
@@ -1273,7 +1273,7 @@ What the Teensy does (`zXiao.ino`, "the WiFi bridge"; `programPacket` and `progS
 - **Corrections (PGN 147)** are written to the receiver as those from UDP 2233, only while the program on the WiFi has the module.
 - **Subnet (PGN 201) and scan (PGN 202)** are not done from the WiFi: the subnet is for the network cable, and a change would restart the module under the tablet. Messages says so.
 - **A link that stops**: no steering data, so the steering watchdog turns the outputs off, as with a pulled cable.
-- **A press of the program's AutoSteer button is kept** until the steering (40 Hz) has read it (since 30 Nov 2026). The program waits 30 ms after a press for that, but WiFi can deliver the press and the next packet together. Before, the second one hid the press.
+- **A press of the program's AutoSteer button is kept** until the steering loop (40 or 100 Hz, [Steering loop](#steering-loop)) has read it (since 30 Nov 2026). The program waits 30 ms after a press for that, but WiFi can deliver the press and the next packet together. Before, the second one hid the press.
 - **The Teensy's own frames** (status, log lines) wait for a nearly empty transmit buffer while the program is on the WiFi. So a GPS sentence never waits behind more than one of them.
 
 **This page through the XIAO**: a phone or tablet on the XIAO's own WiFi opens this page at the XIAO's address, port 8080 (http://192.168.5.1:8080/ with the bridge on).
