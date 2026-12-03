@@ -68,8 +68,10 @@ const wob = (t, a, f) => a * Math.sin(t * f) * Math.cos(t * f * 0.37 + 1.1);   /
 const OFFLINE = {};
 // the implement the tractor pulls: a section of the machine module per row or per boom section, the width of a pass
 const IMPLEMENTS = {
- seeder:  {name: "seed drill", sections: 19, width: 19 * 0.18, nozzles: null},   // 19 sections (an actuator each), about 3.4 m (the 18 cm row width is a guess), no sprayer sensors
- sprayer: {name: "sprayer", sections: 8, width: 8, nozzles: [2, 2, 2, 2, 2, 2, 2, 2]},   // 8 m boom, 8 sections of 1 m, 2 nozzles each
+ // Renato's no-till drill: it sows 3 m in 19 rows 15.8 cm apart, a section (an actuator) per row; no sprayer sensors
+ seeder:  {name: "seed drill", sections: 19, width: 19 * 0.158, nozzles: null},
+ // Renato's sprayer: the 8 m boom in 8 sections of 1 m, 2 nozzles each (16, every 50 cm), red 110-04 nozzles: 1.6 L/min at 3 bar
+ sprayer: {name: "sprayer", sections: 8, width: 8, nozzles: [2, 2, 2, 2, 2, 2, 2, 2], nozzleLpm: 1.6},
 };
 const IMPL = IMPLEMENTS[opt.impl], ALL_SECTIONS = 2 ** IMPL.sections - 1;    // up to 31 sections in a JS number's bit operations
 const nozzles = bits => IMPL.nozzles ? IMPL.nozzles.reduce((a, n, i) => a + ((bits >> i) & 1) * n, 0) : 0;   // nozzles open
@@ -216,7 +218,7 @@ const UM_V = {rate: 100, mode: 2, elev: 10, rtkTo: 600, sbas: 0, hdMode: 1, hdLe
 const UBX_NAMES = Object.keys(UBX_V), UM_NAMES = Object.keys(UM_V);
 
 // ---- the field and the tractor
-// Up and down a 200 m field, the passes an implement's width apart (3.4 m seed drill, 8 m sprayer), a U-turn at each end;
+// Up and down a 200 m field, the passes an implement's width apart (3 m seed drill, 8 m sprayer), a U-turn at each end;
 // parked: standing at the start.
 const FIELD = {lat: 38.5712345, lon: -7.9134567, alt: 212.43, len: 200, width: IMPL.width};
 const START = 15, PASS = 90, TURN = 12;     // s: moves off after power-on, one pass, one U-turn
@@ -278,6 +280,8 @@ function Module(key) {
  const hostName = h.host;
  // the module's role (zSettings.h): an implement's GPS (README "Implement mode") is at .130 and never steers
  const implNow = () => st.roleNow === 1;
+ // a dual F9P's antennas: 121.4 cm apart on the tractor; on Renato's seed drill, its handrail's two top corners 2.44 m apart
+ const baseCm = () => implNow() ? 244.1 : 121.4;
  const ip = () => st.net + (implNow() ? ".130" : ".126");
  const fwName = () => st.fwOver ? st.fwOver.fw : FW_NAME;
  const fwVer = () => fwName().replace(/^v/, "").replace(/_AiO_WEB$/, "");
@@ -343,7 +347,7 @@ function Module(key) {
   L.push([5.0, "[status] GPS: VTG arriving, speed from the receiver"]);
   if (h.xiao && cfg.xiaoOff !== 1) L.push([5.2, "[xiao] XIAO said hello on Serial2: AgOpenWeb packets (UDP 8888) now go to it, its PGNs go to UDP 9999"]);
   if (f9pOn()) L.push([1.6, "[status] GPS2 port: second F9P (dual F9P) - a GNSS receiver sends valid data on it"]);
-  if (f9pOn()) L.push([5.4, "[status] Second F9P (GPS2 port): RELPOSNED arriving, baseline 121.4 cm"]);
+  if (f9pOn()) L.push([5.4, "[status] Second F9P (GPS2 port): RELPOSNED arriving, baseline " + baseCm() + " cm"]);
   if (h.mach) L.push([5.5, "[machine] machine module " + st.net + ".123 heard on UDP 9999 (web page: Machine tab)"]);
   // an implement's GPS: its one classic sentence whatever the operating mode says, and the program's hello not answered (zStatus.ino)
   const classic = implNow() || cfg.outputMode === 1 || (cfg.outputMode === 2 && hostName === "AgOpenGPS");
@@ -530,7 +534,7 @@ function Module(key) {
   j.dual = {hpr: d.hpr, ok: d.ok, qf: d.ok ? d.qf : 0, lastQf: d.qf, heading: hdgStr, why: d.ok ? 0 : d.hpr ? (d.why || 3) : 1, antRoll: d.hpr ? r2(roll + wob(t, 0.1, 0.7), 2) : 0};
   if (full) {
    if (rx.dual === "um982" && d.hpr) j.dual.raw = nmea("GNHPR," + utc() + "," + (hdgStr || "000.0000") + "," + (pitch).toFixed(4) + "," + (roll).toFixed(4) + "," + d.qf + "," + f.sats + "," + (f.age || "0.0") + ",0000");
-   else if (rx.dual === "f9p" && d.hpr) j.dual.raw = "RELPOSNED iTOW " + Math.floor(Date.now() % 604800000) + ", heading " + wrap360(tr.hdg + 90).toFixed(2) + ", baseline 121.4 cm, down " + (roll * 2.1).toFixed(1) + " cm, carrSoln " + (d.ok ? 2 : 1) + ", flags 0x" + (d.ok ? "137" : "0AF");
+   else if (rx.dual === "f9p" && d.hpr) j.dual.raw = "RELPOSNED iTOW " + Math.floor(Date.now() % 604800000) + ", heading " + wrap360(tr.hdg + 90).toFixed(2) + ", baseline " + baseCm() + " cm, down " + (roll * baseCm() * Math.PI / 180).toFixed(1) + " cm, carrSoln " + (d.ok ? 2 : 1) + ", flags 0x" + (d.ok ? "137" : "0AF");
    else j.dual.raw = "";
   }
   j.dual.late = 0;
@@ -539,7 +543,7 @@ function Module(key) {
    const on = f9pOn() && t > 1.6, here = on && t > 5;
    j.dual.f9p2 = {on: on, ago: here ? 0 : -1, frames: here ? Math.floor((t - 5) * 10) : 0, bad: 0, bytes: here ? Math.floor((t - 5) * 720) : 0, nmea: 0, nmeaAgo: -1,
     port: cfg.xiaoOff === 1 ? "off" : on ? "F9P" : h.xiao && t > 5.2 ? "XIAO" : "auto", seen: cfg.xiaoOff === 1 && f9p2Here() && t > 5,
-    heading: here ? r2(wrap360(tr.hdg + 90), 2) : 0, baseline: here ? 121.4 : 0, roll: here ? r2(roll, 2) : 0, carr: here ? (d.ok ? 2 : 1) : 0, flags: here ? (d.ok ? 0x137 : 0x0AF) : 0,
+    heading: here ? r2(wrap360(tr.hdg + 90), 2) : 0, baseline: here ? baseCm() : 0, roll: here ? r2(roll, 2) : 0, carr: here ? (d.ok ? 2 : 1) : 0, flags: here ? (d.ok ? 0x137 : 0x0AF) : 0,
     refMiss: here && !d.ok, headingValid: here && d.ok};   // the RELPOSNED flags: not ok = the first F9P's corrections missing
    j.dual.f9p2.tempSt = "";
    if (here) Object.assign(j.dual.f9p2, rxTemp(1, t));
@@ -636,15 +640,15 @@ function Module(key) {
  }
  // the sprayer at time t: the sections the program asks for (PGN 254 / 239: on while the tractor sprays a pass), the ones
  // open a moment later (sec: the module lags 0.6 s): every row of the seed drill, or every section of the sprayer's boom,
- // then its pressure and flow (0.8 L/min a nozzle at 3 bar) and the litres since the module started; the seed drill has no
+ // then its pressure and flow (IMPL.nozzleLpm a nozzle at 3 bar) and the litres since the module started; the seed drill has no
  // such sensors on the module. Shared with the module pages (sim-sprayer.js, sim-seeder.js).
  function sprayer(t, tr, engaged) {
   const cmdAt = x => { const q = tractor(x, parked); return engaged && q.straight && q.r > 1 && q.r < PASS - 1 ? ALL_SECTIONS : 0; };
   const cmd = cmdAt(t), sec = cmdAt(t - 0.6);
   if (!IMPL.nozzles) return {cmd: cmd, sec: sec, bar: 0, lmin: 0, total: 0, main: engaged};
-  const bar = sec ? 3.0 + wob(t, 0.08, 0.7) : engaged ? 3.3 : 0.1, lmin = nozzles(sec) * 0.8 * Math.sqrt(bar / 3);
+  const bar = sec ? 3.0 + wob(t, 0.08, 0.7) : engaged ? 3.3 : 0.1, lmin = nozzles(sec) * IMPL.nozzleLpm * Math.sqrt(bar / 3);
   const passes = tr.moving ? Math.floor(tr.s / (PASS + TURN)) : 0, spray = tr.moving ? clamp(tr.r - 1.6, 0, PASS - 2) : 0;
-  return {cmd: cmd, sec: sec, bar: bar, lmin: lmin, total: (passes * (PASS - 2) + spray) * nozzles(ALL_SECTIONS) * 0.8 / 60, main: engaged};
+  return {cmd: cmd, sec: sec, bar: bar, lmin: lmin, total: (passes * (PASS - 2) + spray) * nozzles(ALL_SECTIONS) * IMPL.nozzleLpm / 60, main: engaged};
  }
  // the machine module (zMachine.ino machineJson): our sprayer module (Sprayer_ESP32: hello reply, PGN 237 and PGN 160 with the
  // readings), our seed drill module (Seeder_ESP32: hello reply and PGN 237 with every open section, no PGN 160), two of them

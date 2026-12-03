@@ -199,7 +199,8 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
 }
 
 // Renato's machines, measured 8 Nov 2026: the Case (2.7 m, 42° from the steer wizard, nose 1.5 m), the 8 m boom on the front
-// linkage 2 m ahead of the front axle, and the semi-mounted no-till drill (pivot 1.54 m behind the rear axle, wheels 4.15 m
+// linkage 2 m ahead of the front axle, and the semi-mounted no-till drill (pivot 1.7 m behind the rear axle, measured 1 Dec 2026: the
+// lower links' balls 1.2 m, the pivot 0.5 m behind them; the back of its tyres 0.45 m behind their axle; wheels 4.15 m
 // behind the pivot, the middle of its two rows of discs 1.6 m ahead of the wheels, a 5 cm gap between passes)
 {
  const caseTractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 42, overhang: 1.5, margin: 1};
@@ -209,18 +210,18 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("Renato's sprayer turn", sp.rows.find(r => r.key === "style").value, "Sagitta, skip 0");   // 8 m = 2 × 4 m: a plain semicircle
  eq("Renato's sprayer distance", sp.distance, 6.3);
  eq("Renato's sprayer headland", sp.rows.find(r => r.key === "headland").value, "16 m (2 passes)");
- const d = S.suggest(Object.assign({mount: "trailed", sections: 19, sectionWidth: 15.8, width: 3, overlap: -0.05, hitchLength: 1.54, drawbar: 4.15, pivotToTool: -1.6, sprayerWidth: 8}, caseTractor));
+ const d = S.suggest(Object.assign({mount: "trailed", sections: 19, sectionWidth: 15.8, width: 3, overlap: -0.05, hitchLength: 1.7, drawbar: 4.15, pivotToTool: -1.6, length: 0.45, sprayerWidth: 8}, caseTractor));
  eq("Renato's drill problems", d.problems.length, 0);
  eq("Renato's drill spacing", d.spacing, 3.05);         // the 5 cm gap shows
  eq("Renato's drill radius", d.radius, 4.3);           // 4.15 m ÷ sin 75°
- eq("Renato's drill axle to the discs", d.axleToTool, 4.1);   // 1.54 + 4.15 − 1.6
+ eq("Renato's drill axle to the discs", d.axleToTool, 4.3);   // 1.7 + 4.15 − 1.6 = 4.25
  eq("Renato's drill options", d.options.map(o => o.key).join(","), "keyhole1,keyhole0,sagitta2,sagitta1,sagitta0");
  if (!/lifted rigid on the 3-point linkage .* Rear fixed/.test(d.rows.find(r => r.key === "style").why)) fail.push("Renato's drill: should say a lifted 3-point implement is Rear fixed");
  eq("Renato's drill distance", d.distance, 2.8);       // the tractor's nose
  eq("Renato's drill turn", d.rows.find(r => r.key === "style").value, "Keyhole, skip 1");   // the smallest headland: lands 6.1 m away, loops 8.8 m deep
  eq("Renato's drill headland", d.rows.find(r => r.key === "headland").value, "18.3 m (6 passes)");   // the 18 m he uses
  eq("Renato's drill Sagitta skip 2 headland", d.options.find(o => o.key === "sagitta2").headland.width, 21.35);   // the drill takes 11 m to get straight on the pass
- eq("Renato's drill extension", d.extension, 12.5);
+ eq("Renato's drill extension", d.extension, 13);
 }
 
 // the three examples with typical measures, on Renato's Case (its rear tyres guessed: 650/65 R38 on a 1.81 m track)
