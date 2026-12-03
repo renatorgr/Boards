@@ -48,11 +48,11 @@ A strip at the top of each page chooses the set-up:
 
 **Implement** (Teensy page only):
 
-- The no-till seed drill: 19 sections, about 3.4 m.
+- The no-till seed drill: it sows 3 m in 19 rows 15.8 cm apart, a section per row.
   - It runs on the Relay24_ESP32 board, on the network cable: 24 relays, relay 1 = section 1 and so on.
   - It has no pressure or flow sensor, so the Teensy page shows no Sprayer card.
   - The Machine tab shows all 19 sections, from the program's PGN 229 and the module's PGN 237.
-- The 8 m sprayer: 8 sections of 1 m on the ESP32_Relay_X8 board (8 relays, pressure, flow and litres).
+- The 8 m sprayer: 8 sections of 1 m on the ESP32_Relay_X8 board (8 relays, pressure, flow and litres), 16 red nozzles of 1.6 L/min at 3 bar: 240 L/ha at 8 km/h.
 
 The seed drill page is always the seed drill, and the sprayer page the sprayer.
 
@@ -106,6 +106,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 3 Dec 2026 | Renato's real numbers ([implement](#choosing-the-set-up)): the seed drill sows 3 m, the sprayer's red nozzles give 1.6 L/min (240 L/ha), a drill GPS's dual F9P 2.44 m apart. **Set up AgOpenWeb** 1.14: drill pivot 1.7 m. |
 | 2 Dec 2026 | Implement GPS: no steering words after Restore defaults; a Keya told after setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)). [Other modules](#choosing-the-set-up). [Update](#with-the-tractor-parked): new build from the restart. |
 | 30 Nov 2026 | The pretend implement's GPS has a WORK input, open 10 s in every 30: `W0` / `W1` ends its sentence and shows in the page's note; its Messages have no steering lines ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. |
 | 27 Nov 2026 | The pretend TM171 sends its quality (QoS): 3 for 20 s, then 4 ([the page](../v4.5_AiO_WEB/README.md#imu-tm171-or-bno085)). Settings > Module role: Implement, after a restart a pretend implement's GPS, its page without the steering cards ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. |

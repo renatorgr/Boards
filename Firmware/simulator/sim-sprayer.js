@@ -18,9 +18,9 @@ const IMPL = S.IMPL, RELAYS = 8;
 const AP = "Sprayer-4E7C";                                      // from the ESP32's factory MAC, as zSettings.ino makes it
 // sta: on the tractor's Wi-Fi; lost: was, until LOST_AT s; ap: the tractor's Wi-Fi not set
 const NET = S.opt.wifi, LOST_AT = 24;
-// the spraying settings (Settings tab): the pretend nozzles give 0.8 L/min at 3 bar (sim-common.js), and the target
-// is what the pretend tractor sprays at 8 km/h; the rest are the module's defaults
-const SPRAY = {rate: 120, nzSp: 0.5, nzFl: 0.8, nzBar: 3, pLow: 1, pHigh: 6, fTol: 20};
+// the spraying settings (Settings tab): Renato's red nozzles give 1.6 L/min at 3 bar (sim-common.js), the module's default, and
+// the target is what the pretend tractor sprays with them at 8 km/h (16 x 1.6 L/min on 8 m); the rest are the module's defaults
+const SPRAY = {rate: 240, nzSp: 0.5, nzFl: IMPL.nozzleLpm, nzBar: 3, pLow: 1, pHigh: 6, fTol: 20};
 const TOOL_CM = Array.from({length: IMPL.sections}, () => Math.round(IMPL.width / IMPL.sections * 100));   // PGN 235, kept in flash
 const X = S.load(KEY, () => ({t0: Date.now() - S.RUNNING * 1000, ap: AP, pass: "agopengps", staOn: NET !== "ap", sta: NET === "ap" ? "" : "Farm WiFi",
  staPassSet: NET !== "ap", host: "sprayer", subnet: "192.168.5", ipLast: 123, sensors: 3,
@@ -76,7 +76,7 @@ function sprayer() {
  const link = linkOk(), sp = M.sprayerAt(link ? undefined : NET === "lost" ? LOST_AT : 0);
  const req = link || NET === "lost" ? sp.cmd : 0, on = link ? sp.cmd : 0;     // the request stays as last heard while the program is silent
  const bar = !(X.sensors & 1) ? 0 : on ? sp.bar : link && sp.main ? 3.3 : NET === "lost" ? 3.3 : 0.1;  // pump pressure with the valves closed
- const flow = X.sensors & 2, lpm = flow && on ? S.nozzles(on) * 0.8 * Math.sqrt(sp.bar / 3) : 0;
+ const flow = X.sensors & 2, lpm = flow && on ? S.nozzles(on) * IMPL.nozzleLpm * Math.sqrt(sp.bar / 3) : 0;
  return {req: req, on: on, bar: bar, lpm: lpm, total: flow ? Math.max(0, sp.total - X.totalBase) : 0, kmh: sp.main ? M.tractor(Math.max(0, M.T())).kmh : 0, raw: sp.total};
 }
 

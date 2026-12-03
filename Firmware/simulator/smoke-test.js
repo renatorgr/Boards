@@ -675,9 +675,9 @@ async function teensy(browser, port, q, name) {
   if (!(await pg.locator("#t-work").isVisible())) fail.push(what + ": the Spraying tab does not show first");
   if ((await pg.locator("#secs span.on").count()) !== 8) fail.push(what + ": expected 8 sections open while spraying");
   await expect(pg, what, "#bar", /^[23]\.\dbar$/);
-  await expect(pg, what, "#lha", /^1[0-4]\dL\/ha$/);
+  await expect(pg, what, "#lha", /^2\d\dL\/ha$/);
   if (!(await pg.locator("#lha.on-target").count())) fail.push(what + ": the rate is not shown on target");
-  await expect(pg, what, "#target", /^target 120 L\/ha$/);
+  await expect(pg, what, "#target", /^target 240 L\/ha$/);
   await expect(pg, what, "#need", /^set [23]\.\d bar for the target$/);
   if (await pg.locator("#alarms").isVisible()) fail.push(what + ": an alarm shows while spraying as it should");
   await expect(pg, what, "#detail", /L\/min · [\d.]+ km\/h · 8\.00 m open \(16 nozzles\)/);
@@ -691,10 +691,10 @@ async function teensy(browser, port, q, name) {
   await pg.click("button[onclick='saveCalib()']"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgCalib", /done/);
   await expectSoon(pg, what, "#log", /saved: pressure sensor \+ flow meter, 450\.0 pulses\/L/);
-  await pg.fill("#rate", "200");
+  await pg.fill("#rate", "400");
   await pg.click("button[onclick='saveSpray()']"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgSpray", /done/);
-  await expectSoon(pg, what, "#log", /saved: target 200 L\/ha, nozzles every 0\.50 m, 0\.80 L\/min at 3\.0 bar, 1\.0-6\.0 bar, flow \+-20 %/);
+  await expectSoon(pg, what, "#log", /saved: target 400 L\/ha, nozzles every 0\.50 m, 1\.60 L\/min at 3\.0 bar, 1\.0-6\.0 bar, flow \+-20 %/);
   await pg.fill("#pLow", "7");
   await pg.click("button[onclick='saveSpray()']"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgSpray", /the minimum pressure must be below the maximum/);
@@ -708,7 +708,7 @@ async function teensy(browser, port, q, name) {
   await expectSoon(pg, what, "#log", /total set to 0 from the page/);
   await pg.click('nav button[data-t="work"]'); await pg.waitForTimeout(1200);
   try { await pg.waitForSelector("#lha.off-target", {timeout: 5000}); } catch (e) { /* reported below */ }
-  if (!(await pg.locator("#lha.off-target").count())) fail.push(what + ": the rate is not shown off target with a 200 L/ha target");
+  if (!(await pg.locator("#lha.off-target").count())) fail.push(what + ": the rate is not shown off target with a 400 L/ha target");
   await expect(pg, what, "#need", /^\d\.\d bar needed, slow down to \d\.\d km\/h$/);
   await pg.click('nav button[data-t="module"]'); await pg.waitForTimeout(700);
   if (!(await pg.locator("#t-module").isVisible())) fail.push(what + ": tab Module does not show");
@@ -759,7 +759,7 @@ async function teensy(browser, port, q, name) {
    const [dl] = await Promise.all([pg.waitForEvent("download", {timeout: 5000}), pg.click("#dumpBtn")]);
    const name = dl.suggestedFilename(), r = JSON.parse(require("fs").readFileSync(await dl.path(), "utf8"));
    if (!/^Sprayer_ESP32_report_\d{4}-\d\d-\d\d_\d{4}\.json$/.test(name)) fail.push(what + ": the report is called " + name);
-   if (!r.status || !r.status.rate || !r.settings || r.settings.rate !== 200)
+   if (!r.status || !r.status.rate || !r.settings || r.settings.rate !== 400)
     fail.push(what + ": the report misses the status or the settings");
    if (JSON.stringify(r).includes("agopengps")) fail.push(what + ": the report has the password in it");
   } catch (e) { fail.push(what + ": no report downloaded (" + e.message + ")"); }
@@ -1004,6 +1004,8 @@ async function teensy(browser, port, q, name) {
   if (has(c, "steering")) fail.push(what + ": the Steering card still shows on Status");
   for (const n of ["gnss", "dual-antenna heading", "imu", "connections", "rtcm corrections"]) if (!has(c, n)) fail.push(what + ": the «" + n + "» card is gone from Status");
   await expect(pg, what, "#mode", /^\$PAOGI, one per fix$/);
+  // the seed drill's two F9P antennas, on its handrail's top corners, 2.44 m apart
+  await expectSoon(pg, what, "#dualBase", /^244\.1 cm · carrSoln/);
   // its WORK input: on the page's note, and at the end of each position (W1 closed to ground, W0 open), the two alike
   await expectSoon(pg, what, "#implNote", /WORK input \(AmpSeal pin 9\): (closed to ground, sent as W1|open, sent as W0) at the end of each position; changed \d+ times? since start-up\./);
   await expectSoon(pg, what, "#sent", /^\$PAOGI,.*,0,W[01]\*[0-9A-F]{2}$/);
