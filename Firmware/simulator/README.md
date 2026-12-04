@@ -106,6 +106,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 4 Dec 2026 | The check of the module pages' password in a web card: the module's password is not its default, another tab has none, a late refusal, a lost Save answer and a second card ([The GitHub Action](#the-github-action)). |
 | 3 Dec 2026 | Renato's real numbers ([implement](#choosing-the-set-up)): the seed drill sows 3 m, the sprayer's red nozzles give 1.6 L/min (240 L/ha), a drill GPS's dual F9P 2.44 m apart. **Set up AgOpenWeb** 1.14: drill pivot 1.7 m. |
 | 2 Dec 2026 | Implement GPS: no steering words after Restore defaults; a Keya told after setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)). [Other modules](#choosing-the-set-up). [Update](#with-the-tractor-parked): new build from the restart. |
 | 30 Nov 2026 | The pretend implement's GPS has a WORK input, open 10 s in every 30: `W0` / `W1` ends its sentence and shows in the page's note; its Messages have no steering lines ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. |
@@ -146,6 +147,7 @@ The Action `.github/workflows/simulator.yml`:
 
 - runs on every change under `Firmware/`, `Seeder/Seeder_ESP32/` or `Sprayer/Sprayer_ESP32/`
 - opens every tab in a browser as a check (`smoke-test.js`)
+  - in a web card, the module pages' own-network password: the pretend module's is changed first, so a box that offered the default by itself fails; another tab of the same browser must not have it; a refusal that comes after a newer one was typed keeps the newer; a Save whose answer is lost offers none; one typed in another card of the page is offered
 - publishes the result on GitHub Pages when the change reaches `main`
 
 A pull request only builds and checks. The simulator shows the merged firmware.

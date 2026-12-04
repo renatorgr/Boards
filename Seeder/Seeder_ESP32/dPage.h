@@ -303,12 +303,19 @@ function secList(h){const r=[];for(let i=0;i<64;i++)if(bit(h,i)){let j=i;while(j
 // the Network settings field (Module tab) offer it again. Kept while this browser tab stays open, also when the page is opened
 // again in it (a reload, a web card closed and opened); forgotten when the module refuses it
 const PW_KEY='seederPw';
-let pwKeep='';try{pwKeep=sessionStorage.getItem(PW_KEY)||''}catch(e){}
+let pwKeep='';
+// read again before it is offered: this page open twice in the tab (two web cards) shares it, and the other may have
+// changed or forgotten it (the browser says so too, by a storage event)
+function pwLoad(){try{pwKeep=sessionStorage.getItem(PW_KEY)||''}catch(e){}if($('pwW').value!==pwKeep)$('pwW').value=pwKeep;return pwKeep}
 function pwSet(p){pwKeep=p||'';if($('pwW').value!==pwKeep)$('pwW').value=pwKeep;
   try{if(pwKeep)sessionStorage.setItem(PW_KEY,pwKeep);else sessionStorage.removeItem(PW_KEY)}catch(e){}}
-$('pwW').value=pwKeep;$('pwW').addEventListener('input',()=>pwSet($('pwW').value));
+// a refusal forgets the password kept, unless another one was kept meanwhile (k: the one kept when the request went):
+// the answer to a request with an older password does not take away a newer one
+function pwForget(k){if(pwLoad()===k)pwSet('')}
+pwLoad();$('pwW').addEventListener('input',()=>pwSet($('pwW').value));
+addEventListener('storage',e=>{if(e.key===PW_KEY||e.key===null)pwLoad()});
 // the box with the password field, filled with the one kept: answers the password, or null for Cancel
-async function pwAsk(o){
+async function pwAsk(o){pwLoad();
   if(!await askShow(Object.assign({input:true,pw:pwKeep,pwLabel:'Password of the own Wi-Fi network'},o)))return null;
   pwSet($('askIn').value);return pwKeep}
 const pw=()=>pwAsk({text:'Password of the own Wi-Fi network',pwLabel:''});   // a Promise: await it
@@ -379,18 +386,20 @@ async function refresh(){
     if(!settingsLoaded){settingsLoaded=true;loadSettings().catch(()=>{settingsLoaded=false})}
   }catch(e){$('sub').textContent='no answer from the module';setDot('');if(waitBoot)progMsg('The module is restarting…','warn')}
 }
+// a read with no answer in 8 s fails (the module went down meanwhile), and the next status answer asks again
 async function loadSettings(){
-  const d=await (await fetch('/api/settings',{cache:'no-store'})).json();
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
+  let d;try{d=await (await fetch('/api/settings',{cache:'no-store',signal:ac.signal})).json()}finally{clearTimeout(t)}
   $('apSsid').value=d.apSsid;$('staOn').checked=d.staOn;$('staSsid').value=d.staSsid;$('host').value=d.host;$('subnetIn').value=d.subnet;
   $('hostShow').textContent=d.host;$('ipLast').value=d.ipLast||123;$('first').value=d.first||0;$('drillSecs').value=d.secs||0;
   $('apPass').value='';$('staPass').value='';$('staPass').placeholder=d.staPassSet?'(saved)':'';
 }
 async function post(url,fields,msgId,pass){
-  const p=pass!==undefined?pass:await pw();if(p===null)return;
+  const p=pass!==undefined?pass:await pw();if(p===null)return;const k=pwLoad();
   const body=new URLSearchParams(Object.assign({pw:p},fields));
   const m=$(msgId);m.textContent='…';
   try{const r=await fetch(url,{method:'POST',body});const d=await r.json();
-    if(r.status===403)pwSet('');   // the module refused the password: the boxes ask for it again
+    if(r.status===403)pwForget(k);   // the module refused the password: the boxes ask for it again
     // saved: the fields show what the module kept, before "done" (a restart: once it is back)
     if(d.ok&&d.restart)settingsLoaded=false;
     else if(d.ok)try{await loadSettings()}catch(e){}
@@ -403,9 +412,10 @@ async function saveWifi(){const m=$('msgWifi');
   if($('apPass').value&&$('apPass').value.length<8){m.innerHTML='<span class="bad">The password must have 8 characters or more.</span>';return}
   if(!$('pwW').value){m.innerHTML='<span class="bad">Type the password of the own Wi-Fi network.</span>';$('pwW').focus();return}
   if(!await ask('Save and restart the module? Its Wi-Fi goes off for a few seconds and every section closes.'))return;
-  const np=$('apPass').value;   // a new own-network password: the one kept from now on
-  const d=await post('/api/wifi',{apSsid:$('apSsid').value,apPass:$('apPass').value,staOn:$('staOn').checked?'1':'0',staSsid:$('staSsid').value,staPass:$('staPass').value,host:$('host').value,subnet:$('subnetIn').value.trim(),ipLast:$('ipLast').value},'msgWifi',$('pwW').value);
-  if(d&&d.ok&&np)pwSet(np)}
+  const np=$('apPass').value,op=pwLoad();   // a new own-network password: the one kept from now on
+  const d=await post('/api/wifi',{apSsid:$('apSsid').value,apPass:$('apPass').value,staOn:$('staOn').checked?'1':'0',staSsid:$('staSsid').value,staPass:$('staPass').value,host:$('host').value,subnet:$('subnetIn').value.trim(),ipLast:$('ipLast').value},'msgWifi',op);
+  // no answer: the module may have saved the new one or not, so neither is offered and the boxes ask
+  if(np&&d&&d.ok)pwSet(np);else if(np&&!d)pwForget(op)}
 // Enter in the Save card's password saves, as its button does (the box is not in a form, so on its own it did nothing);
 // an empty box or a held key does nothing
 $('pwW').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();if(!e.repeat&&$('pwW').value)saveWifi()};
@@ -463,11 +473,11 @@ async function binInfo(blob,name){
 // the whole file has gone up. For the box's check (o.check): nothing only for the module's yes; anything else is said, and
 // nothing is sent (no answer in 8 s too)
 async function updateCheck(p){
-  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
+  const k=pwLoad(),ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
   try{const r=await fetch('/api/update-check',{method:'POST',body:new URLSearchParams({pw:p}),signal:ac.signal});
     let j={};try{j=await r.json()}catch(e){}
     if(r.ok&&j.ok)return null;
-    if(r.status===403)return {text:'Wrong password: nothing was sent. Type it again.',forget:()=>{pwSet('')}};
+    if(r.status===403)return {text:'Wrong password: nothing was sent. Type it again.',forget:()=>{pwForget(k)}};
     const w=j.error||('error '+r.status);return {text:w.charAt(0).toUpperCase()+w.slice(1)+'. Nothing was sent.'}}
   catch(e){return {text:'No answer from the module: nothing was sent. Try again.'}}
   finally{clearTimeout(t)}}
@@ -508,7 +518,7 @@ async function binChosen(){
   sendBin(f,f.name,p,0);
 }
 // the .bin to the module, progress from p0 to 95 %
-function sendBin(blob,name,pass,p0){
+function sendBin(blob,name,pass,p0){const k=pwLoad();
   const g=$('prog');progMsg('Sending '+name+'…');
   const fd=new FormData();fd.append('bin',blob,name);
   const x=new XMLHttpRequest();x.open('POST','/api/update?pw='+encodeURIComponent(pass));
@@ -516,7 +526,7 @@ function sendBin(blob,name,pass,p0){
   const fail=t=>{busy=false;g.hidden=true;progMsg(t,'bad');fwButtons()};
   x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
     if(x.status===200&&j.ok){g.value=100;waitBoot=true;progMsg('Installed. The module is restarting…','warn')}
-    else{if(x.status===403)pwSet('');fail('Not installed: '+(j.error||('error '+x.status))+'. The current firmware keeps running.')}};
+    else{if(x.status===403)pwForget(k);fail('Not installed: '+(j.error||('error '+x.status))+'. The current firmware keeps running.')}};
   x.onerror=()=>fail('The connection failed. The current firmware keeps running.');
   x.send(fd);
 }
