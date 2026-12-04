@@ -449,14 +449,25 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
         }
         // its page's Restore defaults also resets the steering settings it does not show (another client changed them first):
         // its Messages say nothing of the WAS check, the simulator mode or the steering
+        // the other client's save must take, or Restore defaults has nothing to reset and the check below proves nothing
         const size_t defMark = w.aio.logMark();
-        w.http("POST", "/api/settings", "steerMaxKmh=10&wasCheckOff=1&simMode=1");
+        const Http other = w.http("POST", "/api/settings", "steerMaxKmh=10&wasCheckOff=1&simMode=1");
+        const Http before = w.http("GET", "/api/settings");
+        const Json& hb = before.json["settings"];
+        const bool changed = other.code == 200 && before.jsonOk && hb["steerMaxKmh"].num() == 10 && hb["wasCheckOff"].num() == 1 && hb["simMode"].num() == 1;
+        must("hidden-settings-changed", changed, "Another client's save changes the steering settings its page does not show (so Restore defaults has them to reset)",
+             fmt("answer %d; maximum speed %g, WAS check off %g, simulator %g", other.code, hb["steerMaxKmh"].num(), hb["wasCheckOff"].num(), hb["simMode"].num()));
         Http d = w.http("POST", "/api/settings", "defaults=1");
         w.run(500);                                // its Messages written out
+        const Http after = w.http("GET", "/api/settings");
+        const Json& ha = after.json["settings"];
+        const bool reset = after.jsonOk && ha["steerMaxKmh"].num() == 25 && ha["wasCheckOff"].num() == 0 && ha["simMode"].num() == 0;
+        must("defaults-reset-hidden", d.code == 200 && reset, "Restore defaults puts them back (maximum speed 25, WAS check on, simulator off)",
+             fmt("answer %d; maximum speed %g, WAS check off %g, simulator %g", d.code, ha["steerMaxKmh"].num(), ha["wasCheckOff"].num(), ha["simMode"].num()));
         std::string said;
         for (const char* t : { "[web] Steering:", "[web] WAS check", "[web] Simulator mode" })
             if (w.aio.logHas(t, defMark)) said += (said.empty() ? "" : " | ") + w.aio.logLine(t, defMark);
-        tell("defaults-say-only-its-own", d.code == 200 && said.empty() && w.aio.logHas("settings saved", defMark),
+        tell("defaults-say-only-its-own", changed && reset && said.empty() && w.aio.logHas("settings saved", defMark),
              "Restore defaults says nothing of the WAS check, the simulator mode or the steering it does not have",
              said.empty() ? w.aio.logLine("settings saved", defMark) : said);
     }
