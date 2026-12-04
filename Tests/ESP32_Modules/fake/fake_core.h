@@ -175,10 +175,19 @@ typedef enum { ESP_RST_UNKNOWN, ESP_RST_POWERON, ESP_RST_EXT, ESP_RST_SW, ESP_RS
                ESP_RST_WDT, ESP_RST_DEEPSLEEP, ESP_RST_BROWNOUT, ESP_RST_SDIO } esp_reset_reason_t;
 esp_reset_reason_t esp_reset_reason();
 
+// The chip's own reset code (esp_rom_sys.h, soc/reset_reasons.h of the ESP32): Device::romCode. A watchdog or a crash
+// restarts the chip by software (12, with ESP-IDF's note of why); the RTC watchdog says at which moment it fired.
+typedef enum { RESET_REASON_CHIP_POWER_ON = 0x01, RESET_REASON_CORE_SW = 0x03, RESET_REASON_CORE_MWDT0 = 0x07,
+               RESET_REASON_CORE_MWDT1 = 0x08, RESET_REASON_CORE_RTC_WDT = 0x09, RESET_REASON_CPU0_SW = 0x0C,
+               RESET_REASON_SYS_BROWN_OUT = 0x0F, RESET_REASON_SYS_RTC_WDT = 0x10 } soc_reset_reason_t;
+soc_reset_reason_t esp_rom_get_reset_reason(int cpu_no);
+
 // FreeRTOS, as much as the sprayer's task watchdog hook reads: the task each core is running (Device::coreTask)
 typedef void* TaskHandle_t;
 TaskHandle_t xTaskGetCurrentTaskHandleForCore(int core);
 char* pcTaskGetName(TaskHandle_t task);
+// The loop's 1 ms rest (one tick): a step of the world is one pass of loop() and that ms already
+inline void vTaskDelay(uint32_t) {}
 
 // Error codes (esp_err.h), as many as the programs read
 typedef int esp_err_t;
@@ -328,6 +337,7 @@ public:
     void        on(const char* uri, HTTPMethod method, Handler fn, Handler ufn);
     void        onNotFound(Handler fn) { notFound_ = fn; }
     void        begin() {}
+    void        enableDelay(bool) {}    // the core's 1 ms wait with no browser: a step of the world is that ms already
     void        handleClient();
     String      arg(const char* name);
     String      arg(const String& name) { return arg(name.c_str()); }
@@ -468,6 +478,7 @@ struct Device
     uint64_t mac = 0x0000A1B2C3D4E5F6ull;
     uint64_t bootAt = 0;                    // clockMs at the last start
     esp_reset_reason_t resetReason = ESP_RST_POWERON;   // why it started: esp_reset_reason() (power on, ESP.restart(), a brownout...)
+    uint8_t  romCode = RESET_REASON_CHIP_POWER_ON;      // and the chip's own code: esp_rom_get_reset_reason()
     uint32_t millisOffset = 0;              // millis() = clockMs - bootAt + millisOffset (to try the 49-day wrap)
 
     // pins
@@ -547,6 +558,7 @@ struct Device
 
     // set by ESP.restart()
     uint32_t restarts = 0;
+    bool     restartStuck = false;          // ESP.restart() does not get going within 1 s: the RTC watchdog resets it (code 9)
 
     Device() { for (auto& l : inputLevel) l = HIGH; }
 

@@ -22,6 +22,7 @@ static void IRAM_ATTR flowIsr()
     flowPulses++;
     if (flowApplied) appliedPulses++;
     lastRun.isr++;                                          // lastRun: kept through a reset (Sprayer_ESP32.ino)
+    lastRun.isrUs = micros();                               // when: a burst of noise comes in a ms or two
 }
 
 void sensorsInit()

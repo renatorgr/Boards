@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.24, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.27, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 4 Dec 2026 | **0.10.25**, **0.10.26**: the password kept follows the module's answers ([How it works](#how-it-works)); a warning about another module ends on the screen after the program was away too, and names the module last ([Other modules](#other-modules-on-the-network)). |
+| 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
 | 24 Nov 2026 | **0.10.22**: an install checks the password before the file is sent ([The Firmware tab](#the-firmware-tab)). **0.10.23**: flow through the meter with every section closed is not counted as applied ([The litres applied](#the-litres-applied)). |
@@ -111,7 +111,10 @@ An alarm also goes to the program as PGN 221, the text message it shows on its s
 - watchdog, in three kinds:
   - *watchdog: interrupts stuck*: interrupts ran for too long, for example a flood of pulses on the flow input (GPIO 35) from electrical noise
   - *watchdog: a task stuck*: the half of the chip that runs the Wi-Fi had no time for its own work for 5 s (0.10.19 names the task that held it)
-  - *watchdog (other)*
+  - *watchdog (other)*: the RTC watchdog. 0.10.27 names the usual case (below, *The chip's code*):
+    - *power dip (restart stuck)*: the supply dipped, the chip began a restart and could not start again within 1 s
+    - *crash (restart stuck)*: the same after a crash (a new crash record says which)
+    - *restart asked (then stuck)*: the same after a restart asked for
 
 Shown in red, and on the program's screen for 30 s (*Sprayer module restarted: …*, PGN 221):
 
@@ -127,13 +130,17 @@ On the ESP32 the EN button reads as a power on.
 **What it was doing before** (0.10.18). After a start nobody asked for (a crash, a watchdog, a voltage drop), the module also says what it was doing just before. It keeps a small record in a part of its memory that a restart does not clear (a power cut does). It shows:
 
 - after *Last start* on the Module tab: *(before: up 1234 s, at the web page)*
-- in the events, as the line after *start:*: `before: up 1234 s, at the web page, flow 85/s +0, heap min 120 kB, -61 dBm`
-- in the report, as `before` in the status: `up`, `at`, `flowPerS`, `flowAfter`, `heapMin`, `rssi`, `apCl` (phones on its own network), `relays` (one bit per relay), `alarms`, `task0`, `task1`, `relaysMs`, `core0Ms`
+- in the events, as the line after *start:*: `before: up 1234 s, at resting, flow 85/s +0, heap min 120 kB, -61 dBm`
+- in the report, as `before` in the status: `up`, `at`, `flowPerS`, `flowAfter`, `flowAfterMs`, `heapMin`, `rssi`, `apCl` (phones on its own network), `relays` (one bit per relay), `alarms`, `task0`, `task1`, `relaysMs`, `core0Ms`
 
 How to read it:
 
-- **at**: the step of the module's loop that was running: *program messages*, *the web page*, *own network DNS*, *serial monitor*, *IO0 button*, *sensors and relays*, *hydraulics*, *flow and rate*, *messages out*, *Wi-Fi watch*, *litres to flash*, *a restart*, or *between passes* (in the ESP32's own code, after a pass of the loop).
-- **flow N/s +M**: N flow pulses in the last whole second, and M pulses counted after the loop's last pass. A huge M with *interrupts stuck* means a flood of pulses on the flow wire: noise from a valve or the pump, a flow cable next to a valve cable, a missing 1N4007.
+- **at**: the step of the module's loop that was running: *program messages*, *the web page*, *own network DNS*, *serial monitor*, *IO0 button*, *sensors and relays*, *hydraulics*, *flow and rate*, *messages out*, *Wi-Fi watch*, *litres to flash*, *a restart*, *resting*, or *between passes* (in the ESP32's own code, after a pass of the loop).
+  - *resting* (0.10.27) is where the loop spends nearly all its time: it sleeps 1 ms after each pass, so the other tasks get time. It says nothing about the cause.
+  - Up to 0.10.26 that rest was inside the web server, so a restart said *at the web page* while no page was being served.
+- **flow N/s +M in T ms**: N flow pulses in the last whole second, and M pulses counted after the loop's last pass, the last of them T ms after its start (0.10.27).
+  - A huge M with *interrupts stuck* means a flood of pulses on the flow wire: noise from a valve or the pump, a flow cable next to a valve cable, a missing 1N4007.
+  - Tens of pulses in a ms or two, with only a few a second before, are a burst of noise on the wire as the chip stopped: an electrical cause.
 - **heap min**: the least free memory since the start. Under about 20 kB points at memory.
 - **dBm**: the tractor network's signal (0 when the module was on its own network only).
 - **task0, task1** (0.10.19, *a task stuck* only): the task each half of the chip was running when the watchdog fired. Also in the events (`before: the watchdog found core 0 (Wi-Fi) on 'wifi', core 1 (loop) on 'loopTask'`) and after *Last start* (*Wi-Fi core on wifi*).
@@ -146,6 +153,15 @@ How to read it:
   - About −5000: the Wi-Fi half had no idle moment for 5 s (*a task stuck*).
 
 After a power on, or a restart asked for, there is nothing to say: `before` is `null`.
+
+**The chip's code** (0.10.27). The chip keeps its own reset code. It shows in the events (`start: watchdog (other) (chip code 16); …`) and in the report (`startCode`). It matters for *watchdog (other)*, the RTC watchdog, which ESP-IDF arms only at two moments:
+
+- **9**: a restart began and the chip did not start again within 1 s.
+  - A restart begins after a crash (a new crash record), when one was asked for (*at* *a restart*), or by the brownout detector when the supply falls under 2.43 V.
+  - With neither of the first two it was the supply, still too low to start again: *power dip (restart stuck)*.
+- **16**: the crash handler was stuck for 10 s, or the start for 9 s. It stays *watchdog (other)*.
+
+Other codes: 1 a power on (or the EN button), 12 a restart that went well (asked for, after a crash, a watchdog or a brownout).
 
 **The crash record** (0.10.20). After a crash, the task watchdog's too, the chip writes in a flash area of its own the task that crashed, where in the program, and the calls that led there (ESP-IDF's core dump). A restart, a power cut and a program update keep it; the next crash writes over it. The module reads it at each start:
 
@@ -572,6 +588,13 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.27**: on 4 Dec 2026 at 16:33 and 17:53 the module restarted by *watchdog (other)*, *at the web page*.
+  - Both times the tractor was turning by hand at full lock at the end of a pass, the sections closed 4 s and 16 s before.
+  - There was no crash record. The whole chip stopped at once (*core 0 idle +2 ms*), with 44 flow pulses after the loop's last pass where 2 a second came before: a burst of noise on the wire. It was back on the network in about 3 s.
+  - *at the web page* was the loop's rest: the web server slept 1 ms there while no page was asked for. The loop now rests in a step of its own, *resting*.
+  - A restart by the RTC watchdog now says which moment it was, from the chip's own code (*The chip's code* in [Why the module started](#why-the-module-started)): *power dip (restart stuck)* when the supply was the cause.
+  - The last flow pulse's time is kept too (*+44 in 1.0 ms*).
+  - Tested in `Tests/ESP32_Modules` (scenario *sprayer-power-dip*).
 - **0.10.26**: from Sourcery's review of 0.10.24 ([Other modules on the network](#other-modules-on-the-network)). The end of the same-IP warning is sent once the screen was shown it, also when it came while the program was away: it was lost then, and the screen kept the warning. The screen's text puts what to do before the names (*same IP .123, change one: ...*), as a long name cut the end. The UDP port for the other modules is opened again every second if it could not be at the start, with a line in the log.
 - **0.10.25**: only the page, from Sourcery's review of the same code on the seed drill page. The password is forgotten on a refusal only while it is still the one sent; a Save with a new own-network password and no answer forgets it; each box reads it again from the tab (another card of the page may have changed it); the settings read is given up after 8 s and asked again at the next status answer (it was never asked again after a failed first try).
 - **0.10.24**: the sprayer and the seed drill modules hear each other: a second module at the same IP is said ([Other modules on the network](#other-modules-on-the-network)). Tested in `Tests/ESP32_Modules` (scenario *sprayer-and-seeder-same-ip*). Not yet run on the sprayer.

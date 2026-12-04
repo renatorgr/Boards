@@ -383,6 +383,91 @@ SCENARIO(User::Careful, "sprayer-crash-record", "sprays; the chip resets as the 
     statusAlwaysJson(m);
 }
 
+// 0.10.27: on 4 Dec 2026 the sprayer restarted twice by "watchdog (other)", "at the web page", 44 flow pulses after the
+// loop's last pass with 2 a second before, no crash record, back on the network in a few seconds. The loop was resting
+// in the web server's 1 ms wait, and the chip's own code (9: a restart that did not get going in 1 s) tells a power dip
+// from a crash or a restart asked for.
+SCENARIO(User::Careful, "sprayer-power-dip", "sprays; closes the sections; a burst of noise on the flow wire as the supply dips, the chip "
+         "restarts and is stuck 1 s; then a crash that gets stuck, a restart asked that gets stuck, and the crash handler stuck", sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 5000);
+    w.aow.sections = 0;
+    msUntilAllOff(w, m, 1000);
+    w.run(16000);                           // the sections closed 16 s before, as on the tractor at 17:53
+
+    // the supply dips: a burst of 44 pulses on the flow wire in the same ms, the brownout detector restarts the chip and
+    // the restart does not get going within 1 s (the RTC watchdog, code 9)
+    uint64_t from = w.now();
+    {
+        fake::Device* was = fake::cur;
+        fake::cur = &m.dev;
+        for (int i = 0; i < 44; i++) m.dev.isr[35]();
+        fake::cur = was;
+    }
+    m.resetBy(ESP_RST_WDT, RESET_REASON_CORE_RTC_WDT);
+    w.run(3000);
+    Json s = m.status();
+    must("start-power-dip", s["start"].str() == "power dip (restart stuck)" && s["startBad"].num() == 1 && s["startCode"].num() == 9,
+         "the Module tab says a power dip (the restart got stuck 1 s, no crash record), and the chip's code 9",
+         fmt("start '%s', code %g", s["start"].str().c_str(), s["startCode"].num()));
+    must("screen-power-dip", contains(screenMessages(w, from), "Sprayer module restarted: power dip (restart stuck)"),
+         "AgOpenWeb's screen says it too", screenMessages(w, from));
+    Json b = s["before"];
+    must("before-not-web-page", b["at"].str() != "the web page",
+         "a module with no browser on its page is not said to be at the web page (it rests 1 ms itself)", b["at"].str());
+    must("before-burst", b["flowAfter"].num() == 44 && b["flowAfterMs"].type == Json::Number && b["flowAfterMs"].num() <= 1,
+         "the 44 pulses after the loop's last pass came within a ms: a burst on the wire, not flow",
+         fmt("+%g in %g ms", b["flowAfter"].num(), b["flowAfterMs"].num()));
+    must("log-power-dip", contains(pageLog(m), "start: power dip (restart stuck) (chip code 9)") && contains(pageLog(m), "+44 in 1.0 ms"),
+         "the events say the start, the code and the burst", pageLog(m));
+    must("before-relays-16s", b["relays"].num() == 0 && b["relaysMs"].num() >= 15900 && b["relaysMs"].num() <= 16200,
+         "the relays had been off for 16 s", fmt("relays %g, last change %g ms before", b["relays"].num(), b["relaysMs"].num()));
+
+    // no pulse after the loop's last pass: no time for them
+    driveAndCompare(w, m, first(8), rs, 3000);
+    m.resetBy(ESP_RST_WDT, RESET_REASON_CORE_RTC_WDT);
+    w.run(3000);
+    b = m.status()["before"];
+    must("before-no-burst", b["flowAfter"].num() == 0 && b["flowAfterMs"].type == Json::Null,
+         "with no pulse after the last pass there is no time for them (null)", fmt("+%g", b["flowAfter"].num()));
+
+    // a crash whose restart gets stuck: the new crash record says it was a crash
+    driveAndCompare(w, m, first(8), rs, 2000);
+    m.dev.crash.state = 1;
+    m.dev.crash.task = "loopTask";
+    m.dev.crash.reason = "LoadProhibited";
+    m.dev.crash.prog = m.dev.appSha;
+    m.dev.crash.pc = 0x400d4321;
+    m.dev.crash.bt = { 0x400d4321 };
+    m.resetBy(ESP_RST_WDT, RESET_REASON_CORE_RTC_WDT);
+    w.run(3000);
+    s = m.status();
+    must("start-crash-stuck", s["start"].str() == "crash (restart stuck)" && s["crash"]["new"].num() == 1,
+         "with a new crash record it was a crash, not the supply", s["start"].str());
+
+    // a restart asked for (the page) that gets stuck
+    m.dev.restartStuck = true;
+    m.http(HTTP_POST, "/api/restart", { { "pw", "agopengps" } });
+    w.run(3000);
+    m.dev.restartStuck = false;
+    s = m.status();
+    must("start-asked-stuck", s["start"].str() == "restart asked (then stuck)" && s["before"]["at"].str() == "a restart",
+         "a restart asked for that gets stuck is told apart", fmt("start '%s', at '%s'", s["start"].str().c_str(),
+                                                                   s["before"]["at"].str().c_str()));
+
+    // the crash handler stuck 10 s (code 16): the RTC watchdog's other moment stays "watchdog (other)"
+    m.resetBy(ESP_RST_WDT, RESET_REASON_SYS_RTC_WDT);
+    w.run(3000);
+    s = m.status();
+    must("start-other-16", s["start"].str() == "watchdog (other)" && s["startCode"].num() == 16,
+         "code 16 (the crash handler or the start stuck 9-10 s) keeps its name, with the code",
+         fmt("start '%s', code %g", s["start"].str().c_str(), s["startCode"].num()));
+    statusAlwaysJson(m);
+}
+
 SCENARIO(User::Careful, "careful-seeder", "sets up the seed drill module (19 sections, cable) and sows a field", seederBoards())
 {
     World w;
