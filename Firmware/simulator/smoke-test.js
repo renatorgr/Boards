@@ -50,14 +50,16 @@ const published = newer => { const j = JSON.parse(fs.readFileSync(path.join(site
 const LATER = "Dec 31 2099 23:59:59";
 
 async function page(browser, url, what, newer) {
- const pg = await browser.newPage({viewport: {width: 1000, height: 1100}});
+ // a browser context of its own (as browser.newPage makes), in which a check can open a second tab (otherTab)
+ const ctx = await browser.newContext({viewport: {width: 1000, height: 1100}}), pg = await ctx.newPage();
+ pg.once("close", () => { ctx.close().catch(() => {}); });
  pg.on("pageerror", e => fail.push(what + ": " + e));
  pg.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text())) fail.push(what + ": console " + m.text()); });
  // inside an AgOpenWeb web card the browser's alert / confirm / prompt show nothing (the frame has no allow-modals): the pages ask
  // with their own question box (#ask) instead, so a browser dialog is a fault
  pg.on("dialog", d => { fail.push(what + ": the browser's own dialog opened («" + d.message() + "»); it would show nothing in a web card"); d.dismiss(); });
- await pg.route(/^https:\/\/(api\.github\.com|github\.com|raw\.githubusercontent\.com)\//, r => r.abort());
- await pg.route("https://renatorgr.github.io/Boards/firmware.json", r => r.fulfill({status: 200, contentType: "application/json",
+ await ctx.route(/^https:\/\/(api\.github\.com|github\.com|raw\.githubusercontent\.com)\//, r => r.abort());
+ await ctx.route("https://renatorgr.github.io/Boards/firmware.json", r => r.fulfill({status: 200, contentType: "application/json",
   headers: {"Access-Control-Allow-Origin": "*"}, body: published(newer)}));
  await pg.goto(url);
  return pg;
@@ -149,6 +151,53 @@ async function wrongPassword(fr, what) {
  if (!seen) fail.push(what + ": the wrong-password line is hidden (under the buttons or out of the box)");
 }
 
+// the pretend module (its state in the tab's sessionStorage under `key`) given an own-network password that is not its default,
+// then the page opened again: a box that offered the default by itself, not the password typed, is then caught. The pretend
+// module saves its state after every answer, so the page going away is kept from writing the old one back
+async function simPassword(fr, what, key, pw) {
+ await fr.evaluate(([k, v]) => { const x = JSON.parse(sessionStorage.getItem(k)); x.pass = v; sessionStorage.setItem(k, JSON.stringify(x));
+  const set = Storage.prototype.setItem; Storage.prototype.setItem = function (a, b) { if (a !== k) set.call(this, a, b); };
+  location.reload(); }, [key, pw]);
+ await fr.waitForTimeout(2500);
+ const now = await fr.evaluate(k => { try { return JSON.parse(sessionStorage.getItem(k)).pass; } catch (e) { return null; } }, key);
+ if (now !== pw) fail.push(what + ": the pretend module's password could not be changed for the check (" + now + ")");
+}
+// another tab of the same browser opens the page: the password typed in the first is not offered there (kept in that tab only,
+// in sessionStorage; localStorage is shared by every tab and outlives them)
+async function otherTab(pg, port, src, what) {
+ const tab = await pg.context().newPage();
+ await tab.goto("http://127.0.0.1:" + port + src); await tab.waitForTimeout(1500);
+ if (await tab.inputValue("#pwW") !== "") fail.push(what + ": another tab of the same browser offers the password (it must stay in its own tab)");
+ await tab.close();
+}
+// the password kept, on a module page (`key`: its sessionStorage key, `pw`: the module's password; from the Firmware tab): the
+// refusal of a request sent with an older password does not take away a newer one; a password another web card of the page in
+// this tab kept is the one offered in the next box; Save and restart with a new own-network password whose answer is lost
+// leaves none offered (the module may have the new one or the old one). The module restarts at the end (saved with `pw` again)
+async function pwRules(fr, what, key, pw) {
+ const kept = await fr.evaluate(async () => {   // Restart module sent with a wrong password, a newer one typed before the refusal comes
+  pwSet("older123");
+  const f = window.fetch; let go; const gate = new Promise(r => { go = r; });
+  window.fetch = async (u, o) => { const r = await f(u, o); window.fetch = f; await gate; return r; };
+  const sent = post("/api/restart", {}, "msgProg", "older123");
+  await new Promise(r => setTimeout(r, 100)); pwSet("newer123"); go(); await sent;
+  return $("pwW").value; });
+ if (kept !== "newer123") fail.push(what + ": the refusal of an older password took away the newer one (" + JSON.stringify(kept) + ")");
+ await fr.evaluate(k => sessionStorage.setItem(k, "another1"), key);   // as a second card of the page in this tab would
+ await fr.click("#restart");
+ await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
+ if (await fr.inputValue("#askIn") !== "another1") fail.push(what + ": the password another card of the page kept is not the one offered");
+ await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
+ await fr.click('nav button[data-t="module"]'); await fr.waitForTimeout(300);
+ await fr.fill("#pwW", pw); await fr.fill("#apPass", pw);
+ await fr.evaluate(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o);
+  if (String(u).endsWith("/api/wifi")) { window.fetch = f; throw new TypeError("Failed to fetch"); } return r; }; });
+ await fr.click("button:has-text('Save and restart the module')");
+ await askShown(fr, what, /^Save and restart the module\? Its Wi-Fi goes off/, false);
+ await fr.click("#askYes");
+ await expectSoon(fr, what, "#msgWifi", /^no answer$/);
+ if (await fr.inputValue("#pwW") !== "") fail.push(what + ": Save with a new password and its answer lost, a password is still offered");
+}
 async function teensy(browser, port, q, name) {
  const what = "Teensy page " + (q || "(defaults)");
  const pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/" + q, what);
@@ -803,13 +852,15 @@ async function teensy(browser, port, q, name) {
  // the sprayer page inside a web card: Save and restart (Module tab) asks yes / no (Escape is a no); Restart module (Firmware tab)
  // and a chosen .bin ask in one box with the password, the one typed in Network settings already in it (Cancel does nothing, Enter
  // with no password does nothing, a wrong one is refused and forgotten, Enter after the right one restarts the module, which is
- // offered again after the restart and when the page is opened again); the box with the most in it still fits the smallest card
+ // offered again after the restart and when the page is opened again, never in another tab; the rules of pwRules); the box with
+ // the most in it still fits the smallest card. The pretend module's password is not its default (simPassword)
  {
-  const what = "Sprayer page in a web card";
+  const what = "Sprayer page in a web card", PW = "sprayer7k";
   const [pg, fr] = await card(browser, port, "/Boards/sprayer/#module", what);
   if (fr) {
    if (!(await fr.locator("#t-module").isVisible())) fail.push(what + ": #module in the address does not open the Module tab");
-   await fr.fill("#pwW", "agopengps");
+   await simPassword(fr, what, "aiosim.sprayer", PW);
+   await fr.fill("#pwW", PW);
    await fr.click("button:has-text('Save and restart the module')");
    await askShown(fr, what, /^Save and restart the module\? Its Wi-Fi goes off/, false);
    await shot(pg, "sprayer-card-ask");
@@ -823,12 +874,12 @@ async function teensy(browser, port, q, name) {
    await fr.setInputFiles("#bin", onMain);
    await askShown(fr, what, /^The sections close during the update\.$/, true, /^Install this file\?$/);
    await expect(fr, what, "#askPwL", /^Password of the own Wi-Fi network$/);
-   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password typed in Network settings is not offered in the install box");
+   if (await fr.inputValue("#askIn") !== PW) fail.push(what + ": the password typed in Network settings is not offered in the install box");
    await shot(pg, "sprayer-card-file");
    await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
    await fr.click("#restart");
    await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
-   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password is not offered again in the restart box");
+   if (await fr.inputValue("#askIn") !== PW) fail.push(what + ": the password is not offered again in the restart box");
    await shot(pg, "sprayer-card-password");
    await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
    await expect(fr, what, "#msgProg", /^$/);
@@ -841,15 +892,20 @@ async function teensy(browser, port, q, name) {
    await fr.click("#restart");
    await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
    if (await fr.inputValue("#askIn") !== "") fail.push(what + ": a refused password is offered again");
-   await fr.fill("#askIn", "agopengps"); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Enter");
+   await fr.fill("#askIn", PW); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Enter");
    await expectSoon(fr, what, "#msgProg", /^done, restarting/);
    await fr.waitForTimeout(3000);
    await fr.click("#restart");
    await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
-   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password is not offered again after the restart");
+   if (await fr.inputValue("#askIn") !== PW) fail.push(what + ": the password is not offered again after the restart");
    await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
    await fr.evaluate(() => location.reload()); await fr.waitForTimeout(2500);   // the page opened again in the same tab
-   if (await fr.inputValue("#pwW") !== "agopengps") fail.push(what + ": the password is forgotten when the page is opened again");
+   if (await fr.inputValue("#pwW") !== PW) fail.push(what + ": the password is forgotten when the page is opened again");
+   await otherTab(pg, port, "/Boards/sprayer/#module", what);
+   await fr.click('nav button[data-t="firmware"]'); await fr.waitForTimeout(300);
+   await pwRules(fr, what, "sprayerPw", PW);
+   await fr.waitForTimeout(3000);   // the module back after the restart
+   await fr.fill("#pwW", PW);   // kept again, so the wrong password below must take it away
    // a .bin with a wrong password: said in the box at once, nothing sent; the right one typed there installs it
    await fr.click('nav button[data-t="firmware"]'); await fr.waitForTimeout(300);
    await fr.setInputFiles("#bin", onMain);
@@ -860,31 +916,33 @@ async function teensy(browser, port, q, name) {
    if (!wb || !wy || wb.y + wb.height > 320 || wy.y + wy.height > 320) fail.push(what + ": with the wrong-password line the box or its Install button leaves the card");
    await expect(fr, what, "#msgProg", /^$/);
    if (await fr.inputValue("#pwW") !== "") fail.push(what + ": a refused password stays in the Network settings field");
-   await fr.fill("#askIn", "agopengps"); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Install with the right password");
+   await fr.fill("#askIn", PW); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Install with the right password");
    await expectSoon(fr, what, "#msgProg", /^(Sending|Installed)/);
   }
   await pg.close();
  }
  // the seed drill page inside a web card, as the sprayer's: the own network's password typed once. The one typed in Network
  // settings is offered in the install and restart boxes; a wrong one is refused and forgotten (also in Network settings); the
- // right one restarts the module and is offered again after the restart and when the page is opened again in the same tab
+ // right one restarts the module and is offered again after the restart and when the page is opened again in the same tab, never
+ // in another tab; the rules of pwRules. The pretend module's password is not its default (simPassword)
  {
-  const what = "Seed drill page in a web card";
+  const what = "Seed drill page in a web card", PW = "seeder7k";
   const [pg, fr] = await card(browser, port, "/Boards/seeder/#module", what);
   if (fr) {
    if (!(await fr.locator("#t-module").isVisible())) fail.push(what + ": #module in the address does not open the Module tab");
    if (await fr.inputValue("#pwW") !== "") fail.push(what + ": a new tab offers a password nobody typed");
-   await fr.fill("#pwW", "agopengps");
+   await simPassword(fr, what, "aiosim.seeder", PW);
+   await fr.fill("#pwW", PW);
    await fr.click('nav button[data-t="firmware"]'); await fr.waitForTimeout(300);
    const onMain = path.join(__dirname, "..", "..", "Seeder", "Seeder_ESP32", "Seeder_ESP32.ino.bin");
    await fr.setInputFiles("#bin", onMain);
    await askShown(fr, what, /^Every section closes during the update\.$/, true, /^Install this file\?$/);
    await expect(fr, what, "#askPwL", /^Password of the own Wi-Fi network$/);
-   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password typed in Network settings is not offered in the install box");
+   if (await fr.inputValue("#askIn") !== PW) fail.push(what + ": the password typed in Network settings is not offered in the install box");
    await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
    await fr.click("#restart");
    await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
-   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password is not offered again in the restart box");
+   if (await fr.inputValue("#askIn") !== PW) fail.push(what + ": the password is not offered again in the restart box");
    await shot(pg, "seeder-card-password");
    await fr.fill("#askIn", "wrongpass"); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Enter");
    await expectSoon(fr, what, "#msgProg", /^wrong password$/);
@@ -892,25 +950,27 @@ async function teensy(browser, port, q, name) {
    await fr.click("#restart");
    await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
    if (await fr.inputValue("#askIn") !== "") fail.push(what + ": a refused password is offered again");
-   await fr.fill("#askIn", "agopengps"); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Enter");
+   await fr.fill("#askIn", PW); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Enter");
    await expectSoon(fr, what, "#msgProg", /^done, restarting/);
-   if (await fr.inputValue("#pwW") !== "agopengps") fail.push(what + ": the password typed in the restart box is not in the Network settings field");
+   if (await fr.inputValue("#pwW") !== PW) fail.push(what + ": the password typed in the restart box is not in the Network settings field");
    await fr.waitForTimeout(3000);
    await fr.click("#restart");
    await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
-   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password is not offered again after the restart");
+   if (await fr.inputValue("#askIn") !== PW) fail.push(what + ": the password is not offered again after the restart");
    await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
    await fr.evaluate(() => location.reload()); await fr.waitForTimeout(2500);   // the page opened again in the same tab
-   if (await fr.inputValue("#pwW") !== "agopengps") fail.push(what + ": the password is forgotten when the page is opened again");
+   if (await fr.inputValue("#pwW") !== PW) fail.push(what + ": the password is forgotten when the page is opened again");
+   await otherTab(pg, port, "/Boards/seeder/#module", what);
    // a .bin with a wrong password: said in the box at once and forgotten, in Network settings too; nothing sent
    await fr.click('nav button[data-t="firmware"]'); await fr.waitForTimeout(300);
    await fr.setInputFiles("#bin", onMain);
    await askShown(fr, what, /^Every section closes during the update\.$/, true, /^Install this file\?$/);
-   if (await fr.inputValue("#askIn") !== "agopengps") fail.push(what + ": the password is not offered in the install box after the page was opened again");
+   if (await fr.inputValue("#askIn") !== PW) fail.push(what + ": the password is not offered in the install box after the page was opened again");
    await wrongPassword(fr, what + " (Install with a wrong password)");
    if (await fr.inputValue("#pwW") !== "") fail.push(what + ": a password refused in the install box stays in the Network settings field");
    await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
    await expect(fr, what, "#msgProg", /^$/);
+   await pwRules(fr, what, "seederPw", PW);
   }
   await pg.close();
  }

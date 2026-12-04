@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 4 Dec 2026 | **0.10.25**: only the page. The password kept follows the answers: a late refusal of an older one leaves a newer one, and a Save with no answer offers none ([How it works](#how-it-works)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
 | 24 Nov 2026 | **0.10.22**: an install checks the password before the file is sent ([The Firmware tab](#the-firmware-tab)). **0.10.23**: flow through the meter with every section closed is not counted as applied ([The litres applied](#the-litres-applied)). |
@@ -259,6 +260,9 @@ The own network's password is typed once:
 - Every box that asks for it (Save, *Total back to 0*, *Restart module*, an install) and the field at the end of *Network settings* offer it again.
 - That lasts while the browser tab stays open, also after a reload or a web card closed and opened again.
 - It is forgotten when the module refuses it. A new one saved in *Network settings* takes its place.
+- A refusal that comes after another password was typed (an answer to the older one) leaves the newer one.
+- A Save with a new own-network password whose answer is lost forgets it: the module may have the new one or the old one, so the next box asks.
+- The page open in two web cards of the same tab shares it: each box offers the one typed last in either.
 
 The tabs at the top are 44 px high, with the same 8 px corners as that box's buttons: a size a finger hits on the cab's screen.
 
@@ -358,7 +362,7 @@ A box as built on the sprayer (photo of 25 Nov 2026). The diodes are not in this
 4. *Tools → Port*: the adapter's COM port.
 5. Hold **IO0**, press and release **EN**, release IO0. Click *Upload*. When it says
    "Hard resetting", press **EN** once.
-6. Serial Monitor at **115200**: it prints `Sprayer_ESP32 v0.10.21` and `ready`.
+6. Serial Monitor at **115200**: it prints `Sprayer_ESP32 v0.10.25` and `ready`.
 
 "Failed to connect": TX and RX are probably swapped, or step 5 was skipped.
 
@@ -566,6 +570,7 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.25**: only the page, from Sourcery's review of the same code on the seed drill page. The password is forgotten on a refusal only while it is still the one sent; a Save with a new own-network password and no answer forgets it; each box reads it again from the tab (another card of the page may have changed it); the settings read is given up after 8 s and asked again at the next status answer (it was never asked again after a failed first try).
 - **0.10.24**: the sprayer and the seed drill modules hear each other: a second module at the same IP is said ([Other modules on the network](#other-modules-on-the-network)). Tested in `Tests/ESP32_Modules` (scenario *sprayer-and-seeder-same-ip*). Not yet run on the sprayer.
 - **0.10.23**: on 22 Nov 2026 the litres applied went up at the end of a job with every section closed.
   - No tap was open: the water ran back through the flow meter to the tank when the pump slowed, with the hoses at 6-7 bar, and the module counted it as applied.
