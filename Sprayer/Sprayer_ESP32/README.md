@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 4 Dec 2026 | **0.10.25**: only the page. The password kept follows the answers: a late refusal of an older one leaves a newer one, and a Save with no answer offers none ([How it works](#how-it-works)). |
+| 4 Dec 2026 | **0.10.25**, **0.10.26**: the password kept follows the module's answers ([How it works](#how-it-works)); a warning about another module ends on the screen after the program was away too, and names the module last ([Other modules](#other-modules-on-the-network)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
 | 24 Nov 2026 | **0.10.22**: an install checks the password before the file is sent ([The Firmware tab](#the-firmware-tab)). **0.10.23**: flow through the meter with every section closed is not counted as applied ([The litres applied](#the-litres-applied)). |
@@ -183,7 +183,9 @@ The usual causes:
 Now every module says "I am here" once a second to the other modules (PGN 180, on its own UDP port 8890, so the program, AgIO, the AiO module and the XIAO's WiFi bridge never see it; the layout is in the [seed drill's README](../../Seeder/Seeder_ESP32/README.md#pgn-180-i-am-here)). With another module heard:
 
 - the Module tab lists it under *Other modules*: its name, what it is and its IP;
-- the same IP: the Spraying tab says so in red, the log has a line, and the program's screen shows *Sprayer: same IP .123 as Seeder-91D0, change one*: when it starts, when it ends, when the program comes back, and every 60 s while it lasts.
+- the same IP: the Spraying tab says so in red, the log has a line, and the program's screen shows *Sprayer: same IP .123, change one: Seeder-91D0*: when it starts, when it ends, when the program comes back, and every 60 s while it lasts. The end is said once the screen was shown the warning, also when it came while the program was away (a tablet asleep). The screen's message is cut at 60 characters, so what to do comes first and the names last: the Module tab lists every module whole.
+
+**Every module on the tractor needs this firmware** (0.10.24 or later on the sprayer, and the other modules' firmware of the same day). A module with an older one sends no "I am here": it is not listed, and nothing is said about it, even at the same IP. If the module cannot open its UDP port 8890 when it starts, its log says so and it tries again every second.
 
 A module silent for 5 s is forgotten. A sprayer and a seed drill module on the same sections is no mistake: only the IP is compared.
 
@@ -362,7 +364,7 @@ A box as built on the sprayer (photo of 25 Nov 2026). The diodes are not in this
 4. *Tools → Port*: the adapter's COM port.
 5. Hold **IO0**, press and release **EN**, release IO0. Click *Upload*. When it says
    "Hard resetting", press **EN** once.
-6. Serial Monitor at **115200**: it prints `Sprayer_ESP32 v0.10.25` and `ready`.
+6. Serial Monitor at **115200**: it prints `Sprayer_ESP32 v0.10.26` and `ready`.
 
 "Failed to connect": TX and RX are probably swapped, or step 5 was skipped.
 
@@ -570,6 +572,7 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.26**: from Sourcery's review of 0.10.24 ([Other modules on the network](#other-modules-on-the-network)). The end of the same-IP warning is sent once the screen was shown it, also when it came while the program was away: it was lost then, and the screen kept the warning. The screen's text puts what to do before the names (*same IP .123, change one: ...*), as a long name cut the end. The UDP port for the other modules is opened again every second if it could not be at the start, with a line in the log.
 - **0.10.25**: only the page, from Sourcery's review of the same code on the seed drill page. The password is forgotten on a refusal only while it is still the one sent; a Save with a new own-network password and no answer forgets it; each box reads it again from the tab (another card of the page may have changed it); the settings read is given up after 8 s and asked again at the next status answer (it was never asked again after a failed first try).
 - **0.10.24**: the sprayer and the seed drill modules hear each other: a second module at the same IP is said ([Other modules on the network](#other-modules-on-the-network)). Tested in `Tests/ESP32_Modules` (scenario *sprayer-and-seeder-same-ip*). Not yet run on the sprayer.
 - **0.10.23**: on 22 Nov 2026 the litres applied went up at the end of a job with every section closed.

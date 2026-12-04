@@ -1138,8 +1138,12 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#peerIp", /^Seeder-91D0 has this module's IP too \(192\.168\.5\.123\)/);
   if (twice) await expect(pg, what, "#peerTwice", /^Sections 1-19 are also on Seeder-91D0/);
   else if (await pg.locator("#peerTwice").count()) fail.push(what + ": the sprayer page has a sections warning");
+  // the text alone is not the warning: it must show on the tab the page opens on
+  for (const sel of twice ? ["#peerIp", "#peerTwice"] : ["#peerIp"])
+   if (!await pg.locator(sel).isVisible()) fail.push(what + ": " + sel + " has its text but is not shown");
   await expect(pg, what, "#peers", twice ? /^Seeder-91D0 \(seed drill, 192\.168\.5\.123, sections 1-19\)$/ : /^Seeder-91D0 \(seed drill, 192\.168\.5\.123\)$/);
   await expect(pg, what, "#log", /same IP 192\.168\.5\.123 as Seeder-91D0/);
+  if (twice) await expect(pg, what, "#log", /sections 1-19: the relays of the other module Seeder-91D0 follow them too/);
   if (twice) await shot(pg, "seeder-other-modules");
   await pg.close();
  }

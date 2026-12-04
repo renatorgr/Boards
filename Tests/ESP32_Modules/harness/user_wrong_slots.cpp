@@ -128,23 +128,29 @@ static void twoSeeders(Board board, bool rightFirst, bool rightIp)
     for (auto& s : senders) who += s + " ";
     note("AgOpenWeb hears PGN 237 from", who);
     const std::string said = pageLog(a) + pageLog(b) + screenMessages(w, from);
+    const std::string nameA = sa["name"].str(), nameB = sb["name"].str();
     if (!rightFirst)
     {
         // both modules start at "relay 1 = section 1": the clash is said from the moment they hear each other, before
         // the user's set-up, so the whole run counts here
         const std::string all = pageLog(a) + pageLog(b) + screenMessages(w, 0);
         const std::string rest = chk::fmt("sections %d-%d", R + 1, total);
-        must("overlap-said", contains(all, chk::fmt("sections 1-%d also on", R)) && contains(all, rest + " have " + NO_RELAY_WORDS),
-             chk::fmt("module B left at 'relay 1 = section 1': the modules say sections 1-%d are on two modules and %d-%d have no relay", R, R + 1, total),
-             all);
+        const std::string twiceSaid = chk::fmt("Seed drill: see Settings, sections 1-%d also on ", R);
+        must("overlap-said", contains(all, twiceSaid + nameB) && contains(all, twiceSaid + nameA) && contains(all, rest + " have " + NO_RELAY_WORDS),
+             chk::fmt("module B left at 'relay 1 = section 1': each module says sections 1-%d are also on the other one, by its name, and %d-%d have no relay",
+                      R, R + 1, total),
+             "A is " + nameA + ", B is " + nameB + "; said: " + all);
         must("overlap-on-page", hexOf(sa["peers"]["twice"]) == first(R) && hexOf(sb["peers"]["twice"]) == first(R) &&
+             sa["peers"]["twiceWith"].str() == nameB && sb["peers"]["twiceWith"].str() == nameA &&
              hexOf(sa["out"]["noRelay"]) == (first(total) & ~first(R)),
-             "both pages show the sections on two modules and those with no relay",
-             "A twice " + sa["peers"]["twice"].str() + " noRelay " + sa["out"]["noRelay"].str() + ", B twice " + sb["peers"]["twice"].str());
+             "both pages show the sections on two modules, with the other module's name, and those with no relay",
+             "A twice " + sa["peers"]["twice"].str() + " with " + sa["peers"]["twiceWith"].str() + " noRelay " + sa["out"]["noRelay"].str() +
+             ", B twice " + sb["peers"]["twice"].str() + " with " + sb["peers"]["twiceWith"].str());
     }
     if (!rightIp)
-        must("same-ip-said", contains(said, "Seed drill: same IP .123 as ") && !sa["peers"]["sameIp"].str().empty() && !sb["peers"]["sameIp"].str().empty(),
-             "module B left at IP .123 like A: both say the IP is taken, naming the other", said);
+        must("same-ip-said", contains(said, "Seed drill: same IP .123, change one: " + nameB) && contains(said, "Seed drill: same IP .123, change one: " + nameA) &&
+             sa["peers"]["sameIp"].str() == nameB && sb["peers"]["sameIp"].str() == nameA,
+             "module B left at IP .123 like A: both say the IP is taken, naming the other", "A is " + nameA + ", B is " + nameB + "; said: " + said);
 }
 
 SCENARIO(User::WrongSlots, "two-seeders-right", "two seed drill modules for one wide drill, set up right", seederBoards()) { twoSeeders(board, true, true); }
@@ -166,9 +172,11 @@ SCENARIO(User::WrongSlots, "sprayer-and-seeder-same-ip", "a sprayer (Wi-Fi) and 
     note("the sprayer's page lists", peerNames(ss));
     note("the seed drill's page lists", peerNames(sd));
     const std::string said = pageLog(s) + pageLog(d) + screenMessages(w, from);
-    must("same-ip-said", contains(said, "Sprayer: same IP .123 as ") && contains(said, "Seed drill: same IP .123 as ") &&
-         !ss["peers"]["sameIp"].str().empty() && !sd["peers"]["sameIp"].str().empty(),
-         "both modules say the other one has their IP, on their page and on AgOpenWeb's screen", said);
+    const std::string nameS = ss["name"].str(), nameD = sd["name"].str();
+    must("same-ip-said", contains(said, "Sprayer: same IP .123, change one: " + nameD) && contains(said, "Seed drill: same IP .123, change one: " + nameS) &&
+         ss["peers"]["sameIp"].str() == nameD && sd["peers"]["sameIp"].str() == nameS,
+         "both modules say the other one has their IP, by its name, on their page and on AgOpenWeb's screen",
+         "the sprayer is " + nameS + ", the seed drill " + nameD + "; said: " + said);
     must("no-overlap-across-kinds", hexOf(ss["peers"]["twice"]) == 0 && hexOf(sd["peers"]["twice"]) == 0 && !contains(said, "also on"),
          "a sprayer and a seed drill following the same sections is no mistake: nothing said about sections", said);
     // the seed drill moved to .124 (its page, as readyModule does it)
@@ -180,6 +188,25 @@ SCENARIO(User::WrongSlots, "sprayer-and-seeder-same-ip", "a sprayer (Wi-Fi) and 
     must("same-ip-cleared", s.status()["peers"]["sameIp"].str().empty() && d.status()["peers"]["sameIp"].str().empty() &&
          contains(after, "Sprayer: IP .123 is its own again") && s.status()["peers"]["list"].size() == 1,
          "the seed drill at .124: the sprayer says its IP is its own again and still lists the seed drill", after);
+    // back to .123, then moved to .124 again while AgOpenWeb is away (the tablet asleep): the end of the warning still
+    // reaches the screen when AgOpenWeb is back, or the screen keeps the warning for its 10 s
+    d.http(HTTP_POST, "/api/wifi", { { "pw", "agopengps" }, { "apSsid", d.dev.apSsid }, { "apPass", "" }, { "staOn", "0" },
+                                     { "staSsid", "" }, { "staPass", "" }, { "host", "seeder" }, { "subnet", "192.168.5" }, { "ipLast", "123" } });
+    const uint64_t again = w.now();
+    w.run(4000);
+    must("same-ip-said-again", contains(screenMessages(w, again), "Sprayer: same IP .123, change one: " + nameD),
+         "the seed drill back at .123: the sprayer says so again", screenMessages(w, again));
+    w.aow.on = false;
+    w.run(3000);                            // the modules have stopped hearing AgOpenWeb (2 s)
+    d.http(HTTP_POST, "/api/wifi", { { "pw", "agopengps" }, { "apSsid", d.dev.apSsid }, { "apPass", "" }, { "staOn", "0" },
+                                     { "staSsid", "" }, { "staPass", "" }, { "host", "seeder" }, { "subnet", "192.168.5" }, { "ipLast", "124" } });
+    w.run(4000);
+    w.aow.on = true;
+    const uint64_t back = w.now();
+    w.run(3000);
+    const std::string onReturn = screenMessages(w, back);
+    must("cleared-while-away-said", contains(onReturn, "Sprayer: IP .123 is its own again") && !contains(onReturn, "same IP"),
+         "the seed drill moved to .124 while AgOpenWeb was away: when it is back, the sprayer says its IP is its own again", onReturn);
 }
 
 SCENARIO(User::WrongSlots, "seeder-fewer-sections", "seed drill page set to 16 sections, the drill (and AgOpenWeb) has 19", seederBoards())

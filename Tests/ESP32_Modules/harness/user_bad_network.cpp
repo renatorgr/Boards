@@ -296,3 +296,27 @@ SCENARIO(User::BadNetwork, "xiao-wifi-bridge-stops", "working through the XIAO, 
     must("through-xiao-again", n == 0 && m.status()["aog"]["via"].str() == "192.168.5.1", "the XIAO passes on again: the module goes back to it", bad);
     statusAlwaysJson(m);
 }
+
+// The other modules' port (UDP 8890) cannot be opened when the seed drill module starts (it is taken on the chip): the
+// module says so in its log, tries again each second, and hears the other modules as soon as the port can be opened
+SCENARIO(User::BadNetwork, "peer-port-busy", "the module's port for the other modules cannot be opened at its start; later it can", seederBoards())
+{
+    World w;
+    Module& b = readyModule(w, board, "module B", 123);
+    Module& a = w.add(board, "module A");
+    a.dev.cableIn = true;
+    a.dev.udpBusy.insert(8890);
+    a.powerOn();
+    w.aow.startup();
+    w.run(3000);
+    const std::string before = pageLog(a);
+    must("busy-said", contains(before, "UDP port 8890 not opened") && a.status()["peers"]["list"].size() == 0,
+         "the port cannot be opened: the module's log says the other modules are not heard, and it lists none", before);
+    a.dev.udpBusy.erase(8890);
+    w.run(3000);
+    const Json sa = a.status();
+    const std::string nameB = b.status()["name"].str();
+    must("heard-once-open", contains(pageLog(a), "UDP port 8890 open") && sa["peers"]["list"].size() == 1 && sa["peers"]["sameIp"].str() == nameB,
+         "the port can be opened: within a second or two the module hears module B, and says B has its IP (.123, as both came)",
+         "B is " + nameB + "; A lists " + std::to_string(sa["peers"]["list"].size()) + ", same IP '" + sa["peers"]["sameIp"].str() + "'; log: " + pageLog(a));
+}

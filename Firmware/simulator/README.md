@@ -68,7 +68,7 @@ On the seed drill's Relay24_ESP32 this choice is the network cable: plugged in, 
 
 - none
 - another of ours at .124: a sprayer on the seed drill page, a seed drill module on the sprayer page. The Module tab lists it.
-- a second seed drill module left as it came: IP .123, relay 1 = section 1. The page says in red that it has the same IP, and on the seed drill page that sections 1-19 are on both. Change *Module IP, last number* on the page and the first warning goes.
+- a second seed drill module left as it came: IP .123, relay 1 = section 1. The page says in red that it has the same IP, and on the seed drill page that sections 1-19 are on both. Change *Module IP, last number* on the page and the first warning goes; change *Relay 1 follows section* and the second one goes. The log says each change when it happens, as the module's does, and the sections the other module's relays follow are not counted as having no relay.
 
 ### With the tractor parked
 
@@ -106,7 +106,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 4 Dec 2026 | The check of the module pages' password in a web card: the module's password is not its default, another tab has none, a late refusal, a lost Save answer and a second card ([The GitHub Action](#the-github-action)). |
+| 4 Dec 2026 | Check of the pages' password in a web card: not the default, another tab, a late refusal, a lost Save answer, a second card ([Action](#the-github-action)). [Other modules](#choosing-the-set-up): the log follows changes, no-relay as the module. |
 | 3 Dec 2026 | Renato's real numbers ([implement](#choosing-the-set-up)): the seed drill sows 3 m, the sprayer's red nozzles give 1.6 L/min (240 L/ha), a drill GPS's dual F9P 2.44 m apart. **Set up AgOpenWeb** 1.14: drill pivot 1.7 m. |
 | 2 Dec 2026 | Implement GPS: no steering words after Restore defaults; a Keya told after setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)). [Other modules](#choosing-the-set-up). [Update](#with-the-tractor-parked): new build from the restart. |
 | 30 Nov 2026 | The pretend implement's GPS has a WORK input, open 10 s in every 30: `W0` / `W1` ends its sentence and shows in the page's note; its Messages have no steering lines ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)); the check looks. |

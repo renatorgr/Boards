@@ -256,7 +256,13 @@ wifi_auth_mode_t WiFiClass::encryptionType(int) { return WIFI_AUTH_WPA2_PSK; }
 
 // ---------------------------------------------------------------- UDP
 WiFiUDP::WiFiUDP() {}
-uint8_t WiFiUDP::begin(uint16_t port) { port_ = port; cur->udpPorts.insert(port); return 1; }
+uint8_t WiFiUDP::begin(uint16_t port)
+{
+    if (cur->udpBusy.count(port)) return 0;
+    port_ = port;
+    cur->udpPorts.insert(port);
+    return 1;
+}
 int WiFiUDP::parsePacket()
 {
     // the first packet for this socket's port (each socket has its own queue on the chip)

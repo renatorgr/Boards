@@ -17,13 +17,16 @@
 //   network's) | CRC
 // A module silent for PEER_GONE_MS is forgotten. While another module is heard, this one says, on its page, in its
 // log (on a change) and on the program's screen (PGN 221: on a change, when the program comes back, then every
-// PEER_REPEAT_S):
+// PEER_REPEAT_S; the end of a warning the screen was shown, when the program is there to hear it, also after it was
+// away; what to do comes before the names, as the screen's message is cut at 60 characters):
 //   - another module has its IP: the page, and AgOpenWeb's web card, reach only one of the two at that address;
 //   - (seed drill) another seed drill module's relays follow some of its sections too: those rows on both modules
 //     sow together, and some other sections are left with no relay (noRelaySections() counts the others' sections).
 // Its own message, which an access point may send back, is known by the chip id. On the XIAO's WiFi (no router) the
 // message reaches the other modules only if the XIAO passes it on between them; if it does not, nothing is said
-// there: never a false alarm.
+// there: never a false alarm. A module whose firmware is older than this sends no "I am here": every module on the
+// tractor needs this firmware, or nothing is said about that one. The message carries no signature, as nothing on the
+// tractor network does: a device there can say anything, to the program as to the modules.
 #define PEER_PORT        8890
 #define PEER_PGN         0xB4   // 180, on PEER_PORT only
 #define PEER_EVERY_MS    1000
@@ -47,6 +50,7 @@ struct Peer
 static Peer    peers[PEER_MAX];
 static WiFiUDP peerUdp;
 static uint8_t peerRx[128];
+static bool    peerListening = false;   // PEER_PORT is open: the others' "I am here" can be heard
 String   peerSameIp;                    // the names of the other modules with this module's IP ("": none), for the page
 uint64_t peerTwice = 0;                 // sections another seed drill module's relays follow too (seed drill)
 String   peerTwiceWith;                 // the names of those modules
@@ -90,7 +94,8 @@ uint64_t peerSections(bool* heard)
 
 void peersStart()
 {
-    peerUdp.begin(PEER_PORT);
+    peerListening = peerUdp.begin(PEER_PORT) == 1;
+    if (!peerListening) logEvent("UDP port %u not opened: other modules not heard, trying again each second", PEER_PORT);
 }
 
 static void peerSend()
@@ -145,6 +150,7 @@ static void peerNote(const uint8_t* d)
 // Every pass of the loop: the other modules' "I am here"
 void peersPoll()
 {
+    if (!peerListening) return;
     uint8_t me[6];
     chipId(me);
     for (int guard = 0; guard < 6 && peerUdp.parsePacket() > 0; guard++)
@@ -164,8 +170,9 @@ void peersPoll()
 void peersTick()
 {
     static uint32_t ipToldMs = 0, twiceToldMs = 0;
-    static bool wasLink = false;
+    static bool wasLink = false, ipShown = false, twiceShown = false;   // the screen was shown the warning, and not its end
     const uint32_t now = millis();
+    if (!peerListening && (peerListening = peerUdp.begin(PEER_PORT) == 1)) logEvent("UDP port %u open: other modules heard", PEER_PORT);
     peerSend();
     for (Peer& p : peers)
     {
@@ -187,7 +194,7 @@ void peersTick()
             with += (with.length() ? ", " : "") + String(p.name);
         }
     }
-    const bool ipChanged = same != peerSameIp, twiceChanged = twice != peerTwice;
+    const bool ipChanged = same != peerSameIp, twiceChanged = twice != peerTwice || with != peerTwiceWith;
     const bool back = linkOk && !wasLink;
     wasLink = linkOk;
     peerSameIp = same;
@@ -209,25 +216,29 @@ void peersTick()
     if (!linkOk) return;
     if (same.length() && (ipChanged || back || now - ipToldMs >= PEER_REPEAT_S * 1000UL))
     {
-        snprintf(text, sizeof(text), "%s: same IP .%u as %s, change one", SCREEN_NAME, (unsigned)ip[3], same.c_str());
+        snprintf(text, sizeof(text), "%s: same IP .%u, change one: %s", SCREEN_NAME, (unsigned)ip[3], same.c_str());
         sendHardwareMessage(text, 10, true);
         ipToldMs = now;
+        ipShown = true;
     }
-    else if (!same.length() && ipChanged)
+    else if (!same.length() && ipShown)
     {
         snprintf(text, sizeof(text), "%s: IP .%u is its own again", SCREEN_NAME, (unsigned)ip[3]);
         sendHardwareMessage(text, 3, false);
+        ipShown = false;
     }
     if (twice && (twiceChanged || back || now - twiceToldMs >= PEER_REPEAT_S * 1000UL))
     {
-        snprintf(text, sizeof(text), "%s: %s %s also on %s (Settings)", SCREEN_NAME, one ? "section" : "sections", list, with.c_str());
+        snprintf(text, sizeof(text), "%s: see Settings, %s %s also on %s", SCREEN_NAME, one ? "section" : "sections", list, with.c_str());
         sendHardwareMessage(text, 10, true);
         twiceToldMs = now;
+        twiceShown = true;
     }
-    else if (!twice && twiceChanged)
+    else if (!twice && twiceShown)
     {
         snprintf(text, sizeof(text), "%s: no section on two modules now", SCREEN_NAME);
         sendHardwareMessage(text, 3, false);
+        twiceShown = false;
     }
 }
 
