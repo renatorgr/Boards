@@ -994,10 +994,18 @@ async function teensy(browser, port, q, name) {
   if (kept !== "25 true false 2") fail.push(what + ": a save changed settings that are not shown (maximum speed, WAS check, simulator, operating mode: " + kept + ")");
   // Restore defaults resets those too, and says so. Changed by another client first (the page does not send them), so the
   // defaults change them back: the Messages still say nothing of the WAS check, the simulator mode or the steering
-  await pg.evaluate(() => fetch("/api/settings", {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"},
-   body: "steerMaxKmh=10&wasCheckOff=1&simMode=1"}));
+  // That save must take, or the defaults have nothing to reset and the Messages check below proves nothing
+  const hidden = () => pg.evaluate(async () => { const s = (await (await fetch("/api/settings")).json()).settings;
+   return [s.steerMaxKmh, s.wasCheckOff, s.simMode].join(" "); });
+  const other = await pg.evaluate(async () => (await fetch("/api/settings", {method: "POST",
+   headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: "steerMaxKmh=10&wasCheckOff=1&simMode=1"})).status);
+  const changed = await hidden();
+  if (other !== 200 || changed !== "10 1 1")
+   fail.push(what + ": another client's save of the settings not shown did not take (answer " + other + "; maximum speed, WAS check off, simulator: " + changed + ")");
   await pg.click("#defaults");
   await expectSoon(pg, what, "#setMsg", /^Saved\.$/);
+  const reset = await hidden();
+  if (reset !== "25 0 0") fail.push(what + ": Restore defaults did not put the settings not shown back (maximum speed, WAS check off, simulator: " + reset + ")");
   await askedSays(pg, what, /steering settings, not shown on an implement's GPS, go back to their defaults too/);
   await pg.click('nav button[data-t="status"]'); await pg.waitForTimeout(1500);
   c = await shown();
