@@ -109,6 +109,7 @@ size_t HardwareSerial::println(const char* s) { cur->serialOut += s; cur->serial
 EspClass ESP;
 uint64_t EspClass::getEfuseMac() { return cur->mac; }
 esp_reset_reason_t esp_reset_reason() { return cur->resetReason; }
+soc_reset_reason_t esp_rom_get_reset_reason(int) { return (soc_reset_reason_t)cur->romCode; }
 TaskHandle_t xTaskGetCurrentTaskHandleForCore(int core)
 {
     return core >= 0 && core < 2 && cur->coreTask[core][0] ? (TaskHandle_t)cur->coreTask[core] : nullptr;
@@ -159,7 +160,8 @@ int esp_app_get_elf_sha256(char* dst, size_t size)
 void EspClass::restart()
 {
     cur->restarts++;
-    cur->resetReason = ESP_RST_SW;
+    cur->resetReason = cur->restartStuck ? ESP_RST_WDT : ESP_RST_SW;
+    cur->romCode = cur->restartStuck ? RESET_REASON_CORE_RTC_WDT : RESET_REASON_CPU0_SW;
     throw fake::Restart();
 }
 

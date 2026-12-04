@@ -195,10 +195,11 @@ void Module::powerOn()
 {
     if (so_) return;
     dev.resetReason = ESP_RST_POWERON;
+    dev.romCode = RESET_REASON_CHIP_POWER_ON;
     load();
 }
 
-void Module::resetBy(esp_reset_reason_t why)
+void Module::resetBy(esp_reset_reason_t why, uint8_t romCode)
 {
     if (!so_) return;
     if (why == ESP_RST_TASK_WDT)            // the task watchdog's interrupt calls the program's hook just before the reset
@@ -211,6 +212,8 @@ void Module::resetBy(esp_reset_reason_t why)
         }
     unload();
     dev.resetReason = why;
+    dev.romCode = romCode ? romCode : why == ESP_RST_WDT ? RESET_REASON_SYS_RTC_WDT
+                : why == ESP_RST_POWERON ? RESET_REASON_CHIP_POWER_ON : RESET_REASON_CPU0_SW;
     load();
 }
 

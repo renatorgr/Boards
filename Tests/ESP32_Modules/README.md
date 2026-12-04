@@ -25,7 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 4 Dec 2026 | `sprayer-and-seeder-same-ip`: the end of the warning after the program was away; the warnings must name the other module. `peer-port-busy`: the port for the other modules opens late ([The users](#the-users)). 46 scenarios. |
+| 4 Dec 2026 | `sprayer-and-seeder-same-ip`: the warning's end after the program was away, the other module named. `peer-port-busy`. `sprayer-power-dip`: the chip's reset code, a restart stuck 1 s ([The users](#the-users)). 47 scenarios. |
 | 2 Dec 2026 | The modules hear each other's "I am here" on UDP 8890, each socket on its own port ([How it works](#how-it-works)). `two-seeders-same-first`, `two-seeders-same-ip`: now a must. `sprayer-and-seeder-same-ip`. 45 scenarios ([The users](#the-users)). |
 | 24 Nov 2026 | `install-wrong-password`: a wrong password before an install is refused at once ([The users](#the-users)). `sprayer-litres-sections-closed`: water running back through the meter adds no litres applied. 44 scenarios. |
 | 23 Nov 2026 | RTC memory kept through a restart, the crash record in flash, core 0 or the loop held ([How it works](#how-it-works)). `sprayer-restart-says-before`, `sprayer-crash-record`: which watchdog, what the sprayer did before. 42 scenarios. |
@@ -99,7 +99,8 @@ On GitHub the **Module harness** check runs it on every pull request that change
 **Power and restarts.**
 
 - A restart (asked by the page, by PGN 201, by `ESP.restart()`) loads the program again. So everything in RAM starts fresh while the flash keeps what was saved, as on a board.
-- A reset by itself (a brownout, a crash, the watchdog: `Module::resetBy`) does the same.
+- A reset by itself (a brownout, a crash, the watchdog: `Module::resetBy`) does the same. It also sets the chip's own reset code (`esp_rom_get_reset_reason`): a software restart for a crash or the task and interrupt watchdogs, 16 for the RTC watchdog, or the code a scenario gives (9: a restart stuck 1 s). `Device::restartStuck` makes `ESP.restart()` get stuck that way.
+- The loop's 1 ms rest (`vTaskDelay`) and the web server's own (`enableDelay`) are nothing here: a step of the world is one pass of `loop()` and that ms.
 - `esp_reset_reason()` gives the program the reason, as the chip does.
 - A program's `RTC_NOINIT_ATTR` variable (the sprayer's `lastRun`) is kept through a restart or a reset by itself, and filled with noise at a power cut (`Module::powerOff`), as the chip's RTC memory. The bench finds it by its name in the program.
 - A reset by the task watchdog (`Module::resetBy(ESP_RST_TASK_WDT)`) first calls the program's `esp_task_wdt_isr_user_handler`, as the chip's watchdog interrupt does, with the tasks in `Device::coreTask` (`xTaskGetCurrentTaskHandleForCore`, `pcTaskGetName`).
@@ -117,6 +118,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `sprayer-litres-kept`: the module restarts by itself, a brownout, and loses its power mid-job; a new tank; the next morning.
 - `sprayer-litres-sections-closed`: every section closed and water running back through the flow meter for a minute (the bench's `backflowLpm`): no litres applied, the alarm on the screen, the pulses still counted; then spraying again counts.
 - `sprayer-restart-says-before`: the watchdog restarts the module twice (once after a flood of flow pulses), then a power cut: the module names the watchdog and says what it was doing, and says nothing after a power on.
+- `sprayer-power-dip`: the sections closed 16 s before, a burst of 44 pulses on the flow wire, then the chip restarts and is stuck 1 s (the chip's code 9): the module says *power dip (restart stuck)*, the burst's time, and not *the web page*. Then the same after a crash (*crash*), after a restart asked for (*restart asked*), and the crash handler stuck (code 16, *watchdog (other)*).
 - `sprayer-crash-record`: the chip resets 30 ms after the relays let go, then with the Wi-Fi half held, then with the loop held: the module says when the relays last changed and when core 0 was last idle. Then the crash records of a crash, of an older program and a damaged one: told once, kept through a restart and a power cut.
 
 **Module never set up**

@@ -64,10 +64,11 @@
 #include "esp_core_dump.h"        // the crash record the chip keeps in flash (crashRead)
 #include "esp_app_desc.h"         // this program's fingerprint, to tell its crash record from an earlier program's
 #include "esp_freertos_hooks.h"   // core 0's idle time (core0Idle)
+#include "esp_rom_sys.h"           // the chip's own reset code (startRead): which watchdog, at which moment
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.26"
+#define FW_VERSION          "0.10.27"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -210,6 +211,7 @@ float    flowLpm = 0, totalLitres = 0;   // the litres applied: kept in flash (t
 uint32_t totalPulses = 0;
 
 const char* startWhy = "";      // why the chip started (startRead), for the events, the page and the program's screen
+uint8_t  startCode = 0;         // the chip's own reset code (esp_rom_get_reset_reason): tells the "other" watchdogs apart
 bool     startUnexpected = false;   // a start nobody asked for: a voltage drop, a crash, a watchdog, power back while spraying
 
 // What the module was doing, kept through a reset: a start nobody asked for (the watchdog, a crash, a voltage drop)
@@ -222,7 +224,10 @@ bool     startUnexpected = false;   // a start nobody asked for: a voltage drop,
 // 0.10.20: the time of the loop's last pass, of the last relay change and of core 0's last idle moment. The same
 // evening the module restarted by "watchdog (other)", with the relays just off: a relay change a few ms before the
 // last pass points at the supply (the coils letting go), core 0 idle long after it at the loop stuck alone.
-#define LAST_RUN_MAGIC 0x53505233u  // "SPR3": the layout with the times
+// 0.10.27: the time of the last flow pulse in us. On 4 Dec 2026 it restarted twice by "watchdog (other)", "at the web
+// page" with 44 flow pulses after the loop's last pass at 2 pulses a second: the loop rested in the web server's 1 ms
+// wait, and a burst of pulses in the last ms is noise on the wire as the chip stopped. The rest is a step of its own now.
+#define LAST_RUN_MAGIC 0x53505234u  // "SPR4": the layout with the flow pulse's time
 struct LastRun
 {
     uint32_t magic;             // LAST_RUN_MAGIC when the rest is a run of this program
@@ -241,6 +246,8 @@ struct LastRun
     uint32_t passMs;            // millis() at the start of the loop's last pass
     uint32_t relayMs;           // millis() at the last relay change, 0 = none since the start
     uint32_t core0Ms;           // millis() when core 0 was last idle (core0Idle), 0 = never
+    uint32_t passUs;            // micros() at the start of the loop's last pass
+    uint32_t isrUs;             // micros() at the last flow meter pulse (flowIsr)
 };
 RTC_NOINIT_ATTR LastRun lastRun;    // not static: the test harness keeps it through a reset by this name
 
@@ -248,12 +255,12 @@ RTC_NOINIT_ATTR LastRun lastRun;    // not static: the test harness keeps it thr
 enum : uint8_t
 {
     STEP_START, STEP_UDP, STEP_WEB, STEP_DNS, STEP_SERIAL, STEP_BUTTON, STEP_SENSORS, STEP_HYD, STEP_FLOW,
-    STEP_SEND, STEP_WIFI, STEP_TOTAL, STEP_RESTART, STEP_CORE, STEP_COUNT
+    STEP_SEND, STEP_WIFI, STEP_TOTAL, STEP_RESTART, STEP_CORE, STEP_REST, STEP_COUNT
 };
 static const char* const STEP_NAME[STEP_COUNT] = {
     "the start", "program messages", "the web page", "own network DNS", "serial monitor", "IO0 button",
     "sensors and relays", "hydraulics", "flow and rate", "messages out", "Wi-Fi watch", "litres to flash",
-    "a restart", "between passes"
+    "a restart", "between passes", "resting"
 };
 bool     beforeKept = false;    // lastRunRead found what the module was doing before a start nobody asked for
 LastRun  lastRunBefore = {};    // that, for the events and /api/status
@@ -461,6 +468,7 @@ static void startRead()
 {
     static char other[24];
     const esp_reset_reason_t r = esp_reset_reason();
+    startCode = (uint8_t)esp_rom_get_reset_reason(0);
     startUnexpected = true;
     switch (r)
     {
@@ -485,7 +493,7 @@ static void startRead()
 long relaysBeforePass(const LastRun& b) { const int32_t d = (int32_t)(b.passMs - b.relayMs); return d < 0 ? 0 : d; }
 long core0FromPass(const LastRun& b) { return (int32_t)(b.core0Ms - b.passMs); }
 
-// What the module was doing before this start (lastRun), said when nobody asked for the start; then a new record.
+// What the module was doing before this start (lastRun), kept when nobody asked for the start; then a new record.
 static void lastRunRead()
 {
     beforeKept = startUnexpected && lastRun.magic == LAST_RUN_MAGIC && lastRun.step < STEP_COUNT;
@@ -497,10 +505,28 @@ static void lastRunRead()
     memset(&lastRun, 0, sizeof(lastRun));
     lastRun.magic = LAST_RUN_MAGIC;
     lastRun.step = STEP_START;
+}
+
+// The flow pulses that came after the loop's last pass, and how many us after its start the last of them came
+// (-1: none). Many in a ms or two, with the flow of the second before far lower, is a burst of noise on the wire.
+long flowAfterUs(const LastRun& b)
+{
+    if (b.isr == b.isrAtPass) return -1;
+    const int32_t d = (int32_t)(b.isrUs - b.passUs);   // a pulse just before passUs was taken counts as 0
+    return d < 0 ? 0 : d;
+}
+
+// The events' lines about before (lastRunRead), after the start line
+static void lastRunLog()
+{
     if (!beforeKept) return;
     const LastRun& b = lastRunBefore;
-    logEvent("before: up %lu s, at %s, flow %lu/s +%lu, heap min %lu kB, %d dBm", (unsigned long)b.upS, STEP_NAME[b.step],
-             (unsigned long)b.pulsesLastS, (unsigned long)(b.isr - b.isrAtPass), (unsigned long)(b.heapMin / 1024), (int)b.rssi);
+    char burst[24] = "";
+    const long us = flowAfterUs(b);
+    if (us >= 0) snprintf(burst, sizeof(burst), " in %ld.%ld ms", us / 1000, (us % 1000) / 100);
+    logEvent("before: up %lu s, at %s, flow %lu/s +%lu%s, heap min %lu kB, %d dBm", (unsigned long)b.upS, STEP_NAME[b.step],
+             (unsigned long)b.pulsesLastS, (unsigned long)(b.isr - b.isrAtPass), burst, (unsigned long)(b.heapMin / 1024),
+             (int)b.rssi);
     if (b.task0[0] || b.task1[0])
         logEvent("before: the watchdog found core 0 (Wi-Fi) on '%s', core 1 (loop) on '%s'", b.task0, b.task1);
     char relay[16] = "none", core0[16] = "never";
@@ -578,6 +604,12 @@ static void crashRead()
     prefs.begin("crash", false);
     prefs.putUInt("seen", sum);
     prefs.end();
+}
+
+// The events' lines about a new crash record (crashRead), after the start line
+static void crashLog()
+{
+    if (!crash.isNew) return;
     if (crash.state == CRASH_DAMAGED)
     {
         logEvent("crash record, new: damaged, the chip stopped while writing it");
@@ -621,6 +653,21 @@ static void lastRunTick()
     lastRun.alarms = sprayAlarms;
 }
 
+// "watchdog (other)" is the RTC watchdog. ESP-IDF arms it only while the chip restarts (1 s, until the start takes
+// over) and in its crash handler (10 s); the chip's own code tells which. 9: a restart did not get going within 1 s. A
+// restart begins with a crash (a new crash record then), one asked for (the loop was at "a restart"), or the brownout
+// detector (the supply under 2.43 V); with neither of the first two it was the supply, still too low to start again.
+// 16: the crash handler stuck for 10 s, or the start for 9 s. On 4 Dec 2026 the module stopped twice with no crash
+// record, the whole chip at once (core 0 idle +2 ms), with a burst of flow pulses on the wire and back on the network
+// within a few seconds: a power dip, not the web page its loop was resting in.
+static void startWatchdogWhy()
+{
+    if (esp_reset_reason() != ESP_RST_WDT || startCode != RESET_REASON_CORE_RTC_WDT) return;
+    if (crash.isNew && crash.state != CRASH_NONE) startWhy = "crash (restart stuck)";
+    else if (beforeKept && lastRunBefore.step == STEP_RESTART) startWhy = "restart asked (then stuck)";
+    else startWhy = "power dip (restart stuck)";
+}
+
 // ---------------------------------------------------------------- setup and loop
 void setup()
 {
@@ -636,9 +683,12 @@ void setup()
     settingsLoad();
     startRead();                    // why the chip started
     totalLoad();                    // the litres applied so far, from flash
-    logEvent("start: %s; %.1f L applied so far", startWhy, totalLitres);
     lastRunRead();                  // what it was doing before a start nobody asked for
     crashRead();                    // the crash record the chip keeps in flash
+    startWatchdogWhy();             // which "other" watchdog: a power dip, a crash, a restart asked for
+    logEvent("start: %s (chip code %u); %.1f L applied so far", startWhy, startCode, totalLitres);
+    lastRunLog();
+    crashLog();
     esp_register_freertos_idle_hook_for_cpu(core0Idle, 0);
     sensorsInit();
     wifiStart();
@@ -655,6 +705,7 @@ void loop()
 
     lastRun.isrAtPass = lastRun.isr;    // the flow meter's interrupts so far (lastRun: what it was doing)
     lastRun.passMs = now;
+    lastRun.passUs = micros();
     lastRun.step = STEP_UDP;
     udpPoll();                      // messages from the program
     peersPoll();                    // the other modules' "I am here"
@@ -720,5 +771,9 @@ void loop()
         delay(100);
         ESP.restart();
     }
+    // Rest 1 ms (one tick), so the other tasks get time. The web server did it in handleClient() while no browser was
+    // connected (webStart turns that off): a restart then said "at the web page" when the module was only resting.
+    lastRun.step = STEP_REST;
+    vTaskDelay(1);
     lastRun.step = STEP_CORE;
 }

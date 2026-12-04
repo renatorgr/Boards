@@ -215,12 +215,15 @@ static void apiStatus()
     j += ",\"kind\":\"Sprayer\"";                     // which implement the module drives (the seed drill's says "Seeder")
     j += ",\"up\":" + String(now / 1000) + ",\"heap\":" + String(ESP.getFreeHeap());
     j += ",\"start\":" + jsonStr(startWhy) + ",\"startBad\":" + String(startUnexpected ? "true" : "false");
+    j += ",\"startCode\":" + String(startCode);      // the chip's own reset code (9, 16: the "other" watchdog's moment)
     // what the module was doing before a start nobody asked for (lastRunRead), null when there is nothing to say
     if (beforeKept)
     {
         const LastRun& b = lastRunBefore;
         j += ",\"before\":{\"up\":" + String(b.upS) + ",\"at\":" + jsonStr(STEP_NAME[b.step]);
         j += ",\"flowPerS\":" + String(b.pulsesLastS) + ",\"flowAfter\":" + String(b.isr - b.isrAtPass);
+        const long us = flowAfterUs(b);                 // ms from the loop's last pass to the last of those pulses
+        j += ",\"flowAfterMs\":" + (us < 0 ? String("null") : String(us / 1000.0f, 1));
         j += ",\"heapMin\":" + String(b.heapMin) + ",\"rssi\":" + String(b.rssi) + ",\"apCl\":" + String(b.apClients);
         j += ",\"relays\":" + String(b.relays) + ",\"alarms\":" + String(b.alarms);
         j += ",\"task0\":" + jsonStr(b.task0) + ",\"task1\":" + jsonStr(b.task1);   // the task watchdog's, "" none
@@ -586,5 +589,6 @@ void webStart()
     server.on("/api/update-check", HTTP_POST, apiUpdateCheck);
     server.on("/api/update", HTTP_POST, apiUpdateDone, apiUpdateUpload);
     server.onNotFound(notFound);
+    server.enableDelay(false);      // the loop rests 1 ms itself (STEP_REST), so a restart record says where it was
     server.begin();
 }

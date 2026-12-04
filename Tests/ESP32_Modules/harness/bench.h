@@ -61,7 +61,9 @@ public:
 
     void powerOn();
     void powerOff();
-    void resetBy(esp_reset_reason_t why);   // the chip resets by itself (a brownout, a crash, the watchdog) and starts again
+    // the chip resets by itself (a brownout, a crash, the watchdog) and starts again; romCode is the chip's own code,
+    // 0 = the usual one for why (a software restart for a crash or the task and interrupt watchdogs, 16 for ESP_RST_WDT)
+    void resetBy(esp_reset_reason_t why, uint8_t romCode = 0);
     bool on() const { return so_ != nullptr; }
     void step();                // loop() once; a restart the program asks for loads it again
     bool loopStuck = false;     // loop() no longer runs (core 1 held); a start clears it
