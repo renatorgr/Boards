@@ -525,6 +525,7 @@ struct Device
 
     // UDP
     std::set<uint16_t> udpPorts;            // the ports its sockets listen on (WiFiUDP::begin)
+    std::set<uint16_t> udpBusy;             // ports that cannot be opened (WiFiUDP::begin gives 0) while they are in here
     bool        listens(uint16_t port) const { return udpPorts.count(port) != 0; }
     std::deque<Packet> rx;                  // to one of the module's ports, waiting for that socket's parsePacket()
     std::vector<Packet> tx;                 // sent by the module (the harness takes them away)

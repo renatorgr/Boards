@@ -25,6 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 4 Dec 2026 | `sprayer-and-seeder-same-ip`: the end of the warning after the program was away; the warnings must name the other module. `peer-port-busy`: the port for the other modules opens late ([The users](#the-users)). 46 scenarios. |
 | 2 Dec 2026 | The modules hear each other's "I am here" on UDP 8890, each socket on its own port ([How it works](#how-it-works)). `two-seeders-same-first`, `two-seeders-same-ip`: now a must. `sprayer-and-seeder-same-ip`. 45 scenarios ([The users](#the-users)). |
 | 24 Nov 2026 | `install-wrong-password`: a wrong password before an install is refused at once ([The users](#the-users)). `sprayer-litres-sections-closed`: water running back through the meter adds no litres applied. 44 scenarios. |
 | 23 Nov 2026 | RTC memory kept through a restart, the crash record in flash, core 0 or the loop held ([How it works](#how-it-works)). `sprayer-restart-says-before`, `sprayer-crash-record`: which watchdog, what the sprayer did before. 42 scenarios. |
@@ -137,7 +138,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 
 - `two-relays-one-section`, `relay-on-missing-section`, `more-sections-than-relays`.
 - `two-seeders-right`, `two-seeders-same-first`, `two-seeders-same-ip`: two seed drill modules for one wide drill. They must list each other on their pages; a second one left at IP .123 or at "relay 1 = section 1" must be said on both pages and on the screen; set up right, nothing is said, not even when one is switched off.
-- `sprayer-and-seeder-same-ip`: a sprayer and a seed drill module both at .123: both say so; the seed drill moved to .124, the sprayer says its IP is its own again.
+- `sprayer-and-seeder-same-ip`: a sprayer and a seed drill module both at .123: both say so, each naming the other; the seed drill moved to .124, the sprayer says its IP is its own again, also when the seed drill moved while AgOpenWeb was away (said when it is back).
 - `seeder-fewer-sections`, `seeder-pin-config-19`, `sensors-swapped`.
 - `other-modules-program`: the other module's .bin, a .merged.bin.
 
@@ -150,6 +151,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `stale-229`, `program-restarts`.
 - `xiao-wifi-late-broadcasts`: the tablet's own packets 1.2 s late, one in three lost, beside the XIAO's copies.
 - `xiao-wifi-bridge-stops`.
+- `peer-port-busy`: the seed drill module's UDP port for the other modules cannot be opened at its start (`udpBusy` in the pretend chip); its log says so, and it hears the other module once the port opens.
 
 ## The checks
 

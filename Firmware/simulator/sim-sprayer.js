@@ -59,16 +59,22 @@ function events() {
   if (NET === "lost") L.push([LOST_AT, "lost the tractor network '" + X.sta + "'"]);
   // the "Other modules" choice (zPgnPeers.ino): a seed drill module at .124, or one left at .123
   if (S.opt.other !== "0") L.push([4.2, "seed drill module " + OTHER + " at " + X.subnet + (S.opt.other === "ok" ? ".124" : ".123") + ", sections 1-19"]);
-  if (S.opt.other === "clash" && X.ipLast === 123) L.push([4.3, "same IP " + ip() + " as " + OTHER + ": change one of them (Module tab)"]);
+ }
+ // the same IP as the other module is logged when it changes, as peersTick() does: when the other module is first heard,
+ // and when this module's IP changes it later (always: the line goes in, at its time, unlike the rest)
+ const same = peers().sameIp;
+ if (same !== (X.pSame || "")) {
+  L.push([Math.max(4.3, X.evAt), same ? "same IP " + ip() + " as " + same + ": change one of them (Module tab)" : "no other module has IP " + ip() + " now", true]);
+  X.pSame = same;
  }
  L.sort((a, b) => a[0] - b[0]);
  const tB = T();
- for (const [t, x] of L) if (t > X.evAt && t <= tB) event(x, t);
+ for (const [t, x, always] of L) if (always || (t > X.evAt && t <= tB)) event(x, t);
  X.evAt = tB;
 }
 // the module restarts: offMs without an answer, then up again from 0
 function restart(offMs) {
- setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; X.start = "restart asked"; S.save(KEY, X); }, 500);
+ setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; X.pSame = ""; X.start = "restart asked"; S.save(KEY, X); }, 500);
 }
 
 // what the sprayer is doing: the program's request, the relays (they follow at once, applyOutputs), the readings

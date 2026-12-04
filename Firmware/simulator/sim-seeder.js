@@ -58,19 +58,42 @@ function events() {
  }
  if ((sta || eth) && NET !== "ap" && S.opt.other === "ok") L.push([4, "sprayer module Sprayer-2B61 at " + X.subnet + ".124"]);
  if ((sta || eth) && NET !== "ap" && S.opt.other === "clash") {
-  const n = Math.min(RELAYS, X.secs || 31), secs = n > 1 ? "sections 1-" + n : "section 1";
-  L.push([4, "seed drill module " + OTHER + " at " + X.subnet + ".123, " + secs]);
-  if (X.ipLast === 123) L.push([4.1, "same IP " + ip() + " as " + OTHER + ": change one of them (Module tab)"]);
-  if (X.first === 1) L.push([4.2, secs + ": the relays of the other module " + OTHER + " follow " + (n > 1 ? "them" : "it") + " too"]);
+  const n = Math.min(RELAYS, X.secs || 31);
+  L.push([4, "seed drill module " + OTHER + " at " + X.subnet + ".123, sections " + sectionList(2 ** n - 1)]);
+ }
+ // what the other modules show is logged when it changes, as peersTick() does: when the other module is first heard,
+ // and when this module's IP or its relay 1 changes it later (always: the line goes in, at its time, unlike the rest)
+ const p = peers(Array.from({length: RELAYS}, (_, i) => relayFn(i))), at = Math.max(4.1, X.evAt);
+ if (p.sameIp !== (X.pSame || "")) {
+  L.push([at, p.sameIp ? "same IP " + ip() + " as " + p.sameIp + ": change one of them (Module tab)" : "no other module has IP " + ip() + " now", true]);
+  X.pSame = p.sameIp;
+ }
+ if (p.twice + "|" + p.twiceWith !== (X.pTwice || "0|")) {
+  const tw = parseInt(p.twice, 16), one = (tw & (tw - 1)) === 0;
+  L.push([at + 0.01, tw ? (one ? "section " : "sections ") + sectionList(tw) + ": the relays of the other module " + p.twiceWith + " follow " +
+   (one ? "it" : "them") + " too" : "no section on two modules now", true]);
+  X.pTwice = p.twice + "|" + p.twiceWith;
  }
  L.sort((a, b) => a[0] - b[0]);
  const tB = T();
- for (const [t, x] of L) if (t > X.evAt && t <= tB) event(x, t);
+ for (const [t, x, always] of L) if (always || (t > X.evAt && t <= tB)) event(x, t);
  X.evAt = tB;
+}
+// sections as the module's log writes them (sectionList): 1-19, or 1, 3-5
+function sectionList(m) {
+ const r = [];
+ for (let k = 1; k <= 31; k++) {
+  if (!((m >>> (k - 1)) & 1)) continue;
+  let e = k;
+  while (e < 31 && ((m >>> e) & 1)) e++;
+  r.push(e > k ? k + "-" + e : String(k));
+  k = e;
+ }
+ return r.join(", ");
 }
 // the module restarts: offMs without an answer, then up again from 0
 function restart(offMs) {
- setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; S.save(KEY, X); }, 500);
+ setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; X.pSame = ""; X.pTwice = "0|"; S.save(KEY, X); }, 500);
 }
 
 // what the seed drill is doing: the program's request and the relays (they follow at once, applyOutputs)
@@ -85,12 +108,17 @@ function seeder() {
 const top = () => X.secs || 64;
 const relayFn = i => X.first ? (X.first + i <= top() ? X.first + i : 0) : i < 8 && i + 1 <= top() ? i + 1 : 0;
 const hex = v => v.toString(16);                                    // sections as the module sends them (jsonHex)
-// the sections this module should drive that no relay follows (noRelaySections, up to 31 here): with the pin config the
-// drill's and those asked for; with the relays in a row only those asked for past the drill (all, when relay 1 is past it)
+// the sections this module should drive that no relay follows (noRelaySections, up to 31 here): with the pin config, or
+// with another seed drill module heard, the drill's and those asked for that neither this module's relays nor the other
+// module's follow; with the relays in a row and no other module, only those asked for past the drill (all, when relay 1
+// is past it)
 function noRelay(fn) {
  const mask = n => { let m = 0; for (let k = 1; k <= Math.min(31, n); k++) m |= 1 << (k - 1); return m; };
  const drill = mask(X.secs), asked = mask(X.secTop);
- if (!X.first) { let covered = 0; fn.forEach(f => { if (f >= 1 && f <= 31) covered |= 1 << (f - 1); }); return ((drill | asked) & ~covered) >>> 0; }
+ let mine = 0;
+ fn.forEach(f => { if (f >= 1 && f <= 31) mine |= 1 << (f - 1); });
+ const others = peers(fn).list.filter(q => q.kind === "seed drill"), theirs = others.reduce((s, q) => s | parseInt(q.secs, 16), 0);
+ if (!X.first || others.length) return ((drill | asked) & ~mine & ~theirs) >>> 0;
  if (!X.secs) return 0;
  return (X.first > X.secs ? drill : asked & ~drill) >>> 0;
 }

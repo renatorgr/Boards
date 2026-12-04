@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 4 Dec 2026 | **0.2.21**: only the page. The password kept follows the answers: a late refusal of an older one leaves a newer one, and a Save with no answer offers none ([The web page](#the-web-page)). |
+| 4 Dec 2026 | **0.2.21**, **0.2.22**: the password kept follows the module's answers ([The web page](#the-web-page)); a warning about another module ends on the screen after the program was away too, and names the module last ([Other modules](#other-modules-on-the-network)). |
 | 2 Dec 2026 | **0.2.19**, **0.2.20**: the own network's password is typed once ([The web page](#the-web-page)); a second module at the same IP, or a second seed drill module on the same sections, is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 24 Nov 2026 | **0.2.18**: an install asks the module for the password before the file is downloaded or sent: a wrong one is said at once in the box, which stays open to type it again ([The web page](#the-web-page)). |
 | 23 Nov 2026 | **0.2.17**: the page's [dot at the top](#the-dot-at-the-top) has three colours, as on the sprayer, Teensy and XIAO pages: green = program talking, orange = module answers but the program is silent, red = no answer. |
@@ -87,11 +87,13 @@ Which sections count:
 Now every module says "I am here" once a second to the other modules ([PGN 180](#pgn-180-i-am-here), on its own UDP port 8890, so the program, AgIO, the AiO module and the XIAO's WiFi bridge never see it). With another module heard:
 
 - the Module tab lists it under *Other modules*: its name, what it is, its IP and, for a seed drill module, the sections its relays follow;
-- the same IP: the Sowing tab says so in red, the log has a line, and the program's screen shows *Seed drill: same IP .123 as Seeder-91D0, change one*;
-- the same sections on two seed drill modules: the Sowing tab, the log, and *Seed drill: sections 1-24 also on Seeder-91D0 (Settings)*;
+- the same IP: the Sowing tab says so in red, the log has a line, and the program's screen shows *Seed drill: same IP .123, change one: Seeder-91D0*;
+- the same sections on two seed drill modules: the Sowing tab, the log, and *Seed drill: see Settings, sections 1-24 also on Seeder-91D0*;
 - the sections no relay follows on any of the seed drill modules heard count as [sections with no relay](#sections-with-no-relay), and are said the same way.
 
-On the screen: when it starts, when it ends, when the program comes back, and every 60 s while it lasts. A module silent for 5 s is forgotten, and nothing new is said then: a module switched off is no mistake.
+On the screen: when it starts, when it ends, when the program comes back, and every 60 s while it lasts. The end is said once the screen was shown the warning, also when it came while the program was away (a tablet asleep). The screen's message is cut at 60 characters, so what to do comes first and the names last: the Module tab lists every module whole. A module silent for 5 s is forgotten, and nothing new is said then: a module switched off is no mistake.
+
+**Every module on the tractor needs this firmware** (seed drill 0.2.20 or later, sprayer 0.10.24 or later). A module with an older one sends no "I am here": it is not listed, and nothing is said about it, even at the same IP. If the module cannot open its UDP port 8890 when it starts, its log says so and it tries again every second.
 
 A sprayer and a seed drill module on the same sections is no mistake: only the IP is compared between them.
 
@@ -210,7 +212,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.21` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.22` and `ready`.
 
 ### Later program updates
 
@@ -440,6 +442,8 @@ All messages:
 The module only accepts messages with a right checksum from source `0x7F` (the program), and on UDP 8890 the other modules' PGN 180 (source `0x7B`).
 
 ## Notes
+
+- **0.2.22**: from Sourcery's review of 0.2.20 ([Other modules on the network](#other-modules-on-the-network)). The end of a warning (the IP is its own again, no section on two modules) is sent once the screen was shown it, also when it came while the program was away: it was lost then, and the screen kept the warning. A warning names the other module again when another module takes the first one's place on the same sections. The screen's texts put what to do before the names (*same IP .123, change one: ...*, *see Settings, sections ... also on ...*), as a long name cut the end. The UDP port for the other modules is opened again every second if it could not be at the start, with a line in the log. The harness checks the names, the end after the program was away and the port (scenario *peer-port-busy*).
 
 - **0.2.21**: only the page, from Sourcery's review of 0.2.19 ([The web page](#the-web-page)). The password is forgotten on a refusal only while it is still the one sent; a Save with a new own-network password and no answer forgets it; each box reads it again from the tab (another card of the page may have changed it); the settings read is given up after 8 s, so the next status answer asks again.
 
