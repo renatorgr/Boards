@@ -1004,7 +1004,9 @@ async function teensy(browser, port, q, name) {
    fail.push(what + ": another client's save of the settings not shown did not take (answer " + other + "; maximum speed, WAS check off, simulator: " + changed + ")");
   await pg.click("#defaults");
   await expectSoon(pg, what, "#setMsg", /^Saved\.$/);
-  const reset = await hidden();
+  // «Saved.» is still there from the save above, so the defaults' answer may not be in yet: ask again for up to 5 s
+  let reset = await hidden();
+  for (let i = 0; i < 50 && reset !== "25 0 0"; i++) { await pg.waitForTimeout(100); reset = await hidden(); }
   if (reset !== "25 0 0") fail.push(what + ": Restore defaults did not put the settings not shown back (maximum speed, WAS check off, simulator: " + reset + ")");
   await askedSays(pg, what, /steering settings, not shown on an implement's GPS, go back to their defaults too/);
   await pg.click('nav button[data-t="status"]'); await pg.waitForTimeout(1500);
