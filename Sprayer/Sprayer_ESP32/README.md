@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28**: a refusal forgets the password only when it is the one sent ([The web page](#the-web-page)). **0.10.29**: a stuck restart with an old crash record says *power dip or crash* ([Why the module started](#why-the-module-started)). |
+| 5 Dec 2026 | **0.10.28**: a refusal forgets only the password sent ([The web page](#the-web-page)). **0.10.29**: a stuck restart says *power dip or crash* ([Why the module started](#why-the-module-started)). **0.10.33**: the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -229,6 +229,7 @@ It has four tabs:
   - target rate, nozzles, pressure limits, flow tolerance
   - the section widths received from AgOpenWeb
   - the sensors fitted and their calibration
+  - the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter))
   - Saving needs the own network's password, so nothing changes by a touch while driving.
 - **Module**:
   - the link to AgOpenWeb, the relays, the events
@@ -258,7 +259,7 @@ One card with:
 - the progress bar
 - **Restart module**, at the bottom of the card
 
-A second card, **Download the report**: the module's state, settings and events in one `.json` file, to send when something goes wrong. No passwords in it.
+A second card, **Download the report**: the module's state, settings, flow meter tests and events in one `.json` file, to send when something goes wrong. No passwords in it.
 
 The phone or tablet asks GitHub, so it needs internet: open the page over the tractor network, not over the module's own Wi-Fi.
 
@@ -478,10 +479,24 @@ From the tablet, on the XIAO's network, the page is at its usual address, `http:
 
 ## Calibrating the flow meter
 
-1. With the pump running and one nozzle open, fill a 10 L bucket.
-2. Note the litres the page counted.
-3. New pulses per litre = old value × (litres counted ÷ 10).
-4. Enter it under *Settings → Sensors* on the page (it needs the own network's password).
+The page does the test: *Settings → Flow meter test* (shown with the flow meter ticked as fitted). **Start** asks for the own network's password; Stop, Cancel and the two saves go with that one, so Stop stops when it is pressed.
+
+1. Press **Start**. The module notes the time (the phone's clock) and counts every pulse the meter gives from then on, with the sections open or closed.
+2. Let a volume you can measure go through the meter. The card shows the pulses, the time, the flow and the average pressure while it runs.
+3. Press **Stop** and type the litres measured.
+4. The card shows the new pulses per litre (pulses ÷ litres), how far that is from the value in use, and the average flow and pressure.
+5. **Use this value** puts it in use. **Keep the test only** leaves the value in use as it is.
+
+A YF-S201 gives a different number of pulses per litre at each flow, so a value is right near the flow it was measured at:
+
+- **Tank test** (the one to use): the tractor parked on level ground, the tank filled with water to a mark. Spray about 100 L with every section open at the working pressure, then fill the tank to the mark again from 20 L cans and count the litres.
+- **Bucket test** (quick, to compare): one section into a 10 to 20 L bucket. It is far below the working flow, so its value is not the one for the field.
+
+The card warns when a test is poor: under 1 L/min on average (less than the meter measures well), under 5 L measured, or a result more than 25 % away from the value in use (check the litres typed).
+
+Every test saved is kept in flash, used or not: its time, pulses, seconds, litres, average pressure, result and the value in use before it. The ten newest are listed on the card, and are in the report file (*Firmware* tab, **Download the report**: `flowtests`). The events say each result. A test that is running is lost at a restart; *Cancel* drops it. *Total back to 0* during a test does not change what the test counts.
+
+For other programs: `POST /api/flowtest` with `do=start` (`at=` the time as text), `stop`, `cancel` or `save` (`litres=`, `use=1` to put the result in use); `GET /api/flowtests` lists the tests kept; `/api/status` has the test running in `ft` (`tested`: the value in use is the one a test put there, not one typed since).
 
 ## Forgotten Wi-Fi password
 
@@ -592,6 +607,7 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.33**: the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter)). The page counts the pulses for litres measured by hand and works out the pulses per litre, where the page only told how to do the sum by hand; the value in use (424) came from estimates of the tank. Every test is kept in flash. Tested in `Tests/ESP32_Modules` (scenario *sprayer-flow-test*). Not yet run on the sprayer.
 - **0.10.29**: from Sourcery's review of 0.10.27 ([Why the module started](#why-the-module-started)).
   - A stuck restart (code 9) with no new crash record and no restart asked for said *power dip* also when a crash record was kept. A crash just like the one before (the same task, place and calls) writes the same record, which does not read as new, so it now says *power dip or crash (restart stuck)*; with no crash record at all it is still *power dip*.
   - A restart asked for by the program before an update (0.10.20-0.10.26, the record's older layout) that got stuck said *power dip*: the step *a restart* is read from that layout too, so it says *restart asked (then stuck)*.

@@ -16,6 +16,7 @@
 static volatile uint32_t flowPulses = 0;
 static volatile uint32_t appliedPulses = 0;     // of those, the ones that came while the flow counts as applied
 static volatile bool     flowApplied = false;   // a section open, or closed less than FLOW_AFTER_CLOSE_S ago (noteSectionsOpen)
+static uint32_t          flowPulsesAll = 0;     // every pulse since the start, never set to 0 (the flow meter test)
 
 static void IRAM_ATTR flowIsr()
 {
@@ -112,6 +113,17 @@ void updateFlow()
     flowLpm = litres * 60.0f;
     totalLitres += applied / cfg.pulsesPerLitre;
     totalPulses += n;
+    flowPulsesAll += n;
+}
+
+// Every pulse the meter gave since the start, those of this second too: the flow meter test (zSensorTest.ino) counts from
+// it, so "Total back to 0" in the middle of a test and the end of a second do not change what the test counted
+uint32_t flowPulsesSoFar()
+{
+    noInterrupts();
+    const uint32_t n = flowPulsesAll + flowPulses;
+    interrupts();
+    return n;
 }
 
 // The litres applied (and the flow pulses) are kept in flash, in their own namespace so the settings are not written

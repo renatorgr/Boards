@@ -97,7 +97,7 @@ On the XIAO page and the module pages the password is the default, `agopengps`.
 Everything on the module pages works:
 
 - the seed drill page: network settings, relay setting, restart and program update
-- the sprayer page: calibration, Wi-Fi settings, total reset, restart and program update (any `.bin`, or another file to see it refused)
+- the sprayer page: calibration, the flow meter test (the pretend meter gives 450 pulses a litre whatever value is in use), Wi-Fi settings, total reset, restart and program update (any `.bin`, or another file to see it refused)
 
 ### Links
 
@@ -110,7 +110,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | Sourcery: the Machine tab shows the sprayer page's target (0: none; an old tab's red nozzles saved at once), the sprayer implement keeps 121.4 cm ([implement](#choosing-the-set-up)). A wrong install password leaves the one kept ([Action](#the-github-action)). |
+| 5 Dec 2026 | Sourcery: the Machine tab shows the sprayer page's target (0: none), the sprayer implement keeps 121.4 cm ([implement](#choosing-the-set-up)). A wrong install password leaves the one kept; the sprayer's flow meter test ([Action](#the-github-action)). |
 | 4 Dec 2026 | Check of the pages' password in a web card: not the default, another tab, a late refusal, a lost Save answer, a second card ([Action](#the-github-action)). [Other modules](#choosing-the-set-up): the log follows changes, no-relay as the module. |
 | 3 Dec 2026 | Renato's real numbers ([implement](#choosing-the-set-up)): the seed drill sows 3 m, the sprayer's red nozzles give 1.6 L/min (240 L/ha), a drill GPS's dual F9P 2.44 m apart. **Set up AgOpenWeb** 1.14: drill pivot 1.7 m. |
 | 2 Dec 2026 | Implement GPS: no steering words after Restore defaults; a Keya told after setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)). [Other modules](#choosing-the-set-up). [Update](#with-the-tractor-parked): new build from the restart. |
@@ -152,6 +152,7 @@ The Action `.github/workflows/simulator.yml`:
 
 - runs on every change under `Firmware/`, `Seeder/Seeder_ESP32/` or `Sprayer/Sprayer_ESP32/`
 - opens every tab in a browser as a check (`smoke-test.js`)
+  - on the sprayer page, a flow meter test from Start to *Use this value*: the pulses counted, the result and its warning, the value in the field, the test in the list kept
   - in a web card, the module pages' own-network password: the pretend module's is changed first, so a box that offered the default by itself fails; another tab of the same browser must not have it; a refusal that comes after a newer one was typed keeps the newer; a Save whose answer is lost offers none; one typed in another card of the page is offered, also by a box already open (not over one typed in it); a wrong one typed over the kept one in the install box leaves the kept one
 - publishes the result on GitHub Pages when the change reaches `main`
 

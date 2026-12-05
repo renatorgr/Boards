@@ -25,7 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | `two-seeders-ip-fixed-first`: the sections warning comes back after the IP's end. `sprayer-power-dip`: an old crash record, a restart asked before an update, the step and burst exact ([The users](#the-users)). 48 scenarios. |
+| 5 Dec 2026 | `two-seeders-ip-fixed-first`: the sections warning back after the IP's end. `sprayer-power-dip`: an old crash record, a restart before an update. `sprayer-flow-test`: the flow meter test ([The users](#the-users)). 49 scenarios. |
 | 4 Dec 2026 | `sprayer-and-seeder-same-ip`: the warning's end after the program was away, the other module named. `peer-port-busy`. `sprayer-power-dip`: the chip's reset code, a restart stuck 1 s ([The users](#the-users)). 47 scenarios. |
 | 2 Dec 2026 | The modules hear each other's "I am here" on UDP 8890, each socket on its own port ([How it works](#how-it-works)). `two-seeders-same-first`, `two-seeders-same-ip`: now a must. `sprayer-and-seeder-same-ip`. 45 scenarios ([The users](#the-users)). |
 | 24 Nov 2026 | `install-wrong-password`: a wrong password before an install is refused at once ([The users](#the-users)). `sprayer-litres-sections-closed`: water running back through the meter adds no litres applied. 44 scenarios. |
@@ -117,6 +117,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `careful-on-xiao-wifi-192-168-4`: the AiO itself on 192.168.4; the own network moves to 192.168.40.1.
 - `careful-tablet-hotspot`.
 - `sprayer-litres-kept`: the module restarts by itself, a brownout, and loses its power mid-job; a new tank; the next morning.
+- `sprayer-flow-test`: 424 pulses per litre from an estimate on a meter that gives 450; the flow meter test with every section open, "Total back to 0" in the middle and water running back with the sections closed; the result kept but not used, then used; a test cancelled; a power cut with a test running; ten tests kept; the flow meter unticked.
 - `sprayer-litres-sections-closed`: every section closed and water running back through the flow meter for a minute (the bench's `backflowLpm`): no litres applied, the alarm on the screen, the pulses still counted; then spraying again counts.
 - `sprayer-restart-says-before`: the watchdog restarts the module twice (once after a flood of flow pulses), then a power cut: the module names the watchdog and says what it was doing, and says nothing after a power on.
 - `sprayer-power-dip`: the sections closed 16 s before, a burst of 44 pulses on the flow wire, then the chip restarts and is stuck 1 s (the chip's code 9): the module says *power dip (restart stuck)*, the burst's time, and not *the web page*. Then the same after a crash (*crash*), after a restart asked for (*restart asked*), with the crash record of before kept (*power dip or crash*), after a restart asked for by the program before an update (`Device::rtcOlderLayout`, *restart asked*), and the crash handler stuck (code 16, *watchdog (other)*).

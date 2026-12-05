@@ -160,6 +160,130 @@ SCENARIO(User::Careful, "sprayer-litres-kept", "sprays; the module restarts by i
     statusAlwaysJson(m);
 }
 
+// The flow meter test (zSensorTest.ino). The page's pulses per litre came from estimates of the tank (424) and the meter
+// really gives 450. A test with every section open and the litres measured typed in gives 450; it is put in use only
+// when asked, and every test is kept through a power cut. The test counts with the sections closed too, and "Total back
+// to 0" in the middle changes nothing.
+SCENARIO(User::Careful, "sprayer-flow-test", "has 424 pulses per litre from an estimate; runs the flow meter test, keeps one result and uses the next",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    auto test = [&](const std::string& what, std::map<std::string, std::string> more = {}) {
+        more["pw"] = "agopengps";
+        more["do"] = what;
+        return m.http(HTTP_POST, "/api/flowtest", more);
+    };
+    Http r = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "ppl", "424" }, { "pmax", "10" }, { "pdiv", "0.5" }, { "sensors", "3" } });
+    must("estimate-saved", r.code == 200 && m.status()["cal"]["ppl"].num() == 424, "the page saves 424 pulses per litre", fmt("answer %d", r.code));
+
+    must("flow-test-password", m.http(HTTP_POST, "/api/flowtest", { { "pw", "wrong" }, { "do", "start" } }).code == 403,
+         "the flow meter test asks for the password");
+    must("flow-test-nothing-yet", test("stop").code == 400 && test("save", { { "litres", "10" } }).code == 400 && test("cancel").code == 400
+         && test("").code == 400, "with no test started there is nothing to stop, save or cancel");
+
+    // 60 s with every section open ("Total back to 0" in the middle), then 5 s with the sections closed and water running back
+    r = test("start", { { "at", "2026-12-05 14:30" } });
+    must("flow-test-started", r.code == 200 && m.status()["ft"]["run"].num() == 1, "Start begins a test", fmt("answer %d %s", r.code, r.body.c_str()));
+    must("flow-test-one-at-a-time", test("start").code == 400 && test("save", { { "litres", "10" } }).code == 400,
+         "a second Start, or a Save, is refused while a test runs");
+    driveAndCompare(w, m, first(8), rs, 30000);
+    m.http(HTTP_POST, "/api/total", { { "pw", "agopengps" } });
+    driveAndCompare(w, m, first(8), rs, 30000);
+    w.rig->backflowLpm = 6;
+    driveAndCompare(w, m, 0, rs, 5000);
+    w.rig->backflowLpm = 0;
+    r = test("stop");
+    Json s = m.status();
+    const double pulses = s["ft"]["pulses"].num(), through = 76.8 + 6.0 * 5 / 60;   // the litres that went through the meter
+    must("flow-test-counts-everything", r.code == 200 && s["ft"]["done"].num() == 1 && s["ft"]["run"].num() == 0
+         && fabs(pulses - through * 450) < through * 450 * 0.02,
+         "the test counts every pulse from Start to Stop: sections open or closed, through a Total back to 0",
+         fmt("%.0f pulses, about %.0f went through", pulses, through * 450));
+    must("flow-test-time-pressure", fabs(s["ft"]["s"].num() - 65) <= 2 && fabs(s["ft"]["bar"].num() - 3.0) < 0.3,
+         "the test keeps how long it ran and the average pressure", fmt("%.0f s, %.2f bar", s["ft"]["s"].num(), s["ft"]["bar"].num()));
+    w.run(3000);
+    must("flow-test-stopped-stays", m.status()["ft"]["pulses"].num() == pulses, "after Stop the count no longer changes");
+
+    must("flow-test-litres-checked", test("save").code == 400 && test("save", { { "litres", "0" } }).code == 400
+         && test("save", { { "litres", "abc" } }).code == 400 && test("save", { { "litres", "-5" } }).code == 400
+         && test("save", { { "litres", "0.1" } }).code == 400 && m.status()["ft"]["done"].num() == 1,
+         "litres that are no number, 0, or that give an impossible value are refused, and the test still waits");
+    const std::string litres = fmt("%.2f", pulses / 450.0);     // measured by hand: what went through
+    r = test("save", { { "litres", litres }, { "use", "0" } });
+    s = m.status();
+    must("flow-test-kept-not-used", r.code == 200 && fabs(r.json["ppl"].num() - 450) < 0.3 && s["cal"]["ppl"].num() == 424
+         && s["ft"]["kept"].num() == 1 && s["ft"]["tested"].num() == 0 && s["ft"]["done"].num() == 0,
+         "\"Keep the test only\" works out 450 pulses per litre, keeps the test and leaves 424 in use",
+         fmt("answer %d %s, %.1f in use", r.code, r.body.c_str(), s["cal"]["ppl"].num()));
+
+    // a test cancelled is not kept; a second test, used this time
+    test("start", { { "at", "2026-12-05 14:40" } });
+    driveAndCompare(w, m, first(8), rs, 3000);
+    must("flow-test-cancelled", test("cancel").code == 200 && m.status()["ft"]["run"].num() == 0 && m.status()["ft"]["kept"].num() == 1,
+         "Cancel drops the test running");
+    test("start", { { "at", "2026-12-05 14:45" } });
+    driveAndCompare(w, m, first(8), rs, 20000);
+    test("stop");
+    r = test("save", { { "litres", fmt("%.2f", m.status()["ft"]["pulses"].num() / 450.0) }, { "use", "1" } });
+    driveAndCompare(w, m, first(8), rs, 3000);
+    s = m.status();
+    must("flow-test-used", r.code == 200 && fabs(s["cal"]["ppl"].num() - 450) < 0.5 && s["ft"]["tested"].num() == 1 && fabs(s["spr"]["lpm"].num() - 76.8) < 2,
+         "\"Use this value\" puts 450 pulses per litre in use, and the flow reads right",
+         fmt("answer %d, %.1f pulses/L, %.1f L/min (76.8 sprayed)", r.code, s["cal"]["ppl"].num(), s["spr"]["lpm"].num()));
+    const double used = s["cal"]["ppl"].num();           // as the page shows it, with one decimal
+    must("flow-test-in-log", contains(pageLog(m), "now in use (was 424.0)"), "the events say the test's result and the value before", pageLog(m));
+
+    // a power cut with a test running: that test is gone, the tests saved and the value in use are still there
+    test("start", { { "at", "2026-12-05 14:50" } });
+    driveAndCompare(w, m, first(8), rs, 2000);
+    m.powerOff();
+    w.run(500);
+    m.powerOn();
+    w.run(3000);
+    s = m.status();
+    Json kept = m.http(HTTP_GET, "/api/flowtests").json["tests"];
+    must("flow-test-kept-through-power-cut", s["ft"]["run"].num() == 0 && s["ft"]["done"].num() == 0 && fabs(s["cal"]["ppl"].num() - 450) < 0.5
+         && s["ft"]["tested"].num() == 1 && kept.size() == 2,
+         "a power cut loses only the test that was running", fmt("%zu tests kept, %.1f pulses/L", kept.size(), s["cal"]["ppl"].num()));
+    must("flow-test-list", kept.size() == 2 && kept[0]["at"].str() == "2026-12-05 14:45" && kept[0]["used"].num() == 1 && kept[0]["before"].num() == 424
+         && kept[1]["at"].str() == "2026-12-05 14:30" && kept[1]["used"].num() == 0 && fabs(kept[1]["ppl"].num() - 450) < 0.3
+         && fabs(kept[1]["l"].num() - pulses / 450.0) < 0.01 && kept[1]["pulses"].num() == pulses && fabs(kept[1]["bar"].num() - 3.0) < 0.3,
+         "the list has both tests, the newest first, each with its time, pulses, litres, pressure, result and the value before");
+
+    // ten are kept: nine more short ones push the oldest out
+    for (int i = 0; i < 9; i++)
+    {
+        test("start", { { "at", fmt("2026-12-05 15:%02d", i) } });
+        driveAndCompare(w, m, first(8), rs, 2000);
+        test("stop");
+        test("save", { { "litres", fmt("%.2f", m.status()["ft"]["pulses"].num() / 450.0) }, { "use", "0" } });
+    }
+    kept = m.http(HTTP_GET, "/api/flowtests").json["tests"];
+    must("flow-test-ten-kept", kept.size() == 10 && kept[0]["at"].str() == "2026-12-05 15:08" && kept[9]["at"].str() == "2026-12-05 14:45"
+         && m.status()["ft"]["tested"].num() == 1, "the ten newest tests are kept", fmt("%zu kept, the oldest %s", kept.size(), kept.size() ? kept[kept.size() - 1]["at"].str().c_str() : "-"));
+
+    // a value typed in the Sensors card is not a test's; the test's own value saved again there is
+    m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "ppl", "430" }, { "pmax", "10" }, { "pdiv", "0.5" }, { "sensors", "3" } });
+    const bool typed = m.status()["ft"]["tested"].num() == 0;
+    m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "ppl", fmt("%.1f", used) }, { "pmax", "10" }, { "pdiv", "0.5" }, { "sensors", "3" } });
+    m.powerOff();
+    w.run(500);
+    m.powerOn();
+    w.run(3000);
+    must("flow-test-value-typed", typed && m.status()["ft"]["tested"].num() == 1,
+         "a value typed by hand is not told as a test's, and the test's value put back is, after a restart too");
+
+    // the flow meter unticked: no test, and one running ends
+    test("start");
+    m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "ppl", "450" }, { "pmax", "10" }, { "pdiv", "0.5" }, { "sensors", "1" } });
+    w.run(2000);
+    must("flow-test-needs-meter", m.status()["ft"]["run"].num() == 0 && test("start").code == 400,
+         "with the flow meter not ticked as fitted a test running ends and none starts");
+    statusAlwaysJson(m);
+}
+
 // With every section closed the flow meter still turns when the water runs back through it to the tank (the pump
 // slowing with the hoses at 6-7 bar): on 22 Nov 2026 that added litres at the end of a job with nothing sprayed.
 SCENARIO(User::Careful, "sprayer-litres-sections-closed", "sprays; closes every section and the water runs back through the flow meter for a minute; sprays again",

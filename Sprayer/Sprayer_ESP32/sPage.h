@@ -68,6 +68,7 @@ dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:any
 .secs.rl small{font-size:9.5px;font-weight:400;color:var(--mute)}
 .secs.rl span.on small{color:inherit;opacity:.8}
 .note{color:var(--mute);font-size:13.5px;margin:6px 0 0}
+.note.warn{color:var(--warn)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 0}
 button.act,label.act{border:0;background:var(--acc);color:var(--accInk);border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
 button.sec{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
@@ -181,7 +182,23 @@ p.chk{text-align:right;margin:4px 0 0}
 <dl style="margin-top:8px"><dt class="rp">Sensor voltage</dt><dd class="rp" id="volts">–</dd><dt class="rf">Flow</dt><dd class="rf" id="lpm">–</dd><dt class="rf">Flow pulses</dt><dd class="rf" id="pulses">–</dd><dt class="rf">Applied</dt><dd class="rf" id="total">–</dd><dt>Master switch</dt><dd id="master">–</dd></dl>
 <div class="row rf"><button class="sec" onclick="post('/api/total',{},'msgTotal')">Total back to 0</button></div>
 <div class="msg" id="msgTotal"></div>
-<p class="note cf">Bucket test: with one nozzle open, fill 10 L and note the litres counted. New pulses per litre = old × (counted ÷ 10).</p>
+<p class="note cf">The pulses per litre are measured with the flow meter test below.</p>
+</div>
+
+<div class="card cf"><h2>Flow meter test</h2>
+<p class="note" style="margin-top:0">The module counts the pulses while you measure the litres, and works out the pulses per litre. A YF-S201 counts differently at each flow, so test near the working flow: fill the tank to a mark, spray about 100 L with every section open at the working pressure, then fill it to the mark again from 20 L cans. One section into a bucket is quicker, but far below the working flow. Every pulse counts, with the sections open or closed.</p>
+<div class="row"><button class="act" id="ftStart" onclick="ftDo('start')">Start</button><button class="act" id="ftStop" onclick="ftDo('stop')" hidden>Stop</button><button class="sec" id="ftCancel" onclick="ftDo('cancel')" hidden>Cancel</button></div>
+<dl id="ftLive" style="margin-top:8px" hidden><dt>Pulses counted</dt><dd id="ftPulses">–</dd><dt>Time</dt><dd id="ftTime">–</dd><dt>Flow now (by the value in use)</dt><dd id="ftNow">–</dd><dt>Pressure, average</dt><dd id="ftBar">–</dd></dl>
+<div id="ftEnd" hidden>
+<div class="field"><span>Litres measured</span><input type="number" id="ftLitres" step="0.1" min="0.1" inputmode="decimal" oninput="ftShow()"></div>
+<p class="big" id="ftResult" style="margin:8px 0 0">–</p>
+<p class="note" id="ftSub"></p>
+<p class="note warn" id="ftWarn" hidden></p>
+<div class="row"><button class="act" onclick="ftSave(1)">Use this value</button><button class="sec" onclick="ftSave(0)">Keep the test only</button></div>
+</div>
+<div class="msg" id="msgFt"></div>
+<p class="note" id="ftKeptHead" hidden>Tests kept (the newest first):</p>
+<div id="ftKept"></div>
 </div>
 
 </div>
@@ -268,7 +285,7 @@ p.chk{text-align:right;margin:4px 0 0}
 </div>
 
 <div class="card"><h2>Report for an analysis</h2>
-<p class="note">Puts the module's state, its settings, the readings, the link to AgOpenWeb and the events in one file, to send when something goes wrong. Passwords are not included. The file is downloaded by this phone or computer.</p>
+<p class="note">Puts the module's state, its settings, the readings, the flow meter tests, the link to AgOpenWeb and the events in one file, to send when something goes wrong. Passwords are not included. The file is downloaded by this phone or computer.</p>
 <div class="row"><button class="sec" type="button" id="dumpBtn" onclick="report()">Download the report</button><span id="dumpMsg" class="note"></span></div>
 </div>
 
@@ -468,6 +485,7 @@ async function refresh(){
     // Firmware tab
     $('ver').textContent=d.fw+' '+verText(d.ver,d.built);$('board').textContent=d.board||'–';
     $('up').textContent=Math.floor(d.up/60)+' min';say($('start'),d.startBad?'bad':'',(d.start||'–')+(d.before?' (before: up '+d.before.up+' s, at '+d.before.at+(d.before.task0?', Wi-Fi core on '+d.before.task0:'')+')':''));const c=d.crash;$('crash').textContent=!c?'none':(c.new?'new, ':'')+(c.damaged?'damaged (the chip stopped while writing it)':'task '+c.task+', '+c.why+' ('+(c.same?'this program':'an older program')+')');$('heap').textContent=Math.round(d.heap/1024)+' kB';$('name').textContent=d.name;
+    ft=d.ft||null;ftPpl=d.cal.ppl;ftLpm=d.spr.lpm;ftShow();
     running(d);
     // the settings once the module answers; not read (it went down for a restart meanwhile): asked again at the next answer
     if(!settingsLoaded){settingsLoaded=true;loadSettings().catch(()=>{settingsLoaded=false})}
@@ -483,6 +501,7 @@ async function loadSettings(){
   $('ppl').value=d.ppl;$('pmax').value=d.pmax;$('pdiv').value=d.pdiv;
   const sn=d.sensors===undefined?3:d.sensors;$('snP').checked=!!(sn&1);$('snF').checked=!!(sn&2);showFitted();
   for(const k of ['rate','nzSp','nzFl','nzBar','pLow','pHigh','fTol'])if(d[k]!==undefined)$(k).value=d[k];
+  ftList();
 }
 async function post(url,fields,msgId,pass){
   const p=pass!==undefined?pass:await pw();if(p===null)return;
@@ -532,12 +551,56 @@ async function scanNets(){const m=$('scanMsg'),b=$('scan');m.textContent='search
     m.textContent='no answer'}
   finally{b.disabled=false}}
 function saveCalib(){post('/api/calib',{sensors:ticked(),ppl:$('ppl').value,pmax:$('pmax').value,pdiv:$('pdiv').value},'msgCalib')}
+// ---- the flow meter test (zSensorTest.ino): the module counts the pulses, the page shows them and asks for the litres
+let ft=null,ftPpl=0,ftLpm=0;   // the test in the last status, the pulses per litre in use, the flow now
+const ftClock=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())};
+const ftMin=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+// what a test gives for the litres measured: pulses per litre, the change against the value in use, the average flow, what to check
+function ftResult(pulses,s,litres,now){
+  const ppl=pulses/litres,ch=now>0?(ppl/now-1)*100:0,lpm=s>0?litres*60/s:0,warn=[];
+  if(s>0&&lpm<1)warn.push('Under 1 L/min on average: less than a YF-S201 measures well. Test with more flow.');
+  if(litres<5)warn.push('Under 5 L measured: a small error in the litres is a big one in the result. Measure 10 L or more.');
+  if(Math.abs(ch)>25)warn.push('More than 25 % away from the value in use: check the litres typed.');
+  return {ppl,ch,lpm,warn}}
+function ftShow(){const t=ft;if(!t)return;
+  $('ftStart').hidden=t.run||t.done;$('ftStop').hidden=!t.run;$('ftCancel').hidden=!(t.run||t.done);
+  $('ftLive').hidden=!(t.run||t.done);$('ftEnd').hidden=!t.done;
+  $('ftPulses').textContent=t.pulses;$('ftTime').textContent=ftMin(t.s);
+  $('ftNow').textContent=t.run?f1(ftLpm)+' L/min':'–';$('ftBar').textContent=t.bar>=0?f1(t.bar)+' bar':'–';
+  if(!t.done)return;
+  const l=parseFloat($('ftLitres').value),r=$('ftResult'),w=$('ftWarn');
+  if(!t.pulses||!(l>0)){r.textContent=t.pulses?'–':'No pulses counted';$('ftSub').textContent=t.pulses?'Type the litres that went through the meter.':'Is the meter wired, and did the liquid go through it? Cancel and test again.';w.hidden=true;return}
+  const x=ftResult(t.pulses,t.s,l,ftPpl);
+  r.innerHTML=f1(x.ppl)+'<small>pulses per litre</small>';
+  $('ftSub').textContent=(x.ch>=0?'+':'')+f1(x.ch)+' % against the '+f1(ftPpl)+' in use · '+f1(x.lpm)+' L/min on average'+(t.bar>=0?' at '+f1(t.bar)+' bar':'');
+  w.hidden=!x.warn.length;w.textContent=x.warn.join(' ')}
+// Start asks for the password in its box; Stop, Cancel and the saves go with the one kept from it, with no box (Stop must
+// stop when it is pressed: the meter goes on counting while a box waits). With none kept, or one refused, the box asks.
+const ftPost=f=>post('/api/flowtest',f,'msgFt',pwLoad()||undefined);
+async function ftDo(what){
+  if(what==='cancel'&&!await ask('Cancel this test? What it counted is not kept.'))return;
+  const d=what==='start'?await post('/api/flowtest',{do:what,at:ftClock()},'msgFt'):await ftPost({do:what});
+  if(d&&d.ok&&d.ft){ft=d.ft;ftShow();if(what==='stop')$('ftLitres').focus()}}
+async function ftSave(use){
+  const l=parseFloat($('ftLitres').value);
+  if(!(l>=0.1&&l<=10000)){say($('msgFt'),'bad','Type the litres measured (0.1 to 10000).');$('ftLitres').focus();return}
+  if(use&&ft&&ft.pulses&&!await ask('Use '+f1(ft.pulses/l)+' pulses per litre from now on? Now: '+f1(ftPpl)+'.'))return;
+  const d=await ftPost({do:'save',litres:l.toFixed(2),use:use?'1':'0'});
+  if(d&&d.ok){$('ftLitres').value='';say($('msgFt'),'ok',d.used?'done: '+f1(d.ppl)+' pulses per litre now in use':'done: test kept, the value in use is not changed')}}
+// the tests kept in the module, one per line (the text goes in as text: the time is what a page sent)
+async function ftList(){
+  let d;try{d=await (await fetch('/api/flowtests',{cache:'no-store'})).json()}catch(e){return}
+  const box=$('ftKept');box.textContent='';$('ftKeptHead').hidden=!d.tests.length;
+  for(const t of d.tests){const p=document.createElement('p');p.className='note';
+    p.textContent=(t.at||'no time')+' · '+f1(t.ppl)+' pulses/L '+(t.used?'(used, was '+f1(t.before)+')':'(not used)')+' · '+t.pulses+' pulses, '+t.l+' L in '+ftMin(t.s)+
+      (t.s>0?', '+f1(t.l*60/t.s)+' L/min':'')+(t.bar>=0?', '+f1(t.bar)+' bar':'');
+    box.appendChild(p)}}
 function saveSpray(){const f={};for(const k of ['rate','nzSp','nzFl','nzBar','pLow','pHigh','fTol'])f[k]=$(k).value.trim();post('/api/spray',f,'msgSpray')}
 // the report for an analysis: every answer of the module in one .json file, downloaded by this browser
 async function report(){
   const b=$('dumpBtn'),m=$('dumpMsg');b.disabled=true;m.className='note';m.textContent='Gathering…';
   const r={made:new Date().toString(),page:location.href,browser:navigator.userAgent};
-  for(const [k,u] of [['status','/api/status'],['settings','/api/settings']]){
+  for(const [k,u] of [['status','/api/status'],['settings','/api/settings'],['flowtests','/api/flowtests']]){
     try{r[k]=await (await fetch(u,{cache:'no-store'})).json()}catch(e){r[k]={error:String(e)}}}
   const d=new Date(),z=n=>String(n).padStart(2,'0'),fw=(r.status&&r.status.fw)||'Sprayer_ESP32';
   const name=fw+'_report_'+d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'_'+z(d.getHours())+z(d.getMinutes())+'.json';

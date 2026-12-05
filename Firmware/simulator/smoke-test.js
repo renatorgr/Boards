@@ -764,6 +764,27 @@ async function teensy(browser, port, q, name) {
   await pg.click("button[onclick='saveCalib()']"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgCalib", /done/);
   await expectSoon(pg, what, "#log", /saved: pressure sensor \+ flow meter, 450\.0 pulses\/L/);
+  // the flow meter test: Start, the pulses count while it sprays, Stop, the litres typed (a little more than the 450 a litre in
+  // use says), the result with its warning for so few litres, put in use and listed with the tests kept
+  await pg.click("#ftStart");
+  await expectSoon(pg, what, "#log", /flow meter test started at \d{4}-\d\d-\d\d \d\d:\d\d/);
+  await pg.waitForTimeout(3200);
+  if (!(await pg.locator("#ftStop").isVisible()) || !/^[1-9]\d*$/.test(await pg.locator("#ftPulses").textContent())) fail.push(what + ": the flow meter test does not count pulses while it runs");
+  await pg.click("#ftStop");
+  await expectSoon(pg, what, "#log", /flow meter test stopped: \d+ pulses in \d+ s/);
+  if (!(await pg.locator("#ftLitres").isVisible())) fail.push(what + ": the flow meter test does not ask for the litres after Stop");
+  await pg.fill("#ftLitres", (+(await pg.locator("#ftPulses").textContent()) / 440).toFixed(2));
+  await expect(pg, what, "#ftResult", /^4[34]\d\.\dpulses per litre$/);
+  await expect(pg, what, "#ftSub", /^-[1-3]\.\d % against the 450\.0 in use · [\d.]+ L\/min on average at [23]\.\d bar$/);
+  await expect(pg, what, "#ftWarn", /^Under 5 L measured/);
+  await pg.locator("#ftLitres").blur();   // the picture of the whole page moves it: a click from inside a field then lands beside the button
+  await shot(pg, "sprayer-flow-test");
+  await pg.getByRole("button", {name: "Use this value"}).click();
+  await expectSoon(pg, what, "#msgFt", /^done: 4[34]\d\.\d pulses per litre now in use$/);
+  await expectSoon(pg, what, "#ftKept", /^\d{4}-\d\d-\d\d \d\d:\d\d · 4[34]\d\.\d pulses\/L \(used, was 450\.0\) · \d+ pulses, [\d.]+ L in 0:0\d, [\d.]+ L\/min, [23]\.\d bar$/);
+  await expectSoon(pg, what, "#log", /flow meter test: \d+ pulses \/ [\d.]+ L = 4[34]\d\.\d pulses\/L, now in use \(was 450\.0\)/);
+  if (!/^4[34]\d(\.\d)?$/.test(await pg.inputValue("#ppl"))) fail.push(what + ": the pulses per litre field does not show the flow meter test's value");
+  if (await pg.locator("#ftStart").isHidden()) fail.push(what + ": Start does not come back after a flow meter test is saved");
   await pg.fill("#rate", "400");
   await pg.click("button[onclick='saveSpray()']"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgSpray", /done/);

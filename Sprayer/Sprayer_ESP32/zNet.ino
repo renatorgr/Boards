@@ -286,6 +286,7 @@ static void apiStatus()
     j += ",\"unplugged\":" + String(pressureUnplugged ? "true" : "false") + "}";
 
     j += ",\"cal\":{\"sensors\":" + String(cfg.sensors) + ",\"ppl\":" + String(cfg.pulsesPerLitre, 1) + ",\"pmax\":" + String(cfg.pressureMaxBar, 1) + ",\"pdiv\":" + String(cfg.pressureDivider, 3) + "}";
+    j += ",\"ft\":" + flowTestJson();          // the flow meter test (zSensorTest.ino)
 
     // the rate and the alarms (zRate.ino; -1 = none), the spraying settings, the tool's sections (PGN 235)
     j += ",\"rate\":{\"lha\":" + jsonNum(rateLha, 1) + ",\"target\":" + jsonNum(cfg.targetRate, 0);
@@ -585,6 +586,8 @@ void webStart()
     server.on("/api/calib", HTTP_POST, apiCalibPost);
     server.on("/api/spray", HTTP_POST, apiSprayPost);
     server.on("/api/total", HTTP_POST, apiTotalPost);
+    server.on("/api/flowtest", HTTP_POST, apiFlowTestPost);
+    server.on("/api/flowtests", HTTP_GET, apiFlowTestsGet);
     server.on("/api/restart", HTTP_POST, apiRestartPost);
     server.on("/api/update-check", HTTP_POST, apiUpdateCheck);
     server.on("/api/update", HTTP_POST, apiUpdateDone, apiUpdateUpload);
