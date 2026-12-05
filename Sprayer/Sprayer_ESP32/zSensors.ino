@@ -56,15 +56,21 @@ void sensorsInit()
 #endif
 }
 
+// The pressure at the sensor now, bar (never below 0), and the sensor's own volts
+static float pressureRead(float* volts)
+{
+    const float v = analogReadMilliVolts(PRESSURE_PIN) / 1000.0f / cfg.pressureDivider;    // back to the sensor's own volts
+    if (volts) *volts = v;
+    const float bar = (v - 0.5f) / 4.0f * cfg.pressureMaxBar;
+    return bar > 0 ? bar : 0;
+}
+
 // 20 times a second
 void readSensors()
 {
     if (cfg.sensors & SENSOR_PRESSURE)
     {
-        const uint32_t mv = analogReadMilliVolts(PRESSURE_PIN);
-        sensorVolts = mv / 1000.0f / cfg.pressureDivider;  // back to the sensor's own volts
-        float bar = (sensorVolts - 0.5f) / 4.0f * cfg.pressureMaxBar;
-        if (bar < 0) bar = 0;
+        const float bar = pressureRead(&sensorVolts);
         pressureBar += (bar - pressureBar) * 0.1f;          // smoothed so it does not jump
     }
     else
@@ -78,6 +84,50 @@ void readSensors()
 #else
     masterOn = true;                                        // the master switch cuts the valves' 12 V in the wiring
 #endif
+}
+
+// Every pass of the loop, PEAK_EVERY_MS apart (200 times a second): the highest pressure. pressureBar, which the page
+// and the alarms use, is read 20 times a second and smoothed over about half a second, so the short rise as the valves
+// close does not show in it: on 4 Dec 2026 it said 7.0-7.6 bar with the sections closed, on valves made for 8 bar, and
+// nothing said how high the pressure really went. Here each read counts as it is. The middle one of the last three is
+// taken, so one read that jumps (noise on the wire) is left out: a rise has to last 10 ms to count.
+// Kept: the highest since the start or since the page forgot it, with when and whether a section was open then; and
+// the highest of the last second, for the high pressure alarm (pressurePeakTake).
+static float peakSecond = 0;
+
+void pressurePeakTick()
+{
+    static uint32_t lastMs = 0;
+    static float r1 = 0, r2 = 0;                            // the two reads before this one
+    const uint32_t now = millis();
+    if (now - lastMs < PEAK_EVERY_MS) return;
+    lastMs = now;
+    if (!(cfg.sensors & SENSOR_PRESSURE)) { r1 = r2 = peakSecond = pressurePeakBar = 0; return; }
+    const float r = pressureRead(nullptr);
+    const float mid = r1 > r2 ? (r > r1 ? r1 : r > r2 ? r : r2) : (r > r2 ? r2 : r > r1 ? r : r1);
+    r1 = r2;
+    r2 = r;
+    if (mid > peakSecond) peakSecond = mid;
+    if (mid <= pressurePeakBar) return;
+    pressurePeakBar = mid;
+    pressurePeakAtMs = now;
+    pressurePeakOpen = sectionsOn != 0;
+}
+
+// The highest pressure since the last call (once a second, rateTick)
+float pressurePeakTake()
+{
+    const float bar = peakSecond;
+    peakSecond = 0;
+    return bar;
+}
+
+// "Forget" on the page: the highest pressure starts again from what it is now
+void pressurePeakForget()
+{
+    pressurePeakBar = 0;
+    pressurePeakAtMs = millis();
+    pressurePeakOpen = sectionsOn != 0;
 }
 
 // Once a second: a pressure sensor ticked on the page that reads under 0.3 V three seconds in a row is not there

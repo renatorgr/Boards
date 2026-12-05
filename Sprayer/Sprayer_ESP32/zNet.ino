@@ -284,7 +284,10 @@ static void apiStatus()
     j += ",\"spr\":{\"bar\":" + String(pressureBar, 2) + ",\"lpm\":" + String(flowLpm, 2) + ",\"total\":" + String(totalLitres, 1);
     j += ",\"master\":" + String(masterOn ? "true" : "false") + ",\"volts\":" + String(sensorVolts, 2) + ",\"pulses\":" + String(totalPulses);
     j += ",\"unplugged\":" + String(pressureUnplugged ? "true" : "false");
-    j += ",\"noise\":" + String(flowNoiseTotal) + "}";    // edges on the flow wire left out as noise (zSensors.ino)
+    j += ",\"noise\":" + String(flowNoiseTotal);        // edges on the flow wire left out as noise (zSensors.ino)
+    // the highest pressure read (pressurePeakTick), how long ago, and whether a section was open then
+    j += ",\"peak\":" + String(pressurePeakBar, 2) + ",\"peakAgo\":" + String((now - pressurePeakAtMs) / 1000);
+    j += ",\"peakOpen\":" + String(pressurePeakOpen ? "true" : "false") + "}";
 
     j += ",\"cal\":{\"sensors\":" + String(cfg.sensors) + ",\"ppl\":" + String(cfg.pulsesPerLitre, 1) + ",\"pmax\":" + String(cfg.pressureMaxBar, 1) + ",\"pdiv\":" + String(cfg.pressureDivider, 3) + "}";
 
@@ -464,6 +467,15 @@ static void apiTotalPost()
     sendJson("{\"ok\":true}");
 }
 
+// "Forget" beside the highest pressure on the page: it starts again from the pressure there is now
+static void apiPeakPost()
+{
+    if (!passwordOk()) return;
+    pressurePeakForget();
+    logEvent("highest pressure forgotten from the page");
+    sendJson("{\"ok\":true}");
+}
+
 // ==== shared "restart-update": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
 static void apiRestartPost()
 {
@@ -586,6 +598,7 @@ void webStart()
     server.on("/api/calib", HTTP_POST, apiCalibPost);
     server.on("/api/spray", HTTP_POST, apiSprayPost);
     server.on("/api/total", HTTP_POST, apiTotalPost);
+    server.on("/api/peak", HTTP_POST, apiPeakPost);
     server.on("/api/restart", HTTP_POST, apiRestartPost);
     server.on("/api/update-check", HTTP_POST, apiUpdateCheck);
     server.on("/api/update", HTTP_POST, apiUpdateDone, apiUpdateUpload);

@@ -374,17 +374,29 @@ std::vector<bool> SprayerRig::valveOpen() const
     return open;
 }
 
+void SprayerRig::spike(float toBar, uint32_t ms)
+{
+    spikeBar = toBar;
+    spikeUntil = fake::clockMs + ms;
+}
+
 void SprayerRig::tick()
 {
     fake::Device& d = m->dev;
     const std::vector<bool> open = valveOpen();
-    bar = pumpOn ? pumpBar : 0;
+    bool anyOpen = false;
+    for (int v = 0; v < valves; v++) anyOpen = anyOpen || open[v];
+    bar = !pumpOn ? 0 : anyOpen || closedBar < 0 ? pumpBar : closedBar;
     float flow = 0;
     for (int v = 0; v < valves; v++)
         if (open[v]) flow += (v < (int)nozzles.size() ? nozzles[v] : 6) * nozzleLpm * sqrtf(bar / chartBar);
     lpm = flow + backflowLpm;               // the meter counts either way
 
-    const float sensorV = std::min(4.5f, std::max(0.5f, 0.5f + 4.0f * bar / sensorMaxBar));
+    // the rise as the last valve closes, and what a test puts on the sensor's wire: what the sensor reads, not the flow
+    if (pumpOn && anyOpenWas && !anyOpen && closingMs) spike(closingBar, closingMs);
+    anyOpenWas = anyOpen;
+    const float atSensor = fake::clockMs < spikeUntil ? spikeBar : bar;
+    const float sensorV = std::min(4.5f, std::max(0.5f, 0.5f + 4.0f * atSensor / sensorMaxBar));
     const uint32_t pressureMv = (uint32_t)std::min(3100.0f, sensorV * divider * 1000.0f);
     noise = noise * 1103515245u + 12345u;
     const uint32_t floating = (noise >> 16) % 150;      // an input with nothing on it

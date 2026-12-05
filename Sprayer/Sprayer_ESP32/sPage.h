@@ -143,6 +143,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="secs work" id="secs"></div>
 <p class="note">Green = open. Orange outline = asked for by the program but not open (master switch off, or program silent). Red dashes = no relay follows that section.</p>
 <p class="note" id="detail">–</p>
+<p class="note rp" id="peakRow">Highest pressure: <b id="peak">–</b> · <button type="button" class="lnk" onclick="post('/api/peak',{},'msgPeak')">Forget</button> <span id="msgPeak"></span></p>
 </div>
 </section>
 
@@ -419,7 +420,9 @@ async function refresh(){
     if(ra.needBar>0&&ra.hintKmh>0)need=f1(ra.needBar)+' bar needed, '+(ra.needBar>ra.maxBar?'slow down':'speed up')+' to '+f1(ra.hintKmh)+' km/h';
     else if(ra.needBar>0)need='set '+f1(ra.needBar)+' bar for the target';
     $('need').textContent=need;
-    const al=ALARMS.filter(([b])=>ra.alarms&b&&!(d.spr.unplugged&&b===1)).map(([,t])=>t);
+    // the flow alarms with their numbers: the flow against the flow the open nozzles should give
+    const fl=f1(d.spr.lpm),num=b=>b===4||b===8?' ('+fl+' of '+f1(ra.expected)+' L/min)':b===16?' ('+fl+' L/min)':'';
+    const al=ALARMS.filter(([b])=>ra.alarms&b&&!(d.spr.unplugged&&b===1)).map(([b,t])=>t+num(b));
     if(d.spr.unplugged)al.unshift('Pressure sensor unplugged? ('+d.spr.volts.toFixed(1)+' V, a sensor gives 0.5 V or more)');
     $('alarms').hidden=!al.length;$('alarms').textContent=al.join(' · ');
     $('silent').hidden=d.aog.link;
@@ -440,6 +443,9 @@ async function refresh(){
     if(sn&2)det.push(f1(d.spr.total)+' L applied');
     if(!d.spr.master)det.push('master switch off');
     $('detail').textContent=det.join(' · ');
+    // the highest pressure read (200 times a second, so the rise as the valves close shows), and when
+    const pa=d.spr.peakAgo||0;
+    $('peak').textContent=d.spr.peak>0?f1(d.spr.peak)+' bar, '+(pa<90?pa+' s':Math.round(pa/60)+' min')+' ago, '+(d.spr.peakOpen?'a section open':'sections closed'):'–';
     // Settings tab
     const tt=toolText(tool);$('tool').textContent=tt||'not received yet';$('tool').className='big'+(tt?'':' warn');
     $('toolNote').textContent=tt?'From AgOpenWeb (Tool → Sections), kept here. They give the open width for the L/ha.'

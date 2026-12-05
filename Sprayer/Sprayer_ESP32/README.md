@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.30, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.31, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28-29**: a refusal forgets only the password sent; a stuck restart says *power dip or crash* ([Why the module started](#why-the-module-started)). **0.10.30**: L/ha steady when sections change; noise on the flow wire left out ([Rate and alarms](#rate-and-alarms)). |
+| 5 Dec 2026 | **0.10.28-29**: password refusals, *power dip or crash* ([Why the module started](#why-the-module-started)). **0.10.30**: L/ha steady, flow wire noise left out. **0.10.31**: highest pressure, alarms with numbers ([Rate and alarms](#rate-and-alarms)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -82,6 +82,20 @@ Until 0.10.29 it was the flow of the last second over the width open at the end 
 - *Flow pulses* on the Settings tab says how many were left out, and the events say it once a minute while it happens.
 - A count that grows while valves switch points at the wiring: the flow wire beside coil wires, a missing diode on a valve.
 - For a flow meter with many pulses per litre the 0.5 ms shortens by itself, so no real pulse is left out.
+
+**The highest pressure** (0.10.31):
+
+- The pressure on the page and in the alarms is smoothed over half a second, so it does not jump. The short rise as the valves close does not show in it.
+- For the highest pressure the sensor is read 200 times a second, each read as it is. A rise has to last 10 ms to count, so one read of noise on the wire is left out.
+- The Spraying tab shows it under the sections: *Highest pressure: 7.9 bar, 40 s ago, sections closed*. **Forget** starts it again; so does a start of the module.
+- When a high pressure alarm is over, the events say how long it lasted and how high the pressure went, and the program's screen says *alarms over (pressure reached 7.9 bar)*. The program's log keeps that line.
+- Use it to see how close the pressure comes to the limit of the section valves when every section closes: spray at the working pressure and engine speed, close all the sections, read the line.
+
+**Alarms with their numbers** (0.10.31):
+
+- *Flow too low* and *flow too high* say the flow against the flow the open nozzles should give: `flow too low 11.2/14.8 L/min` on the program's screen, *11.2 of 14.8 L/min* on the page and in the events.
+- *Flow with the sections off* says the flow.
+- The program's text takes 60 characters. Two alarms at once that do not fit with the flow's numbers go without them, as before; the events always have them.
 
 ### What it sends to the program
 
@@ -241,7 +255,8 @@ It has four tabs:
 - **Spraying**:
   - the rate in L/ha against the target: green within 10 %, orange outside
   - the pressure, and the pressure that gives the target (or "slow down / speed up to … km/h" when the target needs a pressure outside the limits)
-  - the sections and the alarms
+  - the sections and the alarms, the flow alarms with their numbers
+  - the highest pressure read, when, and whether the sections were closed, with **Forget** to start it again
 - **Settings**:
   - target rate, nozzles, pressure limits, flow tolerance
   - the section widths received from AgOpenWeb
@@ -295,7 +310,7 @@ Every question the page asks (save and restart, install a program, the password)
 
 The own network's password is typed once:
 
-- Every box that asks for it (Save, *Total back to 0*, *Restart module*, an install) and the field at the end of *Network settings* offer it again.
+- Every box that asks for it (Save, *Total back to 0*, *Forget*, *Restart module*, an install) and the field at the end of *Network settings* offer it again.
 - That lasts while the browser tab stays open, also after a reload or a web card closed and opened again.
 - It is forgotten when the module refuses it. A new one saved in *Network settings* takes its place.
 - A refusal forgets it only when it is the password that request carried: a refusal of an older one (an answer that came after another password was typed) leaves the newer one.
@@ -543,7 +558,7 @@ The module sends it:
 
 - when a section has no relay (*Sections with no relay* in [How it works](#how-it-works))
 - when another module has the sprayer's IP (*Other modules on the network* in [How it works](#how-it-works))
-- when an alarm comes on or goes off, and every 10 s while one is on
+- when an alarm comes on or goes off, and every 10 s while one is on; the flow alarms with their numbers when they fit, and how high the pressure went once a high pressure alarm is over ([Rate and alarms](#rate-and-alarms))
 - once after a start nobody asked for (*Why the module started* in [How it works](#how-it-works))
 
 The official AgOpenWeb shows it. The fork has the alarms from 161 as well.
@@ -609,6 +624,11 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.31**: from the field reports of 4 Dec 2026 ([Rate and alarms](#rate-and-alarms)).
+  - The pressure with the sections closed read 7.0-7.6 bar, on section valves made for 8 bar. That is the smoothed pressure; the page now keeps the highest read as well.
+  - *Flow too low* came on 72 times in the afternoon and nothing said by how much. The alarms now carry the flow and the flow expected.
+  - Nothing changes in when an alarm comes on.
+  - Tested in `Tests/ESP32_Modules` (scenarios *sprayer-pressure-peak* and *sprayer-alarm-numbers*).
 - **0.10.30**: from the field reports of 4 Dec 2026 ([Rate and alarms](#rate-and-alarms)).
   - The L/ha jumped for a second or two after each section change. It is now the litres over the area covered in the same time.
   - A loop that came late (the page being sent over a weak Wi-Fi) read too much flow for that second: the flow is now the litres over the time really passed.
