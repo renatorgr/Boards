@@ -16,20 +16,41 @@
 static volatile uint32_t flowPulses = 0;
 static volatile uint32_t appliedPulses = 0;     // of those, the ones that came while the flow counts as applied
 static volatile bool     flowApplied = false;   // a section open, or closed less than FLOW_AFTER_CLOSE_S ago (noteSectionsOpen)
+static volatile uint32_t flowEdgeUs = 0;        // the last edge on the flow wire, counted or not
+static volatile uint32_t flowNoise = 0;         // edges that came too soon after the one before: noise, not flow
+static volatile uint32_t flowGapUs = FLOW_MIN_GAP_US;   // "too soon", from the meter's pulses per litre (flowGap)
 static uint32_t          flowPulsesAll = 0;     // every pulse since the start, never set to 0 (the flow meter test)
 
+// Each falling edge on the flow wire. An edge that comes less than flowGapUs after the one before is noise on the wire
+// (a coil switching, a supply dip), not water: the YF-S201 gives 225 pulses a second at most, one every 4.4 ms. On
+// 4 Dec 2026, 44 edges came within 1-2 ms as the module stopped; such a burst counted as 44 pulses (litres, the flow,
+// an alarm). Now it counts as one at most. Every edge, noise too, still goes in lastRun: a burst before a restart
+// says what happened.
 static void IRAM_ATTR flowIsr()
 {
-    flowPulses++;
-    if (flowApplied) appliedPulses++;
+    const uint32_t us = micros();
     lastRun.isr++;                                          // lastRun: kept through a reset (Sprayer_ESP32.ino)
-    lastRun.isrUs = micros();                               // when: a burst of noise comes in a ms or two
+    lastRun.isrUs = us;                                     // when: a burst of noise comes in a ms or two
+    const bool tooSoon = us - flowEdgeUs < flowGapUs;
+    flowEdgeUs = us;
+    if (tooSoon) { flowNoise = flowNoise + 1; return; }
+    flowPulses = flowPulses + 1;
+    if (flowApplied) appliedPulses = appliedPulses + 1;
+}
+
+// The gap that tells noise from water: half the time between two pulses of this meter (cfg.pulsesPerLitre) at
+// FLOW_MAX_LPM, and FLOW_MIN_GAP_US at most. So a meter with many pulses per litre never has real pulses left out.
+static uint32_t flowGap()
+{
+    const float us = 60.0e6f / (cfg.pulsesPerLitre * FLOW_MAX_LPM) / 2;
+    return us >= FLOW_MIN_GAP_US ? FLOW_MIN_GAP_US : us < 10 ? 10 : (uint32_t)us;
 }
 
 void sensorsInit()
 {
     analogSetPinAttenuation(PRESSURE_PIN, ADC_11db);        // up to about 3.1 V
     pinMode(FLOW_PIN, INPUT);                               // the divider holds the pin, no pull-up needed
+    flowGapUs = flowGap();
     attachInterrupt(digitalPinToInterrupt(FLOW_PIN), flowIsr, FALLING);
 #if USE_MASTER_SWITCH
     analogSetPinAttenuation(MASTER_PIN, ADC_11db);
@@ -93,31 +114,58 @@ void noteSectionsOpen()
     flowApplied = sectionsOpenSeen;
 }
 
+// Once a second, with the noise edges of that second: the events say it, once a minute at most, so a wire that picks up
+// the coils (the section valves, the boom's hydraulic valves) can be told from the water
+static void noiseTick(uint32_t noise)
+{
+    static uint32_t untold = 0, toldMs = 0;
+    static bool toldOnce = false;
+    flowNoiseTotal += noise;
+    untold += noise;
+    const uint32_t now = millis();
+    if (!untold || (toldOnce && now - toldMs < 60000UL)) return;
+    logEvent("flow wire: %lu noise pulses left out (too close together for water: a coil switching, a supply dip?)",
+             (unsigned long)untold);
+    untold = 0;
+    toldMs = now;
+    toldOnce = true;
+}
+
 // Once a second.
 // Only what goes out of the nozzles is applied: the litres count while a section is open and for FLOW_AFTER_CLOSE_S
 // after the last one closes (the valves closing). With every section closed the meter still turns when the water runs
 // back through it to the tank (the pump slowing with the hoses at 6-7 bar), with a tap open or a leak: on 22 Nov 2026
 // that added litres at the end of a job with nothing sprayed. The alarm "flow with the sections off" tells about it.
-// The pulses count everything the meter gives (the flow meter's own count).
+// The pulses count everything the meter gives (the flow meter's own count), not the noise flowIsr leaves out.
+// The flow is the litres over the time since the last call, as measured: the loop can come late (a page being sent),
+// and a second taken as 1000 ms when it was 1300 read 30 % too much flow, and as much L/ha, for that second.
+static uint32_t flowAtMs = 0;           // the last call
+
 void updateFlow()
 {
     noInterrupts();
-    uint32_t n = flowPulses, applied = appliedPulses;
+    uint32_t n = flowPulses, applied = appliedPulses, noise = flowNoise;
     flowPulses = 0;
     appliedPulses = 0;
+    flowNoise = 0;
     interrupts();
-    if (!(cfg.sensors & SENSOR_FLOW)) n = applied = 0;
+    if (!(cfg.sensors & SENSOR_FLOW)) n = applied = noise = 0;
+    flowGapUs = flowGap();                                  // the pulses per litre may have been changed on the page
 
+    const uint32_t now = millis(), ms = now - flowAtMs;
+    flowAtMs = now;
     lastRun.pulsesLastS = n;                                // kept through a reset (what it was doing)
-    const float litres = n / cfg.pulsesPerLitre;            // litres in this second
-    flowLpm = litres * 60.0f;
+    flowLitresLast = n / cfg.pulsesPerLitre;                // litres since the last call (zRate.ino: the L/ha)
+    flowLpm = flowLitresLast * 60000.0f / (ms >= 500 && ms <= 5000 ? ms : 1000);   // the first call: taken as 1 s
     totalLitres += applied / cfg.pulsesPerLitre;
     totalPulses += n;
     flowPulsesAll += n;
+    noiseTick(noise);
 }
 
-// Every pulse the meter gave since the start, those of this second too: the flow meter test (zSensorTest.ino) counts from
-// it, so "Total back to 0" in the middle of a test and the end of a second do not change what the test counted
+// Every pulse the meter gave since the start, those since the last count too (noise on the wire left out, as in the
+// litres): the flow meter test (zSensorTest.ino) counts from it, so "Total back to 0" in the middle of a test and the
+// end of a second do not change what the test counted
 uint32_t flowPulsesSoFar()
 {
     noInterrupts();

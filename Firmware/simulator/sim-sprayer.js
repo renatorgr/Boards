@@ -162,7 +162,7 @@ function status() {
    crcErr: 0, beside: 0, invert: 0, hydEn: 0, raise: 2, lower: 4},
   out: {bits: bits, on: hex(on), noRelay: hex(noRelay(fn)), onHigh: true, fn: fn}, peers: peers(),
   spr: {bar: S.r2(sp.bar, 2), lpm: S.r2(sp.lpm, 2), total: S.r2(sp.total, 1), master: true, volts: X.sensors & 1 ? S.r2(0.5 + sp.bar / X.pmax * 4, 2) : 0,
-   pulses: Math.round(sp.total * X.ppl)},
+   pulses: Math.round(sp.total * X.ppl), noise: 0},
   cal: {sensors: X.sensors, ppl: X.ppl, pmax: X.pmax, pdiv: X.pdiv}, ft: flowTest(),
   rate: rate({on: on, bar: sp.bar, lpm: sp.lpm, kmh: sp.kmh}, link),
   tool: {n: TOOL_CM.length, n235: link ? 1 : 0, cm: TOOL_CM},

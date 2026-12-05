@@ -119,6 +119,8 @@ const uint8_t RELAY_PIN[] = { 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 
 #define ALARM_FLOW_CLOSED   16      // flow while every section is closed (valve stuck open)
 #define ALARM_CONFIRM_S     3       // seconds in a row before an alarm comes on, and after the sections change
 #define FLOW_AFTER_CLOSE_S  3       // seconds the flow still counts as applied after the last section closes (the valves closing)
+#define FLOW_MIN_GAP_US     500     // an edge on the flow wire this soon after the one before is noise, not water...
+#define FLOW_MAX_LPM        150     // ...or sooner, for a meter whose pulses come closer than that at this flow (zSensors.ino flowGap)
 
 // ---------------------------------------------------------------- settings you may want to change
 #define USE_MASTER_SWITCH   0       // 1 = MASTER_PIN reads the master switch. 0 = the switch cuts the valves' 12 V in the wiring
@@ -209,7 +211,9 @@ uint32_t count239 = 0, count229 = 0, countHello = 0, countCrcErr = 0, countOther
 float    pressureBar = 0, sensorVolts = 0;
 bool     pressureUnplugged = false; // the pressure sensor reads under 0.3 V (sensorsTick): a 0.5-4.5 V sensor never does
 float    flowLpm = 0, totalLitres = 0;   // the litres applied: kept in flash (totalLoad / totalSave in zSensors.ino)
+float    flowLitresLast = 0;        // litres through the meter since the flow was last worked out (about a second)
 uint32_t totalPulses = 0;
+uint32_t flowNoiseTotal = 0;        // edges on the flow wire left out as noise since the start (zSensors.ino flowIsr)
 
 const char* startWhy = "";      // why the chip started (startRead), for the events, the page and the program's screen
 uint8_t  startCode = 0;         // the chip's own reset code (esp_rom_get_reset_reason): tells the "other" watchdogs apart
@@ -338,6 +342,7 @@ uint64_t relaySections();
 uint64_t peerSections(bool* heard);
 String peersJson();
 void rateTick();
+void rateArea();
 void outputsInit();
 void outputsAllOff();
 void hydTick();
@@ -745,6 +750,7 @@ void loop()
         readSensors();
         applyOutputs();
         noteSectionsOpen();         // the litres applied count while a section is open
+        rateArea();                 // the area the open sections cover, for the L/ha
         if (relayBits != lastRun.relays)    // the time of each relay change (lastRun: what it was doing)
         {
             lastRun.relays = relayBits;

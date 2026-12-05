@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.29, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.30, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28**: a refusal forgets only the password sent ([The web page](#the-web-page)). **0.10.29**: a stuck restart says *power dip or crash* ([Why the module started](#why-the-module-started)). **0.10.33**: the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter)). |
+| 5 Dec 2026 | **0.10.28-29**: a refusal forgets only the password sent; a stuck restart says *power dip or crash*. **0.10.30**: L/ha steady as sections change, flow wire noise left out ([Rate and alarms](#rate-and-alarms)). **0.10.33**: the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -66,6 +66,23 @@ The module works out:
 
 The target rate, nozzles, pressure limits and flow tolerance are set on the module's page (*Settings*). The section widths stay in AgOpenWeb.
 
+**How the L/ha is worked out** (0.10.30):
+
+- It is the litres through the flow meter over the area the open sections covered in the same time.
+- The area is added up 20 times a second, each time with the width open and the speed at that moment.
+- The value shown covers the last two seconds, so a section opening or closing in the middle of a second does not move it.
+- Below 1 km/h, with no section open, or without the section widths, there is no L/ha.
+
+Until 0.10.29 it was the flow of the last second over the width open at the end of it. Closing half the boom showed twice the rate for a second, and opening it showed half. The real rate had not changed.
+
+**Noise on the flow wire** (0.10.30):
+
+- Two pulses of the flow meter never come less than a few ms apart. Pulses closer than 0.5 ms are noise on the wire: a valve coil switching, a dip of the supply.
+- They are left out of the flow, the litres and *Flow pulses*.
+- *Flow pulses* on the Settings tab says how many were left out, and the events say it once a minute while it happens.
+- A count that grows while valves switch points at the wiring: the flow wire beside coil wires, a missing diode on a valve.
+- For a flow meter with many pulses per litre the 0.5 ms shortens by itself, so no real pulse is left out.
+
 ### What it sends to the program
 
 Once a second it sends all of it to the program:
@@ -99,7 +116,7 @@ An alarm also goes to the program as PGN 221, the text message it shows on its s
 - Only **Total back to 0** (Settings, Sensors card) or the serial `total-reset` clears them: at a new tank or a new job.
 - They count only what goes out of the nozzles: while a section is open, and for 3 s after the last one closes (the valves closing).
   - With every section closed the flow meter can still turn: water running back through it to the tank when the pump slows with the hoses under pressure, a tap left open, a leak.
-  - That flow is not counted as applied (it was until 0.10.22). The alarm *flow with the sections off* tells about it, and *Flow pulses* still counts every pulse of the meter.
+  - That flow is not counted as applied (it was until 0.10.22). The alarm *flow with the sections off* tells about it, and *Flow pulses* still counts every pulse of the meter (noise on its wire apart, see [Rate and alarms](#rate-and-alarms)).
 
 ### Why the module started
 
@@ -608,6 +625,11 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 ## Notes
 
 - **0.10.33**: the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter)). The page counts the pulses for litres measured by hand and works out the pulses per litre, where the page only told how to do the sum by hand; the value in use (424) came from estimates of the tank. Every test is kept in flash. Tested in `Tests/ESP32_Modules` (scenario *sprayer-flow-test*). Not yet run on the sprayer.
+- **0.10.30**: from the field reports of 4 Dec 2026 ([Rate and alarms](#rate-and-alarms)).
+  - The L/ha jumped for a second or two after each section change. It is now the litres over the area covered in the same time.
+  - A loop that came late (the page being sent over a weak Wi-Fi) read too much flow for that second: the flow is now the litres over the time really passed.
+  - 44 pulses came on the flow wire within 1-2 ms as the module restarted: such bursts are left out and counted as noise.
+  - Tested in `Tests/ESP32_Modules` (scenarios *sprayer-rate-steady* and *sprayer-flow-noise*; both fail on 0.10.29).
 - **0.10.29**: from Sourcery's review of 0.10.27 ([Why the module started](#why-the-module-started)).
   - A stuck restart (code 9) with no new crash record and no restart asked for said *power dip* also when a crash record was kept. A crash just like the one before (the same task, place and calls) writes the same record, which does not read as new, so it now says *power dip or crash (restart stuck)*; with no crash record at all it is still *power dip*.
   - A restart asked for by the program before an update (0.10.20-0.10.26, the record's older layout) that got stuck said *power dip*: the step *a restart* is read from that layout too, so it says *restart asked (then stuck)*.

@@ -283,7 +283,8 @@ static void apiStatus()
 
     j += ",\"spr\":{\"bar\":" + String(pressureBar, 2) + ",\"lpm\":" + String(flowLpm, 2) + ",\"total\":" + String(totalLitres, 1);
     j += ",\"master\":" + String(masterOn ? "true" : "false") + ",\"volts\":" + String(sensorVolts, 2) + ",\"pulses\":" + String(totalPulses);
-    j += ",\"unplugged\":" + String(pressureUnplugged ? "true" : "false") + "}";
+    j += ",\"unplugged\":" + String(pressureUnplugged ? "true" : "false");
+    j += ",\"noise\":" + String(flowNoiseTotal) + "}";    // edges on the flow wire left out as noise (zSensors.ino)
 
     j += ",\"cal\":{\"sensors\":" + String(cfg.sensors) + ",\"ppl\":" + String(cfg.pulsesPerLitre, 1) + ",\"pmax\":" + String(cfg.pressureMaxBar, 1) + ",\"pdiv\":" + String(cfg.pressureDivider, 3) + "}";
     j += ",\"ft\":" + flowTestJson();          // the flow meter test (zSensorTest.ino)
