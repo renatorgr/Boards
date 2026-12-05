@@ -68,7 +68,7 @@
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.28"
+#define FW_VERSION          "0.10.29"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -228,6 +228,7 @@ bool     startUnexpected = false;   // a start nobody asked for: a voltage drop,
 // page" with 44 flow pulses after the loop's last pass at 2 pulses a second: the loop rested in the web server's 1 ms
 // wait, and a burst of pulses in the last ms is noise on the wire as the chip stopped. The rest is a step of its own now.
 #define LAST_RUN_MAGIC 0x53505234u  // "SPR4": the layout with the flow pulse's time
+#define LAST_RUN_MAGIC_SPR3 0x53505233u // the layout before (0.10.20-0.10.26): step at the same place, the same numbers
 struct LastRun
 {
     uint32_t magic;             // LAST_RUN_MAGIC when the rest is a run of this program
@@ -263,6 +264,7 @@ static const char* const STEP_NAME[STEP_COUNT] = {
     "a restart", "between passes", "resting"
 };
 bool     beforeKept = false;    // lastRunRead found what the module was doing before a start nobody asked for
+bool     restartBefore = false; // and the loop was at "a restart", in this layout or the one before (a program update)
 LastRun  lastRunBefore = {};    // that, for the events and /api/status
 
 // The crash record (crashRead): after a crash the chip writes in a flash area of its own (ESP-IDF core dump) the
@@ -497,6 +499,10 @@ long core0FromPass(const LastRun& b) { return (int32_t)(b.core0Ms - b.passMs); }
 static void lastRunRead()
 {
     beforeKept = startUnexpected && lastRun.magic == LAST_RUN_MAGIC && lastRun.step < STEP_COUNT;
+    // A restart asked for by the program before an update (SPR3) is told from its step alone: the update restarts the
+    // module, and a restart that got stuck then is not a power dip (Sourcery on #217).
+    restartBefore = startUnexpected && (lastRun.magic == LAST_RUN_MAGIC || lastRun.magic == LAST_RUN_MAGIC_SPR3) &&
+                    lastRun.step == STEP_RESTART;
     if (beforeKept)
     {
         lastRunBefore = lastRun;
@@ -660,11 +666,16 @@ static void lastRunTick()
 // 16: the crash handler stuck for 10 s, or the start for 9 s. On 4 Dec 2026 the module stopped twice with no crash
 // record, the whole chip at once (core 0 idle +2 ms), with a burst of flow pulses on the wire and back on the network
 // within a few seconds: a power dip, not the web page its loop was resting in.
+// A crash record that is not new does not rule a crash out: a crash just like the one before (the same task, place and
+// calls, a damaged record of the same size) writes the same record, so with one kept the start says both, in the 34
+// characters the screen has after "Sprayer module restarted: " (Sourcery on #217). A new record, a damaged one too, is
+// a crash: only the crash handler writes one. Code 16 keeps "watchdog (other)".
 static void startWatchdogWhy()
 {
     if (esp_reset_reason() != ESP_RST_WDT || startCode != RESET_REASON_CORE_RTC_WDT) return;
     if (crash.isNew && crash.state != CRASH_NONE) startWhy = "crash (restart stuck)";
-    else if (beforeKept && lastRunBefore.step == STEP_RESTART) startWhy = "restart asked (then stuck)";
+    else if (restartBefore) startWhy = "restart asked (then stuck)";
+    else if (crash.state != CRASH_NONE) startWhy = "power dip or crash (restart stuck)";
     else startWhy = "power dip (restart stuck)";
 }
 

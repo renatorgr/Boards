@@ -147,6 +147,11 @@ void Module::rtcIn()
     size_t size;
     void* p = rtcVar(so_, size);
     if (!p) return;
+    if (dev.rtcOlderLayout && dev.rtc.size() >= 4)  // a program update: the record says the layout of the one before
+    {
+        memcpy(dev.rtc.data(), &dev.rtcOlderLayout, 4);
+        dev.rtcOlderLayout = 0;
+    }
     if (dev.rtc.size() == size) memcpy(p, dev.rtc.data(), size);
     else memset(p, 0xA5, size);             // a power on: rubbish
 }

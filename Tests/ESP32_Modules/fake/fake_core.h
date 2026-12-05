@@ -559,6 +559,8 @@ struct Device
     // set by ESP.restart()
     uint32_t restarts = 0;
     bool     restartStuck = false;          // ESP.restart() does not get going within 1 s: the RTC watchdog resets it (code 9)
+    uint32_t rtcOlderLayout = 0;            // the next start finds RTC memory written by an older program (a program update):
+                                            // its first 4 bytes (lastRun.magic) this layout's number; 0 = as the program left it
 
     Device() { for (auto& l : inputLevel) l = HIGH; }
 

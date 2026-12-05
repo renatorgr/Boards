@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.28, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.29, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28**: only the page. A refusal forgets the password only when it is the one sent; an open password box follows the one kept; a Save gets no answer after 10 s ([The web page](#the-web-page)). |
+| 5 Dec 2026 | **0.10.28**: a refusal forgets the password only when it is the one sent ([The web page](#the-web-page)). **0.10.29**: a stuck restart with an old crash record says *power dip or crash* ([Why the module started](#why-the-module-started)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -115,6 +115,7 @@ An alarm also goes to the program as PGN 221, the text message it shows on its s
   - *watchdog (other)*: the RTC watchdog. 0.10.27 names the usual case (below, *The chip's code*):
     - *power dip (restart stuck)*: the supply dipped, the chip began a restart and could not start again within 1 s
     - *crash (restart stuck)*: the same after a crash (a new crash record says which)
+    - *power dip or crash (restart stuck)* (0.10.29): the same with the crash record of before still there: a crash just like it writes the same record, so it can't tell
     - *restart asked (then stuck)*: the same after a restart asked for
 
 Shown in red, and on the program's screen for 30 s (*Sprayer module restarted: …*, PGN 221):
@@ -158,8 +159,9 @@ After a power on, or a restart asked for, there is nothing to say: `before` is `
 **The chip's code** (0.10.27). The chip keeps its own reset code. It shows in the events (`start: watchdog (other) (chip code 16); …`) and in the report (`startCode`). It matters for *watchdog (other)*, the RTC watchdog, which ESP-IDF arms only at two moments:
 
 - **9**: a restart began and the chip did not start again within 1 s.
-  - A restart begins after a crash (a new crash record), when one was asked for (*at* *a restart*), or by the brownout detector when the supply falls under 2.43 V.
+  - A restart begins after a crash (a new crash record), when one was asked for (*at* *a restart*, also by the program before an update), or by the brownout detector when the supply falls under 2.43 V.
   - With neither of the first two it was the supply, still too low to start again: *power dip (restart stuck)*.
+  - With a crash record that is not new (an old one, or a crash just like it) it can't tell: *power dip or crash (restart stuck)*.
 - **16**: the crash handler was stuck for 10 s, or the start for 9 s. It stays *watchdog (other)*.
 
 Other codes: 1 a power on (or the EN button), 12 a restart that went well (asked for, after a crash, a watchdog or a brownout).
@@ -590,6 +592,11 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.29**: from Sourcery's review of 0.10.27 ([Why the module started](#why-the-module-started)).
+  - A stuck restart (code 9) with no new crash record and no restart asked for said *power dip* also when a crash record was kept. A crash just like the one before (the same task, place and calls) writes the same record, which does not read as new, so it now says *power dip or crash (restart stuck)*; with no crash record at all it is still *power dip*.
+  - A restart asked for by the program before an update (0.10.20-0.10.26, the record's older layout) that got stuck said *power dip*: the step *a restart* is read from that layout too, so it says *restart asked (then stuck)*.
+  - A new crash record, a damaged one too, still says *crash*: only the crash handler writes one. Code 16 stays *watchdog (other)*.
+  - Tested in `Tests/ESP32_Modules` (scenario *sprayer-power-dip*).
 - **0.10.28**: only the page, from Sourcery's review of 0.10.25-27 ([The web page](#the-web-page)). A refusal is compared with the password the refused request carried, not with the one kept when it went: a newer one kept meanwhile stays. A password box left open while the other card changes the password, or a refusal forgets it, shows the new one (not if something was typed in it). A Save, or any other setting sent, with no answer in 10 s is *no answer*: a request that never ended kept the page waiting.
 - **0.10.27**: on 4 Dec 2026 at 16:33 and 17:53 the module restarted by *watchdog (other)*, *at the web page*.
   - Both times the tractor was turning by hand at full lock at the end of a pass, the sections closed 4 s and 16 s before.
