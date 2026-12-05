@@ -216,11 +216,14 @@ esp_err_t esp_timer_start_once(esp_timer_handle_t timer, uint64_t timeoutUs);
 esp_err_t esp_timer_start_periodic(esp_timer_handle_t timer, uint64_t periodUs);
 esp_err_t esp_timer_stop(esp_timer_handle_t timer);
 // A lock between two tasks, and a moment with the interrupts held: one thread here, so there is nothing to wait for
+// (Device::lockBusy pretends the other task holds the lock for a moment)
 typedef void* SemaphoreHandle_t;
 #define pdTRUE 1
+#define pdFALSE 0
+#define pdMS_TO_TICKS(ms) ((uint32_t)(ms))
 #define portMAX_DELAY 0xFFFFFFFFu
 inline SemaphoreHandle_t xSemaphoreCreateMutex() { static int one; return &one; }
-inline int xSemaphoreTake(SemaphoreHandle_t, uint32_t) { return pdTRUE; }
+int xSemaphoreTake(SemaphoreHandle_t, uint32_t wait);    // free, unless Device::lockBusy and the take does not wait
 inline int xSemaphoreGive(SemaphoreHandle_t) { return pdTRUE; }
 typedef int portMUX_TYPE;
 #define portMUX_INITIALIZER_UNLOCKED 0
@@ -528,6 +531,7 @@ struct Device
     struct Timer { esp_timer_cb_t cb = nullptr; void* arg = nullptr; uint64_t dueMs = 0, periodMs = 0; bool on = false; };
     std::vector<std::unique_ptr<Timer>> timers; // the program's timers (esp_timer; cleared before the program goes)
     bool timersFail = false;                // esp_timer_create fails (no memory)
+    bool lockBusy = false;                  // a lock between tasks (xSemaphoreTake) is held by the other task for a moment: a take that does not wait fails, one that waits gets it
     void tickTimers();                      // run those that are due
     struct Crash                            // the crash record in flash (ESP-IDF core dump): kept through every start
     {

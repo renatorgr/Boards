@@ -512,6 +512,8 @@ void UpdateClass::abort()
 }
 bool UpdateClass::hasError() { return cur->updError; }
 
+int xSemaphoreTake(SemaphoreHandle_t, uint32_t wait) { return cur->lockBusy && !wait ? pdFALSE : pdTRUE; }
+
 // ---------------------------------------------------------------- the chip's timers
 esp_err_t esp_timer_create(const esp_timer_create_args_t* args, esp_timer_handle_t* out)
 {

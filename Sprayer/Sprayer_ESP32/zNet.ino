@@ -286,8 +286,13 @@ static void apiStatus()
     j += ",\"unplugged\":" + String(pressureUnplugged ? "true" : "false");
     j += ",\"noise\":" + String(flowNoiseTotal);        // edges on the flow wire left out as noise (zSensors.ino)
     // the highest pressure read (pressurePeakTick), how long ago, and whether a section was open then
-    j += ",\"peak\":" + String(pressurePeakBar, 2) + ",\"peakAgo\":" + String((now - pressurePeakAtMs) / 1000);
-    j += ",\"peakOpen\":" + String(pressurePeakOpen ? "true" : "false") + "}";
+    float peakBar;
+    uint32_t peakAtMs;
+    bool peakOpen;
+    pressurePeakRead(&peakBar, &peakAtMs, &peakOpen);
+    // millis() again: the timer task may have set a time after this function's "now", and now - that would wrap
+    j += ",\"peak\":" + String(peakBar, 2) + ",\"peakAgo\":" + String((millis() - peakAtMs) / 1000);
+    j += ",\"peakOpen\":" + String(peakOpen ? "true" : "false") + "}";
 
     j += ",\"cal\":{\"sensors\":" + String(cfg.sensors) + ",\"ppl\":" + String(cfg.pulsesPerLitre, 1) + ",\"pmax\":" + String(cfg.pressureMaxBar, 1) + ",\"pdiv\":" + String(cfg.pressureDivider, 3) + "}";
     j += ",\"ft\":" + flowTestJson();          // the flow meter test (zSensorTest.ino)

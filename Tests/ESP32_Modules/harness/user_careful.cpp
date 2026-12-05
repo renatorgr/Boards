@@ -204,6 +204,19 @@ SCENARIO(User::Careful, "sprayer-rate-steady", "sprays and opens and closes sect
          "no L/ha without the flow meter, and every L/ha shown after it is ticked again is within 10 % of the real 240",
          off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("answers %d %d, %.0f without it, %d values: %s", unticked, ticked, lhaNoMeter, seen, all.c_str()));
 
+    // unticked and ticked again within the same second (two saves one after the other): what was measured before is
+    // litres and area of the same moments, so the L/ha with it is still the real one
+    w.run(3000);
+    const int offQuick = sensors("1");
+    w.run(150);
+    const int onQuick = sensors("3");
+    seen = off = 0;
+    all.clear();
+    watch(0xFF, 4000, "the flow meter unticked and ticked in one second");
+    must("rate-after-meter-ticked-quickly", offQuick == 200 && onQuick == 200 && seen >= 8 && off == 0,
+         "the flow meter unticked and ticked again within a second: every L/ha shown after is within 10 % of the real 240",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("answers %d %d, %d values: %s", offQuick, onQuick, seen, all.c_str()));
+
     // the tractor nearly stops for 400 ms at odd moments (0.5 km/h: no rate there) while the pump keeps spraying:
     // the litres of those moments are not put on the area of the others
     seen = off = 0;
@@ -420,6 +433,19 @@ SCENARIO(User::Careful, "sprayer-pressure-peak", "sprays, closes every section (
     must("peak-seen-loop-held", fabs(st["spr"]["peak"].num() - 6.8) < 0.15, "a rise of 60 ms to 6.8 bar while the loop is held for 300 ms is the highest pressure",
          fmt("%.2f bar", st["spr"]["peak"].num()));
 
+    // the timer's reads find the loop in the middle of a read of its own (the lock between the two taken), all
+    // through a rise of 40 ms: they wait the moment it takes, and the rise is not missed
+    m.http(HTTP_POST, "/api/peak", { { "pw", "agopengps" } });
+    w.run(1500);
+    m.dev.lockBusy = true;
+    rig.spike(6.6f, 40);
+    w.run(200);
+    m.dev.lockBusy = false;
+    w.run(1500);
+    st = m.status();
+    must("peak-seen-reads-colliding", fabs(st["spr"]["peak"].num() - 6.6) < 0.15, "a rise of 40 ms to 6.6 bar is the highest pressure, also when each of the timer's reads finds the loop reading",
+         fmt("%.2f bar", st["spr"]["peak"].num()));
+
     // with no timer from the chip the loop reads it, as before
     m.dev.timersFail = true;
     m.powerOff();
@@ -511,6 +537,24 @@ SCENARIO(User::Careful, "sprayer-pressure-result-told", "has a high pressure ala
     w.run(15000);
     const std::string later = screenMessages(w, from + 12000);
     must("result-told-once", !contains(later, "reached"), "and it is told once", later.empty() ? "(nothing)" : later);
+
+    // a high pressure alarm on, and the pressure sensor unticked on the page: the alarm is over because of that, and
+    // nothing says the pressure "reached 0.0 bar"
+    rig.pumpBar = 7.5f;
+    w.run(9000);
+    const bool onAgain = ((int)m.status()["rate"]["alarms"].num() & 2) != 0;
+    from = w.now();
+    const int saved = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "2" }, { "ppl", "450" }, { "pmax", "10" }, { "pdiv", "0.5" } }).code;
+    w.run(12000);
+    screen = screenMessages(w, from);
+    const std::string events = pageLog(m);
+    const size_t savedAt = events.rfind("high pressure over");
+    const std::string lastOver = savedAt == std::string::npos ? "" : events.substr(savedAt, 90);
+    must("alarm-ended-by-settings", onAgain && saved == 200 && !((int)m.status()["rate"]["alarms"].num() & 2) && contains(lastOver, "settings were changed")
+         && !contains(lastOver, "reached") && !contains(screen, "reached"),
+         "a high pressure alarm ended by unticking the pressure sensor says the settings were changed, not that it reached 0.0 bar",
+         fmt("alarm on %d, save %d; events: %s; screen: %s", onAgain, saved, lastOver.empty() ? "(no line)" : lastOver.c_str(), screen.empty() ? "(nothing)" : screen.c_str()));
+    rig.pumpBar = 3.0f;
     statusAlwaysJson(m);
 }
 

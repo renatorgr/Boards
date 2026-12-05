@@ -93,12 +93,14 @@ Until 0.10.29 it was the flow of the last second over the width open at the end 
 - The pressure on the page and in the alarms is smoothed over half a second, so it does not jump. The short rise as the valves close does not show in it.
 - For the highest pressure the sensor is read 200 times a second, each read as it is. A rise has to last 10 ms to count, so one read of noise on the wire is left out.
   - A timer of the chip does these reads (0.10.36), not the module's loop: a module busy for a moment (a page being sent) still reads them. Until 0.10.34 a rise that fell in such a moment was missed.
+  - A read that finds the loop in the middle of a read of its own waits for it (a tenth of a millisecond; 2 ms at most), so no read is dropped.
 - The Spraying tab shows it under the sections: *Highest pressure: 7.9 bar, 40 s ago, sections closed*. **Forget** starts it again; so does a start of the module.
 - When a high pressure alarm is over, the events say how long it lasted and how high the pressure went, and the program's screen says *alarms over (pressure reached 7.9 bar)*. The program's log keeps that line.
   - With another alarm still on the screen says *high pressure over, it reached 7.9 bar*, and the other alarm goes on being said (0.10.36).
   - If the program was away as the alarm ended (the tractor network down, the tablet asleep), it is told when the program is back.
   - That highest goes back two seconds before the alarm's pressure went over the maximum. The alarm's pressure is the smoothed one: after the rise of the valves closing it takes up to a second and a half to go over.
 - A new sensor range or divider saved on the page starts the highest pressure again (0.10.36): one read with the old values is not kept beside reads with the new.
+  - If that ends a high pressure alarm (the sensor unticked, another range), the events say *high pressure over after 8 s: the pressure sensor's settings were changed*, and nothing is told about how high it went.
 - Use it to see how close the pressure comes to the limit of the section valves when every section closes: spray at the working pressure and engine speed, close all the sections, read the line.
 
 **Alarms with their numbers** (0.10.31):
@@ -652,7 +654,8 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 - **0.10.36**: from Sourcery's reviews of 0.10.31 and 0.10.34 ([Rate and alarms](#rate-and-alarms)).
   - The highest pressure is read by a timer of the chip, so a module held for a moment does not miss a short rise (it read 3.0 bar for a 60 ms rise to 6.8 in a 300 ms hold). The loop's own reads and the timer's take turns.
   - How high the pressure went is told when its alarm is over with another alarm still on, and it is kept until the program is there to hear it. Two alarms' results waiting: the higher.
-  - A new pressure calibration starts the highest pressure again.
+  - A new pressure calibration starts the highest pressure again. A high pressure alarm it ends says so (it said *it reached 0.0 bar*).
+  - The timer's read waits for a read of the loop's to end (it was dropped: a rise of 40 ms with every read colliding read 3.0 bar for 6.6). The page gets the highest pressure, its time and *sections closed* of one moment.
   - After the module was held for seconds, the next L/ha is the new second's (331 L/ha was shown for a real 480 after the speed halved in a 6 s hold).
   - The flow meter ticked again while spraying: the L/ha starts from that moment (it showed 24 L/ha for a real 240 for two seconds).
   - New pulses per litre saved: the L/ha's litres up to that moment are worked out with the old value too. A moment that began or ended below 1 km/h counts as stopped.

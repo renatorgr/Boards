@@ -43,12 +43,15 @@ static float    areaWas = 0, litresWas = 0;     // the same of the second before
 static float    highPeak = 0;       // the highest pressure while it is over the maximum (the high pressure alarm)
 static uint32_t highSinceMs = 0;    // and when it went over
 static float    peakWas[2];         // the highest pressure of each of the two seconds before
+static bool     highAgain = false;  // the highest started again in the middle of a high pressure alarm (ratePeakForget)
 
-// The pressure calibration changed (zSensors.ino pressureCalibChanged): the high pressure alarm's highest starts again
+// The pressure calibration changed (zSensors.ino pressureCalibChanged): the high pressure alarm's highest starts again.
+// In the middle of an alarm, what the alarm's end tells is only what was read with the new calibration (rateTick).
 void ratePeakForget()
 {
     highPeak = 0;
     peakWas[0] = peakWas[1] = 0;
+    highAgain = (sprayAlarms & ALARM_PRESSURE_HIGH) != 0;
 }
 
 static bool hasPressure() { return cfg.sensors & SENSOR_PRESSURE; }
@@ -190,12 +193,22 @@ void rateTick()
     {
         highPeak = fmaxf(peak, fmaxf(peakWas[0], peakWas[1]));
         highSinceMs = millis();
+        highAgain = false;
     }
     else if (peak > highPeak && (over || (sprayAlarms & ALARM_PRESSURE_HIGH))) highPeak = peak;
     if ((sprayAlarms & ALARM_PRESSURE_HIGH) && !(on & ALARM_PRESSURE_HIGH))
     {
-        pressureReached = fmaxf(pressureReached, highPeak);
-        logEvent("high pressure over after %lu s: it reached %.1f bar", (unsigned long)((millis() - highSinceMs) / 1000), highPeak);
+        const unsigned long s = (millis() - highSinceMs) / 1000;
+        // The pressure sensor's settings were changed while the alarm was on, and nothing read with the new ones is
+        // over the maximum: the change ended the alarm (the sensor unticked, or another range). There is no "it
+        // reached" to tell: the reads of before were forgotten, and those of now are not a high pressure.
+        if (highAgain && highPeak <= cfg.maxBar) logEvent("high pressure over after %lu s: the pressure sensor's settings were changed", s);
+        else
+        {
+            pressureReached = fmaxf(pressureReached, highPeak);
+            logEvent("high pressure over after %lu s: it reached %.1f bar", s, highPeak);
+        }
+        highAgain = false;
     }
     peakWas[1] = peakWas[0];
     peakWas[0] = peak;
