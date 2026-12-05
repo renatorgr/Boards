@@ -30,18 +30,22 @@ static uint16_t raiseTimer = 0, lowerTimer = 0;
 static uint8_t  lastTrigger = 0;
 
 // What relay i (0 = relay 1) does: 0 nothing, 1-64 that section, FN_OTHER + 1-5 lift lower, lift raise,
-// tramline right, tramline left, geo stop
+// tramline right, tramline left, geo stop; FN_RATE_UP and FN_RATE_DOWN for the two relays of the regulating valve
+// (set on the page), whatever the program's pin config says for them
 uint8_t relayFn(uint8_t i)
 {
     if (i >= 24) return 0;
+    if (rcRelay(i)) return i + 1 == cfg.rcUp ? FN_RATE_UP : FN_RATE_DOWN;
     const uint8_t p = cfg.pin[i];
     if (p >= PIN_HYD_LOWER && p <= PIN_GEO_STOP) return FN_OTHER + (p - PIN_HYD_LOWER + 1);
     return p <= 16 ? p : 0;
 }
 
+// The regulating valve's two relays are left alone: only zRateControl.ino drives them
 static void relaysWrite(uint32_t bits)
 {
-    for (uint8_t i = 0; i < NUM_RELAYS; i++) digitalWrite(RELAY_PIN[i], relayLevel((bits >> i) & 1));
+    for (uint8_t i = 0; i < NUM_RELAYS; i++)
+        if (!rcRelay(i)) digitalWrite(RELAY_PIN[i], relayLevel((bits >> i) & 1));
 }
 
 void outputsInit()
@@ -51,6 +55,14 @@ void outputsInit()
         digitalWrite(RELAY_PIN[i], relayLevel(false));
         pinMode(RELAY_PIN[i], OUTPUT);
     }
+#if NUM_VALVE_PINS > 0
+    // the regulating valve's motor driver, if there is one on these pins: both inputs LOW (still) from the start
+    for (uint8_t i = 0; i < NUM_VALVE_PINS; i++)
+    {
+        digitalWrite(VALVE_PIN[i], LOW);
+        pinMode(VALVE_PIN[i], OUTPUT);
+    }
+#endif
 }
 
 // ==== shared "outputs": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)

@@ -147,11 +147,30 @@ struct SprayerRig
     uint32_t closingMs = 0;                 // ...for this long (0: no rise)
     void spike(float toBar, uint32_t ms);   // the pressure sensor reads this for the next ms (a rise, or noise on its wire)
 
+    // A motorised regulating valve on two relays (the sprayer's rate control): one relay on turns it one way, the
+    // other turns it back, both off or both on and it stands still. Its position sets the pump's pressure.
+    bool   regFitted = false;
+    int    regUpRelay = 6, regDownRelay = 7;    // the relays (0 = relay 1) wired to raise and to lower
+    int    regUpPin = -1, regDownPin = -1;      // or (not -1) a motor driver on these two pins: HIGH turns the motor,
+                                                // a pin that is no output is LOW by the driver's own resistor
+    bool   regSwapped = false;              // the motor's two wires the wrong way round
+    float  regPos = 0.5f;                   // 0 (lowest pressure) to 1 (highest)
+    float  regTravelS = 7.0f;               // end to end
+    float  regMinBar = 0.5f, regMaxBar = 6.0f;  // the pressure at 0 and at 1
+    float  pumpPart = 1.0f;                 // of that pressure, what the pump gives (below 1: the tank running empty)
+    uint32_t regMovedMs = 0;                // ms the valve's motor ran, in all
+    uint32_t regMovedClosedMs = 0;          // of those, with every section valve closed
+    uint32_t regBothMs = 0;                 // ms with both relays on
+    uint32_t regLongestMs = 0;              // the longest run without a stop
+    uint32_t regTurns = 0;                  // times it went the other way than the last time
+
     float bar = 0, lpm = 0;
     double pulseAcc = 0;
     float spikeBar = 0;
     uint64_t spikeUntil = 0;
     bool anyOpenWas = false;
+    uint32_t regRunMs = 0;
+    int regLastDir = 0;
     uint32_t noise = 12345;
     std::vector<bool> valveOpen() const;
     void tick();                            // 1 ms

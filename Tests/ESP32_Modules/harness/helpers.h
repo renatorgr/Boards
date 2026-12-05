@@ -128,6 +128,51 @@ inline std::string screenMessages(World& w, uint64_t sinceMs)
     return o;
 }
 
+// A sprayer with a motorised regulating valve for the rate control: a boom of 6 sections on relays 1-6 (18 m, 36
+// nozzles: 240 L/ha at 8 km/h is 57.6 L/min, at 3 bar), the valve's motor on relays 7 (raise) and 8 (lower), 7 s from
+// end to end, 0.5 bar at one end and maxBar at the other. The spraying settings saved; the rate control not set up.
+inline Module& valveSprayer(World& w, Board board, float startBar = 3.0f, float maxBar = 6.0f)
+{
+    Module& m = readyModule(w, board);
+    SprayerRig& rig = w.addRig(m);
+    rig.valves = 6;
+    rig.relayValve[6] = rig.relayValve[7] = -1;
+    rig.regFitted = true;
+    rig.regMaxBar = maxBar;
+    rig.regPos = (startBar - rig.regMinBar) / (rig.regMaxBar - rig.regMinBar);
+    w.aow.toolSections = 6;
+    w.aow.startup(false, { 1, 2, 3, 4, 5, 6 });
+    Http r = m.http(HTTP_POST, "/api/spray", { { "pw", "agopengps" }, { "rate", "240" }, { "nzSp", "0.5" }, { "nzFl", "1.6" },
+                                               { "nzBar", "3" }, { "pLow", "1" }, { "pHigh", "6" }, { "fTol", "20" } });
+    chk::must("spray-settings-saved", r.code == 200, "the page saves the spraying settings", chk::fmt("answer %d %s", r.code, r.body.c_str()));
+    w.run(1000);
+    return m;
+}
+
+// The Rate control card saved on the page: the valve's relays, on or off
+inline Http saveRateControl(Module& m, bool on, int up = 7, int down = 8, int by = 0, int gain = 5)
+{
+    return m.http(HTTP_POST, "/api/rc", { { "pw", "agopengps" }, { "on", on ? "1" : "0" }, { "up", std::to_string(up) }, { "down", std::to_string(down) },
+                                          { "by", std::to_string(by) }, { "band", "3" }, { "gain", std::to_string(gain) }, { "travel", "7" } });
+}
+
+// Spray for ms and see how the rate ends: the L/ha the page shows once a second over the last lastMs. Returns the
+// value furthest from the target in that time (0 when the page showed none).
+inline double worstRate(World& w, Module& m, uint32_t ms, uint32_t lastMs, double target, std::string* seen = nullptr)
+{
+    double worst = 0, off = -1;
+    for (uint32_t t = 0; t < ms; t += 1000)
+    {
+        w.run(1000);
+        const double lha = m.status()["rate"]["lha"].num();
+        if (seen && seen->size() < 300) *seen += chk::fmt("%.0f ", lha);
+        if (t + lastMs < ms) continue;
+        if (lha < 0) { worst = 0; off = 1e9; continue; }
+        if (fabs(lha - target) > off) { off = fabs(lha - target); worst = lha; }
+    }
+    return worst;
+}
+
 // The status JSON stayed valid all along (a NaN or a broken string would break the page)
 inline void statusAlwaysJson(Module& m)
 {

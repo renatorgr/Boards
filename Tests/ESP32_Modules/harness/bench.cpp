@@ -173,6 +173,7 @@ void Module::unload()
     rtcOut();
     dev.wifiEvents.clear();                 // the callbacks are the program's code: gone with it
     dev.idleHook = nullptr;
+    dev.timers.clear();
     loopStuck = core0Stuck = false;
     dlclose(so_);
     fake::cur = before;
@@ -237,6 +238,7 @@ void Module::step()
     fake::cur = &dev;
     dev.tickWifi();
     if (!core0Stuck && dev.idleHook) dev.idleHook();   // core 0 idles between the Wi-Fi's work
+    dev.tickTimers();                       // the chip's timer task: not the loop, so a held loop does not hold it
     if (loopStuck) { fake::cur = before; return; }
     try { loop_(); }
     catch (fake::Restart&)
@@ -386,6 +388,26 @@ void SprayerRig::tick()
     const std::vector<bool> open = valveOpen();
     bool anyOpen = false;
     for (int v = 0; v < valves; v++) anyOpen = anyOpen || open[v];
+    if (regFitted)
+    {
+        const uint32_t r = m->relays();
+        const auto high = [&](int pin) { return m->dev.mode[pin] == OUTPUT && m->dev.level[pin] == HIGH; };
+        const bool driver = regUpPin >= 0 && regDownPin >= 0;
+        const bool up = driver ? high(regUpPin) : (r >> regUpRelay) & 1, down = driver ? high(regDownPin) : (r >> regDownRelay) & 1;
+        if (up && down) regBothMs++;
+        if (up != down)
+        {
+            const int dir = (up ? 1 : -1) * (regSwapped ? -1 : 1);
+            regPos = std::min(1.0f, std::max(0.0f, regPos + dir / (regTravelS * 1000.0f)));
+            regMovedMs++;
+            if (!anyOpen) regMovedClosedMs++;
+            regLongestMs = std::max(regLongestMs, ++regRunMs);
+            if (regLastDir && dir != regLastDir) regTurns++;
+            regLastDir = dir;
+        }
+        else regRunMs = 0;
+        pumpBar = (regMinBar + (regMaxBar - regMinBar) * regPos) * pumpPart;
+    }
     bar = !pumpOn ? 0 : anyOpen || closedBar < 0 ? pumpBar : closedBar;
     float flow = 0;
     for (int v = 0; v < valves; v++)
