@@ -110,7 +110,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | Sourcery: the Machine tab shows the sprayer page's target (0: none), the sprayer implement keeps 121.4 cm ([implement](#choosing-the-set-up)). A wrong install password leaves the one kept; the sprayer's flow meter test and rate control ([Action](#the-github-action)). |
+| 5 Dec 2026 | Sourcery: the Machine tab shows the sprayer's target, the implement keeps 121.4 cm ([implement](#choosing-the-set-up)). A wrong install password; the sprayer's flow test and rate control ([Action](#the-github-action)). **Set up AgOpenWeb** 1.15: turns by the Max Steer Angle ([machines](#renatos-machines)). |
 | 4 Dec 2026 | Check of the pages' password in a web card: not the default, another tab, a late refusal, a lost Save answer, a second card ([Action](#the-github-action)). [Other modules](#choosing-the-set-up): the log follows changes, no-relay as the module. |
 | 3 Dec 2026 | Renato's real numbers ([implement](#choosing-the-set-up)): the seed drill sows 3 m, the sprayer's red nozzles give 1.6 L/min (240 L/ha), a drill GPS's dual F9P 2.44 m apart. **Set up AgOpenWeb** 1.14: drill pivot 1.7 m. |
 | 2 Dec 2026 | Implement GPS: no steering words after Restore defaults; a Keya told after setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)). [Other modules](#choosing-the-set-up). [Update](#with-the-tractor-parked): new build from the restart. |
@@ -234,11 +234,16 @@ The values come in AgOpenWeb's order, so you can type them in from top to bottom
 
 Three tractor buttons, by power:
 
-| Tractor | Wheelbase | Steering angle | Other measures |
+| Tractor | Wheelbase | Max Steer Angle on the button | Other measures |
 |---|---|---|---|
-| Case IH Farmall 115C | 2.3 m | about 45° | 540/65 R34 tyres; the drawbar pin 0.74 m behind the rear axle |
-| Maxxum 135 | 2.7 m | 42° | |
-| Puma 180 CVX | 2.88 m | 33° (from its manual's turning circle) | 2 m track; 650/65 R42 tyres; the pin 0.9 m back; the front quick hitch 1.1 m ahead of the front axle |
+| Case IH Farmall 115C | 2.3 m | about 45° (the wheels' stop, by eye) | 540/65 R34 tyres; the drawbar pin 0.74 m behind the rear axle |
+| Maxxum 135 | 2.7 m | 23°, the Max Steer Angle of its AgOpenWeb profile (its wheels' stop is 42°: not the angle to type) | |
+| Puma 180 CVX | 2.88 m | 33° (the wheels' stop, from its manual's turning circle) | 2 m track; 650/65 R42 tyres; the pin 0.9 m back; the front quick hitch 1.1 m ahead of the front axle |
+
+The angle to type is the lower of two: AgOpenWeb's AutoSteer › Max Steer Angle and the wheels' stop. AgOpenWeb never steers
+past its setting, so a turn worked out from a larger angle cannot be driven: with the Maxxum's 42° the page gave a 4.3 m
+turn, AutoSteer held 23° (a 6.4 m radius) and the tractor ran 2.8 m wide of it, towards the fence (5 Dec 2026). The Farmall's
+and the Puma's buttons have the wheels' stop: type their Max Steer Angle if it is less.
 
 An implement on the drawbar moves to the chosen tractor's pin.
 
