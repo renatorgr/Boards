@@ -152,7 +152,7 @@ The Action `.github/workflows/simulator.yml`:
 
 - runs on every change under `Firmware/`, `Seeder/Seeder_ESP32/` or `Sprayer/Sprayer_ESP32/`
 - opens every tab in a browser as a check (`smoke-test.js`)
-  - on the sprayer page, a flow meter test from Start to *Use this value*: the pulses counted, the result and its warning, the value in the field, the test in the list kept
+  - on the sprayer page, a flow meter test from Start to *Use this value*: the pulses counted, the result (the pulses divided by litres of the check's own) and its warning, the value in the field, the test in the list kept; then the *Sensors* card saved from a page with an older value (not sent, the test's value stays) and with a value typed (sent)
   - in a web card, the module pages' own-network password: the pretend module's is changed first, so a box that offered the default by itself fails; another tab of the same browser must not have it; a refusal that comes after a newer one was typed keeps the newer; a Save whose answer is lost offers none; one typed in another card of the page is offered, also by a box already open (not over one typed in it); a wrong one typed over the kept one in the install box leaves the kept one
 - publishes the result on GitHub Pages when the change reaches `main`
 

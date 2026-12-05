@@ -765,8 +765,9 @@ async function teensy(browser, port, q, name) {
   await pg.click("button[onclick='saveCalib()']"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgCalib", /done/);
   await expectSoon(pg, what, "#log", /saved: pressure sensor \+ flow meter, 450\.0 pulses\/L/);
-  // the flow meter test: Start, the pulses count while it sprays, Stop, the litres typed (a little more than the 450 a litre in
-  // use says), the result with its warning for so few litres, put in use and listed with the tests kept
+  // the flow meter test: Start, the pulses count while it sprays, Stop. The litres typed are a volume of their own (1.5 L,
+  // about what the pretend sprayer puts through meanwhile), not one worked out from the count: every number shown after
+  // must be the pulses counted divided by it. Then the warning for so few litres, the value put in use and the test listed
   await pg.click("#ftStart");
   await expectSoon(pg, what, "#log", /flow meter test started at \d{4}-\d\d-\d\d \d\d:\d\d/);
   await pg.waitForTimeout(3200);
@@ -774,18 +775,44 @@ async function teensy(browser, port, q, name) {
   await pg.click("#ftStop");
   await expectSoon(pg, what, "#log", /flow meter test stopped: \d+ pulses in \d+ s/);
   if (!(await pg.locator("#ftLitres").isVisible())) fail.push(what + ": the flow meter test does not ask for the litres after Stop");
-  await pg.fill("#ftLitres", (+(await pg.locator("#ftPulses").textContent()) / 440).toFixed(2));
-  await expect(pg, what, "#ftResult", /^4[34]\d\.\dpulses per litre$/);
-  await expect(pg, what, "#ftSub", /^-[1-3]\.\d % against the 450\.0 in use · [\d.]+ L\/min on average at [23]\.\d bar$/);
+  const rx = t => new RegExp(t.replace(/[.+()]/g, "\\$&"));
+  const ftP = +(await pg.locator("#ftPulses").textContent()), ftPpl = (ftP / 1.5).toFixed(1), ftCh = (ftP / 1.5 / 450 - 1) * 100;
+  await expect(pg, what, "#log", rx("flow meter test stopped: " + ftP + " pulses in "));   // the count shown is the one the module stopped at
+  await pg.fill("#ftLitres", "1.5");
+  await expect(pg, what, "#ftResult", rx("^" + ftPpl + "pulses per litre$"));
+  await expect(pg, what, "#ftSub", new RegExp(rx("^" + (ftCh >= 0 ? "+" : "") + ftCh.toFixed(1) + " % against the 450.0 in use · ").source + "[\\d.]+ L\\/min on average at [23]\\.\\d bar$"));
   await expect(pg, what, "#ftWarn", /^Under 5 L measured/);
   await pg.locator("#ftLitres").blur();   // the picture of the whole page moves it: a click from inside a field then lands beside the button
   await shot(pg, "sprayer-flow-test");
   await pg.getByRole("button", {name: "Use this value"}).click();
-  await expectSoon(pg, what, "#msgFt", /^done: 4[34]\d\.\d pulses per litre now in use$/);
-  await expectSoon(pg, what, "#ftKept", /^\d{4}-\d\d-\d\d \d\d:\d\d · 4[34]\d\.\d pulses\/L \(used, was 450\.0\) · \d+ pulses, [\d.]+ L in 0:0\d, [\d.]+ L\/min, [23]\.\d bar$/);
-  await expectSoon(pg, what, "#log", /flow meter test: \d+ pulses \/ [\d.]+ L = 4[34]\d\.\d pulses\/L, now in use \(was 450\.0\)/);
-  if (!/^4[34]\d(\.\d)?$/.test(await pg.inputValue("#ppl"))) fail.push(what + ": the pulses per litre field does not show the flow meter test's value");
+  await expectSoon(pg, what, "#msgFt", rx("^done: " + ftPpl + " pulses per litre now in use$"));
+  await expectSoon(pg, what, "#ftKept", new RegExp("^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d · " + rx(ftPpl + " pulses/L (used, was 450.0) · " + ftP + " pulses, 1.5 L in ").source + "0:0\\d, [\\d.]+ L\\/min, [23]\\.\\d bar$"));
+  await expectSoon(pg, what, "#log", rx("flow meter test: " + ftP + " pulses / 1.50 L = " + ftPpl + " pulses/L, now in use (was 450.0)"));
+  if (parseFloat(await pg.inputValue("#ppl")) !== +ftPpl) fail.push(what + ": the pulses per litre field does not show the flow meter test's value");
   if (await pg.locator("#ftStart").isHidden()) fail.push(what + ": Start does not come back after a flow meter test is saved");
+  // a page left open since before the test (450 in its field, as it loaded it) saves the Sensors card: the pulses per litre
+  // does not go with it, so the test's value stays in use and is still told as a test's; the field then shows it
+  const tested = () => pg.evaluate(async () => (await (await fetch("/api/status")).json()).ft.tested);
+  const calibSent = () => pg.evaluate(async () => { const f = window.fetch; let body = null;
+   window.fetch = (u, o) => { if (String(u).indexOf("/api/calib") >= 0) body = String(o.body); return f(u, o); };
+   saveCalib(); for (let i = 0; i < 40 && body === null; i++) await new Promise(r => setTimeout(r, 50));
+   window.fetch = f; return body; });
+  await pg.evaluate(() => { pplLoaded = 450; document.getElementById("ppl").value = "450"; });
+  let calibBody = await calibSent();
+  if (calibBody === null || /(^|&)ppl=/.test(calibBody)) fail.push(what + ": a page with an older pulses per litre sends it when the Sensors card is saved (" + calibBody + ")");
+  await expectSoon(pg, what, "#log", rx("saved: pressure sensor + flow meter, " + ftPpl + " pulses/L"));
+  await expectSoon(pg, what, "#msgCalib", /done/);
+  if (parseFloat(await pg.inputValue("#ppl")) !== +ftPpl || !(await tested())) fail.push(what + ": the Sensors card saved from a page with an older value undoes the flow meter test's value");
+  // changed elsewhere and not edited here, the field follows the module within a status or two
+  await pg.evaluate(() => { pplLoaded = 450; document.getElementById("ppl").value = "450"; });
+  try { await pg.waitForFunction(v => parseFloat(document.getElementById("ppl").value) === v, +ftPpl, {timeout: 4000}); }
+  catch (e) { fail.push(what + ": the pulses per litre field does not follow a value changed elsewhere"); }
+  // typed here, it goes: no longer a test's value
+  await pg.fill("#ppl", "431");
+  calibBody = await calibSent();
+  if (!/(^|&)ppl=431(&|$)/.test(calibBody || "")) fail.push(what + ": a pulses per litre typed in the Sensors card is not sent (" + calibBody + ")");
+  await expectSoon(pg, what, "#log", /saved: pressure sensor \+ flow meter, 431\.0 pulses\/L/);
+  if (await tested()) fail.push(what + ": a pulses per litre typed by hand is still told as a flow meter test's");
   await pg.fill("#rate", "400");
   await pg.click("button[onclick='saveSpray()']"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgSpray", /done/);
