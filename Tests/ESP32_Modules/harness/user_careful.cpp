@@ -285,7 +285,7 @@ SCENARIO(User::Careful, "sprayer-flow-noise", "sprays while the flow wire picks 
     statusAlwaysJson(m);
 }
 
-// 0.10.30 (Sourcery's review): the pulses per litre saved on the page while water flows. The pulses that came before
+// 0.10.32 (Sourcery's review of 0.10.30): the pulses per litre saved on the page while water flows. The pulses that came before
 // the save are litres at the value they came under.
 SCENARIO(User::Careful, "sprayer-calibration-while-spraying", "saves new pulses per litre on the page three times while spraying", sprayerBoards())
 {

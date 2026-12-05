@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.31, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.32, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28-29**: password refusals, *power dip or crash* ([Why the module started](#why-the-module-started)). **0.10.30**: L/ha steady, flow wire noise left out. **0.10.31**: highest pressure, alarms with numbers ([Rate and alarms](#rate-and-alarms)). |
+| 5 Dec 2026 | **0.10.28-29**: password refusals, *power dip or crash* ([Why the module started](#why-the-module-started)). **0.10.30**: L/ha steady, flow noise left out. **0.10.31**: highest pressure, alarm numbers. **0.10.32**: litres and area of the same moments ([Rate and alarms](#rate-and-alarms)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -66,7 +66,7 @@ The module works out:
 
 The target rate, nozzles, pressure limits and flow tolerance are set on the module's page (*Settings*). The section widths stay in AgOpenWeb.
 
-**How the L/ha is worked out** (0.10.30):
+**How the L/ha is worked out** (0.10.30, 0.10.32):
 
 - It is the litres through the flow meter over the area the open sections covered in the same moments.
 - Both are added up 20 times a second: the area with the width that was open and the speed of that moment, the litres from the pulses that came in it.
@@ -626,6 +626,11 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.32**: from Sourcery's review of 0.10.30 ([Rate and alarms](#rate-and-alarms)).
+  - The litres are those of the same moments as the area. Litres that came while the tractor was nearly stopped, or while the module was busy, went on the area of the other moments (282 L/ha shown for a real 240).
+  - The time the module was busy has the width the relays had then, not the one set when it is back; and the flow is right after any wait, also one over 5 s.
+  - New pulses per litre saved on the page: the pulses that came before count with the old value, and the noise gap follows at once.
+  - Tested in `Tests/ESP32_Modules`: more cases in *sprayer-rate-steady*, the noise pulses of *sprayer-flow-noise* 300 µs apart (and 600 µs: counted), scenario *sprayer-calibration-while-spraying*.
 - **0.10.31**: from the field reports of 4 Dec 2026 ([Rate and alarms](#rate-and-alarms)).
   - The pressure with the sections closed read 7.0-7.6 bar, on section valves made for 8 bar. That is the smoothed pressure; the page now keeps the highest read as well.
   - *Flow too low* came on 72 times in the afternoon and nothing said by how much. The alarms now carry the flow and the flow expected.
@@ -636,11 +641,6 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - A loop that came late (the page being sent over a weak Wi-Fi) read too much flow for that second: the flow is now the litres over the time really passed.
   - 44 pulses came on the flow wire within 1-2 ms as the module restarted: such bursts are left out and counted as noise.
   - Tested in `Tests/ESP32_Modules` (scenarios *sprayer-rate-steady* and *sprayer-flow-noise*; both fail on 0.10.29).
-  - From Sourcery's review of it, before it was merged:
-    - The litres are those of the same moments as the area. Litres that came while the tractor was nearly stopped, or while the module was busy, went on the area of the other moments.
-    - The time the module was busy has the width the relays had then, not the one set when it is back; and the flow is right after any wait, also one over 5 s.
-    - New pulses per litre saved on the page: the pulses that came before count with the old value, and the noise gap follows at once.
-    - Scenario *sprayer-calibration-while-spraying*, and the noise pulses of *sprayer-flow-noise* now come 300 µs apart (and 600 µs: counted).
 - **0.10.29**: from Sourcery's review of 0.10.27 ([Why the module started](#why-the-module-started)).
   - A stuck restart (code 9) with no new crash record and no restart asked for said *power dip* also when a crash record was kept. A crash just like the one before (the same task, place and calls) writes the same record, which does not read as new, so it now says *power dip or crash (restart stuck)*; with no crash record at all it is still *power dip*.
   - A restart asked for by the program before an update (0.10.20-0.10.26, the record's older layout) that got stuck said *power dip*: the step *a restart* is read from that layout too, so it says *restart asked (then stuck)*.
