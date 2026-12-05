@@ -446,7 +446,7 @@ async function refresh(){
       :'AgOpenWeb sends the section widths when it starts and when a tool profile is saved or loaded. With the module on the network: in AgOpenWeb, save the tool profile (or restart AgOpenWeb). Until then there is no L/ha.';
     $('volts').textContent=d.spr.volts.toFixed(2)+' V';
     $('lpm').textContent=f1(d.spr.lpm)+' L/min';
-    $('pulses').textContent=d.spr.pulses;
+    $('pulses').textContent=d.spr.pulses+(d.spr.noise?' (and '+d.spr.noise+' noise left out)':'');
     $('total').innerHTML=f1(d.spr.total)+' L';
     $('master').innerHTML=d.spr.master?'<span class="ok">on</span>':'<span class="bad">off</span>';
     // Module tab

@@ -89,6 +89,123 @@ SCENARIO(User::Careful, "careful-sprayer", "sets up the sprayer module right and
 // The litres applied survive every kind of restart, and the module says why it started: the counter used to live in RAM
 // only, and on 22 Nov 2026 it went back to 0 in the middle of a job with nothing restarted by hand (the module had
 // restarted by itself, a voltage drop suspected).
+// 0.10.30: on 4 Dec 2026 the L/ha jumped for a second or two after each section change. It was the flow of the last
+// second over the width open at its end: half the boom closed, the litres of the whole boom over half the width. The
+// pump here holds 3 bar whatever is open, so each nozzle gives the same and the real rate stays 240 L/ha: any jump is
+// the module's sum. The same when the loop comes late (a page being sent): a second taken as 1000 ms when it was longer.
+SCENARIO(User::Careful, "sprayer-rate-steady", "sprays and opens and closes sections at odd moments, and the page holds the module's loop for a moment: the L/ha stays the real one",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 5000);
+
+    // the L/ha the page shows, every 250 ms; each value must be within 10 % of the real 240
+    int seen = 0, off = 0;
+    std::string firstOff, all;
+    auto watch = [&](uint64_t sections, uint32_t ms, const char* what) {
+        w.aow.sections = sections;
+        for (uint32_t t = 0; t < ms; t += 250)
+        {
+            w.run(250);
+            const double lha = m.status()["rate"]["lha"].num();
+            if (lha < 0) continue;
+            seen++;
+            if (fabs(lha - 240) > 24)
+            {
+                if (!off) firstOff = fmt("%.0f L/ha %u ms after %s", lha, t + 250, what);
+                off++;
+            }
+            if (all.size() < 400) all += fmt("%.0f ", lha);
+        }
+    };
+    watch(0x0F, 3300, "closing sections 5-8");
+    watch(0xFF, 3700, "opening them again");
+    watch(0x03, 3450, "closing sections 3-8");
+    watch(0x01, 2900, "closing section 2");
+    watch(0xFF, 4100, "opening every section");
+    watch(0x00, 1300, "closing every section");
+    watch(0xFF, 3200, "opening every section after all were closed");
+    must("rate-steady-sections", seen >= 60 && off == 0, "the L/ha stays within 10 % of the real 240 L/ha through section changes",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
+
+    // the page holds the loop for 300 ms, then for 700 ms (a big answer on a weak Wi-Fi): the second that took longer
+    seen = off = 0;
+    all.clear();
+    for (uint32_t hold : { 300u, 700u })
+    {
+        w.run(430);
+        m.loopStuck = true;
+        w.run(hold);
+        m.loopStuck = false;
+        watch(0xFF, 3000, hold == 300 ? "a 300 ms hold" : "a 700 ms hold");
+    }
+    const double lpm = m.status()["spr"]["lpm"].num();
+    must("rate-steady-late-loop", seen >= 15 && off == 0, "the L/ha stays within 10 % when the loop comes late",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
+    must("flow-steady-late-loop", fabs(lpm - 76.8) < 4, "the flow is the real 76.8 L/min after the loop came late", fmt("%.2f L/min", lpm));
+    statusAlwaysJson(m);
+}
+
+// 0.10.30: on 4 Dec 2026, 44 edges came on the flow wire within a ms or two as the module stopped: noise, not water
+// (a coil switching, the supply dipping). Each edge counted as a pulse: litres, flow, and with the sections closed the
+// alarm "flow with the sections off". Bursts like that, once a second, while spraying and with every section closed.
+SCENARIO(User::Careful, "sprayer-flow-noise", "sprays while the flow wire picks up bursts of noise once a second (coils switching), then closes every section with the noise going on",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 5000);
+    auto burst = [&]() {
+        fake::Device* was = fake::cur;
+        fake::cur = &m.dev;
+        for (int i = 0; i < 44; i++) m.dev.isr[35]();       // 44 edges in the same ms
+        fake::cur = was;
+    };
+
+    const double before = m.status()["spr"]["total"].num();
+    const uint64_t from = w.now();
+    double worstLpm = 0, worstLha = 0;
+    for (int s = 0; s < 20; s++)
+    {
+        w.run(370);
+        burst();
+        w.run(630);
+        Json st = m.status();
+        worstLpm = std::max(worstLpm, fabs(st["spr"]["lpm"].num() - 76.8));
+        if (st["rate"]["lha"].num() >= 0) worstLha = std::max(worstLha, fabs(st["rate"]["lha"].num() - 240));
+    }
+    const double litres = m.status()["spr"]["total"].num() - before;
+    must("noise-no-litres", fabs(litres - 25.6) < 0.8, "the litres applied are the real ones (25.6 L in 20 s), not the noise's",
+         fmt("%.1f L counted", litres));
+    must("noise-no-flow", worstLpm < 3.9, "the flow stays within 5 % of the real 76.8 L/min", fmt("off by %.1f L/min at worst", worstLpm));
+    must("noise-no-rate", worstLha < 24, "the L/ha stays within 10 % of the real 240", fmt("off by %.0f L/ha at worst", worstLha));
+
+    // every section closed, the noise goes on: no "flow with the sections off"
+    w.aow.sections = 0;
+    w.run(4000);
+    const uint64_t closedFrom = w.now();
+    bool alarm = false;
+    for (int s = 0; s < 15; s++)
+    {
+        w.run(370);
+        burst();
+        w.run(630);
+        if ((int)m.status()["rate"]["alarms"].num() & 16) alarm = true;
+    }
+    must("noise-no-alarm", !alarm && !contains(screenMessages(w, closedFrom), "flow with the sections off"),
+         "noise on the wire with every section closed is not \"flow with the sections off\"", screenMessages(w, closedFrom));
+    Json st = m.status();
+    must("noise-told", st["spr"]["noise"].num() >= 34 * 30 && contains(pageLog(m), "noise pulses left out"),
+         "the page and the events say how many noise pulses were left out",
+         fmt("%g left out; events: %s", st["spr"]["noise"].num(), pageLog(m).c_str()));
+    note("noise", fmt("%g edges left out as noise in 35 bursts", st["spr"]["noise"].num()));
+    (void)from;
+    statusAlwaysJson(m);
+}
+
 SCENARIO(User::Careful, "sprayer-litres-kept", "sprays; the module restarts by itself (voltage drop), the power is cut mid-job, then a new tank",
          sprayerBoards())
 {
