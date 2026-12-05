@@ -18,7 +18,8 @@
 // A module silent for PEER_GONE_MS is forgotten. While another module is heard, this one says, on its page, in its
 // log (on a change) and on the program's screen (PGN 221: on a change, when the program comes back, then every
 // PEER_REPEAT_S; the end of a warning the screen was shown, when the program is there to hear it, also after it was
-// away; what to do comes before the names, as the screen's message is cut at 60 characters):
+// away; what to do comes before the names, as the screen's message is cut at 60 characters; the screen shows one
+// message at a time, so a warning still in force goes again once the other message sent with it has been seen):
 //   - another module has its IP: the page, and AgOpenWeb's web card, reach only one of the two at that address;
 //   - (seed drill) another seed drill module's relays follow some of its sections too: those rows on both modules
 //     sow together, and some other sections are left with no relay (noRelaySections() counts the others' sections).
@@ -214,31 +215,43 @@ void peersTick()
         else logEvent("no section on two modules now");
     }
     if (!linkOk) return;
-    if (same.length() && (ipChanged || back || now - ipToldMs >= PEER_REPEAT_S * 1000UL))
+    // The screen shows one message at a time, each in place of the one before (PGN 221): a warning still in force is
+    // sent again once the other message sent with it has been seen (its seconds), not at its next repeat (Sourcery on
+    // Boards #216: "IP .123 is its own again" hid "sections 1-8 also on ..." for up to a minute).
+    const uint32_t repeatMs = PEER_REPEAT_S * 1000UL;
+    uint32_t sentMs = 0;                                                 // on the screen for that long from now, if sent
+    if (same.length() && (ipChanged || back || now - ipToldMs >= repeatMs))
     {
         snprintf(text, sizeof(text), "%s: same IP .%u, change one: %s", SCREEN_NAME, (unsigned)ip[3], same.c_str());
         sendHardwareMessage(text, 10, true);
         ipToldMs = now;
         ipShown = true;
+        sentMs = 10000;
     }
     else if (!same.length() && ipShown)
     {
         snprintf(text, sizeof(text), "%s: IP .%u is its own again", SCREEN_NAME, (unsigned)ip[3]);
         sendHardwareMessage(text, 3, false);
         ipShown = false;
+        sentMs = 3000;
     }
-    if (twice && (twiceChanged || back || now - twiceToldMs >= PEER_REPEAT_S * 1000UL))
+    if (twice && (sentMs || twiceChanged || back || now - twiceToldMs >= repeatMs))
     {
-        snprintf(text, sizeof(text), "%s: see Settings, %s %s also on %s", SCREEN_NAME, one ? "section" : "sections", list, with.c_str());
-        sendHardwareMessage(text, 10, true);
-        twiceToldMs = now;
-        twiceShown = true;
+        if (sentMs) twiceToldMs = now - repeatMs + sentMs;               // after the IP message: due once it has been seen
+        else
+        {
+            snprintf(text, sizeof(text), "%s: see Settings, %s %s also on %s", SCREEN_NAME, one ? "section" : "sections", list, with.c_str());
+            sendHardwareMessage(text, 10, true);
+            twiceToldMs = now;
+            twiceShown = true;
+        }
     }
     else if (!twice && twiceShown)
     {
         snprintf(text, sizeof(text), "%s: no section on two modules now", SCREEN_NAME);
         sendHardwareMessage(text, 3, false);
         twiceShown = false;
+        if (same.length()) ipToldMs = now - repeatMs + 3000UL;           // the IP warning goes again once this has been seen
     }
 }
 
