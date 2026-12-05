@@ -174,6 +174,49 @@ SCENARIO(User::Careful, "sprayer-rate-steady", "sprays and opens and closes sect
          off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
     must("flow-steady-long-hold", fabs(lpmLong - 76.8) < 4, "the flow is the real 76.8 L/min after the loop was held for 6 s", fmt("%.2f L/min", lpmLong));
 
+    // 0.10.36: the tractor slows from 8 to 4 km/h as the loop is held for 6 s. A second and a half after it is back
+    // the rate is that of the new speed (480 L/ha), not mostly that of the 6 s it was held.
+    w.run(3000);
+    m.loopStuck = true;
+    w.aow.kmh = 4.0f;
+    w.run(6000);
+    m.loopStuck = false;
+    w.run(1500);
+    const double lhaAfterHold = m.status()["rate"]["lha"].num();
+    must("rate-after-hold-is-new", fabs(lhaAfterHold - 480) <= 48, "after a 6 s hold in which the speed halved, the next rate is the new one (480 L/ha)",
+         fmt("%.0f L/ha", lhaAfterHold));
+    w.aow.kmh = 8.0f;
+    w.run(4000);
+
+    // 0.10.36: the flow meter unticked on the page for a few seconds and ticked again while spraying: the first
+    // rates shown after are the real one, not litres of a moment over the area of two seconds
+    auto sensors = [&](const char* which) {
+        return m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", which }, { "ppl", "450" }, { "pmax", "10" }, { "pdiv", "0.5" } }).code;
+    };
+    const int unticked = sensors("1");
+    w.run(3300);
+    const double lhaNoMeter = m.status()["rate"]["lha"].num();
+    const int ticked = sensors("3");
+    seen = off = 0;
+    all.clear();
+    watch(0xFF, 4000, "the flow meter ticked again");
+    must("rate-after-meter-ticked", unticked == 200 && ticked == 200 && lhaNoMeter < 0 && seen >= 8 && off == 0,
+         "no L/ha without the flow meter, and every L/ha shown after it is ticked again is within 10 % of the real 240",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("answers %d %d, %.0f without it, %d values: %s", unticked, ticked, lhaNoMeter, seen, all.c_str()));
+
+    // unticked and ticked again within the same second (two saves one after the other): what was measured before is
+    // litres and area of the same moments, so the L/ha with it is still the real one
+    w.run(3000);
+    const int offQuick = sensors("1");
+    w.run(150);
+    const int onQuick = sensors("3");
+    seen = off = 0;
+    all.clear();
+    watch(0xFF, 4000, "the flow meter unticked and ticked in one second");
+    must("rate-after-meter-ticked-quickly", offQuick == 200 && onQuick == 200 && seen >= 8 && off == 0,
+         "the flow meter unticked and ticked again within a second: every L/ha shown after is within 10 % of the real 240",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("answers %d %d, %d values: %s", offQuick, onQuick, seen, all.c_str()));
+
     // the tractor nearly stops for 400 ms at odd moments (0.5 km/h: no rate there) while the pump keeps spraying:
     // the litres of those moments are not put on the area of the others
     seen = off = 0;
@@ -375,6 +418,143 @@ SCENARIO(User::Careful, "sprayer-pressure-peak", "sprays, closes every section (
     st = m.status();
     must("peak-short-rise-seen", fabs(st["spr"]["peak"].num() - 6.5) < 0.15, "a rise of 40 ms to 6.5 bar is the highest pressure",
          fmt("%.2f bar", st["spr"]["peak"].num()));
+
+    // 0.10.36: the loop held for 300 ms (a page being sent over a weak Wi-Fi) with a rise of 60 ms in the middle of
+    // it. The pressure is read by a timer of the chip, so the rise is not missed.
+    m.http(HTTP_POST, "/api/peak", { { "pw", "agopengps" } });
+    w.run(1500);
+    m.loopStuck = true;
+    w.run(100);
+    rig.spike(6.8f, 60);
+    w.run(200);
+    m.loopStuck = false;
+    w.run(1500);
+    st = m.status();
+    must("peak-seen-loop-held", fabs(st["spr"]["peak"].num() - 6.8) < 0.15, "a rise of 60 ms to 6.8 bar while the loop is held for 300 ms is the highest pressure",
+         fmt("%.2f bar", st["spr"]["peak"].num()));
+
+    // the timer's reads find the loop in the middle of a read of its own (the lock between the two taken), all
+    // through a rise of 40 ms: they wait the moment it takes, and the rise is not missed
+    m.http(HTTP_POST, "/api/peak", { { "pw", "agopengps" } });
+    w.run(1500);
+    m.dev.lockBusy = true;
+    rig.spike(6.6f, 40);
+    w.run(200);
+    m.dev.lockBusy = false;
+    w.run(1500);
+    st = m.status();
+    must("peak-seen-reads-colliding", fabs(st["spr"]["peak"].num() - 6.6) < 0.15, "a rise of 40 ms to 6.6 bar is the highest pressure, also when each of the timer's reads finds the loop reading",
+         fmt("%.2f bar", st["spr"]["peak"].num()));
+
+    // with no timer from the chip the loop reads it, as before
+    m.dev.timersFail = true;
+    m.powerOff();
+    w.run(1000);
+    m.powerOn();
+    w.run(8000);
+    m.http(HTTP_POST, "/api/peak", { { "pw", "agopengps" } });      // the 7.2 bar of the sections closed while it started
+    w.run(1500);
+    rig.spike(6.5f, 40);
+    w.run(2000);
+    st = m.status();
+    must("peak-without-timer", fabs(st["spr"]["peak"].num() - 6.5) < 0.15, "without a timer from the chip the loop still reads the highest pressure",
+         fmt("%.2f bar", st["spr"]["peak"].num()));
+    m.dev.timersFail = false;
+    m.powerOff();
+    w.run(1000);
+    m.powerOn();
+    w.run(8000);
+
+    // another sensor range saved (16 bar where it was 10): the 3 bar now read as 4.8, and no highest pressure of the
+    // old range is kept beside them
+    rig.spike(6.8f, 60);
+    w.run(2000);
+    r = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "3" }, { "ppl", "450" }, { "pmax", "16" }, { "pdiv", "0.5" } });
+    w.run(2000);
+    st = m.status();
+    must("peak-new-calibration", r.code == 200 && fabs(st["spr"]["bar"].num() - 4.8) < 0.2 && fabs(st["spr"]["peak"].num() - 4.8) < 0.2,
+         "a new sensor range starts the highest pressure again: 4.8 bar as the pressure now reads, not the 6.8 of the old range",
+         fmt("answer %d, pressure %.2f bar, highest %.2f bar", r.code, st["spr"]["bar"].num(), st["spr"]["peak"].num()));
+    statusAlwaysJson(m);
+}
+
+// 0.10.36 (Sourcery's review of 0.10.31): how high the pressure went is told when its alarm is over, also while another
+// alarm is still on, and it is kept until the program can hear it.
+SCENARIO(User::Careful, "sprayer-pressure-result-told", "has a high pressure alarm end while another alarm is still on, and another end while the tractor network is down",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 5000);
+    // "it reached 7.5 bar" in a text: the number, or -1
+    auto reachedBar = [](const std::string& text) {
+        const size_t at = text.rfind("reached ");
+        double bar = -1;
+        if (at == std::string::npos || sscanf(text.c_str() + at + 8, "%lf", &bar) != 1) return -1.0;
+        return bar;
+    };
+
+    // nozzles that give less than the chart and the pressure at 7.5 bar: two alarms; the pressure comes down, the flow
+    // alarm stays
+    rig.nozzleLpm = 1.0f;
+    rig.pumpBar = 7.5f;
+    w.run(9000);
+    Json st = m.status();
+    const int both = (int)st["rate"]["alarms"].num();
+    uint64_t from = w.now();
+    rig.pumpBar = 3.0f;
+    w.run(14000);
+    std::string screen = screenMessages(w, from);
+    st = m.status();
+    must("result-with-another-alarm-on", (both & 2) && (both & 4) && ((int)st["rate"]["alarms"].num() & 4) && contains(screen, "high pressure over, it reached")
+         && fabs(reachedBar(screen.substr(0, screen.find("high pressure over") + 60)) - 7.5) < 0.15,
+         "with flow too low still on, AgOpenWeb's screen says the high pressure is over and that it reached 7.5 bar",
+         fmt("alarms %d then %d; screen: %s", both, (int)st["rate"]["alarms"].num(), screen.empty() ? "(nothing)" : screen.c_str()));
+    const size_t overAt = screen.find("high pressure over");
+    must("other-alarm-still-said", overAt != std::string::npos && contains(screen.substr(overAt), "flow too low"), "and goes on saying flow too low after it",
+         screen.empty() ? "(nothing)" : screen);
+
+    // all well again; then high pressure, and the tractor network goes down before it is over
+    rig.nozzleLpm = 1.6f;
+    w.run(9000);
+    rig.pumpBar = 7.5f;
+    w.run(9000);
+    const bool on = ((int)m.status()["rate"]["alarms"].num() & 2) != 0;
+    fake::net.wifiOn = false;
+    w.run(3000);
+    rig.pumpBar = 3.0f;
+    w.run(9000);
+    const bool over = ((int)m.status()["rate"]["alarms"].num() & 2) == 0;
+    from = w.now();
+    fake::net.wifiOn = true;
+    w.run(12000);
+    screen = screenMessages(w, from);
+    must("result-kept-while-network-down", on && over && fabs(reachedBar(screen) - 7.5) < 0.15,
+         "a high pressure alarm that ended with the tractor network down is told when the network is back: it reached 7.5 bar",
+         fmt("alarm on %d, over %d; screen after the network came back: %s", on, over, screen.empty() ? "(nothing)" : screen.c_str()));
+    w.run(15000);
+    const std::string later = screenMessages(w, from + 12000);
+    must("result-told-once", !contains(later, "reached"), "and it is told once", later.empty() ? "(nothing)" : later);
+
+    // a high pressure alarm on, and the pressure sensor unticked on the page: the alarm is over because of that, and
+    // nothing says the pressure "reached 0.0 bar"
+    rig.pumpBar = 7.5f;
+    w.run(9000);
+    const bool onAgain = ((int)m.status()["rate"]["alarms"].num() & 2) != 0;
+    from = w.now();
+    const int saved = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "2" }, { "ppl", "450" }, { "pmax", "10" }, { "pdiv", "0.5" } }).code;
+    w.run(12000);
+    screen = screenMessages(w, from);
+    const std::string events = pageLog(m);
+    const size_t savedAt = events.rfind("high pressure over");
+    const std::string lastOver = savedAt == std::string::npos ? "" : events.substr(savedAt, 90);
+    must("alarm-ended-by-settings", onAgain && saved == 200 && !((int)m.status()["rate"]["alarms"].num() & 2) && contains(lastOver, "settings were changed")
+         && !contains(lastOver, "reached") && !contains(screen, "reached"),
+         "a high pressure alarm ended by unticking the pressure sensor says the settings were changed, not that it reached 0.0 bar",
+         fmt("alarm on %d, save %d; events: %s; screen: %s", onAgain, saved, lastOver.empty() ? "(no line)" : lastOver.c_str(), screen.empty() ? "(nothing)" : screen.c_str()));
+    rig.pumpBar = 3.0f;
     statusAlwaysJson(m);
 }
 

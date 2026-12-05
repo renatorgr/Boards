@@ -31,6 +31,7 @@
 #define MIN_KMH_FOR_RATE    1.0f    // below this the tractor counts as stopped: no L/ha
 #define NO_FLOW_LPM         0.5f    // less than this counts as no flow (the flow meter's noise)
 #define RATE_MIN_OPEN_MS    250     // no L/ha for a second with a section open for less than this: too few litres to tell
+#define RATE_KEEP_MS        2000    // a second that holds more than this much open time is not kept as "the second before"
 
 static uint8_t  alarmHeld[5];       // seconds in a row per alarm bit
 static uint64_t lastOpen = ~(uint64_t)0;
@@ -42,6 +43,16 @@ static float    areaWas = 0, litresWas = 0;     // the same of the second before
 static float    highPeak = 0;       // the highest pressure while it is over the maximum (the high pressure alarm)
 static uint32_t highSinceMs = 0;    // and when it went over
 static float    peakWas[2];         // the highest pressure of each of the two seconds before
+static bool     highAgain = false;  // the highest started again in the middle of a high pressure alarm (ratePeakForget)
+
+// The pressure calibration changed (zSensors.ino pressureCalibChanged): the high pressure alarm's highest starts again.
+// In the middle of an alarm, what the alarm's end tells is only what was read with the new calibration (rateTick).
+void ratePeakForget()
+{
+    highPeak = 0;
+    peakWas[0] = peakWas[1] = 0;
+    highAgain = (sprayAlarms & ALARM_PRESSURE_HIGH) != 0;
+}
 
 static bool hasPressure() { return cfg.sensors & SENSOR_PRESSURE; }
 static bool hasFlow()     { return cfg.sensors & SENSOR_FLOW; }
@@ -67,7 +78,9 @@ static float openWidth(uint16_t* nozzles)
 // had the sections as they were set then, and the speed between the one the program sent then and the one it sends
 // now; so a call that comes late (a page being sent) still gives that time its own width and speed, and its own
 // litres. Time below MIN_KMH_FOR_RATE (stopped) or with every section closed counts neither area nor litres: the L/ha
-// is the litres over the area of the same moments.
+// is the litres over the area of the same moments. A time that began or ended below MIN_KMH_FOR_RATE counts as
+// stopped, whole: how much of it was above is not known. Without a flow meter nothing is added up, so a flow meter
+// ticked on the page while spraying starts from that moment, not with area that had no litres.
 void rateArea()
 {
     static uint32_t lastMs = 0, lastPulses = 0;
@@ -77,14 +90,14 @@ void rateArea()
     lastMs = now;
     lastPulses = pulses;
     const float kmhNow = linkOk ? gpsKmh : 0, widthNow = openWidth(nullptr);
-    const float kmh = (kmhWas + kmhNow) / 2, width = widthWas;
+    const float kmh = (kmhWas + kmhNow) / 2, slowest = fminf(kmhWas, kmhNow), width = widthWas;
     kmhWas = kmhNow;
     widthWas = widthNow;
     const bool first = !started;
     started = true;
-    if (first || kmh < MIN_KMH_FOR_RATE || width <= 0) return;
+    if (first || !hasFlow() || slowest < MIN_KMH_FOR_RATE || width <= 0) return;
     areaNow += kmh / 3.6f * (ms / 1000.0f) * width;
-    if (hasFlow()) litresNow += came / cfg.pulsesPerLitre;
+    litresNow += came / cfg.pulsesPerLitre;
     openMsNow += ms;
 }
 
@@ -105,6 +118,10 @@ void rateTick()
     const float area = areaS + areaWas, litres = litresS + litresWas;
     areaWas = areaS;
     litresWas = litresS;
+    // A "second" that holds much more than a second (the loop was held for a while) is used now, with the second
+    // before it, and not kept: as the second before of the next rate it would outweigh the new second, and the rate
+    // would go on showing the time the module was held.
+    if (openMs > RATE_KEEP_MS) areaWas = litresWas = 0;
 
     const float p = hasPressure() ? pressureBar : 0;
     const bool chart = cfg.nozzleFlow > 0 && cfg.nozzleBar > 0;
@@ -165,20 +182,33 @@ void rateTick()
     }
 
     // The high pressure alarm: the highest read from the second the pressure went over the maximum, with the two
-    // seconds before (the smoothed pressure goes over the maximum a moment after the rise of the valves closing).
-    // Once the alarm is over the events say it, and the program is told with the next "alarms over" (zPgn.ino).
+    // seconds before. The pressure the alarm goes by is smoothed (readSensors: a twentieth of the way 20 times a
+    // second, so 95 % of a rise after 1.5 s): after the rise of the valves closing it goes over the maximum up to a
+    // second and a half later, and this runs once a second. A shorter look back would leave that rise out.
+    // Once the alarm is over the events say it, and the program is told (zPgn.ino sendAlarmMessage). One not told yet
+    // (the program away) is kept, and the higher of the two stays if another alarm ends meanwhile.
     const float peak = pressurePeakTake();
     const uint8_t over = alarmHeld[1];                      // seconds over the maximum (bit 1: ALARM_PRESSURE_HIGH)
     if (over == 1)
     {
         highPeak = fmaxf(peak, fmaxf(peakWas[0], peakWas[1]));
         highSinceMs = millis();
+        highAgain = false;
     }
     else if (peak > highPeak && (over || (sprayAlarms & ALARM_PRESSURE_HIGH))) highPeak = peak;
     if ((sprayAlarms & ALARM_PRESSURE_HIGH) && !(on & ALARM_PRESSURE_HIGH))
     {
-        pressureReached = highPeak;
-        logEvent("high pressure over after %lu s: it reached %.1f bar", (unsigned long)((millis() - highSinceMs) / 1000), highPeak);
+        const unsigned long s = (millis() - highSinceMs) / 1000;
+        // The pressure sensor's settings were changed while the alarm was on, and nothing read with the new ones is
+        // over the maximum: the change ended the alarm (the sensor unticked, or another range). There is no "it
+        // reached" to tell: the reads of before were forgotten, and those of now are not a high pressure.
+        if (highAgain && highPeak <= cfg.maxBar) logEvent("high pressure over after %lu s: the pressure sensor's settings were changed", s);
+        else
+        {
+            pressureReached = fmaxf(pressureReached, highPeak);
+            logEvent("high pressure over after %lu s: it reached %.1f bar", s, highPeak);
+        }
+        highAgain = false;
     }
     peakWas[1] = peakWas[0];
     peakWas[0] = peak;

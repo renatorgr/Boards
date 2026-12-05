@@ -66,10 +66,11 @@
 #include "esp_app_desc.h"         // this program's fingerprint, to tell its crash record from an earlier program's
 #include "esp_freertos_hooks.h"   // core 0's idle time (core0Idle)
 #include "esp_rom_sys.h"           // the chip's own reset code (startRead): which watchdog, at which moment
+#include "esp_timer.h"             // the pressure read for its highest value, whatever the loop is doing (zSensors.ino)
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.35"
+#define FW_VERSION          "0.10.36"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -123,6 +124,7 @@ const uint8_t RELAY_PIN[] = { 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 
 #define FLOW_MIN_GAP_US     500     // an edge on the flow wire this soon after the one before is noise, not water...
 #define FLOW_MAX_LPM        150     // ...or sooner, for a meter whose pulses come closer than that at this flow (zSensors.ino flowGap)
 #define PEAK_EVERY_MS       5       // the pressure is read this often for its highest value (zSensors.ino pressurePeakTick)
+#define PEAK_LOCK_WAIT_MS   2       // that read waits this long at most for a read of the loop's to end, then is left out
 
 // ---------------------------------------------------------------- settings you may want to change
 #define USE_MASTER_SWITCH   0       // 1 = MASTER_PIN reads the master switch. 0 = the switch cuts the valves' 12 V in the wiring
@@ -328,6 +330,9 @@ void noRelayTick();
 void invertTick();
 void sensorsTick();
 void pressurePeakTick();
+void pressureCalibChanged();
+void pressurePeakRead(float* bar, uint32_t* atMs, bool* open);
+void ratePeakForget();
 float pressurePeakTake();
 void pressurePeakForget();
 uint64_t noRelaySections();

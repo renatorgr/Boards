@@ -286,8 +286,13 @@ static void apiStatus()
     j += ",\"unplugged\":" + String(pressureUnplugged ? "true" : "false");
     j += ",\"noise\":" + String(flowNoiseTotal);        // edges on the flow wire left out as noise (zSensors.ino)
     // the highest pressure read (pressurePeakTick), how long ago, and whether a section was open then
-    j += ",\"peak\":" + String(pressurePeakBar, 2) + ",\"peakAgo\":" + String((now - pressurePeakAtMs) / 1000);
-    j += ",\"peakOpen\":" + String(pressurePeakOpen ? "true" : "false") + "}";
+    float peakBar;
+    uint32_t peakAtMs;
+    bool peakOpen;
+    pressurePeakRead(&peakBar, &peakAtMs, &peakOpen);
+    // millis() again: the timer task may have set a time after this function's "now", and now - that would wrap
+    j += ",\"peak\":" + String(peakBar, 2) + ",\"peakAgo\":" + String((millis() - peakAtMs) / 1000);
+    j += ",\"peakOpen\":" + String(peakOpen ? "true" : "false") + "}";
 
     j += ",\"cal\":{\"sensors\":" + String(cfg.sensors) + ",\"ppl\":" + String(cfg.pulsesPerLitre, 1) + ",\"pmax\":" + String(cfg.pressureMaxBar, 1) + ",\"pdiv\":" + String(cfg.pressureDivider, 3) + "}";
     j += ",\"ft\":" + flowTestJson();          // the flow meter test (zSensorTest.ino)
@@ -423,9 +428,11 @@ static void apiCalibPost()
     if (!(pmax > 0.5f && pmax < 100)) { sendError(400, "sensor range: 0.5 to 100 bar"); return; }
     if (!(pdiv > 0.1f && pdiv <= 1)) { sendError(400, "divider: 0.1 to 1"); return; }
     flowCalibSet(ppl);                                      // the pulses so far with the value they came under
+    const bool pressureChanged = pmax != cfg.pressureMaxBar || pdiv != cfg.pressureDivider || ((sensors ^ cfg.sensors) & SENSOR_PRESSURE);
     cfg.sensors = sensors;
     cfg.pressureMaxBar = pmax;
     cfg.pressureDivider = pdiv;
+    if (pressureChanged) pressureCalibChanged();            // no pressure of the old calibration is kept beside the new
     settingsSave();
     static const char* const FITTED[] = { "no sensors", "pressure sensor", "flow meter", "pressure sensor + flow meter" };
     logEvent("saved: %s, %.1f pulses/L, %.1f bar sensor, divider %.3f", FITTED[cfg.sensors], ppl, pmax, pdiv);

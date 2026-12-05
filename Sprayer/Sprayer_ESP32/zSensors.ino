@@ -53,6 +53,24 @@ static uint32_t flowGap()
 // "Total back to 0" in the middle of a test and the end of a second do not change what the test counted
 uint32_t flowPulsesSoFar() { return flowPulsesEver; }
 
+// The analogue pins are read from two tasks: the loop (the pressure shown, the master switch) and the chip's timer task
+// (the pressure for its highest value, peakTimerRead). The chip's converter gives nothing to a read that comes while
+// another is under way, so one lock lets one read at a time: the loop waits for it (a read takes under 0.1 ms), the
+// timer never waits (a read it misses comes 5 ms later).
+static SemaphoreHandle_t  adcLock = nullptr;
+static esp_timer_handle_t peakTimer = nullptr;      // reads the pressure every PEAK_EVERY_MS; nullptr = the loop does
+static portMUX_TYPE       peakMux = portMUX_INITIALIZER_UNLOCKED;   // the highest pressures, written by one task and read by the other
+static void peakTimerRead(void*);
+
+// A pin's millivolts, read from the loop
+static uint32_t adcMv(uint8_t pin)
+{
+    if (adcLock) xSemaphoreTake(adcLock, portMAX_DELAY);
+    const uint32_t mv = analogReadMilliVolts(pin);
+    if (adcLock) xSemaphoreGive(adcLock);
+    return mv;
+}
+
 void sensorsInit()
 {
     analogSetPinAttenuation(PRESSURE_PIN, ADC_11db);        // up to about 3.1 V
@@ -62,16 +80,31 @@ void sensorsInit()
 #if USE_MASTER_SWITCH
     analogSetPinAttenuation(MASTER_PIN, ADC_11db);
 #endif
+    // The highest pressure is read by a timer of the chip, not by the loop: a loop that is held for a moment (a page
+    // being sent over a weak Wi-Fi) read nothing in that time, and a rise of the valves closing that fell in it was
+    // missed. Without the lock or the timer (no memory) the loop reads it, as before.
+    adcLock = xSemaphoreCreateMutex();
+    adcMv(PRESSURE_PIN);                                    // the pin's first read sets it up: from this task
+    esp_timer_create_args_t args = {};
+    args.callback = peakTimerRead;
+    args.dispatch_method = ESP_TIMER_TASK;
+    args.name = "pressure peak";
+    args.skip_unhandled_events = true;                      // late: one read, not all the missed ones in a row
+    if (!adcLock || esp_timer_create(&args, &peakTimer) != ESP_OK) peakTimer = nullptr;
+    else if (esp_timer_start_periodic(peakTimer, PEAK_EVERY_MS * 1000ULL) != ESP_OK) peakTimer = nullptr;
 }
 
-// The pressure at the sensor now, bar (never below 0), and the sensor's own volts
-static float pressureRead(float* volts)
+// Millivolts at the pin as the pressure at the sensor, bar (never below 0), and the sensor's own volts
+static float pressureOf(uint32_t mv, float* volts)
 {
-    const float v = analogReadMilliVolts(PRESSURE_PIN) / 1000.0f / cfg.pressureDivider;    // back to the sensor's own volts
+    const float v = mv / 1000.0f / cfg.pressureDivider;     // back to the sensor's own volts
     if (volts) *volts = v;
     const float bar = (v - 0.5f) / 4.0f * cfg.pressureMaxBar;
     return bar > 0 ? bar : 0;
 }
+
+// The pressure at the sensor now, read from the loop
+static float pressureRead(float* volts) { return pressureOf(adcMv(PRESSURE_PIN), volts); }
 
 // 20 times a second
 void readSensors()
@@ -88,54 +121,119 @@ void readSensors()
     }
 
 #if USE_MASTER_SWITCH
-    masterOn = analogReadMilliVolts(MASTER_PIN) > 1000;     // about 6 V at the switch with 47k / 10k
+    masterOn = adcMv(MASTER_PIN) > 1000;                    // about 6 V at the switch with 47k / 10k
 #else
     masterOn = true;                                        // the master switch cuts the valves' 12 V in the wiring
 #endif
 }
 
-// Every pass of the loop, PEAK_EVERY_MS apart (200 times a second): the highest pressure. pressureBar, which the page
-// and the alarms use, is read 20 times a second and smoothed over about half a second, so the short rise as the valves
-// close does not show in it: on 4 Dec 2026 it said 7.0-7.6 bar with the sections closed, on valves made for 8 bar, and
-// nothing said how high the pressure really went. Here each read counts as it is. The middle one of the last three is
-// taken, so one read that jumps (noise on the wire) is left out: a rise has to last 10 ms to count.
+// PEAK_EVERY_MS apart (200 times a second): the highest pressure. pressureBar, which the page and the alarms use, is
+// read 20 times a second and smoothed over about half a second, so the short rise as the valves close does not show
+// in it: on 4 Dec 2026 it said 7.0-7.6 bar with the sections closed, on valves made for 8 bar, and nothing said how
+// high the pressure really went. Here each read counts as it is. The middle one of the last three is taken, so one
+// read that jumps (noise on the wire) is left out: a rise has to last 10 ms to count.
 // Kept: the highest since the start or since the page forgot it, with when and whether a section was open then; and
 // the highest of the last second, for the high pressure alarm (pressurePeakTake).
+// The reads come from the chip's timer task (peakTimerRead), or from the loop when there is no timer
+// (pressurePeakTick); what they keep is read and set back by the loop, so each touch of it holds peakMux.
 static float peakSecond = 0;
+static float peakR1 = 0, peakR2 = 0;                        // the two reads before this one
 
+// A section open now? Asked from the chip's timer task too. sectionsOn has 64 bits and the loop writes it, but this
+// module's relays carry sections 1 to 16 (relayFn), so every bit it can have is in its low half: one read, whole.
+static bool anySectionOpen() { return (uint32_t)sectionsOn != 0; }
+
+// One read of the pressure (mv at the pin), or none (-1: no pressure sensor)
+static void peakFeed(int32_t mv)
+{
+    const uint32_t now = millis();
+    portENTER_CRITICAL(&peakMux);
+    if (mv < 0) peakR1 = peakR2 = peakSecond = pressurePeakBar = 0;
+    else
+    {
+        const float r = pressureOf((uint32_t)mv, nullptr), r1 = peakR1, r2 = peakR2;
+        const float mid = r1 > r2 ? (r > r1 ? r1 : r > r2 ? r : r2) : (r > r2 ? r2 : r > r1 ? r : r1);
+        peakR1 = r2;
+        peakR2 = r;
+        if (mid > peakSecond) peakSecond = mid;
+        if (mid > pressurePeakBar)
+        {
+            pressurePeakBar = mid;
+            pressurePeakAtMs = now;
+            pressurePeakOpen = anySectionOpen();
+        }
+    }
+    portEXIT_CRITICAL(&peakMux);
+}
+
+// The chip's timer task, every PEAK_EVERY_MS, whatever the loop is doing
+static void peakTimerRead(void*)
+{
+    if (!(cfg.sensors & SENSOR_PRESSURE)) { peakFeed(-1); return; }
+    // The loop is in the middle of a read of its own (a tenth of a ms): wait for it. A read dropped here would be a
+    // hole of 10 ms, and a rise of 10 ms needs its two reads to count (the middle of three).
+    if (xSemaphoreTake(adcLock, pdMS_TO_TICKS(PEAK_LOCK_WAIT_MS)) != pdTRUE) return;
+    const uint32_t mv = analogReadMilliVolts(PRESSURE_PIN);
+    xSemaphoreGive(adcLock);
+    peakFeed((int32_t)mv);
+}
+
+// Every pass of the loop: the same reads from here, PEAK_EVERY_MS apart, only when the chip gave no timer for them
 void pressurePeakTick()
 {
     static uint32_t lastMs = 0;
-    static float r1 = 0, r2 = 0;                            // the two reads before this one
+    if (peakTimer) return;
     const uint32_t now = millis();
     if (now - lastMs < PEAK_EVERY_MS) return;
     lastMs = now;
-    if (!(cfg.sensors & SENSOR_PRESSURE)) { r1 = r2 = peakSecond = pressurePeakBar = 0; return; }
-    const float r = pressureRead(nullptr);
-    const float mid = r1 > r2 ? (r > r1 ? r1 : r > r2 ? r : r2) : (r > r2 ? r2 : r > r1 ? r : r1);
-    r1 = r2;
-    r2 = r;
-    if (mid > peakSecond) peakSecond = mid;
-    if (mid <= pressurePeakBar) return;
-    pressurePeakBar = mid;
-    pressurePeakAtMs = now;
-    pressurePeakOpen = sectionsOn != 0;
+    peakFeed((cfg.sensors & SENSOR_PRESSURE) ? (int32_t)adcMv(PRESSURE_PIN) : -1);
 }
 
 // The highest pressure since the last call (once a second, rateTick)
 float pressurePeakTake()
 {
+    portENTER_CRITICAL(&peakMux);
     const float bar = peakSecond;
     peakSecond = 0;
+    portEXIT_CRITICAL(&peakMux);
     return bar;
+}
+
+// The highest pressure for the page: the three values of one moment (a read from the timer task between two of them
+// would give the new pressure with the old time)
+void pressurePeakRead(float* bar, uint32_t* atMs, bool* open)
+{
+    portENTER_CRITICAL(&peakMux);
+    *bar = pressurePeakBar;
+    *atMs = pressurePeakAtMs;
+    *open = pressurePeakOpen;
+    portEXIT_CRITICAL(&peakMux);
 }
 
 // "Forget" on the page: the highest pressure starts again from what it is now
 void pressurePeakForget()
 {
+    const uint32_t now = millis();
+    portENTER_CRITICAL(&peakMux);
     pressurePeakBar = 0;
-    pressurePeakAtMs = millis();
-    pressurePeakOpen = sectionsOn != 0;
+    pressurePeakAtMs = now;
+    pressurePeakOpen = anySectionOpen();
+    portEXIT_CRITICAL(&peakMux);
+}
+
+// The pressure calibration was changed on the page (the sensor's range, its divider, or the sensor itself): every
+// pressure kept was worked out with the old one, and is not to be set against reads with the new one. The highest
+// pressure, the reads its filter holds, the high pressure alarm's own highest (zRate.ino) and one not yet told to the
+// program all start again; the pressure shown is the next read, not the smoothed one of before.
+void pressureCalibChanged()
+{
+    portENTER_CRITICAL(&peakMux);
+    peakR1 = peakR2 = peakSecond = 0;
+    portEXIT_CRITICAL(&peakMux);
+    pressurePeakForget();
+    ratePeakForget();
+    pressureReached = 0;
+    pressureBar = (cfg.sensors & SENSOR_PRESSURE) ? pressureRead(&sensorVolts) : 0;
 }
 
 // Once a second: a pressure sensor ticked on the page that reads under 0.3 V three seconds in a row is not there
@@ -235,6 +333,7 @@ void updateFlow()
 // next second, and that second's litres were worked out with the new value.
 void flowCalibSet(float pulsesPerLitre)
 {
+    rateArea();                                             // the L/ha's litres up to now too, and its count moved on
     updateFlow();
     cfg.pulsesPerLitre = pulsesPerLitre;
     flowGapUs = flowGap();

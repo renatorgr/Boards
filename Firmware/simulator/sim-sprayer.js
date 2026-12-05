@@ -77,7 +77,7 @@ function events() {
 }
 // the module restarts: offMs without an answer, then up again from 0
 function restart(offMs) {
- setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; X.pSame = ""; X.start = "restart asked"; X.ft = null; S.save(KEY, X); }, 500);
+ setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; X.pSame = ""; X.start = "restart asked"; X.ft = null; X.peak = null; S.save(KEY, X); }, 500);
 }
 
 // what the sprayer is doing: the program's request, the relays (they follow at once, applyOutputs), the readings

@@ -173,6 +173,7 @@ void Module::unload()
     rtcOut();
     dev.wifiEvents.clear();                 // the callbacks are the program's code: gone with it
     dev.idleHook = nullptr;
+    dev.timers.clear();
     loopStuck = core0Stuck = false;
     dlclose(so_);
     fake::cur = before;
@@ -237,6 +238,7 @@ void Module::step()
     fake::cur = &dev;
     dev.tickWifi();
     if (!core0Stuck && dev.idleHook) dev.idleHook();   // core 0 idles between the Wi-Fi's work
+    dev.tickTimers();                       // the chip's timer task: not the loop, so a held loop does not hold it
     if (loopStuck) { fake::cur = before; return; }
     try { loop_(); }
     catch (fake::Restart&)

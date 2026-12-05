@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.35, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.36, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28-29**: password refusals, *power dip or crash*. **0.10.30-34**: L/ha steady, alarm numbers ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.35**: password box, a warning hidden by another message, a damaged crash record ([Notes](#notes)). |
+| 5 Dec 2026 | **0.10.28-29**: password refusals, *power dip or crash*. **0.10.30-34**: L/ha steady, alarm numbers ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.35-36**: review fixes: password box, hidden warning, crash record, highest pressure ([Notes](#notes)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -66,7 +66,7 @@ The module works out:
 
 The target rate, nozzles, pressure limits and flow tolerance are set on the module's page (*Settings*). The section widths stay in AgOpenWeb.
 
-**How the L/ha is worked out** (0.10.30, 0.10.34):
+**How the L/ha is worked out** (0.10.30, 0.10.34, 0.10.36):
 
 - It is the litres through the flow meter over the area the open sections covered in the same moments.
 - Both are added up 20 times a second: the area with the width that was open and the speed of that moment, the litres from the pulses that came in it.
@@ -74,6 +74,9 @@ The target rate, nozzles, pressure limits and flow tolerance are set on the modu
 - The value shown covers the last two seconds, so a section opening or closing in the middle of a second does not move it.
 - Below 1 km/h, with no section open, or without the section widths, there is no L/ha. Nor in a second with a section open for less than a quarter of it: too few litres to tell.
 - A module that was busy for a while (a page being sent over a weak Wi-Fi) gives that time its own litres, width and speed when it is back.
+  - Busy for more than 2 s: that long time is in the rate shown first, and not in the next one, which is of the new second alone.
+- A moment that began or ended below 1 km/h counts as stopped, whole.
+- With the flow meter not ticked nothing is added up: ticked again while spraying, the L/ha starts from that moment.
 
 Until 0.10.29 it was the flow of the last second over the width open at the end of it. Closing half the boom showed twice the rate for a second, and opening it showed half. The real rate had not changed.
 
@@ -89,8 +92,15 @@ Until 0.10.29 it was the flow of the last second over the width open at the end 
 
 - The pressure on the page and in the alarms is smoothed over half a second, so it does not jump. The short rise as the valves close does not show in it.
 - For the highest pressure the sensor is read 200 times a second, each read as it is. A rise has to last 10 ms to count, so one read of noise on the wire is left out.
+  - A timer of the chip does these reads (0.10.36), not the module's loop: a module busy for a moment (a page being sent) still reads them. Until 0.10.34 a rise that fell in such a moment was missed.
+  - A read that finds the loop in the middle of a read of its own waits for it (a tenth of a millisecond; 2 ms at most), so no read is dropped.
 - The Spraying tab shows it under the sections: *Highest pressure: 7.9 bar, 40 s ago, sections closed*. **Forget** starts it again; so does a start of the module.
 - When a high pressure alarm is over, the events say how long it lasted and how high the pressure went, and the program's screen says *alarms over (pressure reached 7.9 bar)*. The program's log keeps that line.
+  - With another alarm still on the screen says *high pressure over, it reached 7.9 bar*, and the other alarm goes on being said (0.10.36).
+  - If the program was away as the alarm ended (the tractor network down, the tablet asleep), it is told when the program is back.
+  - That highest goes back two seconds before the alarm's pressure went over the maximum. The alarm's pressure is the smoothed one: after the rise of the valves closing it takes up to a second and a half to go over.
+- A new sensor range or divider saved on the page starts the highest pressure again (0.10.36): one read with the old values is not kept beside reads with the new.
+  - If that ends a high pressure alarm (the sensor unticked, another range), the events say *high pressure over after 8 s: the pressure sensor's settings were changed*, and nothing is told about how high it went.
 - Use it to see how close the pressure comes to the limit of the section valves when every section closes: spray at the working pressure and engine speed, close all the sections, read the line.
 
 **Alarms with their numbers** (0.10.31):
@@ -643,6 +653,15 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.36**: from Sourcery's reviews of 0.10.31 and 0.10.34 ([Rate and alarms](#rate-and-alarms)).
+  - The highest pressure is read by a timer of the chip, so a module held for a moment does not miss a short rise (it read 3.0 bar for a 60 ms rise to 6.8 in a 300 ms hold). The loop's own reads and the timer's take turns.
+  - How high the pressure went is told when its alarm is over with another alarm still on, and it is kept until the program is there to hear it. Two alarms' results waiting: the higher.
+  - A new pressure calibration starts the highest pressure again. A high pressure alarm it ends says so (it said *it reached 0.0 bar*).
+  - The timer's read waits for a read of the loop's to end (it was dropped: a rise of 40 ms with every read colliding read 3.0 bar for 6.6). The page gets the highest pressure, its time and *sections closed* of one moment.
+  - After the module was held for seconds, the next L/ha is the new second's (331 L/ha was shown for a real 480 after the speed halved in a 6 s hold).
+  - The flow meter ticked again while spraying: the L/ha starts from that moment (it showed 24 L/ha for a real 240 for two seconds).
+  - New pulses per litre saved: the L/ha's litres up to that moment are worked out with the old value too. A moment that began or ended below 1 km/h counts as stopped.
+  - Tested in `Tests/ESP32_Modules`: more cases in *sprayer-pressure-peak* and *sprayer-rate-steady*, scenario *sprayer-pressure-result-told*.
 - **0.10.35**: from Sourcery's reviews of 0.10.28 and 0.10.29, and of the warning about another module.
   - The page ([The page's questions and the password](#the-pages-questions-and-the-password)). A password box answered with the password the page put in it no longer puts it back as the one kept: a newer one saved in the other card while the box checked its own was lost. A box whose check ended with no answer, or whose password was refused, takes the one the other card kept meanwhile; one typed in the box stays.
   - The program's screen ([Other modules on the network](#other-modules-on-the-network)). The *same IP* warning that another message of the module took the screen from before its 10 s were up goes again once that message has had its seconds, where it waited for its next repeat.
