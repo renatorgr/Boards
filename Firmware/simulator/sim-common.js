@@ -51,6 +51,8 @@ if (opt.gps === "dualf9p") opt.xiao = "0";             // one thing on the GPS2 
 if (CHOICES.impl.options.some(o => o[0] === window.SIM_IMPL)) opt.impl = window.SIM_IMPL;
 const OPT_KEY = Object.keys(CHOICES).map(k => opt[k]).join(",");
 const STATE_V = 2;
+// the sprayer module's page keeps its state there (sim-sprayer.js): the Teensy page's Machine tab shows the target set on it
+const SPRAYER_KEY = "aiosim.sprayer";
 
 function load(key, fresh) {
  try { const s = JSON.parse(sessionStorage.getItem(key)); if (s && s.v === STATE_V && s.opt === OPT_KEY) return s; } catch (e) {}
@@ -70,8 +72,9 @@ const OFFLINE = {};
 const IMPLEMENTS = {
  // Renato's no-till drill: it sows 3 m in 19 rows 15.8 cm apart, a section (an actuator) per row; no sprayer sensors
  seeder:  {name: "seed drill", sections: 19, width: 19 * 0.158, nozzles: null},
- // Renato's sprayer: the 8 m boom in 8 sections of 1 m, 2 nozzles each (16, every 50 cm), red 110-04 nozzles: 1.6 L/min at 3 bar
- sprayer: {name: "sprayer", sections: 8, width: 8, nozzles: [2, 2, 2, 2, 2, 2, 2, 2], nozzleLpm: 1.6},
+ // Renato's sprayer: the 8 m boom in 8 sections of 1 m, 2 nozzles each (16, every 50 cm), red 110-04 nozzles: 1.6 L/min at 3 bar;
+ // rate: the target the module page starts with, what they spray at 8 km/h (16 x 1.6 L/min x 600 / (8 m x 8 km/h) = 240 L/ha)
+ sprayer: {name: "sprayer", sections: 8, width: 8, nozzles: [2, 2, 2, 2, 2, 2, 2, 2], nozzleLpm: 1.6, rate: 240},
 };
 const IMPL = IMPLEMENTS[opt.impl], ALL_SECTIONS = 2 ** IMPL.sections - 1;    // up to 31 sections in a JS number's bit operations
 const nozzles = bits => IMPL.nozzles ? IMPL.nozzles.reduce((a, n, i) => a + ((bits >> i) & 1) * n, 0) : 0;   // nozzles open
@@ -280,8 +283,9 @@ function Module(key) {
  const hostName = h.host;
  // the module's role (zSettings.h): an implement's GPS (README "Implement mode") is at .130 and never steers
  const implNow = () => st.roleNow === 1;
- // a dual F9P's antennas: 121.4 cm apart on the tractor; on Renato's seed drill, its handrail's two top corners 2.44 m apart
- const baseCm = () => implNow() ? 244.1 : 121.4;
+ // a dual F9P's antennas: 121.4 cm apart on the tractor; on Renato's seed drill, its handrail's two top corners 2.44 m apart.
+ // The handrail is the seed drill's: a module in the Implement role with the sprayer chosen keeps the tractor's spacing.
+ const baseCm = () => implNow() && opt.impl === "seeder" ? 244.1 : 121.4;
  const ip = () => st.net + (implNow() ? ".130" : ".126");
  const fwName = () => st.fwOver ? st.fwOver.fw : FW_NAME;
  const fwVer = () => fwName().replace(/^v/, "").replace(/_AiO_WEB$/, "");
@@ -672,8 +676,9 @@ function Module(key) {
   if (!p160) return j;
   // with the 160, its PGN 161: the rate while spraying on the move, the target set on the module page, no alarm
   const rate = sp.sec && tr.kmh > 0.5 ? r2(sp.lmin * 600 / (IMPL.width * tr.kmh), 1) : -1;
+  const saved = load(SPRAYER_KEY, () => ({})), target = saved.rate > 0 ? saved.rate : IMPL.rate;
   return Object.assign(j, {sprayAgo: 0, sprayN: hellos, bar: r2(sp.bar, 2), lmin: r2(sp.lmin, 2), total: r2(sp.total, 1), main: sp.main,
-   pdAgo: 0, pdN: hellos, rate: rate, target: 150, alarms: 0});
+   pdAgo: 0, pdN: hellos, rate: rate, target: target, alarms: 0});
  }
 
  // ---- /api/gps (zReceiver.ino receiverJson, zRxCheck.ino rxCkJson)
@@ -941,6 +946,6 @@ function Module(key) {
  };
 }
 
-return {opt: opt, CHOICES: CHOICES, BUILD: BUILD, VERSION: VERSION, RUNNING: RUNNING, IMPL: IMPL, hook: hook, hookXhr: hookXhr, bar: bar, Module: Module, OFFLINE: OFFLINE,
+return {opt: opt, SPRAYER_KEY: SPRAYER_KEY, CHOICES: CHOICES, BUILD: BUILD, VERSION: VERSION, RUNNING: RUNNING, IMPL: IMPL, hook: hook, hookXhr: hookXhr, bar: bar, Module: Module, OFFLINE: OFFLINE,
  form: form, ok: ok, err: err, load: load, save: save, forget: forget, wob: wob, r2: r2, sleep: sleep, nozzles: nozzles};
 })();

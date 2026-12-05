@@ -53,6 +53,9 @@ A strip at the top of each page chooses the set-up:
   - It has no pressure or flow sensor, so the Teensy page shows no Sprayer card.
   - The Machine tab shows all 19 sections, from the program's PGN 229 and the module's PGN 237.
 - The 8 m sprayer: 8 sections of 1 m on the ESP32_Relay_X8 board (8 relays, pressure, flow and litres), 16 red nozzles of 1.6 L/min at 3 bar: 240 L/ha at 8 km/h.
+  - The Teensy page's Machine tab shows the target set on the sprayer page (240 L/ha until it is changed there).
+  - A tab that had the sprayer page open before 3 Dec 2026 takes the new target and nozzle flow, unless they were changed there.
+- The 2.44 m between a GPS's two antennas is the seed drill's handrail: a module in the Implement role with the sprayer chosen keeps the tractor's 121.4 cm.
 
 The seed drill page is always the seed drill, and the sprayer page the sprayer.
 
@@ -106,7 +109,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | Check of the pages' password: a wrong one typed in the install box leaves the one kept; an open box follows another card's, not over one typed in it ([Action](#the-github-action)). |
+| 5 Dec 2026 | Sourcery on 3 Dec: the Machine tab's sprayer target is the sprayer page's, an old tab takes the red nozzles, the sprayer implement keeps 121.4 cm ([implement](#choosing-the-set-up)). A wrong install password leaves the one kept ([Action](#the-github-action)). |
 | 4 Dec 2026 | Check of the pages' password in a web card: not the default, another tab, a late refusal, a lost Save answer, a second card ([Action](#the-github-action)). [Other modules](#choosing-the-set-up): the log follows changes, no-relay as the module. |
 | 3 Dec 2026 | Renato's real numbers ([implement](#choosing-the-set-up)): the seed drill sows 3 m, the sprayer's red nozzles give 1.6 L/min (240 L/ha), a drill GPS's dual F9P 2.44 m apart. **Set up AgOpenWeb** 1.14: drill pivot 1.7 m. |
 | 2 Dec 2026 | Implement GPS: no steering words after Restore defaults; a Keya told after setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)). [Other modules](#choosing-the-set-up). [Update](#with-the-tractor-parked): new build from the restart. |
