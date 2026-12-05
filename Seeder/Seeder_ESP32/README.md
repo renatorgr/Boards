@@ -7,7 +7,7 @@ Each section is one linear actuator, switched by a 12 V DPDT relay. Two boards:
 - the **[Relay24_ESP32](../../Relay24_ESP32)** board of this repository (the default): an ESP32 DevKitC on a board with 24 DPDT relays and a network socket, the actuators wired straight to it
 - a **KinCony KC868-A32** (ESP32, 32 relays, network socket), each relay switching an external DPDT relay
 
-Version 0.2.20, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
+Version 0.2.24, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.2.23**: the screen shows one message at a time, so a warning about another module still in force comes back seconds after the other one's message, not a minute later ([Other modules](#other-modules-on-the-network)). |
+| 5 Dec 2026 | **0.2.23**, **0.2.24**: a warning about another module still in force comes back seconds after the other message ([Other modules](#other-modules-on-the-network)); a refusal forgets the password only when it is the one sent ([The web page](#the-web-page)). |
 | 4 Dec 2026 | **0.2.21**, **0.2.22**: the password kept follows the module's answers ([The web page](#the-web-page)); a warning about another module ends on the screen after the program was away too, and names the module last ([Other modules](#other-modules-on-the-network)). |
 | 2 Dec 2026 | **0.2.19**, **0.2.20**: the own network's password is typed once ([The web page](#the-web-page)); a second module at the same IP, or a second seed drill module on the same sections, is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 24 Nov 2026 | **0.2.18**: an install asks the module for the password before the file is downloaded or sent: a wrong one is said at once in the box, which stays open to type it again ([The web page](#the-web-page)). |
@@ -139,8 +139,9 @@ The own network's password is typed once, as on the sprayer page:
 - every box that asks for it (*Save* on the Settings tab, *Restart module*, an install) and the field at the end of *Network settings* offer it again;
 - while the browser tab stays open, also after a reload or a web card closed and opened again;
 - it is forgotten when the module refuses it, and a new one saved in *Network settings* takes its place;
-- a refusal that comes after another password was typed (an answer to the older one) leaves the newer one;
-- a Save with a new own-network password whose answer is lost forgets it: the module may have the new one or the old one, so the next box asks;
+- a refusal forgets it only when it is the password that request carried: a refusal of an older one (an answer that came after another password was typed) leaves the newer one;
+- a password box open when the password kept changes (the other card, a refusal) shows the new one, unless something was typed in the box;
+- a Save with a new own-network password whose answer is lost (none in 10 s) forgets it: the module may have the new one or the old one, so the next box asks;
 - the page open in two web cards of the same tab shares it: each box offers the one typed last in either.
 
 The tabs at the top are 44 px high, with the same 8 px corners as that box's buttons: a size a finger hits on the cab's screen.
@@ -213,7 +214,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.23` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.24` and `ready`.
 
 ### Later program updates
 
@@ -443,6 +444,8 @@ All messages:
 The module only accepts messages with a right checksum from source `0x7F` (the program), and on UDP 8890 the other modules' PGN 180 (source `0x7B`).
 
 ## Notes
+
+- **0.2.24**: only the page, from Sourcery's review of 0.2.21-22 ([The web page](#the-web-page)). A refusal is compared with the password the refused request carried, not with the one kept when it went: a newer one kept meanwhile stays. A password box left open while the other card changes the password, or a refusal forgets it, shows the new one (not if something was typed in it). A Save, or any other setting sent, with no answer in 10 s is *no answer*: a request that never ended kept the page waiting.
 
 - **0.2.23**: from Sourcery's review of 0.2.22 ([Other modules on the network](#other-modules-on-the-network)). The screen shows one message at a time, each in place of the one before. With a second seed drill module left as it came (the same IP and the same sections), its IP changed: *IP .123 is its own again* took the place of *see Settings, sections ... also on ...*, which came back only at its next repeat, up to a minute later. A warning still in force now goes again once the other message has been seen (3 s after an end, 10 s after a warning), and two warnings due at once go one after the other. The harness checks it (scenario *two-seeders-ip-fixed-first*, which fails on 0.2.22). The sprayer's program has the same lines (shared code) and works as before: only seed drill modules send the sections warning, so its version stays.
 
