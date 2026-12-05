@@ -210,7 +210,7 @@ The check needs Node and `npm install playwright && npx playwright install chrom
    - a tractor
    - an articulated machine, which bends at its joint
    - a harvester, steered from the back
-2. Its wheelbase, the steering angle on the stop and the overhang.
+2. Its wheelbase, AgOpenWeb's AutoSteer › Max Steer Angle (it never steers further, so it sets the tightest turn; the wheels' stop if that is less) and the overhang.
 3. The implement, as AgOpenWeb's Tool page has it:
    - front fixed, rear fixed, trailing or TBT
    - the sections and their width, the overlap, the tool offset
