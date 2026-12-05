@@ -6,7 +6,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later
 */
 // The sprayer module's answers (zNet.ino: apiStatus, apiSettingsGet, apiWifiPost, apiScan, apiCalibPost, apiSprayPost, apiTotalPost,
-// apiRestartPost, apiUpdateCheck, the program update on /api/update). The sections the program asks for and the sprayer's readings come
+// apiRestartPost, apiUpdateCheck, apiRcPost, apiRcMovePost, the program update on /api/update). The sections the program asks for and the sprayer's readings come
 // from the pretend tractor of sim-common.js, the same the Teensy page's Machine tab shows: the 8 m sprayer's 8 sections
 // on the ESP32_Relay_X8 board (8 relays from the program's pin config, both sensors, on the tractor's Wi-Fi).
 // The own-network password is the module's default, agopengps.
@@ -31,6 +31,10 @@ if (X.rate === undefined) Object.assign(X, SPRAY);                  // and befor
 // and before Renato's red nozzles: the target and nozzle flow still at the old defaults take the new ones (sim-common.js), saved
 // at once: while the module restarts no answer saves it, and the Teensy page's Machine tab reads the target from it
 if (S.sprayerRedNozzles(X)) S.save(KEY, X);
+// rate control (zRateControl.ino): no valve and off, as the module comes. The valve can go on the board's two valve pins
+// (outputs 9 and 10 here, after the 8 relays) or on two relays
+const VALVE_PINS = [21, 22], RC_OUTPUTS = RELAYS + VALVE_PINS.length;
+if (!X.rc) X.rc = {on: 0, up: 0, down: 0, by: 0, band: 3, gain: 5, travel: 7, pulses: 0, upMs: 0, downMs: 0, moveT: -9, dir: 0, pushT: -1, pushDir: 0};
 const T = () => (Date.now() - X.t0) / 1000;
 S.bar("Made-up values, no board behind this page. Password agopengps. Park the tractor to close the sections.",
  ["wifi", "other", "park"], [KEY, MKEY]);
@@ -77,7 +81,8 @@ function events() {
 }
 // the module restarts: offMs without an answer, then up again from 0
 function restart(offMs) {
- setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; X.pSame = ""; X.start = "restart asked"; X.ft = null; S.save(KEY, X); }, 500);
+ setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; X.pSame = ""; X.start = "restart asked"; X.ft = null; X.peak = null;
+  Object.assign(X.rc, {pulses: 0, upMs: 0, downMs: 0, moveT: -9, pushDir: 0, pushT: -1}); S.save(KEY, X); }, 500);
 }
 
 // what the sprayer is doing: the program's request, the relays (they follow at once, applyOutputs), the readings
@@ -125,8 +130,33 @@ function rate(sp, link) {
   width: S.r2(width, 2), nozzles: noz, expected: expected < 0 ? -1 : S.r2(expected, 2), alarms: alarms, minBar: X.pLow, maxBar: X.pHigh};
 }
 
-// what relay i does (relayFn): the program's pin config, AgOpenWeb's default here (sections 1-8)
-const relayFn = i => i < 8 ? i + 1 : 0;
+// what relay i does (relayFn): the regulating valve's two relays first, then the program's pin config, AgOpenWeb's default
+// here (sections 1-8)
+const relayFn = i => X.rc.up && i + 1 === X.rc.up ? 106 : X.rc.up && i + 1 === X.rc.down ? 107 : i < 8 ? i + 1 : 0;
+// Rate control's part of the status (rcTick). The pretend pump does not follow the valve: its pressure and flow are the pretend
+// tractor's. So automatic says "on target" while the rate is within the band, and outside it pushes for one and a half
+// travel times and then says the valve is at its end, as the module would with a valve that changes nothing.
+function rcStatus(r, link, on, kmh) {
+ const c = X.rc, t = T();
+ let state = 0, why = "", err = 0;
+ if (c.up && !c.on) state = 1;
+ else if (c.up) {
+  // what it follows (rcWait): the flow meter, or (c.by) the pressure and the nozzle chart, for a sprayer with no flow meter
+  why = !link ? "the program is silent" : !on ? "every section is closed" : kmh < 1 ? "stopped" : X.rate <= 0 ? "no target rate (Settings)"
+   : !c.by && !(X.sensors & 2) ? "the flow meter is not ticked (Settings)" : c.by && !(X.sensors & 1) ? "no pressure sensor"
+   : c.by && r.expected < 0 ? "no nozzle chart values (Settings)" : "";
+  if (why) state = 2;
+  else {
+   err = c.by ? (r.expected / (X.rate * kmh * r.width / 600) - 1) * 100 : (r.lha / X.rate - 1) * 100;
+   const dir = Math.abs(err) <= c.band ? 0 : err < 0 ? 1 : -1;
+   if (dir !== c.pushDir) { c.pushDir = dir; c.pushT = t; }
+   state = !dir ? 3 : t - c.pushT > c.travel * 1.5 ? 8 : dir > 0 ? 4 : 5;
+  }
+ }
+ if (state < 3) { c.pushDir = 0; c.pushT = -1; }
+ return {on: c.on, up: c.up, down: c.down, by: c.by, state: state, why: why, err: S.r2(err, 1), dir: t - c.moveT < 0.3 ? c.dir : 0,
+  pulses: c.pulses, upMs: c.upMs, downMs: c.downMs};
+}
 const OTHER = "Seeder-91D0";                                     // the seed drill module of the "Other modules" choice
 // the other modules on the tractor network, as their "I am here" tells (zPgnPeers.ino, peersJson), the "Other modules" choice:
 // none; the seed drill module at .124; or the seed drill module left at .123, as it came. Sections are compared between seed
@@ -154,6 +184,7 @@ function status() {
  fn.forEach((f, i) => { if (f >= 1 && f <= 31 && (sp.on >> (f - 1)) & 1) { bits += 2 ** i; on |= 1 << (f - 1); } });
  for (let k = 31; k > X.secTop; k--) if ((sp.req >> (k - 1)) & 1) { X.secTop = k; break; }
  const pk = peak(sp, t, on);
+ const rt = rate({on: on, bar: sp.bar, lpm: sp.lpm, kmh: sp.kmh}, link);
  return {fw: FW, ver: X.ver || VER, built: X.built || B.built || S.BUILD.built || "Oct 25 2026 09:00:00", board: "ESP32_Relay_X8", kind: "Sprayer", up: Math.floor(t), start: X.start || "power on", startBad: false, heap: 231000 + Math.round(S.wob(t, 1500, 0.2)), name: X.ap,
   wifi: {ap: X.ap, apIp: apIp(), apCl: 1, staOn: X.staOn, sta: X.sta, up: up, ip: up ? ip() : "", ipLast: X.ipLast,
    rssi: up ? -58 + Math.round(S.wob(t, 3, 0.1)) : 0, host: X.host, subnet: X.subnet},
@@ -161,17 +192,18 @@ function status() {
    tram: 0, geo: 0, uturn: link && tr.moving && !tr.straight ? 1 : 0, req: hex(sp.req), secTop: X.secTop, ago229: !many ? -1 : link ? 0 : silent,
    n239: Math.floor(talking() * 10), n229: many ? Math.floor(talking() * 10) : 0, nHello: Math.floor(talking()),
    crcErr: 0, beside: 0, invert: 0, hydEn: 0, raise: 2, lower: 4},
-  out: {bits: bits, on: hex(on), noRelay: hex(noRelay(fn)), onHigh: true, fn: fn}, peers: peers(),
+  out: {bits: bits + rcRelayBit(t), on: hex(on), noRelay: hex(noRelay(fn)), onHigh: true, fn: fn}, peers: peers(),
   spr: {bar: S.r2(sp.bar, 2), lpm: S.r2(sp.lpm, 2), total: S.r2(sp.total, 1), master: true, volts: X.sensors & 1 ? S.r2(0.5 + sp.bar / X.pmax * 4, 2) : 0,
    pulses: Math.round(sp.total * X.ppl), noise: 0, peak: S.r2(pk.bar, 2), peakAgo: Math.max(0, Math.floor(t - pk.t)), peakOpen: pk.open},
   cal: {sensors: X.sensors, ppl: X.ppl, pmax: X.pmax, pdiv: X.pdiv}, ft: flowTest(),
-  rate: rate({on: on, bar: sp.bar, lpm: sp.lpm, kmh: sp.kmh}, link),
+  rate: rt, rc: rcStatus(rt, link, on, sp.kmh),
   tool: {n: TOOL_CM.length, n235: link ? 1 : 0, cm: TOOL_CM},
   log: X.ev.slice()};
 }
 const settings = () => ({apSsid: X.ap, staOn: X.staOn, staSsid: X.sta, staPassSet: X.staPassSet, host: X.host, sensors: X.sensors, ppl: X.ppl,
  ipLast: X.ipLast, subnet: X.subnet, pmax: X.pmax, pdiv: X.pdiv, rate: X.rate, nzSp: X.nzSp, nzFl: X.nzFl, nzBar: X.nzBar, pLow: X.pLow,
- pHigh: X.pHigh, fTol: X.fTol});
+ pHigh: X.pHigh, fTol: X.fTol, rcOn: X.rc.on, rcUp: X.rc.up, rcDown: X.rc.down, rcBy: X.rc.by, rcBand: X.rc.band, rcGain: X.rc.gain,
+ rcTravel: X.rc.travel, relays: RELAYS, valvePins: VALVE_PINS});
 const number = (v, lo, hi) => /^\d{1,5}$/.test(String(v)) && +v >= lo && +v <= hi;   // argNumber
 
 const printable = (v, lo, hi) => typeof v === "string" && v.length >= lo && v.length <= hi && /^[\x20-\x7E]*$/.test(v);
@@ -239,6 +271,44 @@ function sprayPost(b) {
  Object.assign(X, v);
  event("saved: target " + v.rate.toFixed(0) + " L/ha, nozzles every " + v.nzSp.toFixed(2) + " m, " + v.nzFl.toFixed(2) + " L/min at " + v.nzBar.toFixed(1) +
   " bar, " + v.pLow.toFixed(1) + "-" + v.pHigh.toFixed(1) + " bar, flow +-" + v.fTol + " %");
+ return S.ok();
+}
+// apiRcPost: the regulating valve's two outputs, what the control follows, and on or off; on is refused without what it needs
+function rcPost(b) {
+ if (b.pw !== X.pass) return S.err(403, "wrong password");
+ const int = (k, lo, hi) => number(b[k], lo, hi) ? +b[k] : null;
+ const on = int("on", 0, 1), up = int("up", 0, RC_OUTPUTS), down = int("down", 0, RC_OUTPUTS), by = int("by", 0, 1), band = int("band", 1, 20), gain = int("gain", 1, 10);
+ const tv = String(b.travel === undefined ? "" : b.travel), travel = /^\d*\.?\d*$/.test(tv) && tv.length >= 1 && tv.length <= 8 && tv !== "." && +tv >= 2 && +tv <= 60 ? +tv : null;
+ if (on === null) return S.err(400, "automatic: 0 or 1");
+ if (up === null || down === null) return S.err(400, "the valve: two outputs of this board, or none and none for no valve");
+ if (!up !== !down || (up && up === down)) return S.err(400, "the valve needs two different outputs (none and none: no valve)");
+ if (up && (up > RELAYS) !== (down > RELAYS)) return S.err(400, "the valve goes on two relays or on the two valve pins, not one of each");
+ if (by === null) return S.err(400, "follows: 0 the flow meter, 1 the pressure");
+ if (band === null) return S.err(400, "hold within: 1 to 20 %");
+ if (gain === null) return S.err(400, "response: 1 to 10");
+ if (travel === null) return S.err(400, "valve travel: 2 to 60 s");
+ if (on && !up) return S.err(400, "automatic needs the valve's two outputs");
+ if (on && X.rate <= 0) return S.err(400, "automatic needs a target rate (Spraying card)");
+ if (on && by === 0 && !(X.sensors & 2)) return S.err(400, "following the flow meter needs it ticked (Sensors card)");
+ if (on && by === 1 && !(X.sensors & 1 && X.nzFl > 0 && X.nzSp > 0)) return S.err(400, "following the pressure needs the sensor and the nozzle values");
+ Object.assign(X.rc, {on: on, up: up, down: down, by: by, band: band, gain: gain, travel: travel, pushDir: 0, pushT: -1, moveT: -9});
+ event(!up ? "saved: rate control, no valve" : "saved: rate control " + (on ? "on" : "off") + ", valve on " + (up > RELAYS ? "outputs " : "relays ") + up + " (raise) and " + down +
+  " (lower), by " + (by ? "pressure" : "flow") + ", within " + band + " %, " + travel.toFixed(0) + " s, response " + gain);
+ return S.ok();
+}
+// + and - beside the valve (apiRcMovePost, rcJog): one pulse of 0.3 s
+// the valve's relay that is on now (rcRelayBits): for the 0.3 s after a press of + or -, when the valve is on relays
+function rcRelayBit(t) {
+ const c = X.rc, n = t - c.moveT < 0.3 ? (c.dir > 0 ? c.up : c.down) : 0;
+ return n && n <= RELAYS ? 2 ** (n - 1) : 0;
+}
+function rcMovePost(b) {
+ if (b.pw !== X.pass) return S.err(403, "wrong password");
+ if (b.dir !== "up" && b.dir !== "down") return S.err(400, "dir: up or down");
+ const c = X.rc;
+ if (!c.up) return S.err(409, "no valve: set its two outputs first");
+ c.pulses++; c.dir = b.dir === "up" ? 1 : -1; c.moveT = T();
+ if (c.dir > 0) c.upMs += 300; else c.downMs += 300;
  return S.ok();
 }
 // The highest pressure so far, when, and whether a section was open then (zSensors.ino pressurePeakTick); followed at
@@ -345,6 +415,8 @@ S.hook(async (method, path, q, body) => {
  else if (post && path === "/api/flowtest") r = flowTestPost(b);
  else if (get && path === "/api/flowtests") r = S.ok({tests: X.tests || []});
  else if (post && path === "/api/peak") r = peakPost(b);
+ else if (post && path === "/api/rc") r = rcPost(b);
+ else if (post && path === "/api/rc/move") r = rcMovePost(b);
  else if (post && path === "/api/restart") r = restartPost(b);
  else if (post && path === "/api/update-check") r = b.pw !== X.pass ? S.err(403, "wrong password") : S.ok();   // apiUpdateCheck: nothing changed
  S.save(KEY, X);

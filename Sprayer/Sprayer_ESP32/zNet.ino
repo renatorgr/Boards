@@ -275,7 +275,7 @@ static void apiStatus()
     j += ",\"invert\":" + String(cfg.invertOutputs) + ",\"hydEn\":" + String(cfg.hydEnable);
     j += ",\"raise\":" + String(cfg.raiseTime) + ",\"lower\":" + String(cfg.lowerTime) + "}";
 
-    j += ",\"out\":{\"bits\":" + String(relayBits) + ",\"on\":" + jsonHex(sectionsOn) + ",\"noRelay\":" + jsonHex(noRelay);
+    j += ",\"out\":{\"bits\":" + String(relayBits | rcRelayBits()) + ",\"on\":" + jsonHex(sectionsOn) + ",\"noRelay\":" + jsonHex(noRelay);
     j += ",\"onHigh\":" + String(RELAY_ON_HIGH ? "true" : "false") + ",\"fn\":[";
     for (uint8_t i = 0; i < NUM_RELAYS; i++) { if (i) j += ","; j += String(relayFn(i)); }
     j += "]}";
@@ -286,8 +286,13 @@ static void apiStatus()
     j += ",\"unplugged\":" + String(pressureUnplugged ? "true" : "false");
     j += ",\"noise\":" + String(flowNoiseTotal);        // edges on the flow wire left out as noise (zSensors.ino)
     // the highest pressure read (pressurePeakTick), how long ago, and whether a section was open then
-    j += ",\"peak\":" + String(pressurePeakBar, 2) + ",\"peakAgo\":" + String((now - pressurePeakAtMs) / 1000);
-    j += ",\"peakOpen\":" + String(pressurePeakOpen ? "true" : "false") + "}";
+    float peakBar;
+    uint32_t peakAtMs;
+    bool peakOpen;
+    pressurePeakRead(&peakBar, &peakAtMs, &peakOpen);
+    // millis() again: the timer task may have set a time after this function's "now", and now - that would wrap
+    j += ",\"peak\":" + String(peakBar, 2) + ",\"peakAgo\":" + String((millis() - peakAtMs) / 1000);
+    j += ",\"peakOpen\":" + String(peakOpen ? "true" : "false") + "}";
 
     j += ",\"cal\":{\"sensors\":" + String(cfg.sensors) + ",\"ppl\":" + String(cfg.pulsesPerLitre, 1) + ",\"pmax\":" + String(cfg.pressureMaxBar, 1) + ",\"pdiv\":" + String(cfg.pressureDivider, 3) + "}";
     j += ",\"ft\":" + flowTestJson();          // the flow meter test (zSensorTest.ino)
@@ -297,6 +302,11 @@ static void apiStatus()
     j += ",\"needBar\":" + jsonNum(needBar, 2) + ",\"hintKmh\":" + jsonNum(hintKmh, 1);
     j += ",\"width\":" + String(openWidthM, 2) + ",\"nozzles\":" + String(openNozzles) + ",\"expected\":" + jsonNum(expectedLpm, 2);
     j += ",\"alarms\":" + String(sprayAlarms) + ",\"minBar\":" + String(cfg.minBar, 1) + ",\"maxBar\":" + String(cfg.maxBar, 1) + "}";
+    // rate control (zRateControl.ino): its settings, what it is doing (RC_*), the rate against the target as it sees it
+    // (%), the valve's relays now (1 raising, -1 lowering), and the pulses given since the start
+    j += ",\"rc\":{\"on\":" + String(cfg.rcOn) + ",\"up\":" + String(cfg.rcUp) + ",\"down\":" + String(cfg.rcDown) + ",\"by\":" + String(cfg.rcBy);
+    j += ",\"state\":" + String(rcState) + ",\"why\":" + jsonStr(rcState == RC_WAIT ? rcWhy : "") + ",\"err\":" + String(rcError, 1);
+    j += ",\"dir\":" + String(rcMoving()) + ",\"pulses\":" + String(rcPulses) + ",\"upMs\":" + String(rcUpMs) + ",\"downMs\":" + String(rcDownMs) + "}";
     j += ",\"tool\":{\"n\":" + String(cfg.toolSections) + ",\"n235\":" + String(count235) + ",\"cm\":[";
     for (uint8_t i = 0; i < MAX_TOOL_SECTIONS && i < cfg.toolSections; i++) { if (i) j += ","; j += String(cfg.sectionCm[i]); }
     j += "]}";
@@ -327,7 +337,14 @@ static void apiSettingsGet()
     j += ",\"pmax\":" + String(cfg.pressureMaxBar, 1) + ",\"pdiv\":" + String(cfg.pressureDivider, 3);
     j += ",\"rate\":" + String(cfg.targetRate, 0) + ",\"nzSp\":" + String(cfg.nozzleSpacing, 2) + ",\"nzFl\":" + String(cfg.nozzleFlow, 2);
     j += ",\"nzBar\":" + String(cfg.nozzleBar, 1) + ",\"pLow\":" + String(cfg.minBar, 1) + ",\"pHigh\":" + String(cfg.maxBar, 1);
-    j += ",\"fTol\":" + String(cfg.flowTolerance) + "}";
+    j += ",\"fTol\":" + String(cfg.flowTolerance);
+    j += ",\"rcOn\":" + String(cfg.rcOn) + ",\"rcUp\":" + String(cfg.rcUp) + ",\"rcDown\":" + String(cfg.rcDown) + ",\"rcBy\":" + String(cfg.rcBy);
+    j += ",\"rcBand\":" + String(cfg.rcBand) + ",\"rcGain\":" + String(cfg.rcGain) + ",\"rcTravel\":" + String(cfg.rcTravel, 1);
+    j += ",\"relays\":" + String(NUM_RELAYS) + ",\"valvePins\":[";         // what the valve can be on (the page's two lists)
+#if NUM_VALVE_PINS > 0
+    for (uint8_t i = 0; i < NUM_VALVE_PINS; i++) j += String(i ? "," : "") + String(VALVE_PIN[i]);
+#endif
+    j += "]}";
     sendJson(j);
 }
 
@@ -423,9 +440,11 @@ static void apiCalibPost()
     if (!(pmax > 0.5f && pmax < 100)) { sendError(400, "sensor range: 0.5 to 100 bar"); return; }
     if (!(pdiv > 0.1f && pdiv <= 1)) { sendError(400, "divider: 0.1 to 1"); return; }
     flowCalibSet(ppl);                                      // the pulses so far with the value they came under
+    const bool pressureChanged = pmax != cfg.pressureMaxBar || pdiv != cfg.pressureDivider || ((sensors ^ cfg.sensors) & SENSOR_PRESSURE);
     cfg.sensors = sensors;
     cfg.pressureMaxBar = pmax;
     cfg.pressureDivider = pdiv;
+    if (pressureChanged) pressureCalibChanged();            // no pressure of the old calibration is kept beside the new
     settingsSave();
     static const char* const FITTED[] = { "no sensors", "pressure sensor", "flow meter", "pressure sensor + flow meter" };
     logEvent("saved: %s, %.1f pulses/L, %.1f bar sensor, divider %.3f", FITTED[cfg.sensors], ppl, pmax, pdiv);
@@ -465,6 +484,56 @@ static void apiTotalPost()
     totalPulses = 0;
     totalSave();                                            // or a restart would bring the old litres back
     logEvent("total set to 0 from the page");
+    sendJson("{\"ok\":true}");
+}
+
+// Rate control (Settings tab): the regulating valve's two relays, what the control follows, and on or off.
+// On is refused without what it needs, so it never sits there doing nothing with no word about it.
+static void apiRcPost()
+{
+    if (!passwordOk()) return;
+    long on, up, down, by, band, gain;
+    float travel;
+    if (!argNumber("on", 0, 1, on))            { sendError(400, "automatic: 0 or 1"); return; }
+    if (!argNumber("up", 0, RC_OUTPUTS, up) || !argNumber("down", 0, RC_OUTPUTS, down))
+                                               { sendError(400, "the valve: two outputs of this board, or none and none for no valve"); return; }
+    if (!up != !down || (up && up == down))    { sendError(400, "the valve needs two different outputs (none and none: no valve)"); return; }
+    if (!rcOutputsOk((uint8_t)up, (uint8_t)down)) { sendError(400, "the valve goes on two relays or on the two valve pins, not one of each"); return; }
+    if (!argNumber("by", 0, RC_BY_PRESSURE, by)) { sendError(400, "follows: 0 the flow meter, 1 the pressure"); return; }
+    if (!argNumber("band", 1, 20, band))       { sendError(400, "hold within: 1 to 20 %"); return; }
+    if (!argNumber("gain", 1, 10, gain))       { sendError(400, "response: 1 to 10"); return; }
+    if (!argFloat("travel", 2, 60, travel))    { sendError(400, "valve travel: 2 to 60 s"); return; }
+    if (on && !up)                             { sendError(400, "automatic needs the valve's two outputs"); return; }
+    if (on && cfg.targetRate <= 0)             { sendError(400, "automatic needs a target rate (Spraying card)"); return; }
+    if (on && by == RC_BY_FLOW && !(cfg.sensors & SENSOR_FLOW))
+                                               { sendError(400, "following the flow meter needs it ticked (Sensors card)"); return; }
+    if (on && by == RC_BY_PRESSURE && !((cfg.sensors & SENSOR_PRESSURE) && cfg.nozzleFlow > 0 && cfg.nozzleSpacing > 0))
+                                               { sendError(400, "following the pressure needs the sensor and the nozzle values"); return; }
+    rcStop();                                               // before the relays change hands
+    cfg.rcWrong = 0;                                        // saved again: a stop for the wrong way is over
+    cfg.rcOn = (uint8_t)on;
+    cfg.rcUp = (uint8_t)up;
+    cfg.rcDown = (uint8_t)down;
+    cfg.rcBy = (uint8_t)by;
+    cfg.rcBand = (uint8_t)band;
+    cfg.rcGain = (uint8_t)gain;
+    cfg.rcTravel = travel;
+    settingsSave();
+    rcSaved();
+    if (!up) logEvent("saved: rate control, no valve");
+    else logEvent("saved: rate control %s, valve on %s %ld (raise) and %ld (lower), by %s, within %ld %%, %.0f s, response %ld",
+                  on ? "on" : "off", up > NUM_RELAYS ? "outputs" : "relays", up, down, by == RC_BY_FLOW ? "flow" : "pressure", band, travel, gain);
+    sendJson("{\"ok\":true}");
+}
+
+// + and - beside the valve on the page: one short pulse (the direction test, and moving the valve by hand)
+static void apiRcMovePost()
+{
+    if (!passwordOk()) return;
+    const String d = server.arg("dir");
+    if (d != "up" && d != "down") { sendError(400, "dir: up or down"); return; }
+    const char* bad = rcJog(d == "up" ? 1 : -1);
+    if (bad) { sendError(409, bad); return; }
     sendJson("{\"ok\":true}");
 }
 
@@ -602,6 +671,8 @@ void webStart()
     server.on("/api/flowtest", HTTP_POST, apiFlowTestPost);
     server.on("/api/flowtests", HTTP_GET, apiFlowTestsGet);
     server.on("/api/peak", HTTP_POST, apiPeakPost);
+    server.on("/api/rc", HTTP_POST, apiRcPost);
+    server.on("/api/rc/move", HTTP_POST, apiRcMovePost);
     server.on("/api/restart", HTTP_POST, apiRestartPost);
     server.on("/api/update-check", HTTP_POST, apiUpdateCheck);
     server.on("/api/update", HTTP_POST, apiUpdateDone, apiUpdateUpload);

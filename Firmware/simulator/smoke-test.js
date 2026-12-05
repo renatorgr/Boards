@@ -786,6 +786,32 @@ async function teensy(browser, port, q, name) {
   await expectSoon(pg, what, "#log", /flow meter test: \d+ pulses \/ [\d.]+ L = 4[34]\d\.\d pulses\/L, now in use \(was 450\.0\)/);
   if (!/^4[34]\d(\.\d)?$/.test(await pg.inputValue("#ppl"))) fail.push(what + ": the pulses per litre field does not show the flow meter test's value");
   if (await pg.locator("#ftStart").isHidden()) fail.push(what + ": Start does not come back after a flow meter test is saved");
+  // rate control: no valve as it comes; the two lists offer the board's valve pins and its relays; automatic is refused
+  // without a valve; the valve saved on the two pins, + pressed, automatic on and off again
+  await expect(pg, what, "#rcNow", /^No valve set\.$/);
+  if ((await pg.locator("#rcUp option").count()) !== 11 || (await pg.locator("#rcUp option").nth(1).textContent()) !== "pin G21 (motor driver)")
+   fail.push(what + ": the valve's list does not offer no valve, the two valve pins and the 8 relays");
+  await pg.check("#rcOn");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#msgRc", /^automatic needs the valve's two outputs$/);
+  await pg.uncheck("#rcOn");
+  await pg.selectOption("#rcUp", "9"); await pg.selectOption("#rcDown", "8");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#msgRc", /^the valve goes on two relays or on the two valve pins, not one of each$/);
+  await pg.selectOption("#rcDown", "10");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#msgRc", /^done$/);
+  await expectSoon(pg, what, "#log", /saved: rate control off, valve on outputs 9 \(raise\) and 10 \(lower\), by flow, within 3 %, 7 s, response 5/);
+  await expectSoon(pg, what, "#rcNow", /^Now: off, the valve is moved by hand · 0 pulses since the start/);
+  await pg.click("button[onclick=\"rcMove('up')\"]");
+  await expectSoon(pg, what, "#rcNow", /· 1 pulses since the start \(0\.3 s up, 0\.0 s down\)$/);
+  await pg.check("#rcOn");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#rcNow", /^Now: (on target|raising|lowering) \(rate [+-]?\d+ %\)/);
+  await shot(pg, "sprayer-rate-control");
+  await pg.uncheck("#rcOn");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#rcNow", /^Now: off, the valve is moved by hand/);
   await pg.fill("#rate", "400");
   await pg.click("button[onclick='saveSpray()']"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgSpray", /done/);

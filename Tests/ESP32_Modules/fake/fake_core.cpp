@@ -524,6 +524,50 @@ void UpdateClass::abort()
     cur->updError = true;                   // as the core: hasError() after abort()
 }
 bool UpdateClass::hasError() { return cur->updError; }
+bool UpdateClass::isRunning() { return cur->updBegun; }
+
+int xSemaphoreTake(SemaphoreHandle_t, uint32_t wait) { return cur->lockBusy && !wait ? pdFALSE : pdTRUE; }
+
+// ---------------------------------------------------------------- the chip's timers
+esp_err_t esp_timer_create(const esp_timer_create_args_t* args, esp_timer_handle_t* out)
+{
+    if (cur->timersFail || (args->name && !cur->timerFailName.empty() && cur->timerFailName == args->name)) return ESP_FAIL;
+    cur->timers.emplace_back(new fake::Device::Timer());
+    cur->timers.back()->cb = args->callback;
+    cur->timers.back()->arg = args->arg;
+    *out = reinterpret_cast<esp_timer_handle_t>(cur->timers.back().get());
+    return ESP_OK;
+}
+static esp_err_t timerStart(esp_timer_handle_t timer, uint64_t us, bool periodic)
+{
+    fake::Device::Timer* t = reinterpret_cast<fake::Device::Timer*>(timer);
+    if (!t || t->on) return ESP_ERR_INVALID_STATE;
+    const uint64_t ms = (us + 999) / 1000;
+    t->dueMs = fake::clockMs + ms;
+    t->periodMs = periodic ? (ms ? ms : 1) : 0;
+    t->on = true;
+    return ESP_OK;
+}
+esp_err_t esp_timer_start_once(esp_timer_handle_t timer, uint64_t timeoutUs) { return timerStart(timer, timeoutUs, false); }
+esp_err_t esp_timer_start_periodic(esp_timer_handle_t timer, uint64_t periodUs) { return timerStart(timer, periodUs, true); }
+esp_err_t esp_timer_stop(esp_timer_handle_t timer)
+{
+    fake::Device::Timer* t = reinterpret_cast<fake::Device::Timer*>(timer);
+    if (!t || !t->on) return ESP_ERR_INVALID_STATE;
+    t->on = false;
+    return ESP_OK;
+}
+// A periodic timer that is late runs once and goes on from now (skip_unhandled_events), as the program asks of the chip
+void fake::Device::tickTimers()
+{
+    for (size_t i = 0; i < timers.size(); i++)
+    {
+        Timer* t = timers[i].get();
+        if (!t->on || fake::clockMs < t->dueMs) continue;
+        if (t->periodMs) t->dueMs = fake::clockMs + t->periodMs; else t->on = false;
+        t->cb(t->arg);
+    }
+}
 
 // ---------------------------------------------------------------- I2C
 TwoWire Wire;
