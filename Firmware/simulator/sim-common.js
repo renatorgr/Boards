@@ -58,8 +58,25 @@ function load(key, fresh) {
  try { const s = JSON.parse(sessionStorage.getItem(key)); if (s && s.v === STATE_V && s.opt === OPT_KEY) return s; } catch (e) {}
  const s = fresh(); s.v = STATE_V; s.opt = OPT_KEY; return s;
 }
+// a state saved by another page as it is, whatever choices it was made with; null when there is none
+function peek(key) {
+ try { const s = JSON.parse(sessionStorage.getItem(key)); if (s && s.v === STATE_V) return s; } catch (e) {}
+ return null;
+}
 function save(key, s) { try { sessionStorage.setItem(key, JSON.stringify(s)); } catch (e) {} }
 function forget(key) { try { sessionStorage.removeItem(key); } catch (e) {} }
+// the sprayer module's state from before Renato's red nozzles: the target and nozzle flow still at the old defaults (120 L/ha,
+// 0.8 L/min) take the new ones (the sprayer's, IMPLEMENTS.sprayer), once; a value changed on the page is kept. The sprayer page
+// does it when it opens and the Teensy page's Machine tab when it reads the target, whichever comes first, and each saves it at
+// once (the sprayer page saves on its next answer, and none comes while the module restarts). True when the state changed.
+function sprayerRedNozzles(s) {
+ if (!s || s.redNozzles || typeof s.rate !== "number") return false;
+ const sp = IMPLEMENTS.sprayer;
+ if (s.rate === 120) s.rate = sp.rate;
+ if (s.nzFl === 0.8) s.nzFl = sp.nozzleLpm;
+ s.redNozzles = true;
+ return true;
+}
 
 // ---- small helpers
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -676,7 +693,12 @@ function Module(key) {
   if (!p160) return j;
   // with the 160, its PGN 161: the rate while spraying on the move, the target set on the module page, no alarm
   const rate = sp.sec && tr.kmh > 0.5 ? r2(sp.lmin * 600 / (IMPL.width * tr.kmh), 1) : -1;
-  const saved = load(SPRAYER_KEY, () => ({})), target = saved.rate > 0 ? saved.rate : IMPL.rate;
+  // the target set on the sprayer page, whatever choices it was set with (the page's link carries only the tractor's, and its own bar
+  // has others): 0 shows none, as the module then sends none; its own default before that page has saved a state; a state from before
+  // Renato's red nozzles taken as the sprayer page takes it, and saved with the choices it has
+  const saved = peek(SPRAYER_KEY);
+  if (saved && sprayerRedNozzles(saved)) save(SPRAYER_KEY, saved);
+  const target = !saved || typeof saved.rate !== "number" ? IMPL.rate : saved.rate > 0 ? saved.rate : -1;
   return Object.assign(j, {sprayAgo: 0, sprayN: hellos, bar: r2(sp.bar, 2), lmin: r2(sp.lmin, 2), total: r2(sp.total, 1), main: sp.main,
    pdAgo: 0, pdN: hellos, rate: rate, target: target, alarms: 0});
  }
@@ -947,5 +969,5 @@ function Module(key) {
 }
 
 return {opt: opt, SPRAYER_KEY: SPRAYER_KEY, CHOICES: CHOICES, BUILD: BUILD, VERSION: VERSION, RUNNING: RUNNING, IMPL: IMPL, hook: hook, hookXhr: hookXhr, bar: bar, Module: Module, OFFLINE: OFFLINE,
- form: form, ok: ok, err: err, load: load, save: save, forget: forget, wob: wob, r2: r2, sleep: sleep, nozzles: nozzles};
+ form: form, ok: ok, err: err, load: load, save: save, forget: forget, sprayerRedNozzles: sprayerRedNozzles, wob: wob, r2: r2, sleep: sleep, nozzles: nozzles};
 })();
