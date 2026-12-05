@@ -206,6 +206,150 @@ SCENARIO(User::Careful, "sprayer-flow-noise", "sprays while the flow wire picks 
     statusAlwaysJson(m);
 }
 
+// 0.10.31: on 4 Dec 2026 the pressure with the sections closed read 7.0-7.6 bar on valves made for 8 bar. That is the
+// smoothed pressure: the rise as the valves close is over in a few hundredths of a second and never showed. Here the
+// regulator holds 7.2 bar with every section closed and the pressure goes to 7.9 bar for 60 ms as the last valve closes.
+SCENARIO(User::Careful, "sprayer-pressure-peak", "sprays, closes every section (7.2 bar, with 7.9 bar for a moment as the valves close) and opens them again; then one read of noise on the sensor wire",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    SprayerRig& rig = *w.rig;
+    rig.closedBar = 7.2f;
+    rig.closingBar = 7.9f;
+    rig.closingMs = 60;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 10000);
+    Json st = m.status();
+    must("peak-while-spraying", fabs(st["spr"]["peak"].num() - 3.0) < 0.2 && st["spr"]["peakOpen"].b,
+         "the highest pressure while spraying at 3 bar is 3 bar, with a section open", fmt("%.2f bar, a section open: %s", st["spr"]["peak"].num(), st["spr"]["peakOpen"].b ? "yes" : "no"));
+
+    // every section closed: the alarm says the pressure there is, the page the highest there was
+    const uint64_t from = w.now();
+    w.aow.sections = 0;
+    w.run(9000);
+    st = m.status();
+    const std::string screen = screenMessages(w, from);
+    must("peak-alarm-on", ((int)st["rate"]["alarms"].num() & 2) && contains(screen, "high pressure 7.2 bar"),
+         "the high pressure alarm comes on with the pressure there is (7.2 bar)", screen.empty() ? "(nothing)" : screen);
+    must("peak-seen", fabs(st["spr"]["peak"].num() - 7.9) < 0.15 && !st["spr"]["peakOpen"].b && st["spr"]["peakAgo"].num() >= 7,
+         "the page's status has the 7.9 bar of the valves closing, with the sections closed, 8-9 s ago",
+         fmt("%.2f bar, %g s ago, a section open: %s (smoothed pressure %.2f bar)", st["spr"]["peak"].num(), st["spr"]["peakAgo"].num(),
+             st["spr"]["peakOpen"].b ? "yes" : "no", st["spr"]["bar"].num()));
+
+    // the sections open again: the alarm is over, and the program's screen and the events say how high it went
+    const uint64_t openFrom = w.now();
+    w.aow.sections = 0xFF;
+    w.run(6000);
+    const std::string over = screenMessages(w, openFrom), log = pageLog(m);
+    must("peak-told-screen", contains(over, "alarms over (pressure reached 7.9 bar)"), "AgOpenWeb's screen says the pressure reached 7.9 bar when the alarm is over",
+         over.empty() ? "(nothing)" : over);
+    must("peak-told-events", contains(log, "high pressure over after") && contains(log, "it reached 7.9 bar"), "the events say how long the high pressure lasted and that it reached 7.9 bar", log);
+
+    // "Forget" on the page, then one read of noise on the sensor's wire (3 ms at 9.5 bar): not a pressure
+    Http r = m.http(HTTP_POST, "/api/peak", { { "pw", "agopengps" } });
+    w.run(2000);
+    st = m.status();
+    must("peak-forgotten", r.code == 200 && fabs(st["spr"]["peak"].num() - 3.0) < 0.2, "Forget on the page starts the highest pressure again from what there is (3 bar)",
+         fmt("answer %d, %.2f bar", r.code, st["spr"]["peak"].num()));
+    r = m.http(HTTP_POST, "/api/peak", { { "pw", "wrong" } });
+    must("peak-forget-password", r.code == 403, "Forget needs the module's password", fmt("answer %d", r.code));
+    rig.spike(9.5f, 3);
+    w.run(2000);
+    st = m.status();
+    must("peak-noise-left-out", fabs(st["spr"]["peak"].num() - 3.0) < 0.2, "one read of noise on the sensor's wire is not the highest pressure",
+         fmt("%.2f bar", st["spr"]["peak"].num()));
+    rig.spike(6.5f, 40);
+    w.run(2000);
+    st = m.status();
+    must("peak-short-rise-seen", fabs(st["spr"]["peak"].num() - 6.5) < 0.15, "a rise of 40 ms to 6.5 bar is the highest pressure",
+         fmt("%.2f bar", st["spr"]["peak"].num()));
+    statusAlwaysJson(m);
+}
+
+// 0.10.31: on 4 Dec 2026 "flow too low" came on 72 times and nothing said by how much. The alarm's text now has the flow
+// against the flow the open nozzles should give, on the program's screen (60 characters at most) and in the events.
+SCENARIO(User::Careful, "sprayer-alarm-numbers", "sprays with nozzles that give less than the chart, then with the pump failing too, then closes every section with water running back at 7.2 bar",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 5000);
+
+    // every message whole: 60 characters at most, and none cut in the middle of a number or a word
+    auto whole = [](const std::string& screen) {
+        size_t a = 0;
+        while (a < screen.size())
+        {
+            size_t e = screen.find('\n', a);
+            if (e == std::string::npos) e = screen.size();
+            const std::string line = screen.substr(a, e - a);
+            const bool end = line.size() >= 3 && (line.compare(line.size() - 3, 3, "bar") == 0 || line.compare(line.size() - 3, 3, "min") == 0
+                                                  || line.compare(line.size() - 3, 3, "off") == 0 || line.back() == ')' || contains(line, "over")
+                                                  || line.compare(line.size() - 3, 3, "low") == 0 || line.compare(line.size() - 4, 4, "high") == 0);
+            if (line.size() > 60 || !end) return line;
+            a = e + 1;
+        }
+        return std::string();
+    };
+    // the two numbers after a text: "flow too low 48.0/76.8 L/min" (the screen), "flow too low 48.0 of 76.8 L/min" (the events)
+    auto numbers = [](const std::string& text, const char* after, const char* between, double& a, double& b) {
+        const size_t at = text.rfind(after);
+        if (at == std::string::npos) return false;
+        const std::string f = std::string("%lf") + between + "%lf";
+        return sscanf(text.c_str() + at + strlen(after), f.c_str(), &a, &b) == 2;
+    };
+
+    // nozzles that give 1.0 L/min where the chart says 1.6: 48 L/min for the 76.8 expected
+    uint64_t from = w.now();
+    rig.nozzleLpm = 1.0f;
+    w.run(9000);
+    std::string screen = screenMessages(w, from), log = pageLog(m);
+    double a = 0, b = 0;
+    bool got = numbers(screen, "flow too low ", "/", a, b);
+    must("low-flow-numbers-screen", got && fabs(a - 48) < 1.5 && fabs(b - 76.8) < 1.5, "AgOpenWeb's screen says flow too low with 48 of the 76.8 L/min expected",
+         screen.empty() ? "(nothing)" : screen);
+    got = numbers(log, "flow too low ", " of ", a, b);
+    must("low-flow-numbers-events", got && fabs(a - 48) < 1.5 && fabs(b - 76.8) < 1.5, "the events say flow too low with 48 of the 76.8 L/min expected", log);
+
+    // the pump fails too (0.5 bar): two alarms with their numbers still fit the 60 characters
+    from = w.now();
+    rig.pumpBar = 0.5f;
+    w.run(12000);
+    screen = screenMessages(w, from);
+    got = numbers(screen, "flow too low ", "/", a, b);
+    must("two-alarms-numbers", contains(screen, "low pressure 0.5 bar") && got && fabs(a - 19.6) < 1.5 && fabs(b - 31.4) < 1.5,
+         "low pressure and flow too low together keep their numbers (19.6 of 31.4 L/min at 0.5 bar)", screen.empty() ? "(nothing)" : screen);
+    must("two-alarms-whole", whole(screen).empty(), "each message is whole in the 60 characters", whole(screen));
+
+    // every section closed, 7.2 bar and 2.3 L/min running back: both do not fit with the flow's number, so the screen
+    // says them as before and the events keep the number
+    rig.pumpBar = 3.0f;
+    rig.nozzleLpm = 1.6f;
+    w.run(8000);
+    from = w.now();
+    rig.closedBar = 7.2f;
+    rig.backflowLpm = 2.3f;
+    w.aow.sections = 0;
+    w.run(12000);
+    screen = screenMessages(w, from);
+    log = pageLog(m);
+    must("closed-alarms-whole", contains(screen, "high pressure 7.2 bar, flow with the sections off") && whole(screen).empty(),
+         "high pressure and flow with the sections off are both said, whole, in the 60 characters", screen.empty() ? "(nothing)" : screen);
+    must("closed-flow-number-events", contains(log, "flow with the sections off 2.3 L/min"), "the events say the flow with the sections off (2.3 L/min)", log);
+
+    // only the flow with the sections off: with its number on the screen
+    from = w.now();
+    rig.closedBar = 3.0f;
+    w.run(12000);
+    screen = screenMessages(w, from);
+    must("closed-flow-number-screen", contains(screen, "flow with the sections off 2.3 L/min"), "alone, the flow with the sections off has its number on the screen",
+         screen.empty() ? "(nothing)" : screen);
+    statusAlwaysJson(m);
+}
+
 SCENARIO(User::Careful, "sprayer-litres-kept", "sprays; the module restarts by itself (voltage drop), the power is cut mid-job, then a new tank",
          sprayerBoards())
 {
