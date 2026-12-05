@@ -141,10 +141,13 @@ function rcStatus(r, link, on, kmh) {
  let state = 0, why = "", err = 0;
  if (c.up && !c.on) state = 1;
  else if (c.up) {
-  why = !link ? "the program is silent" : !on ? "every section is closed" : kmh < 1 ? "stopped" : X.rate <= 0 ? "no target rate (Settings)" : r.lha < 0 ? "the flow meter is not ticked (Settings)" : "";
+  // what it follows (rcWait): the flow meter, or (c.by) the pressure and the nozzle chart, for a sprayer with no flow meter
+  why = !link ? "the program is silent" : !on ? "every section is closed" : kmh < 1 ? "stopped" : X.rate <= 0 ? "no target rate (Settings)"
+   : !c.by && !(X.sensors & 2) ? "the flow meter is not ticked (Settings)" : c.by && !(X.sensors & 1) ? "no pressure sensor"
+   : c.by && r.expected < 0 ? "no nozzle chart values (Settings)" : "";
   if (why) state = 2;
   else {
-   err = (r.lha / X.rate - 1) * 100;
+   err = c.by ? (r.expected / (X.rate * kmh * r.width / 600) - 1) * 100 : (r.lha / X.rate - 1) * 100;
    const dir = Math.abs(err) <= c.band ? 0 : err < 0 ? 1 : -1;
    if (dir !== c.pushDir) { c.pushDir = dir; c.pushT = t; }
    state = !dir ? 3 : t - c.pushT > c.travel * 1.5 ? 8 : dir > 0 ? 4 : 5;
@@ -189,7 +192,7 @@ function status() {
    tram: 0, geo: 0, uturn: link && tr.moving && !tr.straight ? 1 : 0, req: hex(sp.req), secTop: X.secTop, ago229: !many ? -1 : link ? 0 : silent,
    n239: Math.floor(talking() * 10), n229: many ? Math.floor(talking() * 10) : 0, nHello: Math.floor(talking()),
    crcErr: 0, beside: 0, invert: 0, hydEn: 0, raise: 2, lower: 4},
-  out: {bits: bits, on: hex(on), noRelay: hex(noRelay(fn)), onHigh: true, fn: fn}, peers: peers(),
+  out: {bits: bits + rcRelayBit(t), on: hex(on), noRelay: hex(noRelay(fn)), onHigh: true, fn: fn}, peers: peers(),
   spr: {bar: S.r2(sp.bar, 2), lpm: S.r2(sp.lpm, 2), total: S.r2(sp.total, 1), master: true, volts: X.sensors & 1 ? S.r2(0.5 + sp.bar / X.pmax * 4, 2) : 0,
    pulses: Math.round(sp.total * X.ppl), noise: 0, peak: S.r2(pk.bar, 2), peakAgo: Math.max(0, Math.floor(t - pk.t)), peakOpen: pk.open},
   cal: {sensors: X.sensors, ppl: X.ppl, pmax: X.pmax, pdiv: X.pdiv}, ft: flowTest(),
@@ -294,6 +297,11 @@ function rcPost(b) {
  return S.ok();
 }
 // + and - beside the valve (apiRcMovePost, rcJog): one pulse of 0.3 s
+// the valve's relay that is on now (rcRelayBits): for the 0.3 s after a press of + or -, when the valve is on relays
+function rcRelayBit(t) {
+ const c = X.rc, n = t - c.moveT < 0.3 ? (c.dir > 0 ? c.up : c.down) : 0;
+ return n && n <= RELAYS ? 2 ** (n - 1) : 0;
+}
 function rcMovePost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
  if (b.dir !== "up" && b.dir !== "down") return S.err(400, "dir: up or down");

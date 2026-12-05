@@ -275,7 +275,7 @@ static void apiStatus()
     j += ",\"invert\":" + String(cfg.invertOutputs) + ",\"hydEn\":" + String(cfg.hydEnable);
     j += ",\"raise\":" + String(cfg.raiseTime) + ",\"lower\":" + String(cfg.lowerTime) + "}";
 
-    j += ",\"out\":{\"bits\":" + String(relayBits) + ",\"on\":" + jsonHex(sectionsOn) + ",\"noRelay\":" + jsonHex(noRelay);
+    j += ",\"out\":{\"bits\":" + String(relayBits | rcRelayBits()) + ",\"on\":" + jsonHex(sectionsOn) + ",\"noRelay\":" + jsonHex(noRelay);
     j += ",\"onHigh\":" + String(RELAY_ON_HIGH ? "true" : "false") + ",\"fn\":[";
     for (uint8_t i = 0; i < NUM_RELAYS; i++) { if (i) j += ","; j += String(relayFn(i)); }
     j += "]}";
@@ -286,8 +286,13 @@ static void apiStatus()
     j += ",\"unplugged\":" + String(pressureUnplugged ? "true" : "false");
     j += ",\"noise\":" + String(flowNoiseTotal);        // edges on the flow wire left out as noise (zSensors.ino)
     // the highest pressure read (pressurePeakTick), how long ago, and whether a section was open then
-    j += ",\"peak\":" + String(pressurePeakBar, 2) + ",\"peakAgo\":" + String((now - pressurePeakAtMs) / 1000);
-    j += ",\"peakOpen\":" + String(pressurePeakOpen ? "true" : "false") + "}";
+    float peakBar;
+    uint32_t peakAtMs;
+    bool peakOpen;
+    pressurePeakRead(&peakBar, &peakAtMs, &peakOpen);
+    // millis() again: the timer task may have set a time after this function's "now", and now - that would wrap
+    j += ",\"peak\":" + String(peakBar, 2) + ",\"peakAgo\":" + String((millis() - peakAtMs) / 1000);
+    j += ",\"peakOpen\":" + String(peakOpen ? "true" : "false") + "}";
 
     j += ",\"cal\":{\"sensors\":" + String(cfg.sensors) + ",\"ppl\":" + String(cfg.pulsesPerLitre, 1) + ",\"pmax\":" + String(cfg.pressureMaxBar, 1) + ",\"pdiv\":" + String(cfg.pressureDivider, 3) + "}";
     j += ",\"ft\":" + flowTestJson();          // the flow meter test (zSensorTest.ino)
@@ -505,6 +510,7 @@ static void apiRcPost()
     if (on && by == RC_BY_PRESSURE && !((cfg.sensors & SENSOR_PRESSURE) && cfg.nozzleFlow > 0 && cfg.nozzleSpacing > 0))
                                                { sendError(400, "following the pressure needs the sensor and the nozzle values"); return; }
     rcStop();                                               // before the relays change hands
+    cfg.rcWrong = 0;                                        // saved again: a stop for the wrong way is over
     cfg.rcOn = (uint8_t)on;
     cfg.rcUp = (uint8_t)up;
     cfg.rcDown = (uint8_t)down;

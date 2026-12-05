@@ -8,6 +8,7 @@
 */
 #include "helpers.h"
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <set>
 using namespace h;
@@ -189,6 +190,75 @@ SCENARIO(User::WrongSlots, "two-seeders-ip-fixed-first", "second seed drill modu
     must("sections-said-after-ip-end", end != std::string::npos && again != std::string::npos,
          "module B at .124: module A tells the screen its IP is its own again, then, within seconds, that its sections are still on B",
          "A is " + nameA + ", B is " + nameB + "; said since the move: " + after);
+}
+
+// When the tablet got the PGN 221 messages holding this text, since sinceMs
+static std::vector<uint64_t> saidAt(World& w, uint64_t sinceMs, const std::string& text)
+{
+    std::vector<uint64_t> at;
+    for (auto& hd : w.aow.heardPgn(221, sinceMs))
+        if (hd.data.size() > 8 && contains(std::string(hd.data.begin() + 7, hd.data.end() - 1), text)) at.push_back(hd.ms);
+    return at;
+}
+static std::string times(const std::vector<uint64_t>& at, uint64_t fromMs)
+{
+    std::string o;
+    for (uint64_t t : at) o += chk::fmt("%s%.1f s", o.empty() ? "" : ", ", ((double)t - (double)fromMs) / 1000.0);
+    return o.empty() ? "never" : o;
+}
+
+// Two seed drill modules left at IP .123, their sections right. A's IP warning (10 s on the screen, which shows one
+// message at a time) is 3 s old when another message takes the screen: `cut` makes module B bring one about, and `what`
+// is that message's text. A's IP warning, still in force, must come back once that message has had its 10 s, not at its
+// repeat a minute after it was first said (Sourcery on Boards #220).
+static void ipWarningCutShort(Board board, const std::function<void(Module& b, int R, int total)>& cut, const std::function<std::string(int R, const std::string& nameB)>& what)
+{
+    World w;
+    const int R = info(board).relays, total = std::min(64, 2 * R);
+    Module& a = readyModule(w, board, "module A", 123);
+    Module& b = readyModule(w, board, "module B", 123);
+    a.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", "1" }, { "secs", std::to_string(total) } });
+    b.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", std::to_string(R + 1) }, { "secs", std::to_string(total) } });
+    w.aow.toolSections = total;
+    w.aow.startup();
+    const uint64_t from = w.now();
+    w.aow.sections = first(total);
+    const std::string nameB = b.status()["name"].str();
+    const std::string ipSaid = "Seed drill: same IP .123, change one: " + nameB;   // A's: it names B
+    for (int i = 0; i < 40 && saidAt(w, from, ipSaid).empty(); i++) w.run(250);
+    std::vector<uint64_t> ip = saidAt(w, from, ipSaid);
+    must("ip-said", !nameB.empty() && ip.size() == 1, "module A tells the screen that module B has its IP", "A's IP warning: " + times(ip, from) + "; said: " + screenMessages(w, from));
+    if (ip.empty()) return;
+    w.run(3000);
+    cut(b, R, total);
+    const std::string other = what(R, nameB);
+    for (int i = 0; i < 20 && saidAt(w, ip[0], other).empty(); i++) w.run(250);
+    const std::vector<uint64_t> cutAt = saidAt(w, ip[0], other);
+    must("other-said", !cutAt.empty() && cutAt[0] - ip[0] < 10000,
+         "another message takes the screen while A's IP warning has not had its 10 s", "'" + other + "': " + times(cutAt, ip[0]) + " after the IP warning; said: " + screenMessages(w, ip[0]));
+    if (cutAt.empty()) return;
+    w.run(15000);
+    ip = saidAt(w, cutAt[0] + 1, ipSaid);
+    // A and B tick at their own moments of the second, and both may send the other message: a second's room either way
+    must("ip-said-again", !ip.empty() && ip[0] - cutAt[0] >= 9000 && ip[0] - cutAt[0] <= 12500,
+         "A's IP warning comes back once the other message has had its 10 s, and not before",
+         "A's IP warning again: " + times(ip, cutAt[0]) + " after '" + other + "'; said since: " + screenMessages(w, cutAt[0]));
+}
+
+// the other message is A's own sections warning: module B set to "relay 1 = section 1" too
+SCENARIO(User::WrongSlots, "two-seeders-sections-after-ip", "second seed drill module left at IP .123, then set to 'relay 1 = section 1' while the IP warning shows", seederBoards())
+{
+    ipWarningCutShort(board,
+        [](Module& b, int, int total) { b.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", "1" }, { "secs", std::to_string(total) } }); },
+        [](int R, const std::string& nameB) { return chk::fmt("Seed drill: see Settings, sections 1-%d also on ", R) + nameB; });
+}
+
+// the other message is not about the other modules: a section left with no relay (module B's relay 1 moved one section on)
+SCENARIO(User::WrongSlots, "two-seeders-no-relay-after-ip", "second seed drill module left at IP .123, then a section left with no relay while the IP warning shows", seederBoards())
+{
+    ipWarningCutShort(board,
+        [](Module& b, int R, int total) { b.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", std::to_string(R + 2) }, { "secs", std::to_string(total) } }); },
+        [](int R, const std::string&) { return chk::fmt("Seed drill: section %d has no relay", R + 1); });
 }
 
 // A front sprayer and a seed drill at once, both left at IP .123 as they come: both say so; the seed drill moved to .124,

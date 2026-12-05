@@ -30,9 +30,11 @@
 // than a second the next second is left out: its flow was measured while the valve moved.
 //
 // The valve stands still, and a pulse under way is cut (rcGuard, every 50 ms), while: the control is off, the program
-// is silent, the master switch is off, every section is closed, a restart or a program update is on its way. It also
-// waits while the sections changed less than RC_SETTLE_S ago, below 1 km/h, with no target or no widths, with the
-// sensor it follows missing, and with no pressure or no flow at all (the pump off: it must not wind the valve up).
+// is silent, the master switch is off, every section is closed, a restart or a program update is on its way, the
+// sections changed (less than RC_SETTLE_S ago, or since the pulse began), below 1 km/h, with no target or no widths,
+// with the sensor it follows missing, and with no pressure or no flow at all (the pump off: it must not wind the
+// valve up). A press of + or - on the page is for setting the valve up, standing, with or without the program: of
+// those only a restart or an update stops it, and the pressure limits below.
 //
 // Limits:
 //   - never a pulse up within RC_NEAR_LIMIT of the maximum pressure, never down that near the minimum (Settings,
@@ -44,7 +46,11 @@
 //   - pushing one way for RC_END_FACTOR times the travel without getting there: the valve is at its end. It stops
 //     pushing that way and says so
 //   - the flow going up while it lowers: the two relays are the wrong way round. The control stops until its
-//     settings are saved again, and says so
+//     settings are saved again, and says so; that is kept in flash, so a restart does not start it again
+//   - a pulse down above the maximum pressure is cut when the pressure has gone UP RC_RISE_BAR since it began: with
+//     the outputs the wrong way round "lowering" raises, and nothing else would stop that pulse. Two such pulses in
+//     a row: the control stops as for the wrong way (the flow would only tell a bar or two later)
+//   - the pressure is read for those limits by a timer of the chip; if the chip gave none, the valve is left alone
 //   - the flow going down while it raises: the tank is empty, the pump turns slower, or the relays are the wrong way
 //     round. It stops raising and says so; it tries again after the sections close and open
 
@@ -58,6 +64,7 @@
 #define RC_WRONG_MS         2000    // after this much pushing one way...
 #define RC_WRONG_PART       0.15f   // ...the flow gone this far the other way: something is wrong
 #define RC_LATE_MS          100     // a pulse still on this long after its end: the loop ends it (rcGuard)
+#define RC_RISE_BAR         0.3f    // a pulse down above the maximum that raised the pressure this much is cut
 
 static esp_timer_handle_t rcTimer = nullptr;
 // what rcTick remembers from one second to the next
@@ -69,6 +76,11 @@ static bool     rcAtEnd = false;            // that way got nowhere: no more pul
 static volatile int8_t rcDir = 0;           // the valve's outputs now: +1 raising, -1 lowering, 0 still
 static volatile bool   rcJogging = false;   // the pulse under way is a press on the page (rcGuard leaves it)
 static volatile uint32_t rcEndMs = 0;       // when the pulse under way is to end (millis)
+static volatile float  rcFromBar = 0;       // the pressure when it began
+static uint64_t        rcSections = 0;      // and the sections open then
+static volatile bool   rcRose = false;      // a pulse down above the maximum was cut: the pressure went up with it
+static bool            rcDownGiven = false; // a pulse down was given since rcTick last looked at rcRose
+static uint8_t         rcRoseCount = 0;     // pulses down in a row that raised the pressure above the maximum
 static portMUX_TYPE    rcMux = portMUX_INITIALIZER_UNLOCKED;    // the loop and the chip's timer task both set the outputs
 
 // Two outputs can be a valve's: two different ones, both relays or both valve pins (rcOutputsOk is also what the page's
@@ -119,6 +131,22 @@ static void rcPins(int8_t dir, int8_t only = 0)
     portEXIT_CRITICAL(&rcMux);
 }
 
+// The valve's relay that is on now, as a bit of the relays, for the page's Relays card (0: still, or the valve is on
+// the valve pins)
+uint32_t rcRelayBits()
+{
+    const int8_t dir = rcDir;
+    const uint8_t n = dir > 0 ? cfg.rcUp : dir < 0 ? cfg.rcDown : 0;
+    return n && n <= NUM_RELAYS ? (uint32_t)1 << (n - 1) : 0;
+}
+
+static bool rcPressureOk() { return hasPressure() && !pressureUnplugged; }
+
+// The chip's timers the valve needs: the one that ends a pulse, and, with a pressure sensor, the one that reads the
+// pressure for the limits (zSensors.ino). Without them the loop alone would have to end and cut a pulse, and the loop
+// can be held: the valve is left alone.
+static bool rcTimersOk() { return rcTimer && (!hasPressure() || pressureTimed()); }
+
 // The end of a pulse, from the chip's timer task
 static void rcTimerDone(void*) { rcPins(0); }
 
@@ -129,7 +157,7 @@ void rcInit()
     args.name = "rate valve";
     if (esp_timer_create(&args, &rcTimer) != ESP_OK) rcTimer = nullptr;
     rcPins(0);
-    if (!rcTimer) logEvent("rate control: no timer for the valve's pulses, so the valve is left alone");
+    if (!rcTimersOk()) logEvent("rate control: the chip gave no timer for the valve, so the valve is left alone");
 }
 
 void rcStop()
@@ -141,11 +169,13 @@ void rcStop()
 // One pulse. Nothing moves unless the timer that ends it is running.
 static bool rcPulse(int8_t dir, uint32_t ms, bool jog)
 {
-    if (!rcHasValve() || !rcTimer || !dir || !ms) return false;
+    if (!rcHasValve() || !rcTimersOk() || !dir || !ms) return false;
     esp_timer_stop(rcTimer);
     rcPins(0);
     if (esp_timer_start_once(rcTimer, (uint64_t)ms * 1000) != ESP_OK) return false;
     rcEndMs = millis() + ms;
+    rcFromBar = pressureFastBar;
+    rcSections = sectionsOn;
     rcJogging = jog;
     rcPins(dir);
     rcPulses++;
@@ -153,13 +183,12 @@ static bool rcPulse(int8_t dir, uint32_t ms, bool jog)
     return true;
 }
 
-static bool rcPressureOk() { return hasPressure() && !pressureUnplugged; }
-
 // What stops the valve at once (rcGuard), or nullptr
 static const char* rcStopNow()
 {
     if (restartAtMs) return "the module is restarting";
     if (Update.isRunning()) return "a program update is running";
+    if (!rcTimersOk()) return "no timer from the chip (restart the module)";
     if (!linkOk) return "the program is silent";
     if (!masterOn) return "the master switch is off";
     if (!sectionsOn) return "every section is closed";
@@ -195,14 +224,26 @@ static bool rcAtLimit(int8_t dir)
 // At every read of the pressure (200 a second, from the chip's timer task: zSensors.ino, peakFeed): any pulse (a press
 // on the page too) is cut the moment the pressure reaches the limit it is going towards. Lowering from above the
 // maximum goes on.
+// From there too, since the loop can be held by them (a program upload is one long call of the web server): a restart
+// or an update on its way stops the valve.
 void rcPressureNow()
 {
     const int8_t dir = rcDir;
-    if (dir && rcAtLimit(dir) && !(dir < 0 && cfg.maxBar > 0 && pressureFastBar > cfg.maxBar)) rcPins(0, dir);
+    if (!dir) return;
+    if (restartAtMs || Update.isRunning()) { rcPins(0, dir); return; }
+    if (dir < 0 && rcPressureOk() && cfg.maxBar > 0 && pressureFastBar > cfg.maxBar)
+    {
+        // lowering from above the maximum goes on, unless the pressure went up with it (RC_RISE_BAR, at the top)
+        if (pressureFastBar > rcFromBar + RC_RISE_BAR) { rcRose = true; rcPins(0, dir); }
+        return;
+    }
+    if (rcAtLimit(dir)) rcPins(0, dir);
 }
 
-// Every 50 ms, right after the relays are set: a pulse is cut the moment the valve must stand still. A pulse its timer
-// did not end is ended here (it should never be seen; the events say so once).
+// Every 50 ms, right after the relays are set: a pulse of the control is cut the moment the control would wait
+// (rcWait), the sections are not those it began with, or the pressure is gone (the pump off: by the pressure as it
+// is now, the smoothed one takes two seconds to say so). A press on the page is left to its 0.3 s, but for a restart
+// or an update. A pulse its timer did not end is ended here (it should never be seen; the events say so once).
 void rcGuard()
 {
     static bool told = false;
@@ -216,7 +257,8 @@ void rcGuard()
         told = true;
         return;
     }
-    if (!rcJogging && (!cfg.rcOn || rcStopNow())) rcStop();
+    if (rcJogging) return;
+    if (!cfg.rcOn || rcWait() || sectionsOn != rcSections || (rcPressureOk() && pressureFastBar < RC_PUMP_BAR)) rcStop();
 }
 
 // The new state. The events keep a pressure limit reached (once a minute at most); working, waiting and on target
@@ -234,6 +276,7 @@ static void rcSet(uint8_t state)
     toldMs = now;
     logEvent("rate control: at the %s pressure (%.1f bar) with the rate %.0f %% %s: %s", state == RC_MAX_BAR ? "maximum" : "minimum",
              pressureFastBar, fabsf(rcError), rcError < 0 ? "low" : "high", state == RC_MAX_BAR ? "slow down" : "speed up");
+    sendHardwareMessage(state == RC_MAX_BAR ? "Sprayer: rate low at the maximum pressure, slow down" : "Sprayer: rate high at the minimum pressure, speed up", 5, false);
 }
 
 // The settings were saved on the page: the valve stands still, its relays are at rest, and a stop for the wrong way
@@ -241,12 +284,25 @@ static void rcSet(uint8_t state)
 void rcSaved()
 {
     rcStop();
+    cfg.rcWrong = 0;                        // (apiRcPost saved it so already)
     rcState = RC_NO_VALVE;
     rcError = 0;
     rcSkip = false;
     rcPushDir = 0;
     rcPushMs = 0;
     rcAtEnd = false;
+    rcRose = rcDownGiven = false;
+    rcRoseCount = 0;
+}
+
+// The control stops itself for good: the valve moves the wrong way. Kept in flash, until the card is saved again.
+static void rcWrongWay()
+{
+    rcStop();
+    rcSet(RC_WRONG_WAY);
+    cfg.rcWrong = 1;
+    settingsSaveRc();
+    sendHardwareMessage("Sprayer: rate control stopped, valve moves the wrong way", 10, true);
 }
 
 // A press of + or - on the page (the direction test, and moving the valve by hand): one short pulse. Never up at the
@@ -255,6 +311,7 @@ const char* rcJog(int8_t dir)
 {
     if (!rcHasValve()) return "no valve: set its two outputs first";
     if (restartAtMs || Update.isRunning()) return "the module is restarting";
+    if (!rcTimersOk()) return "no timer from the chip: restart the module";
     if (dir > 0 && rcAtLimit(1)) return "the pressure is at the maximum";
     if (!rcPulse(dir, RC_JOG_MS, true)) return "the valve's timer did not start";
     return nullptr;
@@ -264,8 +321,20 @@ const char* rcJog(int8_t dir)
 void rcTick()
 {
     if (!rcHasValve()) { rcState = RC_NO_VALVE; rcError = 0; return; }
-    if (rcState == RC_WRONG_WAY) return;                    // until its settings are saved again, or a restart
-    if (!cfg.rcOn) { rcSet(RC_OFF); rcError = 0; rcSkip = false; rcPushDir = 0; rcAtEnd = false; return; }
+    if (cfg.rcWrong) { rcState = RC_WRONG_WAY; rcError = 0; return; }   // until its settings are saved again (kept in flash)
+    if (!cfg.rcOn) { rcSet(RC_OFF); rcError = 0; rcSkip = false; rcPushDir = 0; rcAtEnd = false; rcRose = rcDownGiven = false; rcRoseCount = 0; return; }
+    // the last pulses down, above the maximum pressure: did the pressure go up with them (rcPressureNow)?
+    if (rcRose)
+    {
+        rcRose = rcDownGiven = false;
+        if (++rcRoseCount >= 2)
+        {
+            logEvent("rate control: lowering above the maximum raised the pressure twice (%.1f bar now): swap the valve's two outputs (Settings)", pressureFastBar);
+            rcWrongWay();
+            return;
+        }
+    }
+    else if (rcDownGiven) { rcDownGiven = false; rcRoseCount = 0; }
     const char* wait = rcWait();
     if (wait)
     {
@@ -304,10 +373,8 @@ void rcTick()
     {
         // lowering raised the flow: nothing but the relays the wrong way round does that, and it is the way that
         // raises the pressure, so it stops for good
-        rcStop();
-        rcSet(RC_WRONG_WAY);
         logEvent("rate control: lowering took the flow from %.1f to %.1f L/min: swap the valve's two outputs (Settings)", rcPushFrom * openWidthM, have);
-        sendHardwareMessage("Sprayer: rate control stopped, valve moves the wrong way", 10, true);
+        rcWrongWay();
         return;
     }
     if (rcPushMs >= RC_WRONG_MS && rcPushFrom > 0 && dir > 0 && perMetre < rcPushFrom * (1 - RC_WRONG_PART))
@@ -334,6 +401,7 @@ void rcTick()
     if (ms < RC_MIN_PULSE_MS) ms = RC_MIN_PULSE_MS;
     if (ms > RC_MAX_PULSE_MS) ms = RC_MAX_PULSE_MS;
     if (!rcPulse(dir, (uint32_t)ms, false)) return;
+    if (dir < 0) rcDownGiven = true;
     rcPushMs += (uint32_t)ms;
     rcSkip = ms < RC_MAX_PULSE_MS;
     rcSet(dir > 0 ? RC_UP : RC_DOWN);

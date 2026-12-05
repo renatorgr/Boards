@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.37, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.39, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28-36**: password refusals, *power dip or crash*, L/ha steady, flow noise, highest pressure, alarm numbers ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter), review fixes. **0.10.37**: [rate control](#rate-control), off as it comes. |
+| 5 Dec 2026 | **0.10.28-36**: password and review fixes, *power dip or crash*, L/ha steady, alarm numbers, highest pressure ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.39**: [rate control](#rate-control), off as it comes. |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -66,7 +66,7 @@ The module works out:
 
 The target rate, nozzles, pressure limits and flow tolerance are set on the module's page (*Settings*). The section widths stay in AgOpenWeb.
 
-The pressure is set by hand. With a motorised regulating valve the module can set it, so the L/ha follows the target: see [Rate control](#rate-control) (0.10.37, off as it comes).
+The pressure is set by hand. With a motorised regulating valve the module can set it, so the L/ha follows the target: see [Rate control](#rate-control) (0.10.39, off as it comes).
 
 **How the L/ha is worked out** (0.10.30, 0.10.34, 0.10.36):
 
@@ -95,12 +95,14 @@ Until 0.10.29 it was the flow of the last second over the width open at the end 
 - The pressure on the page and in the alarms is smoothed over half a second, so it does not jump. The short rise as the valves close does not show in it.
 - For the highest pressure the sensor is read 200 times a second, each read as it is. A rise has to last 10 ms to count, so one read of noise on the wire is left out.
   - A timer of the chip does these reads (0.10.36), not the module's loop: a module busy for a moment (a page being sent) still reads them. Until 0.10.34 a rise that fell in such a moment was missed.
+  - A read that finds the loop in the middle of a read of its own waits for it (a tenth of a millisecond; 2 ms at most), so no read is dropped.
 - The Spraying tab shows it under the sections: *Highest pressure: 7.9 bar, 40 s ago, sections closed*. **Forget** starts it again; so does a start of the module.
 - When a high pressure alarm is over, the events say how long it lasted and how high the pressure went, and the program's screen says *alarms over (pressure reached 7.9 bar)*. The program's log keeps that line.
   - With another alarm still on the screen says *high pressure over, it reached 7.9 bar*, and the other alarm goes on being said (0.10.36).
   - If the program was away as the alarm ended (the tractor network down, the tablet asleep), it is told when the program is back.
   - That highest goes back two seconds before the alarm's pressure went over the maximum. The alarm's pressure is the smoothed one: after the rise of the valves closing it takes up to a second and a half to go over.
 - A new sensor range or divider saved on the page starts the highest pressure again (0.10.36): one read with the old values is not kept beside reads with the new.
+  - If that ends a high pressure alarm (the sensor unticked, another range), the events say *high pressure over after 8 s: the pressure sensor's settings were changed*, and nothing is told about how high it went.
 - Use it to see how close the pressure comes to the limit of the section valves when every section closes: spray at the working pressure and engine speed, close all the sections, read the line.
 
 **Alarms with their numbers** (0.10.31):
@@ -219,7 +221,7 @@ How to read it:
 
 - **pc** and **bt** are addresses in the program. The `.elf` file of that version's compile turns them into the file and the line (`xtensa-esp32-elf-addr2line -pfiaC -e Sprayer_ESP32.ino.elf 0x400d1234`): send the report, Claude keeps the `.elf` of each version.
 - **same** `false`: an older program wrote it, before an update.
-- **damaged**: the chip stopped while writing it, as when the supply goes right after a crash.
+- **damaged**: the chip stopped while writing it, as when the supply goes right after a crash. It is new once, and known again by its bytes (0.10.35; by its size alone before, so a second damaged record of the same size read as the one before and the start said *power dip or crash*).
 - *watchdog (other)* writes no record of its own. It is the chip's own watchdog, which ESP-IDF arms only while the chip restarts or starts, so that restart did not finish. A new record at that start says a crash came first; none points at the supply.
 
 ### Sections with no relay
@@ -246,6 +248,7 @@ Now every module says "I am here" once a second to the other modules (PGN 180, o
 
 - the Module tab lists it under *Other modules*: its name, what it is and its IP;
 - the same IP: the Spraying tab says so in red, the log has a line, and the program's screen shows *Sprayer: same IP .123, change one: Seeder-91D0*: when it starts, when it ends, when the program comes back, and every 60 s while it lasts. The end is said once the screen was shown the warning, also when it came while the program was away (a tablet asleep). The screen's message is cut at 60 characters, so what to do comes first and the names last: the Module tab lists every module whole.
+- the screen shows one message at a time, each in place of the one before. When another of the module's messages (a [section with no relay](#sections-with-no-relay), an alarm, the note at the start) takes the screen from the warning before its 10 s are up, the warning is sent again once that message has had its seconds (0.10.35; it waited for its next repeat, up to a minute). Under an alarm that lasts, which is itself sent again every 10 s, the warning keeps its 60 s and does not take the screen from the alarm.
 
 **Every module on the tractor needs this firmware** (0.10.24 or later on the sprayer, and the other modules' firmware of the same day). A module with an older one sends no "I am here": it is not listed, and nothing is said about it, even at the same IP. If the module cannot open its UDP port 8890 when it starts, its log says so and it tries again every second.
 
@@ -329,7 +332,8 @@ The own network's password is typed once:
 - That lasts while the browser tab stays open, also after a reload or a web card closed and opened again.
 - It is forgotten when the module refuses it. A new one saved in *Network settings* takes its place.
 - A refusal forgets it only when it is the password that request carried: a refusal of an older one (an answer that came after another password was typed) leaves the newer one.
-- A password box open when the password kept changes (the other card, a refusal) shows the new one, unless something was typed in the box.
+- A password box open when the password kept changes (the other card, a refusal) shows the new one, unless something was typed in the box. One that changed while the box was checking its own is taken when that check ends with no answer, and a box a refusal emptied takes the one the other card keeps after it (0.10.35).
+- A box answered with the password the page put in it leaves the one kept as it is; only one typed in the box takes its place (0.10.35: a newer one kept by the other card while the box checked its own was put back to the old one).
 - A Save with a new own-network password whose answer is lost (none in 10 s) forgets it: the module may have the new one or the old one, so the next box asks.
 - The page open in two web cards of the same tab shares it: each box offers the one typed last in either.
 
@@ -547,7 +551,7 @@ For other programs: `POST /api/flowtest` with `do=start` (`at=` the time as text
 
 ## Rate control
 
-From 0.10.37 the module can hold the L/ha at the target by itself, by moving a **motorised regulating valve**.
+From 0.10.39 the module can hold the L/ha at the target by itself, by moving a **motorised regulating valve**.
 
 - It is **off, with no valve, as the module comes**. A sprayer whose pressure is set by hand works as before.
 - Not yet run on a sprayer: tested in `Tests/ESP32_Modules` (a pretend sprayer with a pretend valve) and in the page's simulator.
@@ -592,6 +596,7 @@ The motor is switched by two outputs of the module. There are two ways:
 4. **The direction test.** Pump on, at the working engine speed. Press **+ Raise 0.3 s** a few times: the pressure must go up. **− Lower** must bring it down.
    - If + lowers it, swap the two choices and save.
    - + does nothing at the maximum pressure.
+   - **+** and **−** are for setting up: they work with the sections closed and without the program. Only a restart or a program update stops one, and the pressure limits. With the valve on relays, the Relays card shows its relay on for that moment.
 5. Tick **Automatic**, **Save**. The Spraying tab now has a line under the sections: *Rate control: on target (rate +1 %)*.
 
 *Automatic* is refused, with the reason, without a valve, without a target rate, or without the sensor it follows.
@@ -609,10 +614,11 @@ Once a second, while spraying:
 **The valve stands still** (and a pulse under way is cut within 50 ms) while:
 
 - the program is silent, the master switch is off, or every section is closed
-- the module is restarting or a program update is running
-- the sections changed less than 2 s ago, or the tractor is below 1 km/h
+- the module is restarting or a program update is running (cut by the chip's timer: an upload holds the module's loop)
+- the sections changed less than 2 s ago or since the pulse began, or the tractor is below 1 km/h
 - there is no target rate, no section widths, or the sensor it follows is missing or unplugged
 - there is no pressure (under 0.3 bar) or no flow (under 0.5 L/min) with a section open: the pump is off, and winding the valve up would give a burst when it starts
+- the chip gave no timer for the valve's pulses or for the pressure reads (it should never happen): the page says *no timer from the chip (restart the module)*
 
 The Spraying tab says which: *Rate control: waiting, every section is closed*.
 
@@ -620,6 +626,7 @@ The Spraying tab says which: *Rate control: waiting, every section is closed*.
 
 - Never a pulse up within 3 % of the maximum pressure, never down that near the minimum. A pulse under way is cut the moment the pressure gets there (the pressure as read 200 times a second, not the smoothed one). The same timer of the chip that reads [the highest pressure](#the-highest-pressure) does it, so a module busy sending a page still cuts it.
 - Above the maximum pressure it lowers, whatever the rate says.
+  - If the pressure goes **up** 0.3 bar while it lowers there, that pulse is cut; twice in a row and the control stops as for the wrong way (below). With the two outputs the wrong way round, the flow alone would only tell a bar or two later.
 - A pulse is ended by a timer of the chip, not by the module's loop: a module busy sending a page cannot leave the motor running. The loop looks as well: a pulse still on 0.1 s after its end is ended there, with a line in the events (it should never be seen).
 - Without a pressure sensor there are no pressure limits: only the valve's own ends and the relief valve.
 
@@ -627,11 +634,11 @@ The Spraying tab says which: *Rate control: waiting, every section is closed*.
 
 | On the page | When | What it does |
 |---|---|---|
-| *at the maximum pressure: slow down* | the rate is low and the pressure is at the maximum | waits; in the events once a minute at most |
-| *at the minimum pressure: speed up* | the rate is high and the pressure is at the minimum | the same |
+| *at the maximum pressure: slow down* | the rate is low and the pressure is at the maximum | waits; in the events and on the program's screen (*rate low at the maximum pressure, slow down*), once a minute at most |
+| *at the minimum pressure: speed up* | the rate is high and the pressure is at the minimum | the same (*rate high at the minimum pressure, speed up*) |
 | *the valve is at its end* | it pushed one way for one and a half travel times and the rate is still off | stops pushing that way; a message on the program's screen |
 | *the flow falls while the valve raises* | raising, and the flow went down 15 % | stops raising until the sections close and open again; a message. Tank empty, pump slower, or the valve wired the other way round |
-| *stopped, the valve moves the wrong way* | lowering, and the flow went **up** 15 % | stops for good, until its settings are saved again; a message. Swap the two choices |
+| *stopped, the valve moves the wrong way* | lowering, and the flow went **up** 15 %, or the pressure went up twice above the maximum | stops for good, until its settings are saved again, also through a restart (kept in flash); a message. Swap the two choices |
 
 For other programs: `POST /api/rc` with `on`, `up`, `down` (0 none, 1–8 a relay, 9 and 10 the valve pins), `by` (0 flow, 1 pressure), `band`, `gain`, `travel`; `POST /api/rc/move` with `dir=up` or `down`; `/api/status` has it in `rc` (`state` 0 no valve, 1 off, 2 waiting with `why`, 3 on target, 4 raising, 5 lowering, 6 and 7 at a pressure limit, 8 at its end, 9 flow falling, 10 wrong way).
 
@@ -745,19 +752,30 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
-- **0.10.37**: [rate control](#rate-control), for when a motorised regulating valve is fitted. Off, with no valve, as the module comes.
+- **0.10.39**: [rate control](#rate-control), for when a motorised regulating valve is fitted. Off, with no valve, as the module comes.
   - New file `zRateControl.ino`; a *Rate control* card on the Settings tab; `rc` in the status; relays 106 *Rate +* and 107 *Rate −* on the Relays card when the valve is on relays.
   - The sprayer it was written for uses all 8 relays, so the board's spare pins G21 and G22 can drive a motor driver for the valve.
   - Tested in `Tests/ESP32_Modules`: *sprayer-rate-control* (it reaches the target and stays, other speeds, sections closing, the program silent), *-all-relays*, *-limits* (the maximum pressure, the pump off, the module busy in the middle of a pulse, also with a valve quicker than the page was told: 6.9 bar was reached for a 6 bar maximum before the timer cut it), *-tank-empty*, *sprayer-rate-valve-swapped*, *sprayer-rate-control-wrong-set-up*.
+  - From Sourcery's review of it, before it was merged:
+    - A pulse is cut in its middle by everything that makes the control wait: half the boom closing, the tractor stopping, the pump stopping (the motor ran 0.8 s to 1.2 s on before).
+    - A stop for the wrong way is kept in flash: after a restart the control does not start again on the same wiring (it pushed 3 s more). Wired the wrong way round near the maximum pressure it stops within two pulses (6.8 bar at most for a 6 bar maximum; it went to the valve's 8 bar).
+    - A program update that begins in the middle of a pulse stops the valve at once. The valve's outputs, *Automatic* and what it follows are saved as one value. Without the chip's timer for the pressure reads the valve is left alone.
+    - The program's screen says *slow down* or *speed up* at a pressure limit. The Relays card shows the valve's relay on during a pulse.
   - Not yet run on a sprayer. The valve's wiring (two wires, stops by itself at its ends) is from the usual valves of this kind: check the leaflet of the one fitted.
 - **0.10.36**: from Sourcery's reviews of 0.10.31 and 0.10.34 ([Rate and alarms](#rate-and-alarms)).
   - The highest pressure is read by a timer of the chip, so a module held for a moment does not miss a short rise (it read 3.0 bar for a 60 ms rise to 6.8 in a 300 ms hold). The loop's own reads and the timer's take turns.
   - How high the pressure went is told when its alarm is over with another alarm still on, and it is kept until the program is there to hear it. Two alarms' results waiting: the higher.
-  - A new pressure calibration starts the highest pressure again.
+  - A new pressure calibration starts the highest pressure again. A high pressure alarm it ends says so (it said *it reached 0.0 bar*).
+  - The timer's read waits for a read of the loop's to end (it was dropped: a rise of 40 ms with every read colliding read 3.0 bar for 6.6). The page gets the highest pressure, its time and *sections closed* of one moment.
   - After the module was held for seconds, the next L/ha is the new second's (331 L/ha was shown for a real 480 after the speed halved in a 6 s hold).
   - The flow meter ticked again while spraying: the L/ha starts from that moment (it showed 24 L/ha for a real 240 for two seconds).
   - New pulses per litre saved: the L/ha's litres up to that moment are worked out with the old value too. A moment that began or ended below 1 km/h counts as stopped.
   - Tested in `Tests/ESP32_Modules`: more cases in *sprayer-pressure-peak* and *sprayer-rate-steady*, scenario *sprayer-pressure-result-told*.
+- **0.10.35**: from Sourcery's reviews of 0.10.28 and 0.10.29, and of the warning about another module.
+  - The page ([The page's questions and the password](#the-pages-questions-and-the-password)). A password box answered with the password the page put in it no longer puts it back as the one kept: a newer one saved in the other card while the box checked its own was lost. A box whose check ended with no answer, or whose password was refused, takes the one the other card kept meanwhile; one typed in the box stays.
+  - The program's screen ([Other modules on the network](#other-modules-on-the-network)). The *same IP* warning that another message of the module took the screen from before its 10 s were up goes again once that message has had its seconds, where it waited for its next repeat.
+  - A damaged crash record is known by its bytes, not by its size alone ([Why the module started](#why-the-module-started)): a second one of the same size is new, and that start says *crash (restart stuck)*. A damaged one kept by an older program is not told as new after the update.
+  - Tested in `Tests/ESP32_Modules` (*sprayer-power-dip*: a second damaged record, and one kept by the program before; the screen's lines in *two-seeders-sections-after-ip* and *two-seeders-no-relay-after-ip*), the password box in a browser. Not yet run on the sprayer.
 - **0.10.34**: from Sourcery's review of 0.10.30 ([Rate and alarms](#rate-and-alarms)).
   - The litres are those of the same moments as the area. Litres that came while the tractor was nearly stopped, or while the module was busy, went on the area of the other moments (282 L/ha shown for a real 240).
   - The time the module was busy has the width the relays had then, not the one set when it is back; and the flow is right after any wait, also one over 5 s.

@@ -139,6 +139,10 @@ void readSensors()
 static float peakSecond = 0;
 static float peakR1 = 0, peakR2 = 0;                        // the two reads before this one
 
+// A section open now? Asked from the chip's timer task too. sectionsOn has 64 bits and the loop writes it, but this
+// module's relays carry sections 1 to 16 (relayFn), so every bit it can have is in its low half: one read, whole.
+static bool anySectionOpen() { return (uint32_t)sectionsOn != 0; }
+
 // One read of the pressure (mv at the pin), or none (-1: no pressure sensor)
 static void peakFeed(int32_t mv)
 {
@@ -157,18 +161,23 @@ static void peakFeed(int32_t mv)
         {
             pressurePeakBar = mid;
             pressurePeakAtMs = now;
-            pressurePeakOpen = sectionsOn != 0;
+            pressurePeakOpen = anySectionOpen();
         }
     }
     portEXIT_CRITICAL(&peakMux);
     rcPressureNow();                                        // a pulse of the regulating valve is cut at a pressure limit, from here
 }
 
+// The pressure is read by the chip's timer, not by the loop (the regulating valve's limits need that: zRateControl.ino)
+bool pressureTimed() { return peakTimer != nullptr; }
+
 // The chip's timer task, every PEAK_EVERY_MS, whatever the loop is doing
 static void peakTimerRead(void*)
 {
     if (!(cfg.sensors & SENSOR_PRESSURE)) { peakFeed(-1); return; }
-    if (xSemaphoreTake(adcLock, 0) != pdTRUE) return;       // the loop is reading: the next read is 5 ms away
+    // The loop is in the middle of a read of its own (a tenth of a ms): wait for it. A read dropped here would be a
+    // hole of 10 ms, and a rise of 10 ms needs its two reads to count (the middle of three).
+    if (xSemaphoreTake(adcLock, pdMS_TO_TICKS(PEAK_LOCK_WAIT_MS)) != pdTRUE) return;
     const uint32_t mv = analogReadMilliVolts(PRESSURE_PIN);
     xSemaphoreGive(adcLock);
     peakFeed((int32_t)mv);
@@ -195,6 +204,17 @@ float pressurePeakTake()
     return bar;
 }
 
+// The highest pressure for the page: the three values of one moment (a read from the timer task between two of them
+// would give the new pressure with the old time)
+void pressurePeakRead(float* bar, uint32_t* atMs, bool* open)
+{
+    portENTER_CRITICAL(&peakMux);
+    *bar = pressurePeakBar;
+    *atMs = pressurePeakAtMs;
+    *open = pressurePeakOpen;
+    portEXIT_CRITICAL(&peakMux);
+}
+
 // "Forget" on the page: the highest pressure starts again from what it is now
 void pressurePeakForget()
 {
@@ -202,7 +222,7 @@ void pressurePeakForget()
     portENTER_CRITICAL(&peakMux);
     pressurePeakBar = 0;
     pressurePeakAtMs = now;
-    pressurePeakOpen = sectionsOn != 0;
+    pressurePeakOpen = anySectionOpen();
     portEXIT_CRITICAL(&peakMux);
 }
 

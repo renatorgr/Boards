@@ -376,6 +376,16 @@ SCENARIO(User::WrongSettings, "sprayer-rate-valve-swapped", "wires the regulatin
          fmt("the motor ran %u ms, state %g", rig.regMovedMs - moved, m.status()["rc"]["state"].num()));
     w.watchers.clear();
 
+    // the power off and on: the stop is kept, the control does not start again on the same wiring
+    m.powerOff();
+    w.run(1000);
+    m.powerOn();
+    w.run(8000);
+    w.aow.sections = 0x3F;
+    w.run(25000);
+    must("wrong-way-kept-through-restart", rig.regMovedMs == moved && m.status()["rc"]["state"].num() == 10 && m.status()["rc"]["on"].num() == 1,
+         "after the power went off and on the control is still stopped for the wrong way", fmt("the motor ran %u ms, state %g", rig.regMovedMs - moved, m.status()["rc"]["state"].num()));
+
     // the two relay numbers swapped on the page and saved: now it works
     r = saveRateControl(m, true, 8, 7);
     rig.regUpRelay = 7;
@@ -385,6 +395,21 @@ SCENARIO(User::WrongSettings, "sprayer-rate-valve-swapped", "wires the regulatin
     const double worst = worstRate(w, m, 40000, 10000, 240, &seen);
     must("swapped-on-page-works", r.code == 200 && fabs(worst - 240) <= 240 * 0.05, "with the two relay numbers swapped on the page the rate comes to the target",
          fmt("answer %d, %.0f L/ha at worst; each second: %s", r.code, worst, seen.c_str()));
+
+    // the wrong way round again, this time at 5.6 bar, near the 6 bar maximum, with the rate too high: "lowering" takes
+    // the pressure over the maximum. The flow would only tell at 7.4 bar; the pressure tells within two pulses.
+    rig.regSwapped = true;
+    rig.regPos = (5.6f - rig.regMinBar) / (rig.regMaxBar - rig.regMinBar);
+    w.aow.kmh = 10.9f;                              // on target at 5.6 bar
+    w.run(6000);
+    top = 0;
+    w.watchers.push_back([&]() { top = std::max(top, rig.bar); });
+    w.aow.kmh = 8.0f;
+    w.run(15000);
+    w.watchers.clear();
+    must("wrong-way-over-maximum-stopped", m.status()["rc"]["state"].num() == 10 && top <= 6.8f,
+         "wired the wrong way round near the maximum pressure, the control stops within two pulses over it (6 bar: under 6.8)",
+         fmt("state %g, %.2f bar at most; events: %s", m.status()["rc"]["state"].num(), top, pageLog(m).c_str()));
     must("never-both-relays", rig.regBothMs == 0, "the valve's two relays are never on together", fmt("%u ms", rig.regBothMs));
     statusAlwaysJson(m);
 }

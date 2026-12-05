@@ -217,11 +217,14 @@ esp_err_t esp_timer_start_once(esp_timer_handle_t timer, uint64_t timeoutUs);
 esp_err_t esp_timer_start_periodic(esp_timer_handle_t timer, uint64_t periodUs);
 esp_err_t esp_timer_stop(esp_timer_handle_t timer);
 // A lock between two tasks, and a moment with the interrupts held: one thread here, so there is nothing to wait for
+// (Device::lockBusy pretends the other task holds the lock for a moment)
 typedef void* SemaphoreHandle_t;
 #define pdTRUE 1
+#define pdFALSE 0
+#define pdMS_TO_TICKS(ms) ((uint32_t)(ms))
 #define portMAX_DELAY 0xFFFFFFFFu
 inline SemaphoreHandle_t xSemaphoreCreateMutex() { static int one; return &one; }
-inline int xSemaphoreTake(SemaphoreHandle_t, uint32_t) { return pdTRUE; }
+int xSemaphoreTake(SemaphoreHandle_t, uint32_t wait);    // free, unless Device::lockBusy and the take does not wait
 inline int xSemaphoreGive(SemaphoreHandle_t) { return pdTRUE; }
 typedef int portMUX_TYPE;
 #define portMUX_INITIALIZER_UNLOCKED 0
@@ -249,6 +252,12 @@ esp_err_t esp_core_dump_image_get(size_t* out_addr, size_t* out_size);
 esp_err_t esp_core_dump_get_summary(esp_core_dump_summary_t* summary);
 esp_err_t esp_core_dump_get_panic_reason(char* reason_buffer, size_t buffer_size);
 int esp_app_get_elf_sha256(char* dst, size_t size);
+// The flash areas (esp_partition.h): only the crash record's, read for the bytes of a damaged record (Device::crash.bytes)
+typedef enum { ESP_PARTITION_TYPE_APP = 0x00, ESP_PARTITION_TYPE_DATA = 0x01 } esp_partition_type_t;
+typedef enum { ESP_PARTITION_SUBTYPE_DATA_COREDUMP = 0x03 } esp_partition_subtype_t;
+typedef struct { esp_partition_type_t type; esp_partition_subtype_t subtype; uint32_t address; uint32_t size; } esp_partition_t;
+const esp_partition_t* esp_partition_find_first(esp_partition_type_t type, esp_partition_subtype_t subtype, const char* label);
+esp_err_t esp_partition_read(const esp_partition_t* partition, size_t src_offset, void* dst, size_t size);
 
 namespace fake { struct Device; }
 
@@ -530,6 +539,8 @@ struct Device
     struct Timer { esp_timer_cb_t cb = nullptr; void* arg = nullptr; uint64_t dueMs = 0, periodMs = 0; bool on = false; };
     std::vector<std::unique_ptr<Timer>> timers; // the program's timers (esp_timer; cleared before the program goes)
     bool timersFail = false;                // esp_timer_create fails (no memory)
+    std::string timerFailName;              // or only for the timer of this name ("pressure peak", "rate valve")
+    bool lockBusy = false;                  // a lock between tasks (xSemaphoreTake) is held by the other task for a moment: a take that does not wait fails, one that waits gets it
     void tickTimers();                      // run those that are due
     struct Crash                            // the crash record in flash (ESP-IDF core dump): kept through every start
     {
@@ -538,6 +549,7 @@ struct Device
         uint32_t pc = 0;
         std::vector<uint32_t> bt;           // the calls, bt[0] = pc
         size_t size = 4096;
+        std::vector<uint8_t> bytes;         // what the area holds of it (a damaged record's); past them it reads 0xFF, blank flash
     } crash;
     std::string appSha = "5f28c0de1";       // this program's fingerprint (esp_app_get_elf_sha256), 9 hex digits
 
