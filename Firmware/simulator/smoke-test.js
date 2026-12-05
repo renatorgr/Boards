@@ -238,6 +238,23 @@ async function teensy(browser, port, q, name) {
  if ((await pg.locator("#mSprayCard.hidden").count() === 0) !== p160) fail.push(what + ": the Sprayer (PGN 160) card " + (p160 ? "is missing" : "shows without PGN 160"));
  if (p160) await expect(pg, what, "#mAlarms", /^none$/);   // its PGN 161 read too: the alarm bits
  if (p160) await expect(pg, what, "#mRate", / · target 240 L\/ha$/);   // and its target, the sprayer page's (Renato's red nozzles)
+ if (p160) {
+  // the target saved on the sprayer page (this tab's session), read at each answer: another target, saved with other choices (the
+  // sprayer page's link carries only the tractor's); none (0: the module sends none); a state from before Renato's red nozzles,
+  // which this page takes as the sprayer page does and saves at once, with the choices it has
+  const seed = (r, red, opt) => pg.evaluate(([r, red, opt]) => { const S = window.AioSim, k = S.SPRAYER_KEY, x = S.load(k, () => ({}));
+   x.rate = r; x.nzFl = red ? 1.6 : 0.8; if (red) x.redNozzles = true; else delete x.redNozzles; if (opt) x.opt = opt; S.save(k, x); }, [r, red, opt]);
+  await seed(180, true, "the sprayer page's other choices");
+  await expectSoon(pg, what + ", a target of 180 saved on the sprayer page", "#mRate", / · target 180 L\/ha$/);
+  await seed(0, true);
+  await expectSoon(pg, what + ", a target of 0 saved on the sprayer page", "#mRate", /^[^·]+$/);
+  await seed(120, false, "the sprayer page's other choices");
+  await expectSoon(pg, what + ", a sprayer state from before the red nozzles", "#mRate", / · target 240 L\/ha$/);
+  const x = await pg.evaluate(() => JSON.parse(sessionStorage.getItem(window.AioSim.SPRAYER_KEY)));
+  if (x.rate !== 240 || x.nzFl !== 1.6 || !x.redNozzles || x.opt !== "the sprayer page's other choices")
+   fail.push(what + ": the sprayer state from before the red nozzles is saved as "
+    + JSON.stringify({rate: x.rate, nzFl: x.nzFl, redNozzles: x.redNozzles, opt: x.opt}) + ", not as the sprayer page takes it, with its choices");
+ }
  return pg;
 }
 
@@ -836,8 +853,25 @@ async function teensy(browser, port, q, name) {
     location.reload(); }, ["aiosim.sprayer", rate]);
    await pg.waitForTimeout(2500);
    await expectSoon(pg, what, "#target", new RegExp("^target " + want + " L/ha$"));
-   const fl = await pg.evaluate(k => JSON.parse(sessionStorage.getItem(k)).nzFl, "aiosim.sprayer");
-   if (fl !== 1.6) fail.push(what + ": the nozzle flow saved is " + fl + " L/min, not the red nozzles' 1.6");
+   const x = await pg.evaluate(k => JSON.parse(sessionStorage.getItem(k)), "aiosim.sprayer");
+   if (x.nzFl !== 1.6) fail.push(what + ": the nozzle flow saved is " + x.nzFl + " L/min, not the red nozzles' 1.6");
+   if (x.rate !== want) fail.push(what + ": the target saved is " + x.rate + " L/ha, not the " + want + " shown");
+   // opened again as it is, it keeps that target
+   await pg.reload(); await pg.waitForTimeout(2500);
+   await expectSoon(pg, what + ", opened again", "#target", new RegExp("^target " + want + " L/ha$"));
+  }
+  // opened while the module restarts (no answer saves anything then): the new target and nozzle flow are saved all the same, so
+  // the Teensy page's Machine tab reads them
+  await pg.evaluate(k => { const x = JSON.parse(sessionStorage.getItem(k)); x.rate = 120; x.nzFl = 0.8; delete x.redNozzles;
+   x.t0 = Date.now() + 30000; sessionStorage.setItem(k, JSON.stringify(x));
+   const set = Storage.prototype.setItem; Storage.prototype.setItem = function (a, b) { if (a !== k) set.call(this, a, b); };
+   location.reload(); }, "aiosim.sprayer");
+  await pg.waitForTimeout(1500);
+  {
+   const x = await pg.evaluate(k => JSON.parse(sessionStorage.getItem(k)), "aiosim.sprayer");
+   if (!(x.t0 > Date.now())) fail.push(what + ": the module was not restarting when the page opened again (the check's own fault)");
+   if (x.rate !== 240 || x.nzFl !== 1.6 || !x.redNozzles) fail.push(what + ", opened while the module restarts: saved as "
+    + JSON.stringify({rate: x.rate, nzFl: x.nzFl, redNozzles: x.redNozzles}) + ", not with the red nozzles");
   }
   await pg.close();
  }

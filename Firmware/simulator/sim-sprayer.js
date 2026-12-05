@@ -28,13 +28,9 @@ const X = S.load(KEY, () => ({t0: Date.now() - S.RUNNING * 1000, ap: AP, pass: "
 if (X.sensors === undefined) X.sensors = 3;                         // kept from a page opened before v0.7.2
 if (X.ipLast === undefined) Object.assign(X, {ipLast: 123, secTop: 0});   // and before v0.8
 if (X.rate === undefined) Object.assign(X, SPRAY);                  // and before v0.10
-// and before Renato's red nozzles: the target and nozzle flow still at the old defaults (120 L/ha, 0.8 L/min) take the new
-// ones, once; a value changed on the page is kept
-if (!X.redNozzles) {
- if (X.rate === 120) X.rate = SPRAY.rate;
- if (X.nzFl === 0.8) X.nzFl = SPRAY.nzFl;
- X.redNozzles = true;
-}
+// and before Renato's red nozzles: the target and nozzle flow still at the old defaults take the new ones (sim-common.js), saved
+// at once: while the module restarts no answer saves it, and the Teensy page's Machine tab reads the target from it
+if (S.sprayerRedNozzles(X)) S.save(KEY, X);
 const T = () => (Date.now() - X.t0) / 1000;
 S.bar("Made-up values, no board behind this page. Password agopengps. Park the tractor to close the sections.",
  ["wifi", "other", "park"], [KEY, MKEY]);
