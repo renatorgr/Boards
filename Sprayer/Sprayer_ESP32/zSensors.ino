@@ -48,8 +48,9 @@ static uint32_t flowGap()
     return us >= FLOW_MIN_GAP_US ? FLOW_MIN_GAP_US : (uint32_t)us;
 }
 
-// The pulses counted since the start (the noise left out), read at any moment: zRate.ino takes the litres of each
-// 50 ms from it
+// The pulses counted since the start (the noise left out, as in the litres), read at any moment and never set back:
+// zRate.ino takes the litres of each 50 ms from it, and the flow meter test (zSensorTest.ino) counts from it, so
+// "Total back to 0" in the middle of a test and the end of a second do not change what the test counted
 uint32_t flowPulsesSoFar() { return flowPulsesEver; }
 
 void sensorsInit()

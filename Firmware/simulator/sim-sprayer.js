@@ -77,7 +77,7 @@ function events() {
 }
 // the module restarts: offMs without an answer, then up again from 0
 function restart(offMs) {
- setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; X.pSame = ""; X.start = "restart asked"; S.save(KEY, X); }, 500);
+ setTimeout(() => { X.t0 = Date.now() + offMs; X.ev = []; X.evAt = -1; X.secTop = 0; X.pSame = ""; X.start = "restart asked"; X.ft = null; S.save(KEY, X); }, 500);
 }
 
 // what the sprayer is doing: the program's request, the relays (they follow at once, applyOutputs), the readings
@@ -164,7 +164,7 @@ function status() {
   out: {bits: bits, on: hex(on), noRelay: hex(noRelay(fn)), onHigh: true, fn: fn}, peers: peers(),
   spr: {bar: S.r2(sp.bar, 2), lpm: S.r2(sp.lpm, 2), total: S.r2(sp.total, 1), master: true, volts: X.sensors & 1 ? S.r2(0.5 + sp.bar / X.pmax * 4, 2) : 0,
    pulses: Math.round(sp.total * X.ppl), noise: 0, peak: S.r2(pk.bar, 2), peakAgo: Math.max(0, Math.floor(t - pk.t)), peakOpen: pk.open},
-  cal: {sensors: X.sensors, ppl: X.ppl, pmax: X.pmax, pdiv: X.pdiv},
+  cal: {sensors: X.sensors, ppl: X.ppl, pmax: X.pmax, pdiv: X.pdiv}, ft: flowTest(),
   rate: rate({on: on, bar: sp.bar, lpm: sp.lpm, kmh: sp.kmh}, link),
   tool: {n: TOOL_CM.length, n235: link ? 1 : 0, cm: TOOL_CM},
   log: X.ev.slice()};
@@ -261,6 +261,54 @@ function totalPost(b) {
  event("total set to 0 from the page");
  return S.ok();
 }
+// zSensorTest.ino: the flow meter test. The pretend meter gives METER_PPL pulses a litre whatever the page's value says,
+// counted from Start to Stop; the tests saved are kept (the newest first, 10 at most), a restart loses a test not saved
+const METER_PPL = 450, TESTS_KEPT = 10;
+function ftNow() {
+ const f = X.ft;
+ if (!f) return {pulses: 0, s: 0, bar: -1};
+ if (!f.run) return {pulses: f.pulses, s: f.s, bar: f.bar};
+ const sp = sprayer();
+ return {pulses: Math.max(0, Math.round((sp.raw - f.raw0) * METER_PPL)), s: Math.max(0, Math.round(T() - f.t0)), bar: X.sensors & 1 ? S.r2(sp.bar, 2) : -1};
+}
+function flowTest() {
+ const f = X.ft, n = ftNow(), kept = X.tests || [];
+ return {run: !!(f && f.run), done: !!(f && !f.run), pulses: n.pulses, s: n.s, bar: n.bar, at: f ? f.at : "", kept: kept.length, tested: !!X.ftUsed && Math.abs(X.ppl - X.ftUsed) < 0.1};
+}
+function flowTestPost(b) {
+ if (b.pw !== X.pass) return S.err(403, "wrong password");
+ const f = X.ft, n = ftNow();
+ if (b.do === "start") {
+  if (!(X.sensors & 2)) return S.err(400, "the flow meter is not ticked as fitted (Sensors)");
+  if (f && f.run) return S.err(400, "a test is already running");
+  if (f) return S.err(400, "the last test waits for its litres: save it or cancel it first");
+  const at = printable(b.at || "", 0, 19) ? b.at || "" : "";
+  X.ft = {run: true, at: at, raw0: sprayer().raw, t0: T()};
+  event("flow meter test started" + (at ? " at " + at : ""));
+ } else if (b.do === "stop") {
+  if (!f || !f.run) return S.err(400, "no test running");
+  X.ft = {run: false, at: f.at, pulses: n.pulses, s: n.s, bar: n.bar};
+  event("flow meter test stopped: " + n.pulses + " pulses in " + n.s + " s");
+ } else if (b.do === "cancel") {
+  if (!f) return S.err(400, "no test to cancel");
+  event("flow meter test cancelled: " + n.pulses + " pulses in " + n.s + " s not kept");
+  X.ft = null;
+ } else if (b.do === "save") {
+  if (!f || f.run) return S.err(400, "no test to save: start one and stop it first");
+  const litres = /^\d*\.?\d*$/.test(b.litres || "") && String(b.litres || "").length <= 8 ? parseFloat(b.litres) : NaN;   // argFloat
+  if (!(litres >= 0.1 && litres <= 10000)) return S.err(400, "litres measured: 0.1 to 10000");
+  if (!f.pulses) return S.err(400, "the meter counted no pulses: is it wired, and did the liquid go through it?");
+  const ppl = f.pulses / litres, use = b.use === "1";
+  if (!(ppl > 1 && ppl < 100000)) return S.err(400, "that gives under 1 or over 100000 pulses per litre: check the litres");
+  X.tests = [{at: f.at, pulses: f.pulses, s: f.s, l: S.r2(litres, 2), ppl: S.r2(ppl, 1), bar: f.bar, before: X.ppl, used: use}].concat(X.tests || []).slice(0, TESTS_KEPT);
+  event("flow meter test: " + f.pulses + " pulses / " + litres.toFixed(2) + " L = " + ppl.toFixed(1) + " pulses/L, " + (use ? "now in use" : "not used")
+   + " (was " + X.ppl.toFixed(1) + ")");
+  if (use) { X.ppl = S.r2(ppl, 1); X.ftUsed = ppl; }
+  X.ft = null;
+  return S.ok({ok: true, ppl: S.r2(ppl, 1), used: use});
+ } else return S.err(400, "do: start, stop, cancel or save");
+ return S.ok({ok: true, ft: flowTest()});
+}
 function restartPost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
  event("restart from the page");
@@ -294,6 +342,8 @@ S.hook(async (method, path, q, body) => {
  else if (post && path === "/api/calib") r = calibPost(b);
  else if (post && path === "/api/spray") r = sprayPost(b);
  else if (post && path === "/api/total") r = totalPost(b);
+ else if (post && path === "/api/flowtest") r = flowTestPost(b);
+ else if (get && path === "/api/flowtests") r = S.ok({tests: X.tests || []});
  else if (post && path === "/api/peak") r = peakPost(b);
  else if (post && path === "/api/restart") r = restartPost(b);
  else if (post && path === "/api/update-check") r = b.pw !== X.pass ? S.err(403, "wrong password") : S.ok();   // apiUpdateCheck: nothing changed

@@ -25,7 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | `two-seeders-ip-fixed-first`: the sections warning back after the IP's end. `sprayer-power-dip`: old crash record. `sprayer-rate-steady`, `-flow-noise`, `-calibration-while-spraying`, `-pressure-peak`, `-alarm-numbers` ([The users](#the-users)). 53 scenarios. |
+| 5 Dec 2026 | `two-seeders-ip-fixed-first`, `sprayer-power-dip`: more cases. New: `sprayer-rate-steady`, `-flow-noise`, `-calibration-while-spraying`, `-pressure-peak`, `-alarm-numbers`, `-flow-test` ([The users](#the-users)). 54 scenarios. |
 | 4 Dec 2026 | `sprayer-and-seeder-same-ip`: the warning's end after the program was away, the other module named. `peer-port-busy`. `sprayer-power-dip`: the chip's reset code, a restart stuck 1 s ([The users](#the-users)). 47 scenarios. |
 | 2 Dec 2026 | The modules hear each other's "I am here" on UDP 8890, each socket on its own port ([How it works](#how-it-works)). `two-seeders-same-first`, `two-seeders-same-ip`: now a must. `sprayer-and-seeder-same-ip`. 45 scenarios ([The users](#the-users)). |
 | 24 Nov 2026 | `install-wrong-password`: a wrong password before an install is refused at once ([The users](#the-users)). `sprayer-litres-sections-closed`: water running back through the meter adds no litres applied. 44 scenarios. |
@@ -117,6 +117,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `careful-on-xiao-wifi-192-168-4`: the AiO itself on 192.168.4; the own network moves to 192.168.40.1.
 - `careful-tablet-hotspot`.
 - `sprayer-litres-kept`: the module restarts by itself, a brownout, and loses its power mid-job; a new tank; the next morning.
+- `sprayer-flow-test`: 424 pulses per litre from an estimate on a meter that gives 450; the flow meter test with every section open, "Total back to 0" in the middle and water running back with the sections closed; the result kept but not used, then used; a test cancelled; a power cut with a test running; ten tests kept; the flow meter unticked.
 - `sprayer-litres-sections-closed`: every section closed and water running back through the flow meter for a minute (the bench's `backflowLpm`): no litres applied, the alarm on the screen, the pulses still counted; then spraying again counts.
 - `sprayer-rate-steady`: sections open and close at odd moments while the pump holds its pressure, the loop is held 300 ms, 700 ms and 6 s, the sections change while it is held, and the tractor nearly stops for 400 ms: every L/ha the page shows is within 10 % of the real 240, and the flow is the real one.
 - `sprayer-flow-noise`: bursts of 44 edges on the flow wire once a second, 300 µs apart (`isr[35]` called with `Device::usExtra` saying where in the ms), spraying and then with every section closed: the litres, the flow and the L/ha stay the real ones, no *flow with the sections off*, and the page and the events say how many were left out. Both sides of the gap: 20 edges 300 µs apart are one pulse, 600 µs apart are 20; and right after 4500 pulses per litre is saved, 300 µs apart are 20.

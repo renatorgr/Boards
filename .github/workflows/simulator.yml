@@ -42,7 +42,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-26.04
-    timeout-minutes: 15          # a build and check take about 4 minutes; a stuck browser must not hold the queue for hours
+    timeout-minutes: 20          # a build and check take about 7 minutes; a stuck browser must not hold the queue for hours
     # a newer push to the same branch replaces the check of the older one; each branch has its own queue
     concurrency:
       group: simulator-build-${{ github.ref }}
@@ -66,7 +66,7 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Open the pages in a browser
-        timeout-minutes: 8
+        timeout-minutes: 12      # the check's own watchdog stops it at 10 minutes and says so
         run: node Firmware/simulator/smoke-test.js _site shots
 
       - name: Keep the screenshots
