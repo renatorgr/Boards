@@ -274,19 +274,33 @@ static void alarmText(char* text, size_t size, bool numbers)
 
 // Once a second, after the alarms of rateTick(): the alarms as a PGN 221 message when they change (one normal-colour
 // note when the last one goes off), and again every ALARM_REPEAT_S while one is on, so the program's screen keeps it.
-// The note says how high the pressure went when a high pressure alarm is among those over: the program's log keeps it.
+// How high the pressure went (pressureReached, set when a high pressure alarm is over) is told once, when the program
+// can hear it: with "alarms over" when that was the last alarm, in a message of its own when another alarm is still
+// on, or when the program was away as the alarm ended (the tractor network down, the tablet asleep) and is back. Until
+// it is told it is kept. The program's log keeps the line.
 void sendAlarmMessage()
 {
     static uint8_t  lastSent = 0;                           // the alarms the last message told
     static uint32_t lastMs = 0;
     const uint32_t now = millis();
     const uint8_t state = sprayAlarms | (pressureUnplugged ? 0x80 : 0);  // 0x80: no ALARM_* bit, the sensor not there
-    if (state == lastSent && (!state || now - lastMs < ALARM_REPEAT_S * 1000UL)) return;
+    const bool reached = pressureReached > 0 && !(sprayAlarms & ALARM_PRESSURE_HIGH) && linkOk;
+    if (state == lastSent && !reached && (!state || now - lastMs < ALARM_REPEAT_S * 1000UL)) return;
+    if (reached && (state || state == lastSent))
+    {
+        // another alarm is still on, or "alarms over" was said while the program was away: on its own, and the
+        // alarms still on are said at their next turn
+        char text[61];
+        snprintf(text, sizeof(text), "Sprayer: high pressure over, it reached %.1f bar", pressureReached);
+        pressureReached = 0;
+        sendHardwareMessage(text, 3, false);
+        return;
+    }
     if (!state)
     {
         char text[61] = "Sprayer: alarms over";
-        if (pressureReached > 0) snprintf(text, sizeof(text), "Sprayer: alarms over (pressure reached %.1f bar)", pressureReached);
-        pressureReached = 0;
+        if (reached) snprintf(text, sizeof(text), "Sprayer: alarms over (pressure reached %.1f bar)", pressureReached);
+        if (reached) pressureReached = 0;
         sendHardwareMessage(text, 3, false);
     }
     else

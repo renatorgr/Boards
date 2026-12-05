@@ -423,9 +423,11 @@ static void apiCalibPost()
     if (!(pmax > 0.5f && pmax < 100)) { sendError(400, "sensor range: 0.5 to 100 bar"); return; }
     if (!(pdiv > 0.1f && pdiv <= 1)) { sendError(400, "divider: 0.1 to 1"); return; }
     flowCalibSet(ppl);                                      // the pulses so far with the value they came under
+    const bool pressureChanged = pmax != cfg.pressureMaxBar || pdiv != cfg.pressureDivider || ((sensors ^ cfg.sensors) & SENSOR_PRESSURE);
     cfg.sensors = sensors;
     cfg.pressureMaxBar = pmax;
     cfg.pressureDivider = pdiv;
+    if (pressureChanged) pressureCalibChanged();            // no pressure of the old calibration is kept beside the new
     settingsSave();
     static const char* const FITTED[] = { "no sensors", "pressure sensor", "flow meter", "pressure sensor + flow meter" };
     logEvent("saved: %s, %.1f pulses/L, %.1f bar sensor, divider %.3f", FITTED[cfg.sensors], ppl, pmax, pdiv);

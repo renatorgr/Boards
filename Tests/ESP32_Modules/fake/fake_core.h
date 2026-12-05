@@ -22,6 +22,7 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include <memory>
 #include <set>
 #include <map>
 #include <deque>
@@ -202,6 +203,29 @@ typedef int esp_err_t;
 typedef bool (*esp_freertos_idle_cb_t)(void);
 typedef unsigned int UBaseType_t;
 esp_err_t esp_register_freertos_idle_hook_for_cpu(esp_freertos_idle_cb_t cb, UBaseType_t cpu);
+
+// The chip's timers (esp_timer.h): the sprayer reads the pressure for its highest value from one. The harness runs a
+// timer that is due at each step, also while the loop is held (Module::loopStuck): the chip's timer task is not the loop.
+typedef void (*esp_timer_cb_t)(void* arg);
+typedef struct { esp_timer_cb_t callback; void* arg; int dispatch_method; const char* name; bool skip_unhandled_events; } esp_timer_create_args_t;
+typedef struct fake_esp_timer* esp_timer_handle_t;
+#define ESP_TIMER_TASK 0
+#define ESP_ERR_INVALID_STATE 0x103
+esp_err_t esp_timer_create(const esp_timer_create_args_t* args, esp_timer_handle_t* out);
+esp_err_t esp_timer_start_once(esp_timer_handle_t timer, uint64_t timeoutUs);
+esp_err_t esp_timer_start_periodic(esp_timer_handle_t timer, uint64_t periodUs);
+esp_err_t esp_timer_stop(esp_timer_handle_t timer);
+// A lock between two tasks, and a moment with the interrupts held: one thread here, so there is nothing to wait for
+typedef void* SemaphoreHandle_t;
+#define pdTRUE 1
+#define portMAX_DELAY 0xFFFFFFFFu
+inline SemaphoreHandle_t xSemaphoreCreateMutex() { static int one; return &one; }
+inline int xSemaphoreTake(SemaphoreHandle_t, uint32_t) { return pdTRUE; }
+inline int xSemaphoreGive(SemaphoreHandle_t) { return pdTRUE; }
+typedef int portMUX_TYPE;
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define portENTER_CRITICAL(mux) ((void)(mux))
+#define portEXIT_CRITICAL(mux) ((void)(mux))
 
 // The crash record (esp_core_dump.h, ESP-IDF core dump to flash, ELF) and the program's fingerprint (esp_app_desc.h):
 // what Device::crash holds, the record the chip keeps in flash through a restart and a program update
@@ -501,6 +525,10 @@ struct Device
     std::vector<uint8_t> rtc;               // RTC memory the program keeps through a reset (RTC_NOINIT_ATTR lastRun); empty = rubbish
     char coreTask[2][16] = { "", "loopTask" };  // the task each core runs (the task watchdog's hook reads them); "" = none
     esp_freertos_idle_cb_t idleHook = nullptr;  // the program's idle hook on core 0 (cleared before the program goes)
+    struct Timer { esp_timer_cb_t cb = nullptr; void* arg = nullptr; uint64_t dueMs = 0, periodMs = 0; bool on = false; };
+    std::vector<std::unique_ptr<Timer>> timers; // the program's timers (esp_timer; cleared before the program goes)
+    bool timersFail = false;                // esp_timer_create fails (no memory)
+    void tickTimers();                      // run those that are due
     struct Crash                            // the crash record in flash (ESP-IDF core dump): kept through every start
     {
         int state = 0;                      // 0 none (a blank area), 1 kept, 2 damaged (its check fails)

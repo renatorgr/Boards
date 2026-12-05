@@ -65,10 +65,11 @@
 #include "esp_app_desc.h"         // this program's fingerprint, to tell its crash record from an earlier program's
 #include "esp_freertos_hooks.h"   // core 0's idle time (core0Idle)
 #include "esp_rom_sys.h"           // the chip's own reset code (startRead): which watchdog, at which moment
+#include "esp_timer.h"             // the pressure read for its highest value, whatever the loop is doing (zSensors.ino)
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.34"
+#define FW_VERSION          "0.10.36"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -327,6 +328,8 @@ void noRelayTick();
 void invertTick();
 void sensorsTick();
 void pressurePeakTick();
+void pressureCalibChanged();
+void ratePeakForget();
 float pressurePeakTake();
 void pressurePeakForget();
 uint64_t noRelaySections();
