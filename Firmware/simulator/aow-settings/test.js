@@ -222,6 +222,14 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("Renato's drill headland", d.rows.find(r => r.key === "headland").value, "18.3 m (6 passes)");   // the 18 m he uses
  eq("Renato's drill Sagitta skip 2 headland", d.options.find(o => o.key === "sagitta2").headland.width, 21.35);   // the drill takes 11 m to get straight on the pass
  eq("Renato's drill extension", d.extension, 13);
+ // the same drill on the Maxxum as his AgOpenWeb steers it (5 Dec 2026): AutoSteer › Max Steer Angle 23°, never further, so
+ // the tightest turn is 2.7 ÷ tan 23° = 6.4 m; the 4.3 m given for 42° ran the tractor 2.8 m wide of the turn
+ const d23 = S.suggest(Object.assign({mount: "trailed", sections: 19, sectionWidth: 15.8, width: 3, overlap: -0.05, hitchLength: 1.7, drawbar: 4.15, pivotToTool: -1.6, length: 0.45, sprayerWidth: 8}, caseTractor, {maxSteerDeg: 23}));
+ eq("Renato's drill at 23° problems", d23.problems.length, 0);
+ eq("Renato's drill at 23° radius", d23.radius, 7.7);          // 1.2 × 6.36 = 7.63, up to 7.7
+ if (!/tightest radius 6\.4 m \(2\.7 ÷ tan 23°\)/.test(d23.rows.find(r => r.key === "radius").why)) fail.push("Renato's drill at 23°: the radius should say the tightest is 6.4 m (2.7 ÷ tan 23°)");
+ eq("Renato's drill at 23° no keyhole skip 1", d23.options.some(o => o.key === "keyhole1" && o.headland.width < 20), false);   // the 18.3 m headland was for 42°
+ eq("Renato's drill at 23° extension", d23.extension, 15.5);  // 2 × the radius
 }
 
 // the three examples with typical measures, on Renato's Case (its rear tyres guessed: 650/65 R38 on a 1.81 m track)
