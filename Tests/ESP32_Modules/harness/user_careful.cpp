@@ -145,6 +145,50 @@ SCENARIO(User::Careful, "sprayer-rate-steady", "sprays and opens and closes sect
     must("rate-steady-late-loop", seen >= 15 && off == 0, "the L/ha stays within 10 % when the loop comes late",
          off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
     must("flow-steady-late-loop", fabs(lpm - 76.8) < 4, "the flow is the real 76.8 L/min after the loop came late", fmt("%.2f L/min", lpm));
+
+    // the sections change while the loop is held: the relays stay as they were until it is back, so that time sprayed
+    // the whole boom, and its area is the whole boom's
+    seen = off = 0;
+    all.clear();
+    w.run(430);
+    m.loopStuck = true;
+    w.run(100);
+    w.aow.sections = 0x0F;
+    w.run(600);
+    m.loopStuck = false;
+    watch(0x0F, 3000, "sections changed in a 700 ms hold");
+    must("rate-steady-change-in-hold", seen >= 8 && off == 0, "the L/ha stays within 10 % when the sections change while the loop is held",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
+
+    // the loop held for 6 s: that long "second" has its own litres, time and area
+    seen = off = 0;
+    all.clear();
+    watch(0xFF, 2430, "before a 6 s hold");
+    m.loopStuck = true;
+    w.run(6000);
+    m.loopStuck = false;
+    w.run(300);
+    const double lpmLong = m.status()["spr"]["lpm"].num();
+    watch(0xFF, 3000, "a 6 s hold");
+    must("rate-steady-long-hold", seen >= 15 && off == 0, "the L/ha stays within 10 % after the loop was held for 6 s",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
+    must("flow-steady-long-hold", fabs(lpmLong - 76.8) < 4, "the flow is the real 76.8 L/min after the loop was held for 6 s", fmt("%.2f L/min", lpmLong));
+
+    // the tractor nearly stops for 400 ms at odd moments (0.5 km/h: no rate there) while the pump keeps spraying:
+    // the litres of those moments are not put on the area of the others
+    seen = off = 0;
+    all.clear();
+    for (int i = 0; i < 4; i++)
+    {
+        watch(0xFF, 1250, "between two slow moments");
+        w.run(130);
+        w.aow.kmh = 0.5f;
+        w.run(400);
+        w.aow.kmh = 8.0f;
+    }
+    watch(0xFF, 3000, "after the slow moments");
+    must("rate-steady-slow-moments", seen >= 20 && off == 0, "the L/ha stays within 10 % when the tractor nearly stops for a moment with the sections open",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
     statusAlwaysJson(m);
 }
 
@@ -158,12 +202,23 @@ SCENARIO(User::Careful, "sprayer-flow-noise", "sprays while the flow wire picks 
     Module& m = carefulSprayer(w, board);
     const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
     driveAndCompare(w, m, first(8), rs, 5000);
-    auto burst = [&]() {
+    // 44 edges 300 us apart, as time goes on (13 ms): closer than two pulses of this meter ever come (444 us at 150 L/min)
+    auto edges = [&](int count, uint32_t gapUs) {
         fake::Device* was = fake::cur;
-        fake::cur = &m.dev;
-        for (int i = 0; i < 44; i++) m.dev.isr[35]();       // 44 edges in the same ms
-        fake::cur = was;
+        uint32_t us = 0;
+        for (int i = 0; i < count; i++)
+        {
+            fake::cur = &m.dev;
+            m.dev.usExtra = us;
+            m.dev.isr[35]();
+            m.dev.usExtra = 0;
+            fake::cur = was;
+            us += gapUs;
+            w.run(us / 1000);
+            us %= 1000;
+        }
     };
+    auto burst = [&]() { edges(44, 300); };
 
     const double before = m.status()["spr"]["total"].num();
     const uint64_t from = w.now();
@@ -172,7 +227,7 @@ SCENARIO(User::Careful, "sprayer-flow-noise", "sprays while the flow wire picks 
     {
         w.run(370);
         burst();
-        w.run(630);
+        w.run(617);
         Json st = m.status();
         worstLpm = std::max(worstLpm, fabs(st["spr"]["lpm"].num() - 76.8));
         if (st["rate"]["lha"].num() >= 0) worstLha = std::max(worstLha, fabs(st["rate"]["lha"].num() - 240));
@@ -192,7 +247,7 @@ SCENARIO(User::Careful, "sprayer-flow-noise", "sprays while the flow wire picks 
     {
         w.run(370);
         burst();
-        w.run(630);
+        w.run(617);
         if ((int)m.status()["rate"]["alarms"].num() & 16) alarm = true;
     }
     must("noise-no-alarm", !alarm && !contains(screenMessages(w, closedFrom), "flow with the sections off"),
@@ -203,6 +258,62 @@ SCENARIO(User::Careful, "sprayer-flow-noise", "sprays while the flow wire picks 
          fmt("%g left out; events: %s", st["spr"]["noise"].num(), pageLog(m).c_str()));
     note("noise", fmt("%g edges left out as noise in 35 bursts", st["spr"]["noise"].num()));
     (void)from;
+
+    // Both sides of the gap, with no water moving. This meter's gap is 444 us (450 pulses per litre at 150 L/min, halved):
+    // 20 edges 300 us apart are one pulse and 19 of noise, 20 edges 600 us apart are 20 pulses.
+    w.run(1500);
+    const Json s0 = m.status();
+    edges(20, 300);
+    w.run(1500);
+    const Json s1 = m.status();
+    edges(20, 600);
+    w.run(1500);
+    const Json s2 = m.status();
+    const double p1 = s1["spr"]["pulses"].num() - s0["spr"]["pulses"].num(), n1 = s1["spr"]["noise"].num() - s0["spr"]["noise"].num();
+    const double p2 = s2["spr"]["pulses"].num() - s1["spr"]["pulses"].num(), n2 = s2["spr"]["noise"].num() - s1["spr"]["noise"].num();
+    must("noise-gap-below", p1 == 1 && n1 == 19, "20 edges 300 us apart count as one pulse and 19 of noise", fmt("%g pulses, %g noise", p1, n1));
+    must("noise-gap-above", p2 == 20 && n2 == 0, "20 edges 600 us apart count as 20 pulses, none as noise", fmt("%g pulses, %g noise", p2, n2));
+
+    // a meter with ten times the pulses per litre, saved on the page: its gap is 44 us from that moment, not from the next second
+    Http r = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "3" }, { "ppl", "4500" }, { "pmax", "10" }, { "pdiv", "0.5" } });
+    edges(20, 300);
+    w.run(1500);
+    const Json s3 = m.status();
+    const double p3 = s3["spr"]["pulses"].num() - s2["spr"]["pulses"].num(), n3 = s3["spr"]["noise"].num() - s2["spr"]["noise"].num();
+    must("noise-gap-follows-calibration", r.code == 200 && p3 == 20 && n3 == 0, "right after 4500 pulses per litre is saved, 20 edges 300 us apart count as 20 pulses",
+         fmt("answer %d, %g pulses, %g noise", r.code, p3, n3));
+    statusAlwaysJson(m);
+}
+
+// 0.10.34 (Sourcery's review of 0.10.30): the pulses per litre saved on the page while water flows. The pulses that came before
+// the save are litres at the value they came under.
+SCENARIO(User::Careful, "sprayer-calibration-while-spraying", "saves new pulses per litre on the page three times while spraying", sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    // The meter gives 450 pulses per litre, whatever the page says: with 900 saved the module counts half the water,
+    // and so on. What it should count: each ms of flow at the value saved at that moment.
+    double shouldCount = 0, saved = 450;
+    w.watchers.push_back([&]() { shouldCount += w.rig->lpm / 60000.0 * 450.0 / saved; });
+    w.run(2000);                    // sections closed: nothing waits to be counted
+    const double before = m.status()["spr"]["total"].num();
+    shouldCount = 0;
+    w.aow.sections = 0xFF;
+    for (const char* ppl : { "900", "1800", "3600" })
+    {
+        w.run(2850);
+        Http r = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "3" }, { "ppl", ppl }, { "pmax", "10" }, { "pdiv", "0.5" } });
+        must("calibration-saved", r.code == 200, "the page saves the pulses per litre", fmt("answer %d %s", r.code, r.body.c_str()));
+        saved = atof(ppl);
+    }
+    w.run(2850);
+    w.aow.sections = 0;
+    w.run(3000);                    // the last litres are in the total
+    const double counted = m.status()["spr"]["total"].num() - before;
+    must("calibration-litres-as-they-came", fabs(counted - shouldCount) < 0.2, "the litres counted are those of each value while it was the saved one",
+         fmt("%.2f L counted, %.2f L by the values as they were", counted, shouldCount));
+    w.watchers.clear();
     statusAlwaysJson(m);
 }
 

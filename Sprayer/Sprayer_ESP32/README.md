@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.31, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.34, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28-29**: password refusals, *power dip or crash*. **0.10.30**: L/ha steady, flow wire noise left out. **0.10.31**: highest pressure, alarms with numbers ([Rate and alarms](#rate-and-alarms)). **0.10.33**: the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter)). |
+| 5 Dec 2026 | **0.10.28-29**: password refusals, *power dip or crash*. **0.10.30**: L/ha steady, flow noise left out. **0.10.31**: highest pressure, alarm numbers. **0.10.33**: [flow meter test](#calibrating-the-flow-meter). **0.10.34**: litres and area of the same moments ([Rate and alarms](#rate-and-alarms)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -66,12 +66,14 @@ The module works out:
 
 The target rate, nozzles, pressure limits and flow tolerance are set on the module's page (*Settings*). The section widths stay in AgOpenWeb.
 
-**How the L/ha is worked out** (0.10.30):
+**How the L/ha is worked out** (0.10.30, 0.10.34):
 
-- It is the litres through the flow meter over the area the open sections covered in the same time.
-- The area is added up 20 times a second, each time with the width open and the speed at that moment.
+- It is the litres through the flow meter over the area the open sections covered in the same moments.
+- Both are added up 20 times a second: the area with the width that was open and the speed of that moment, the litres from the pulses that came in it.
+- Moments below 1 km/h or with every section closed count neither litres nor area.
 - The value shown covers the last two seconds, so a section opening or closing in the middle of a second does not move it.
-- Below 1 km/h, with no section open, or without the section widths, there is no L/ha.
+- Below 1 km/h, with no section open, or without the section widths, there is no L/ha. Nor in a second with a section open for less than a quarter of it: too few litres to tell.
+- A module that was busy for a while (a page being sent over a weak Wi-Fi) gives that time its own litres, width and speed when it is back.
 
 Until 0.10.29 it was the flow of the last second over the width open at the end of it. Closing half the boom showed twice the rate for a second, and opening it showed half. The real rate had not changed.
 
@@ -600,7 +602,7 @@ A value that is not known (sensor not fitted, tractor stopped, no target) is lef
 | 351 | total volume | ml | 0 | flow meter fitted |
 | 141 | actual work state (master switch) | 1 on, 0 off | 1 | always |
 | 161 | actual condensed work state, sections 1–16 | 2 bits per section: 01 open, 00 closed, 11 not there | 1 | always |
-| 2 | actual rate | 0.01 mm³/m² (L/ha × 10 000) | 1 | moving, widths known, flow meter fitted |
+| 2 | actual rate | 0.01 mm³/m² (L/ha × 10 000) | 1 | while there is an L/ha ([Rate and alarms](#rate-and-alarms)): moving, widths known, flow meter fitted, a section open for a quarter of the second or more |
 | 1 | target rate | 0.01 mm³/m² (L/ha × 10 000) | 1 | target set |
 | 193 | pressure that gives the target now | 0.1 Pa | 1 | moving with a target |
 | 195 / 196 | minimum / maximum pressure | 0.1 Pa | 1 | when set |
@@ -639,6 +641,11 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.34**: from Sourcery's review of 0.10.30 ([Rate and alarms](#rate-and-alarms)).
+  - The litres are those of the same moments as the area. Litres that came while the tractor was nearly stopped, or while the module was busy, went on the area of the other moments (282 L/ha shown for a real 240).
+  - The time the module was busy has the width the relays had then, not the one set when it is back; and the flow is right after any wait, also one over 5 s.
+  - New pulses per litre saved on the page: the pulses that came before count with the old value, and the noise gap follows at once.
+  - Tested in `Tests/ESP32_Modules`: more cases in *sprayer-rate-steady*, the noise pulses of *sprayer-flow-noise* 300 µs apart (and 600 µs: counted), scenario *sprayer-calibration-while-spraying*.
 - **0.10.33**: the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter)). The page counts the pulses for litres measured by hand and works out the pulses per litre, where the page only told how to do the sum by hand; the value in use (424) came from estimates of the tank. Every test is kept in flash. Tested in `Tests/ESP32_Modules` (scenario *sprayer-flow-test*). Not yet run on the sprayer.
 - **0.10.31**: from the field reports of 4 Dec 2026 ([Rate and alarms](#rate-and-alarms)).
   - The pressure with the sections closed read 7.0-7.6 bar, on section valves made for 8 bar. That is the smoothed pressure; the page now keeps the highest read as well.

@@ -183,7 +183,7 @@ void apiFlowTestPost()
 
         if (use)
         {
-            cfg.pulsesPerLitre = ppl;
+            flowCalibSet(ppl);                              // the pulses so far with the value they came under
             settingsSave();
         }
         // short: a line of the events holds 95 characters with its time (the seconds and the pressure are in the list of tests)
