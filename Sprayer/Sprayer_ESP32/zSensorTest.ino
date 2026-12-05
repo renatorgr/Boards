@@ -13,6 +13,9 @@
 // kept in flash, used or not (FLOW_TESTS_KEPT, the newest first): with its time, pulses, seconds, litres, average
 // pressure and the value in use before it, so a value measured is never thrown away (README "Calibrating the flow meter").
 // A restart in the middle of a test loses that test: it is counted in memory only.
+// "Use this value" is saved in four writes to flash, each checked (apiFlowTestPost): the test as kept, the value in use,
+// the value a test put in use (flowTestUsedPpl), the test marked as used. A power cut or a refused write between two of
+// them never leaves a test told as used with another value in use, nor a value told as tested that no test put there.
 
 struct FlowTest
 {
@@ -27,7 +30,7 @@ struct FlowTest
 
 static FlowTest flowTests[FLOW_TESTS_KEPT];
 static uint8_t  flowTestCount = 0;
-static float    flowTestUsedPpl = 0;        // the pulses per litre the last "Use this value" put in use; 0: none yet
+static float    flowTestUsedPpl = 0;        // the pulses per litre the last "Use this value" put in use; 0: none, or changed by hand since
 
 // The test running, or stopped and waiting for the litres
 static bool     ftRunning = false, ftDone = false;
@@ -52,12 +55,22 @@ void flowTestLoad()
     prefs.end();
 }
 
-static void flowTestsSave()
+// A write to flash says how many bytes it wrote: 0 when flash refused it
+static bool flowTestListSave()
+{
+    const size_t len = flowTestCount * sizeof(FlowTest);
+    prefs.begin("flowtest", false);
+    const bool ok = prefs.putBytes("list", flowTests, len) == len;
+    prefs.end();
+    return ok;
+}
+
+static bool flowTestUsedSave()
 {
     prefs.begin("flowtest", false);
-    prefs.putBytes("list", flowTests, flowTestCount * sizeof(FlowTest));
-    prefs.putFloat("used", flowTestUsedPpl);
+    const bool ok = prefs.putFloat("used", flowTestUsedPpl) == sizeof(float);
     prefs.end();
+    return ok;
 }
 
 static void flowTestClear()
@@ -92,12 +105,25 @@ void flowTestTick()
 }
 
 // Is the pulses per litre in use the value a flow meter test put there? Kept apart from the list (a test used drops off
-// it after ten newer ones). A value typed in the Sensors card afterwards is not a test's: false again (the card sends
-// the value with one decimal, so the same value saved again there still counts).
+// it after ten newer ones). The very same number, not one near it: both come from the one division of a test's save. A
+// value changed by hand forgets the test's (flowTestValueTyped), so the same number typed back later is not a test's.
 bool flowMeterTested()
 {
-    return flowTestUsedPpl > 0 && fabsf(cfg.pulsesPerLitre - flowTestUsedPpl) < 0.1f;
+    return flowTestUsedPpl > 0 && cfg.pulsesPerLitre == flowTestUsedPpl;
 }
+
+// The Sensors card is about to change the pulses per litre by hand (apiCalibPost, before it saves the new value: a power
+// cut between the two leaves the test's value in use and not told as tested, never a typed one told as a test's)
+void flowTestValueTyped()
+{
+    if (flowTestUsedPpl == 0) return;
+    flowTestUsedPpl = 0;
+    flowTestUsedSave();
+}
+
+// A test counts its pulses under one pulses per litre (the value sets the gap that tells noise from water, zSensors.ino):
+// the Sensors card does not change it while one runs
+bool flowTestRunning() { return ftRunning; }
 
 // For /api/status: the test running or waiting for its litres
 String flowTestJson()
@@ -174,23 +200,38 @@ void apiFlowTestPost()
         t.litres = litres;
         t.bar = ftBar();
         t.pplBefore = cfg.pulsesPerLitre;
-        t.used = use ? 1 : 0;
         if (flowTestCount < FLOW_TESTS_KEPT) flowTestCount++;
         for (uint8_t i = flowTestCount - 1; i > 0; i--) flowTests[i] = flowTests[i - 1];   // the oldest drops off the end
         flowTests[0] = t;
-        if (use) flowTestUsedPpl = ppl;
-        flowTestsSave();
 
-        if (use)
+        // 1. the test, kept: what it measured is in flash whatever happens next
+        const bool kept = flowTestListSave();
+        const char* refused = kept ? nullptr : "nothing was saved, the test still waits: save it again";   // what a refused write left undone
+        if (kept && use)
         {
-            flowCalibSet(ppl);                              // the pulses so far with the value they came under
-            settingsSave();
+            // 2. the value in use; 3. told as a test's value; 4. the test marked as used
+            if (!settingsSavePpl(ppl)) refused = "the test is kept, but its value is NOT in use";
+            else
+            {
+                flowCalibSet(ppl);                          // the pulses so far with the value they came under
+                flowTestUsedPpl = ppl;
+                flowTests[0].used = 1;
+                if (!flowTestUsedSave() || !flowTestListSave()) refused = "the value is in use, but its test is not marked as used";
+            }
+        }
+        if (refused)
+        {
+            flowTestLoad();                                 // the list and the test's value as flash holds them now
+            if (kept) flowTestClear();
+            logEvent("flow meter test: flash refused a write (%.1f pulses/L %s)", ppl, !kept ? "not saved" : cfg.pulsesPerLitre == ppl ? "in use" : "kept, not in use");
+            sendError(500, (String("the module's memory (flash) refused a write: ") + refused).c_str());
+            return;
         }
         // short: a line of the events holds 95 characters with its time (the seconds and the pressure are in the list of tests)
         logEvent("flow meter test: %lu pulses / %.2f L = %.1f pulses/L, %s (was %.1f)", (unsigned long)t.pulses, litres, ppl,
                  use ? "now in use" : "not used", t.pplBefore);
         flowTestClear();
-        sendJson("{\"ok\":true,\"ppl\":" + String(ppl, 1) + ",\"used\":" + String(use ? "true" : "false") + "}");
+        sendJson("{\"ok\":true,\"ppl\":" + String(ppl, 1) + ",\"used\":" + String(use ? "true" : "false") + ",\"ft\":" + flowTestJson() + "}");
         return;
     }
     else { sendError(400, "do: start, stop, cancel or save"); return; }

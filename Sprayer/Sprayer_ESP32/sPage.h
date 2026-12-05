@@ -416,11 +416,11 @@ function toolText(t){
 const DOT_TITLE={on:'The module answers and the program talks to it',warn:'The module answers, but the program is silent',
  '':'No answer from the module'};
 function setDot(c){const e=$('dot');e.className='dot'+(c?' '+c:'');e.title=DOT_TITLE[c];}
-let settingsLoaded=false;
+let settingsLoaded=false,pplLoaded=null;   // pplLoaded: the pulses per litre the Sensors field was last filled with
 async function refresh(){
   if(busy&&!waitBoot)return;   // sending a program: the module has no time for anything else
   try{
-    const r=await fetch('/api/status',{cache:'no-store'});const d=await r.json();
+    const seq=ftSeq;const r=await fetch('/api/status',{cache:'no-store'});const d=await r.json();
     // the dot: green = the module answers and the program talks to it (a PGN 239 in the last 2 s, as the sections need);
     // orange = it answers, but the program is silent; red (below) = no answer. The same three colours on the Teensy and XIAO pages
     setDot(d.aog.link?'on':'warn');
@@ -491,7 +491,10 @@ async function refresh(){
     // Firmware tab
     $('ver').textContent=d.fw+' '+verText(d.ver,d.built);$('board').textContent=d.board||'–';
     $('up').textContent=Math.floor(d.up/60)+' min';say($('start'),d.startBad?'bad':'',(d.start||'–')+(d.before?' (before: up '+d.before.up+' s, at '+d.before.at+(d.before.task0?', Wi-Fi core on '+d.before.task0:'')+')':''));const c=d.crash;$('crash').textContent=!c?'none':(c.new?'new, ':'')+(c.damaged?'damaged (the chip stopped while writing it)':'task '+c.task+', '+c.why+' ('+(c.same?'this program':'an older program')+')');$('heap').textContent=Math.round(d.heap/1024)+' kB';$('name').textContent=d.name;
-    ft=d.ft||null;ftPpl=d.cal.ppl;ftLpm=d.spr.lpm;ftShow();
+    // a status asked before a Start, Stop or save was answered is older than that answer: its test is not shown
+    if(seq===ftSeq)ft=d.ft||null;ftPpl=d.cal.ppl;ftLpm=d.spr.lpm;ftShow();
+    // the Sensors field follows a value changed elsewhere (a flow meter test on another page), unless it was edited here
+    if(pplLoaded!==null&&d.cal.ppl!==pplLoaded&&parseFloat($('ppl').value)===pplLoaded)$('ppl').value=pplLoaded=d.cal.ppl;
     running(d);
     // the settings once the module answers; not read (it went down for a restart meanwhile): asked again at the next answer
     if(!settingsLoaded){settingsLoaded=true;loadSettings().catch(()=>{settingsLoaded=false})}
@@ -504,7 +507,7 @@ async function loadSettings(){
   $('apSsid').value=d.apSsid;$('staOn').checked=d.staOn;$('staSsid').value=d.staSsid;$('host').value=d.host;$('subnetIn').value=d.subnet;
   $('hostShow').textContent=d.host;$('ipLast').value=d.ipLast||123;
   $('apPass').value='';$('staPass').value='';$('staPass').placeholder=d.staPassSet?'(saved)':'';
-  $('ppl').value=d.ppl;$('pmax').value=d.pmax;$('pdiv').value=d.pdiv;
+  $('ppl').value=pplLoaded=d.ppl;$('pmax').value=d.pmax;$('pdiv').value=d.pdiv;
   const sn=d.sensors===undefined?3:d.sensors;$('snP').checked=!!(sn&1);$('snF').checked=!!(sn&2);showFitted();
   for(const k of ['rate','nzSp','nzFl','nzBar','pLow','pHigh','fTol'])if(d[k]!==undefined)$(k).value=d[k];
   ftList();
@@ -519,7 +522,7 @@ async function post(url,fields,msgId,pass){
     if(r.status===403)pwForget(p);   // the module refused the password: the boxes ask for it again
     // saved: the fields show what the module kept, before "done" (a restart: once it is back)
     if(d.ok&&d.restart)settingsLoaded=false;
-    else if(d.ok)try{await loadSettings()}catch(e){}
+    else if(d.ok)try{await loadSettings()}catch(e){settingsLoaded=false}   // not read: asked again at the next status answer
     if(d.ok)say(m,'ok','done'+(d.restart?', restarting: reconnect in 10 s':''));else say(m,'bad',d.error);
     return d;
   }catch(e){m.innerHTML='<span class="bad">no answer</span>'}
@@ -556,9 +559,13 @@ async function scanNets(){const m=$('scanMsg'),b=$('scan');m.textContent='search
       await new Promise(r=>setTimeout(r,800))}
     m.textContent='no answer'}
   finally{b.disabled=false}}
-function saveCalib(){post('/api/calib',{sensors:ticked(),ppl:$('ppl').value,pmax:$('pmax').value,pdiv:$('pdiv').value},'msgCalib')}
+// the pulses per litre goes only when it was changed here: a page left open with an older value must not put it back
+// over the one a flow meter test saved meanwhile (the module keeps the value in use when none comes)
+function saveCalib(){const f={sensors:ticked(),pmax:$('pmax').value,pdiv:$('pdiv').value};
+  if(parseFloat($('ppl').value)!==pplLoaded)f.ppl=$('ppl').value;post('/api/calib',f,'msgCalib')}
 // ---- the flow meter test (zSensorTest.ino): the module counts the pulses, the page shows them and asks for the litres
 let ft=null,ftPpl=0,ftLpm=0;   // the test in the last status, the pulses per litre in use, the flow now
+let ftSeq=0;                   // counts the answers to Start, Stop, Cancel and the saves (refresh: a status older than one)
 const ftClock=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())};
 const ftMin=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 // what a test gives for the litres measured: pulses per litre, the change against the value in use, the average flow, what to check
@@ -586,13 +593,15 @@ const ftPost=f=>post('/api/flowtest',f,'msgFt',pwLoad()||undefined);
 async function ftDo(what){
   if(what==='cancel'&&!await ask('Cancel this test? What it counted is not kept.'))return;
   const d=what==='start'?await post('/api/flowtest',{do:what,at:ftClock()},'msgFt'):await ftPost({do:what});
-  if(d&&d.ok&&d.ft){ft=d.ft;ftShow();if(what==='stop')$('ftLitres').focus()}}
+  if(d&&d.ok&&d.ft){ftSeq++;ft=d.ft;ftShow();if(what==='stop')$('ftLitres').focus()}}
 async function ftSave(use){
   const l=parseFloat($('ftLitres').value);
   if(!(l>=0.1&&l<=10000)){say($('msgFt'),'bad','Type the litres measured (0.1 to 10000).');$('ftLitres').focus();return}
   if(use&&ft&&ft.pulses&&!await ask('Use '+f1(ft.pulses/l)+' pulses per litre from now on? Now: '+f1(ftPpl)+'.'))return;
   const d=await ftPost({do:'save',litres:l.toFixed(2),use:use?'1':'0'});
-  if(d&&d.ok){$('ftLitres').value='';say($('msgFt'),'ok',d.used?'done: '+f1(d.ppl)+' pulses per litre now in use':'done: test kept, the value in use is not changed')}}
+  if(d&&d.ok){$('ftLitres').value='';if(d.ft){ftSeq++;ft=d.ft;ftShow()}
+    say($('msgFt'),'ok',d.used?'done: '+f1(d.ppl)+' pulses per litre now in use':'done: test kept, the value in use is not changed')}
+  else if(d)loadSettings().catch(()=>{})}   // refused (a write to the module's memory): the list and the field as the module has them
 // the tests kept in the module, one per line (the text goes in as text: the time is what a page sent)
 async function ftList(){
   let d;try{d=await (await fetch('/api/flowtests',{cache:'no-store'})).json()}catch(e){return}

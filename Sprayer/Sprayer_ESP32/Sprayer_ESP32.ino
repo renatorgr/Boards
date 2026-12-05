@@ -68,7 +68,7 @@
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.34"
+#define FW_VERSION          "0.10.38"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -312,6 +312,7 @@ uint8_t  eventNext = 0;
 // ---------------------------------------------------------------- prototypes (functions in the z*.ino files)
 void settingsLoad();
 void settingsSave();
+bool settingsSavePpl(float pulsesPerLitre);
 void settingsResetWifi();
 void wifiStart();
 void wifiWatch();
@@ -340,6 +341,8 @@ String flowTestJson();
 void apiFlowTestPost();
 void apiFlowTestsGet();
 bool flowMeterTested();
+void flowTestValueTyped();
+bool flowTestRunning();
 void startNoteTick();
 const char* noRelayWhere();
 void peersStart();

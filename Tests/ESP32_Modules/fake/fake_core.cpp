@@ -418,6 +418,8 @@ const fake::PrefValue* prefGet(const std::string& ns, const char* key, char type
 size_t prefPut(const std::string& ns, bool open, bool readOnly, const char* key, char type, const void* p, size_t n)
 {
     if (!open || readOnly || !key || strlen(key) > 15) return 0;
+    if (cur->flashWritesLeft == 0) return 0;                // flash refuses the write (worn or full), or the power went before it
+    if (cur->flashWritesLeft > 0) cur->flashWritesLeft--;
     fake::PrefValue v;
     v.type = type;
     v.bytes.assign((const uint8_t*)p, (const uint8_t*)p + n);
