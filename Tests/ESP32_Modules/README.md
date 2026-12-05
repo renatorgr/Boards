@@ -25,7 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | `two-seeders-ip-fixed-first`, `sprayer-power-dip`: more cases. New: `sprayer-rate-steady`, `-flow-noise`, `-calibration-while-spraying`, `-pressure-peak`, `-pressure-result-told`, `-alarm-numbers`, `-flow-test` ([The users](#the-users)). 55 scenarios. |
+| 5 Dec 2026 | `two-seeders-ip-fixed-first`, `sprayer-power-dip`: more cases. New: `sprayer-rate-steady`, `-flow-noise`, `-calibration-while-spraying`, `-pressure-peak`, `-pressure-result-told`, `-alarm-numbers`, `-flow-test`, 6 for rate control ([The users](#the-users)). 61 scenarios. |
 | 4 Dec 2026 | `sprayer-and-seeder-same-ip`: the warning's end after the program was away, the other module named. `peer-port-busy`. `sprayer-power-dip`: the chip's reset code, a restart stuck 1 s ([The users](#the-users)). 47 scenarios. |
 | 2 Dec 2026 | The modules hear each other's "I am here" on UDP 8890, each socket on its own port ([How it works](#how-it-works)). `two-seeders-same-first`, `two-seeders-same-ip`: now a must. `sprayer-and-seeder-same-ip`. 45 scenarios ([The users](#the-users)). |
 | 24 Nov 2026 | `install-wrong-password`: a wrong password before an install is refused at once ([The users](#the-users)). `sprayer-litres-sections-closed`: water running back through the meter adds no litres applied. 44 scenarios. |
@@ -84,6 +84,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - A 0-10 bar sensor behind the 10k / 10k divider and a 450 pulses/L flow meter.
 - Wiring faults: valves on NC contacts, a valve stuck open, sensors missing or swapped.
 - Water running back through the flow meter with every valve closed (`backflowLpm`).
+- A motorised regulating valve (`regFitted`): its motor on two relays (`regUpRelay`, `regDownRelay`) or on a motor driver on two pins (`regUpPin`, `regDownPin`), 7 s from end to end, the pump's pressure going with it from `regMinBar` to `regMaxBar`. It can be wired the wrong way round (`regSwapped`), and the pump can give part of its pressure (`pumpPart`: a tank running empty). The bench counts how long the motor ran, with the sections closed too, its longest run, its turns, and any moment with both outputs on.
 
 **The network.** The tractor's router (it can be switched off), the cable (it can be pulled out), a static IP or one from the router.
 
@@ -125,6 +126,10 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `sprayer-calibration-while-spraying`: new pulses per litre saved three times while water flows: the litres counted are those of each value while it was the saved one.
 - `sprayer-pressure-peak`: the regulator holds 7.2 bar with every section closed and the pressure goes to 7.9 bar for 60 ms as the last valve closes (`SprayerRig::closedBar`, `closingBar`, `closingMs`): the alarm says 7.2, the page keeps 7.9 with *sections closed*, the screen and the events say it reached 7.9 once the alarm is over. *Forget* needs the password. One read of noise (`SprayerRig::spike`, 3 ms) is not a pressure; a rise of 40 ms is. A rise of 60 ms while the loop is held for 300 ms is read (a timer of the chip reads it); with no timer the loop reads; a new sensor range starts the highest again.
 - `sprayer-pressure-result-told`: a high pressure alarm ends while *flow too low* is still on: the screen says it is over and how high it went, and goes on saying the flow alarm. Another ends with the tractor network down: it is told once, when the network is back.
+- `sprayer-rate-control`: a regulating valve on relays 7 and 8 of a 6-section boom. Nothing moves until it is set up; **+** and **−** on the page; automatic on: from 196 L/ha the rate comes within 5 % of the 240 wanted and stays, at 10 and at 6 km/h too, with two turns of the valve at most; half the boom closed; every section closed and the program silent: the valve stands still. A pulse whose timer is lost (the scenario switches the pretend chip's one-shot timer off in the middle) is ended by the loop 0.1 s late.
+- `sprayer-rate-control-all-relays` (the X8 board): all 8 relays are the boom's and the valve is on a motor driver on the board's two valve pins. The pins are LOW from the start, the page is told of them, one pin with one relay is refused, the 8 sections still switch, a power cut in the middle of a pulse.
+- `sprayer-rate-control-limits`: a target the pump cannot give (it stops at the maximum pressure and says *slow down*; a valve at its end is said once), the pump off (the valve is not wound up), and the loop held for 3 s in the middle of a pulse (the pulse still ends on time; with a valve that takes 2 s end to end, not the 7 on the page, the pulse up is cut at the maximum, where it went to 6.9 bar when only the loop looked).
+- `sprayer-rate-control-tank-empty`: the tank runs empty with the control on: it stops raising and says so; tank filled, sections closed and opened: it carries on.
 - `sprayer-alarm-numbers`: nozzles that give less than the chart, then the pump failing too, then every section closed with water running back: the flow alarms carry the flow and the flow expected on the screen and in the events, every message is whole in the 60 characters, and two alarms that do not fit with the numbers are said as before.
 - `sprayer-restart-says-before`: the watchdog restarts the module twice (once after a flood of flow pulses), then a power cut: the module names the watchdog and says what it was doing, and says nothing after a power on.
 - `sprayer-power-dip`: the sections closed 16 s before, a burst of 44 pulses on the flow wire, then the chip restarts and is stuck 1 s (the chip's code 9): the module says *power dip (restart stuck)*, the burst's time, and not *the web page*. Then the same after a crash (*crash*), after a restart asked for (*restart asked*), with the crash record of before kept (*power dip or crash*), after a restart asked for by the program before an update (`Device::rtcOlderLayout`, *restart asked*), and the crash handler stuck (code 16, *watchdog (other)*).
@@ -142,6 +147,8 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `relay-active-high-ticked`.
 - `page-typos`: impossible values on the page.
 - `flash-garbage`, `long-lift-times`, `wrong-wifi-password`, `wrong-subnet-from-program`.
+- `sprayer-rate-valve-swapped`: the regulating valve wired the wrong way round and the direction test skipped: the control stops within seconds, below the maximum pressure, and says to swap the two; swapped on the page, it reaches the target.
+- `sprayer-rate-control-wrong-set-up`: automatic with no valve, the same relay twice, a relay the board has not, no target, no sensor to follow, relays of the boom (those sections are said to have no relay), and *relay active high* ticked (the valve's relays do not follow it).
 - `nozzle-flow-typo` (as on 20 Nov), `flow-meter-calibration-typo`, `first-section-past-drill`.
 - `xiao-wifi-subnet-forgotten`: on the XIAO's WiFi with the subnet 192.168.4 the first version of the bridge asked for.
 

@@ -124,6 +124,12 @@ SCENARIO(User::WrongSettings, "flash-garbage", "a module whose saved settings ar
     put("fTol", 'u', { 0 });
     put("sensors", 'u', { 0xFF });
     put("secN", 'u', { 200 });
+    put("rcOn", 'u', { 9 });
+    put("rcUp", 'u', { 200 });
+    put("rcDown", 'u', { 200 });
+    put("rcBand", 'u', { 0 });
+    put("rcGain", 'u', { 99 });
+    putF("rcTravel", NAN);
     m.powerOn();
     w.aow.toolSections = 8;
     w.run(1000);
@@ -135,6 +141,10 @@ SCENARIO(User::WrongSettings, "flash-garbage", "a module whose saved settings ar
     if (m.bi.sprayer)
     {
         Json st = m.http(HTTP_GET, "/api/settings").json;
+        must("rate-control-sane", st["rcOn"].num() == 0 && st["rcUp"].num() == 0 && st["rcDown"].num() == 0 && st["rcBand"].num() == 3
+                                  && st["rcGain"].num() == 5 && st["rcTravel"].num() == 7 && s["rc"]["state"].num() == 0,
+             "the rate control goes back to off with no valve", fmt("on %g, relays %g and %g, band %g, response %g, travel %g, state %g", st["rcOn"].num(),
+             st["rcUp"].num(), st["rcDown"].num(), st["rcBand"].num(), st["rcGain"].num(), st["rcTravel"].num(), s["rc"]["state"].num()));
         must("calib-sane", st["ppl"].num() == 450 && st["pdiv"].num() == 0.5 && st["nzSp"].num() <= 5 && st["rate"].num() == 0,
              "the calibration and spraying values go back to the defaults", fmt("ppl %g pdiv %g nzSp %g rate %g", st["ppl"].num(), st["pdiv"].num(),
              st["nzSp"].num(), st["rate"].num()));
@@ -329,4 +339,120 @@ SCENARIO(User::WrongSettings, "install-wrong-password", "installs a firmware wit
     must("check-changes-nothing", m.relays() == before && before != 0 && m.dev.restarts == restarts && !m.dev.updBegun,
          "the check changes nothing: the sections stay on, no restart, no update begun",
          fmt("relays %s -> %s, %u restarts", hex(before).c_str(), hex(m.relays()).c_str(), m.dev.restarts - restarts));
+}
+
+// 0.10.34: the regulating valve's motor wired the wrong way round, and the direction test on the page not done. The
+// control lowers when the rate is too high, the pressure goes up instead, and it has to stop by itself.
+SCENARIO(User::WrongSettings, "sprayer-rate-valve-swapped", "wires the regulating valve the wrong way round, skips the + and - test and switches the rate control on", sprayerBoards())
+{
+    World w;
+    Module& m = valveSprayer(w, board, 3.0f, 8.0f);
+    SprayerRig& rig = *w.rig;
+    rig.regSwapped = true;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 6);
+    Http r = saveRateControl(m, true);
+    must("control-saved", r.code == 200, "the page switches automatic on", fmt("answer %d %s", r.code, r.body.c_str()));
+    driveAndCompare(w, m, first(6), rs, 12000);     // on target at 3 bar: nothing to correct, nothing shows yet
+
+    // slower: the rate is 33 % too high, the control lowers, and the pressure rises
+    const uint64_t from = w.now();
+    float top = 0;
+    w.watchers.push_back([&]() { top = std::max(top, rig.bar); });
+    w.aow.kmh = 6.0f;
+    w.run(12000);
+    Json st = m.status();
+    const std::string screen = screenMessages(w, from), log = pageLog(m);
+    must("wrong-way-stopped", st["rc"]["state"].num() == 10 && top < 5.5f, "the control stops by itself before the pressure has risen far (from 3 bar, under 5.5)",
+         fmt("state %g, %.2f bar at most; events: %s", st["rc"]["state"].num(), top, log.c_str()));
+    tell("wrong-way-told", contains(screen, "valve moves the wrong way") && contains(log, "swap the valve's two outputs"),
+         "AgOpenWeb's screen says the valve moves the wrong way, and the events say to swap its two relays", screen.empty() ? "(nothing on the screen)" : screen);
+    const uint32_t moved = rig.regMovedMs;
+    w.run(30000);
+    w.aow.sections = 0;
+    w.run(5000);
+    w.aow.sections = 0x3F;
+    w.run(20000);
+    must("wrong-way-stays-stopped", rig.regMovedMs == moved && m.status()["rc"]["state"].num() == 10, "and it stays stopped, also after the sections close and open",
+         fmt("the motor ran %u ms, state %g", rig.regMovedMs - moved, m.status()["rc"]["state"].num()));
+    w.watchers.clear();
+
+    // the two relay numbers swapped on the page and saved: now it works
+    r = saveRateControl(m, true, 8, 7);
+    rig.regUpRelay = 7;
+    rig.regDownRelay = 6;
+    rig.regSwapped = false;                         // the same wires: relay 8 now raises, which is what the page was told
+    std::string seen;
+    const double worst = worstRate(w, m, 40000, 10000, 240, &seen);
+    must("swapped-on-page-works", r.code == 200 && fabs(worst - 240) <= 240 * 0.05, "with the two relay numbers swapped on the page the rate comes to the target",
+         fmt("answer %d, %.0f L/ha at worst; each second: %s", r.code, worst, seen.c_str()));
+    must("never-both-relays", rig.regBothMs == 0, "the valve's two relays are never on together", fmt("%u ms", rig.regBothMs));
+    statusAlwaysJson(m);
+}
+
+// 0.10.34: what the Rate control card refuses, and a valve put on relays the boom needs.
+SCENARIO(User::WrongSettings, "sprayer-rate-control-wrong-set-up", "sets the rate control up wrong: no relays, the same relay twice, no target, relays of the boom, and 'relay active high' ticked", sprayerBoards())
+{
+    World w;
+    Module& m = valveSprayer(w, board);
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 6);
+    auto rc = [&](std::map<std::string, std::string> a) { a["pw"] = "agopengps"; return m.http(HTTP_POST, "/api/rc", a); };
+    const std::map<std::string, std::string> good = { { "on", "1" }, { "up", "7" }, { "down", "8" }, { "by", "0" }, { "band", "3" }, { "gain", "5" }, { "travel", "7" } };
+    auto with = [&](const char* k, const char* v, const char* k2 = nullptr, const char* v2 = nullptr) {
+        std::map<std::string, std::string> a = good;
+        a[k] = v;
+        if (k2) a[k2] = v2;
+        return a;
+    };
+    std::string wrong;
+    auto refused = [&](const char* what, std::map<std::string, std::string> a) {
+        Http r = rc(a);
+        if (r.code != 400 || !r.jsonOk || r.json["error"].str().empty()) wrong += fmt("%s: answer %d %s; ", what, r.code, r.body.c_str());
+    };
+    refused("automatic with no relays", with("up", "0", "down", "0"));
+    refused("one relay only", with("down", "0"));
+    refused("the same relay twice", with("down", "7"));
+    refused("a relay the board has not", with("up", "99"));
+    refused("a travel of 0 s", with("travel", "0"));
+    refused("a response of 11", with("gain", "11"));
+    refused("a band of 0 %", with("band", "0"));
+    refused("letters", with("up", "seven"));
+    m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "1" }, { "ppl", "450" }, { "pmax", "10" }, { "pdiv", "0.5" } });
+    refused("following a flow meter that is not ticked", good);
+    m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "3" }, { "ppl", "450" }, { "pmax", "10" }, { "pdiv", "0.5" } });
+    m.http(HTTP_POST, "/api/spray", { { "pw", "agopengps" }, { "rate", "0" }, { "nzSp", "0.5" }, { "nzFl", "1.6" }, { "nzBar", "3" }, { "pLow", "1" }, { "pHigh", "6" }, { "fTol", "20" } });
+    refused("automatic with no target rate", good);
+    m.http(HTTP_POST, "/api/spray", { { "pw", "agopengps" }, { "rate", "240" }, { "nzSp", "0.5" }, { "nzFl", "1.6" }, { "nzBar", "3" }, { "pLow", "1" }, { "pHigh", "6" }, { "fTol", "20" } });
+    Http r = m.http(HTTP_POST, "/api/rc", with("pw", "wrong"));
+    must("refused-with-a-reason", wrong.empty() && r.code == 403, "each wrong value is refused with a reason, and a wrong password too", wrong + fmt("wrong password: answer %d", r.code));
+    driveAndCompare(w, m, first(6), rs, 5000);
+    must("nothing-moved-by-refusals", rig.regMovedMs == 0 && m.status()["rc"]["state"].num() == 0, "nothing refused was kept: no valve, nothing moved",
+         fmt("the motor ran %u ms, state %g", rig.regMovedMs, m.status()["rc"]["state"].num()));
+
+    // the valve on relays 5 and 6, which the boom's sections 5 and 6 use: the valve keeps them, the sections lose them, and it is said
+    rig.regUpRelay = 4;
+    rig.regDownRelay = 5;
+    rig.relayValve[4] = rig.relayValve[5] = -1;
+    const uint64_t from = w.now();
+    std::map<std::string, std::string> on56 = with("up", "5", "down", "6");
+    on56["on"] = "0";
+    r = rc(on56);
+    w.aow.sections = 0x3F;
+    w.run(15000);
+    Json st = m.status();
+    must("valve-relays-not-sections", r.code == 200 && rig.regMovedMs == 0 && (m.relays() & 0x30) == 0 && (m.relays() & 0x0F) == 0x0F,
+         "relays given to the valve are not switched by sections 5 and 6", fmt("answer %d, relays %s, the motor ran %u ms", r.code, hex(m.relays()).c_str(), rig.regMovedMs));
+    tell("sections-without-relay-told", st["out"]["noRelay"].str() == "30" && contains(screenMessages(w, from), "5-6"),
+         "the page and AgOpenWeb's screen say sections 5-6 have no relay", fmt("noRelay %s; screen: %s", st["out"]["noRelay"].str().c_str(), screenMessages(w, from).c_str()));
+
+    // 'relay active high' ticked in AgOpenWeb by mistake, valve on 7 and 8: the section relays turn round, the valve's two stay at rest
+    rig.regUpRelay = 6;
+    rig.regDownRelay = 7;
+    r = rc(with("on", "0"));
+    w.aow.sections = 0;
+    w.aow.sendMachineConfig(2, 4, 0, true);
+    w.run(5000);
+    must("valve-relays-not-inverted", r.code == 200 && (m.relays() & 0xC0) == 0 && rig.regMovedMs == 0 && rig.regBothMs == 0,
+         "with 'relay active high' ticked the valve's two relays stay at rest", fmt("answer %d, relays %s, both on for %u ms", r.code, hex(m.relays()).c_str(), rig.regBothMs));
+    statusAlwaysJson(m);
 }

@@ -65,11 +65,11 @@
 #include "esp_app_desc.h"         // this program's fingerprint, to tell its crash record from an earlier program's
 #include "esp_freertos_hooks.h"   // core 0's idle time (core0Idle)
 #include "esp_rom_sys.h"           // the chip's own reset code (startRead): which watchdog, at which moment
-#include "esp_timer.h"             // the pressure read for its highest value, whatever the loop is doing (zSensors.ino)
+#include "esp_timer.h"             // the chip's timers: the pressure read for its highest value (zSensors.ino), the end of each pulse of the regulating valve (zRateControl.ino)
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.36"
+#define FW_VERSION          "0.10.37"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -90,6 +90,11 @@ const uint8_t RELAY_PIN[] = { 32, 33, 25, 26, 27, 14, 12, 13 };   // relays 1..8
 #define RELAY_ON_HIGH       1       // this board's relays close when the pin is HIGH
 #define POLARITY_FIXED      1       // its relays close one way only: "relay active high" ticked is a mistake (invertTick)
 #define LED_PIN             23      // the board's programmable LED (set to -1 if it is not on this pin)
+// Two spare pins of the board's header for the regulating valve (zRateControl.ino), for a boom that uses all 8 relays:
+// they go to the two inputs of a motor driver (an H-bridge module). HIGH on one turns the motor one way, HIGH on the
+// other turns it back, both LOW and it stands still. Plain pins: no part in the boot mode, nothing else on them.
+const uint8_t VALVE_PIN[] = { 21, 22 };
+#define NUM_VALVE_PINS      2
 #elif BOARD == BOARD_DEVKIT
 #define BOARD_NAME          "ESP32 dev module"
 // Free at boot and safe as outputs on a dev module (0, 2, 12, 15 are left out: they set the boot mode, and
@@ -99,6 +104,9 @@ const uint8_t RELAY_PIN[] = { 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 
 #define RELAY_ON_HIGH       0       // the usual relay modules (optocoupler inputs) close when the pin is LOW
 #define POLARITY_FIXED      0       // some relay modules close on HIGH: "relay active high" may be right here
 #define LED_PIN             2       // the dev module's blue LED
+// No pins set apart for the regulating valve: it goes on two of the relays. (For a motor driver instead, take two
+// pins off the end of RELAY_PIN and give them here, as on the other board.)
+#define NUM_VALVE_PINS      0
 #else
 #error "BOARD: choose BOARD_RELAY_X8 or BOARD_DEVKIT"
 #endif
@@ -151,8 +159,17 @@ const uint8_t RELAY_PIN[] = { 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 
 #define PIN_HYD_LOWER       17
 #define PIN_GEO_STOP        21
 // What a relay does inside the module (relayFn(), the page): 0 nothing, 1-64 that section, FN_OTHER + 1-5 the
-// program's other functions (hydraulic lower, hydraulic raise, tramline right, tramline left, geo stop)
+// program's other functions (hydraulic lower, hydraulic raise, tramline right, tramline left, geo stop), and the
+// two relays of the regulating valve (zRateControl.ino), which no section and no other function ever drives
 #define FN_OTHER            100
+#define FN_RATE_UP          (FN_OTHER + 6)
+#define FN_RATE_DOWN        (FN_OTHER + 7)
+
+// Rate control (zRateControl.ino): what it follows (cfg.rcBy) and what it is doing (rcState)
+#define RC_OUTPUTS          (NUM_RELAYS + NUM_VALVE_PINS)   // what a regulating valve can be on: the relays, then the valve pins
+#define RC_BY_FLOW          0       // the flow meter
+#define RC_BY_PRESSURE      1       // the pressure and the nozzle chart
+enum { RC_NO_VALVE, RC_OFF, RC_WAIT, RC_HOLD, RC_UP, RC_DOWN, RC_MAX_BAR, RC_MIN_BAR, RC_AT_END, RC_FALLING, RC_WRONG_WAY };
 
 // ---------------------------------------------------------------- settings kept in flash
 struct Settings
@@ -183,6 +200,13 @@ struct Settings
     float   minBar = 1.0f;                  // alarm below this while spraying, 0 = off
     float   maxBar = 6.0f;                  // alarm above this, 0 = off
     uint8_t flowTolerance = 20;             // %: flow alarm outside expected +- this
+    // rate control (zRateControl.ino), set on the page: off, with no valve, until it is set up there
+    uint8_t rcOn = 0;                       // 1 = the module moves the regulating valve by itself
+    uint8_t rcUp = 0, rcDown = 0;           // the relays (1-NUM_RELAYS) that raise and lower the rate; 0 and 0 = no valve
+    uint8_t rcBy = RC_BY_FLOW;              // what it follows: the flow meter, or the pressure and the nozzle chart
+    uint8_t rcBand = 3;                     // %: nothing is corrected while the rate is this near the target
+    uint8_t rcGain = 5;                     // 1-10: how long a pulse is for an error (10 = the whole error at once)
+    float   rcTravel = 7.0f;                // s the valve takes from one end to the other (on its plate)
     // the tool's sections from the program (PGN 235): how many, and the widths of 1-16 in cm
     uint8_t  toolSections = 0;              // 0 = not heard yet
     uint16_t sectionCm[MAX_TOOL_SECTIONS] = {};
@@ -211,6 +235,7 @@ bool     masterOn = true;
 uint32_t count239 = 0, count229 = 0, countHello = 0, countCrcErr = 0, countOther = 0;
 
 float    pressureBar = 0, sensorVolts = 0;
+float    pressureFastBar = 0;       // the pressure now, hardly smoothed (the middle of the last three reads: zSensors.ino, peakFeed)
 float    pressurePeakBar = 0;       // the highest pressure read since the start, or since the page forgot it (pressurePeakTick)
 uint32_t pressurePeakAtMs = 0;      // when that was
 bool     pressurePeakOpen = false;  // and whether a section was open then
@@ -303,6 +328,11 @@ float    rateLha = -1;          // actual application rate, L/ha (not while stop
 float    needBar = -1;          // the pressure that gives the target rate at this speed
 float    hintKmh = -1;          // the speed that gives the target at the pressure limit, when the target needs more / less
 uint8_t  sprayAlarms = 0;       // ALARM_* bits, on once they have lasted ALARM_CONFIRM_S
+uint8_t  rcState = RC_NO_VALVE; // what the rate control is doing (RC_*, zRateControl.ino)
+const char* rcWhy = "";         // why it waits (RC_WAIT)
+float    rcError = 0;           // %: the rate against the target, as the control sees it (+ too much)
+uint32_t rcPulses = 0;          // pulses given to the valve since the start
+uint32_t rcUpMs = 0, rcDownMs = 0;  // and for how long each way, ms
 uint32_t count235 = 0;
 
 bool     staWasUp = false;
@@ -359,6 +389,16 @@ void outputsAllOff();
 void hydTick();
 void applyOutputs();
 uint8_t relayFn(uint8_t i);
+bool rcRelay(uint8_t i);
+bool rcOutputsOk(uint8_t up, uint8_t down);
+void rcInit();
+void rcStop();
+void rcGuard();
+void rcPressureNow();
+void rcTick();
+int8_t rcMoving();
+const char* rcJog(int8_t dir);
+void rcSaved();
 void sensorsInit();
 void readSensors();
 void updateFlow();
@@ -727,6 +767,7 @@ void setup()
     crashLog();
     esp_register_freertos_idle_hook_for_cpu(core0Idle, 0);
     sensorsInit();
+    rcInit();                       // the timer that ends the regulating valve's pulses
     wifiStart();
     udpStart();
     peersStart();
@@ -764,6 +805,7 @@ void loop()
         applyOutputs();
         noteSectionsOpen();         // the litres applied count while a section is open
         rateArea();                 // the area the open sections cover, for the L/ha
+        rcGuard();                  // the regulating valve stands still when it must
         if (relayBits != lastRun.relays)    // the time of each relay change (lastRun: what it was doing)
         {
             lastRun.relays = relayBits;
@@ -788,6 +830,7 @@ void loop()
         sensorsTick();              // a pressure sensor that is not there
         flowTestTick();             // a flow meter test running: its pressure
         rateTick();                 // L/ha, pressure for the target, alarms
+        rcTick();                   // rate control: a pulse to the regulating valve when the rate is off the target
         lastRun.step = STEP_SEND;
         sendReadings();
         sendProcessData();
@@ -807,6 +850,7 @@ void loop()
     {
         lastRun.step = STEP_RESTART;
         totalSave();                // the last litres, so the restart keeps them
+        rcStop();                   // the regulating valve stands still
         outputsAllOff();
         delay(100);
         ESP.restart();

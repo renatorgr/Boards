@@ -204,7 +204,8 @@ typedef bool (*esp_freertos_idle_cb_t)(void);
 typedef unsigned int UBaseType_t;
 esp_err_t esp_register_freertos_idle_hook_for_cpu(esp_freertos_idle_cb_t cb, UBaseType_t cpu);
 
-// The chip's timers (esp_timer.h): the sprayer reads the pressure for its highest value from one. The harness runs a
+// The chip's timers (esp_timer.h): the sprayer reads the pressure for its highest value from one, and ends each pulse
+// of its regulating valve with another. The harness runs a
 // timer that is due at each step, also while the loop is held (Module::loopStuck): the chip's timer task is not the loop.
 typedef void (*esp_timer_cb_t)(void* arg);
 typedef struct { esp_timer_cb_t callback; void* arg; int dispatch_method; const char* name; bool skip_unhandled_events; } esp_timer_create_args_t;
@@ -432,6 +433,7 @@ public:
     bool   end(bool evenIfRemaining = false);
     void   abort();
     bool   hasError();
+    bool   isRunning();
 };
 extern UpdateClass Update;
 

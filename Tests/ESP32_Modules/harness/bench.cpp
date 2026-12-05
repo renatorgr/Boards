@@ -388,6 +388,26 @@ void SprayerRig::tick()
     const std::vector<bool> open = valveOpen();
     bool anyOpen = false;
     for (int v = 0; v < valves; v++) anyOpen = anyOpen || open[v];
+    if (regFitted)
+    {
+        const uint32_t r = m->relays();
+        const auto high = [&](int pin) { return m->dev.mode[pin] == OUTPUT && m->dev.level[pin] == HIGH; };
+        const bool driver = regUpPin >= 0 && regDownPin >= 0;
+        const bool up = driver ? high(regUpPin) : (r >> regUpRelay) & 1, down = driver ? high(regDownPin) : (r >> regDownRelay) & 1;
+        if (up && down) regBothMs++;
+        if (up != down)
+        {
+            const int dir = (up ? 1 : -1) * (regSwapped ? -1 : 1);
+            regPos = std::min(1.0f, std::max(0.0f, regPos + dir / (regTravelS * 1000.0f)));
+            regMovedMs++;
+            if (!anyOpen) regMovedClosedMs++;
+            regLongestMs = std::max(regLongestMs, ++regRunMs);
+            if (regLastDir && dir != regLastDir) regTurns++;
+            regLastDir = dir;
+        }
+        else regRunMs = 0;
+        pumpBar = (regMinBar + (regMaxBar - regMinBar) * regPos) * pumpPart;
+    }
     bar = !pumpOn ? 0 : anyOpen || closedBar < 0 ? pumpBar : closedBar;
     float flow = 0;
     for (int v = 0; v < valves; v++)

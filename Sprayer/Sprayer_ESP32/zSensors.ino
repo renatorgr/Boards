@@ -144,13 +144,14 @@ static void peakFeed(int32_t mv)
 {
     const uint32_t now = millis();
     portENTER_CRITICAL(&peakMux);
-    if (mv < 0) peakR1 = peakR2 = peakSecond = pressurePeakBar = 0;
+    if (mv < 0) peakR1 = peakR2 = peakSecond = pressurePeakBar = pressureFastBar = 0;
     else
     {
         const float r = pressureOf((uint32_t)mv, nullptr), r1 = peakR1, r2 = peakR2;
         const float mid = r1 > r2 ? (r > r1 ? r1 : r > r2 ? r : r2) : (r > r2 ? r2 : r > r1 ? r : r1);
         peakR1 = r2;
         peakR2 = r;
+        pressureFastBar = mid;                              // the rate control's limits look at this one (zRateControl.ino)
         if (mid > peakSecond) peakSecond = mid;
         if (mid > pressurePeakBar)
         {
@@ -160,6 +161,7 @@ static void peakFeed(int32_t mv)
         }
     }
     portEXIT_CRITICAL(&peakMux);
+    rcPressureNow();                                        // a pulse of the regulating valve is cut at a pressure limit, from here
 }
 
 // The chip's timer task, every PEAK_EVERY_MS, whatever the loop is doing

@@ -56,6 +56,13 @@ void settingsLoad()
     cfg.minBar          = prefs.getFloat("pLow", d.minBar);
     cfg.maxBar          = prefs.getFloat("pHigh", d.maxBar);
     cfg.flowTolerance   = prefs.getUChar("fTol", d.flowTolerance);
+    cfg.rcOn            = prefs.getUChar("rcOn", d.rcOn);
+    cfg.rcUp            = prefs.getUChar("rcUp", d.rcUp);
+    cfg.rcDown          = prefs.getUChar("rcDown", d.rcDown);
+    cfg.rcBy            = prefs.getUChar("rcBy", d.rcBy);
+    cfg.rcBand          = prefs.getUChar("rcBand", d.rcBand);
+    cfg.rcGain          = prefs.getUChar("rcGain", d.rcGain);
+    cfg.rcTravel        = prefs.getFloat("rcTravel", d.rcTravel);
     cfg.toolSections    = prefs.getUChar("secN", 0);
     if (prefs.getBytesLength("secCm") == sizeof(cfg.sectionCm)) prefs.getBytes("secCm", cfg.sectionCm, sizeof(cfg.sectionCm));
     prefs.end();
@@ -77,6 +84,13 @@ void settingsLoad()
     if (!(cfg.maxBar >= 0 && cfg.maxBar <= 50))            cfg.maxBar = d.maxBar;
     if (cfg.flowTolerance < 1 || cfg.flowTolerance > 100)  cfg.flowTolerance = d.flowTolerance;
     cfg.sensors &= SENSOR_PRESSURE | SENSOR_FLOW;
+    // rate control: two different relays of this board or no valve at all, and never on without a valve
+    if (!rcOutputsOk(cfg.rcUp, cfg.rcDown)) cfg.rcUp = cfg.rcDown = 0;
+    if (cfg.rcOn > 1 || !cfg.rcUp) cfg.rcOn = 0;
+    if (cfg.rcBy > RC_BY_PRESSURE) cfg.rcBy = d.rcBy;
+    if (cfg.rcBand < 1 || cfg.rcBand > 20) cfg.rcBand = d.rcBand;
+    if (cfg.rcGain < 1 || cfg.rcGain > 10) cfg.rcGain = d.rcGain;
+    if (!(cfg.rcTravel >= 2 && cfg.rcTravel <= 60)) cfg.rcTravel = d.rcTravel;
     for (uint8_t i = 0; i < 24; i++) if (cfg.pin[i] > PIN_GEO_STOP) cfg.pin[i] = 0;
 }
 
@@ -113,6 +127,13 @@ void settingsSave()
     prefs.putFloat("pLow", cfg.minBar);
     prefs.putFloat("pHigh", cfg.maxBar);
     prefs.putUChar("fTol", cfg.flowTolerance);
+    prefs.putUChar("rcOn", cfg.rcOn);
+    prefs.putUChar("rcUp", cfg.rcUp);
+    prefs.putUChar("rcDown", cfg.rcDown);
+    prefs.putUChar("rcBy", cfg.rcBy);
+    prefs.putUChar("rcBand", cfg.rcBand);
+    prefs.putUChar("rcGain", cfg.rcGain);
+    prefs.putFloat("rcTravel", cfg.rcTravel);
     prefs.putUChar("secN", cfg.toolSections);
     prefs.putBytes("secCm", cfg.sectionCm, sizeof(cfg.sectionCm));
     prefs.end();
