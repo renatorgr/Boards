@@ -68,7 +68,7 @@
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.30"
+#define FW_VERSION          "0.10.31"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -121,6 +121,7 @@ const uint8_t RELAY_PIN[] = { 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 
 #define FLOW_AFTER_CLOSE_S  3       // seconds the flow still counts as applied after the last section closes (the valves closing)
 #define FLOW_MIN_GAP_US     500     // an edge on the flow wire this soon after the one before is noise, not water...
 #define FLOW_MAX_LPM        150     // ...or sooner, for a meter whose pulses come closer than that at this flow (zSensors.ino flowGap)
+#define PEAK_EVERY_MS       5       // the pressure is read this often for its highest value (zSensors.ino pressurePeakTick)
 
 // ---------------------------------------------------------------- settings you may want to change
 #define USE_MASTER_SWITCH   0       // 1 = MASTER_PIN reads the master switch. 0 = the switch cuts the valves' 12 V in the wiring
@@ -208,6 +209,10 @@ bool     masterOn = true;
 uint32_t count239 = 0, count229 = 0, countHello = 0, countCrcErr = 0, countOther = 0;
 
 float    pressureBar = 0, sensorVolts = 0;
+float    pressurePeakBar = 0;       // the highest pressure read since the start, or since the page forgot it (pressurePeakTick)
+uint32_t pressurePeakAtMs = 0;      // when that was
+bool     pressurePeakOpen = false;  // and whether a section was open then
+float    pressureReached = 0;       // the highest of a high pressure alarm that is over, until the program is told (0: nothing to tell)
 bool     pressureUnplugged = false; // the pressure sensor reads under 0.3 V (sensorsTick): a 0.5-4.5 V sensor never does
 float    flowLpm = 0, totalLitres = 0;   // the litres applied: kept in flash (totalLoad / totalSave in zSensors.ino)
 float    flowLitresLast = 0;        // litres through the meter since the flow was last worked out (about a second)
@@ -321,6 +326,9 @@ void sendAlarmMessage();
 void noRelayTick();
 void invertTick();
 void sensorsTick();
+void pressurePeakTick();
+float pressurePeakTake();
+void pressurePeakForget();
 uint64_t noRelaySections();
 void totalLoad();
 void totalSave();
@@ -733,6 +741,8 @@ void loop()
     serialCommands();
     lastRun.step = STEP_BUTTON;
     buttonTick();
+    lastRun.step = STEP_SENSORS;
+    pressurePeakTick();             // the highest pressure, read every PEAK_EVERY_MS
 
     if (now - last50 >= 50)         // 20 times a second
     {

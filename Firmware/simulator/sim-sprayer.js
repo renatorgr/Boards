@@ -153,6 +153,7 @@ function status() {
  let bits = 0, on = 0;                                              // the relays on, and the sections they open
  fn.forEach((f, i) => { if (f >= 1 && f <= 31 && (sp.on >> (f - 1)) & 1) { bits += 2 ** i; on |= 1 << (f - 1); } });
  for (let k = 31; k > X.secTop; k--) if ((sp.req >> (k - 1)) & 1) { X.secTop = k; break; }
+ const pk = peak(sp, t, on);
  return {fw: FW, ver: X.ver || VER, built: X.built || B.built || S.BUILD.built || "Oct 25 2026 09:00:00", board: "ESP32_Relay_X8", kind: "Sprayer", up: Math.floor(t), start: X.start || "power on", startBad: false, heap: 231000 + Math.round(S.wob(t, 1500, 0.2)), name: X.ap,
   wifi: {ap: X.ap, apIp: apIp(), apCl: 1, staOn: X.staOn, sta: X.sta, up: up, ip: up ? ip() : "", ipLast: X.ipLast,
    rssi: up ? -58 + Math.round(S.wob(t, 3, 0.1)) : 0, host: X.host, subnet: X.subnet},
@@ -162,7 +163,7 @@ function status() {
    crcErr: 0, beside: 0, invert: 0, hydEn: 0, raise: 2, lower: 4},
   out: {bits: bits, on: hex(on), noRelay: hex(noRelay(fn)), onHigh: true, fn: fn}, peers: peers(),
   spr: {bar: S.r2(sp.bar, 2), lpm: S.r2(sp.lpm, 2), total: S.r2(sp.total, 1), master: true, volts: X.sensors & 1 ? S.r2(0.5 + sp.bar / X.pmax * 4, 2) : 0,
-   pulses: Math.round(sp.total * X.ppl), noise: 0},
+   pulses: Math.round(sp.total * X.ppl), noise: 0, peak: S.r2(pk.bar, 2), peakAgo: Math.max(0, Math.floor(t - pk.t)), peakOpen: pk.open},
   cal: {sensors: X.sensors, ppl: X.ppl, pmax: X.pmax, pdiv: X.pdiv},
   rate: rate({on: on, bar: sp.bar, lpm: sp.lpm, kmh: sp.kmh}, link),
   tool: {n: TOOL_CM.length, n235: link ? 1 : 0, cm: TOOL_CM},
@@ -240,6 +241,20 @@ function sprayPost(b) {
   " bar, " + v.pLow.toFixed(1) + "-" + v.pHigh.toFixed(1) + " bar, flow +-" + v.fTol + " %");
  return S.ok();
 }
+// The highest pressure so far, when, and whether a section was open then (zSensors.ino pressurePeakTick); followed at
+// each status. A module that started again, or a pressure sensor unticked, starts it again.
+function peak(sp, t, on) {
+ const bar = X.sensors & 1 ? sp.bar : 0;
+ if (!X.peak || t < X.peak.t || !(X.sensors & 1) || bar > X.peak.bar) X.peak = {bar: bar, t: t, open: on !== 0};
+ return X.peak;
+}
+// "Forget" beside the highest pressure (apiPeakPost)
+function peakPost(b) {
+ if (b.pw !== X.pass) return S.err(403, "wrong password");
+ X.peak = null;
+ event("highest pressure forgotten from the page");
+ return S.ok();
+}
 function totalPost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
  X.totalBase = sprayer().raw;
@@ -279,6 +294,7 @@ S.hook(async (method, path, q, body) => {
  else if (post && path === "/api/calib") r = calibPost(b);
  else if (post && path === "/api/spray") r = sprayPost(b);
  else if (post && path === "/api/total") r = totalPost(b);
+ else if (post && path === "/api/peak") r = peakPost(b);
  else if (post && path === "/api/restart") r = restartPost(b);
  else if (post && path === "/api/update-check") r = b.pw !== X.pass ? S.err(403, "wrong password") : S.ok();   // apiUpdateCheck: nothing changed
  S.save(KEY, X);

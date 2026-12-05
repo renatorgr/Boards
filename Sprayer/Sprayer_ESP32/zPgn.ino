@@ -253,8 +253,28 @@ void invertTick()
 }
 // ==== end shared "invert-warning"
 
+// The alarm text, 60 characters at most (PGN 221). With the flow's numbers (the flow against the flow expected) when
+// they fit: two alarms at once with their numbers can be longer, and then the flow goes without, as it always did.
+static void alarmText(char* text, size_t size, bool numbers)
+{
+    char v[48];
+    strlcpy(text, "Sprayer:", size);
+    if (pressureUnplugged)                 { snprintf(v, sizeof(v), " pressure sensor unplugged? (%.1f V),", sensorVolts); strlcat(text, v, size); }
+    else if (sprayAlarms & ALARM_PRESSURE_LOW) { snprintf(v, sizeof(v), " low pressure %.1f bar,", pressureBar); strlcat(text, v, size); }
+    if (sprayAlarms & ALARM_PRESSURE_HIGH) { snprintf(v, sizeof(v), " high pressure %.1f bar,", pressureBar); strlcat(text, v, size); }
+    if (sprayAlarms & ALARM_FLOW_LOW)      strlcat(text, " flow too low", size);
+    if (sprayAlarms & ALARM_FLOW_HIGH)     strlcat(text, " flow too high", size);
+    if (numbers && (sprayAlarms & (ALARM_FLOW_LOW | ALARM_FLOW_HIGH))) { snprintf(v, sizeof(v), " %.1f/%.1f L/min", flowLpm, expectedLpm); strlcat(text, v, size); }
+    if (sprayAlarms & (ALARM_FLOW_LOW | ALARM_FLOW_HIGH)) strlcat(text, ",", size);
+    if (sprayAlarms & ALARM_FLOW_CLOSED)   strlcat(text, " flow with the sections off", size);
+    if (numbers && (sprayAlarms & ALARM_FLOW_CLOSED)) { snprintf(v, sizeof(v), " %.1f L/min", flowLpm); strlcat(text, v, size); }
+    const size_t n = strlen(text);
+    if (n && text[n - 1] == ',') text[n - 1] = '\0';
+}
+
 // Once a second, after the alarms of rateTick(): the alarms as a PGN 221 message when they change (one normal-colour
 // note when the last one goes off), and again every ALARM_REPEAT_S while one is on, so the program's screen keeps it.
+// The note says how high the pressure went when a high pressure alarm is among those over: the program's log keeps it.
 void sendAlarmMessage()
 {
     static uint8_t  lastSent = 0;                           // the alarms the last message told
@@ -262,18 +282,19 @@ void sendAlarmMessage()
     const uint32_t now = millis();
     const uint8_t state = sprayAlarms | (pressureUnplugged ? 0x80 : 0);  // 0x80: no ALARM_* bit, the sensor not there
     if (state == lastSent && (!state || now - lastMs < ALARM_REPEAT_S * 1000UL)) return;
-    if (!state) sendHardwareMessage("Sprayer: alarms over", 3, false);
+    if (!state)
+    {
+        char text[61] = "Sprayer: alarms over";
+        if (pressureReached > 0) snprintf(text, sizeof(text), "Sprayer: alarms over (pressure reached %.1f bar)", pressureReached);
+        pressureReached = 0;
+        sendHardwareMessage(text, 3, false);
+    }
     else
     {
-        char text[61] = "Sprayer:", v[40];
-        if (pressureUnplugged)                 { snprintf(v, sizeof(v), " pressure sensor unplugged? (%.1f V),", sensorVolts); strlcat(text, v, sizeof(text)); }
-        else if (sprayAlarms & ALARM_PRESSURE_LOW) { snprintf(v, sizeof(v), " low pressure %.1f bar,", pressureBar); strlcat(text, v, sizeof(text)); }
-        if (sprayAlarms & ALARM_PRESSURE_HIGH) { snprintf(v, sizeof(v), " high pressure %.1f bar,", pressureBar); strlcat(text, v, sizeof(text)); }
-        if (sprayAlarms & ALARM_FLOW_LOW)      strlcat(text, " flow too low,", sizeof(text));
-        if (sprayAlarms & ALARM_FLOW_HIGH)     strlcat(text, " flow too high,", sizeof(text));
-        if (sprayAlarms & ALARM_FLOW_CLOSED)   strlcat(text, " flow with the sections off,", sizeof(text));
-        const size_t n = strlen(text);
-        if (n && text[n - 1] == ',') text[n - 1] = '\0';
+        char text[100];
+        alarmText(text, sizeof(text), true);
+        if (strlen(text) > 60) alarmText(text, sizeof(text), false);
+        text[60] = '\0';
         sendHardwareMessage(text, ALARM_REPEAT_S + 2, true);
     }
     lastSent = state;

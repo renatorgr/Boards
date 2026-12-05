@@ -142,9 +142,16 @@ struct SprayerRig
     bool  pressureFitted = true, flowFitted = true, swapped = false;
     float sensorMaxBar = 10.0f, divider = 0.5f, meterPpl = 450.0f;   // the real sensor, divider and meter
     float backflowLpm = 0;                  // water running back through the meter to the tank (the pump slowing, hoses under pressure)
+    float closedBar = -1;                   // the pressure with every valve closed (-1: the pump's): the regulator's bypass holds more
+    float closingBar = 0;                   // the rise as the last valve closes: this pressure...
+    uint32_t closingMs = 0;                 // ...for this long (0: no rise)
+    void spike(float toBar, uint32_t ms);   // the pressure sensor reads this for the next ms (a rise, or noise on its wire)
 
     float bar = 0, lpm = 0;
     double pulseAcc = 0;
+    float spikeBar = 0;
+    uint64_t spikeUntil = 0;
+    bool anyOpenWas = false;
     uint32_t noise = 12345;
     std::vector<bool> valveOpen() const;
     void tick();                            // 1 ms

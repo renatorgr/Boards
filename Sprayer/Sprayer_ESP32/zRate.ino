@@ -23,6 +23,9 @@
 //                  the target at that limit, km/h x sqrt(limit / needed)
 // An alarm comes on once it has lasted ALARM_CONFIRM_S seconds, and the flow is not checked for as long again
 // after the sections change, while the valves open and the flow meter catches up.
+// The events say each alarm with its numbers (the flow against the flow expected: on 4 Dec 2026 "flow too low" came on
+// 72 times and nothing said by how much), and a high pressure alarm that is over says how long it lasted and how high
+// the pressure went (the highest read of zSensors.ino pressurePeakTick, not the smoothed pressure).
 
 #define MIN_KMH_FOR_RATE    1.0f    // below this the tractor counts as stopped: no L/ha
 #define NO_FLOW_LPM         0.5f    // less than this counts as no flow (the flow meter's noise)
@@ -35,6 +38,9 @@ static uint8_t  sinceChange = 0;
 static float    areaNow = 0;        // m2 the open sections covered since the last rateTick (rateArea)
 static uint32_t openMsNow = 0;      // and for how long a section was open while moving, ms
 static float    areaWas = 0, litresWas = 0;     // the second before, when a section was open all through it
+static float    highPeak = 0;       // the highest pressure while it is over the maximum (the high pressure alarm)
+static uint32_t highSinceMs = 0;    // and when it went over
+static float    peakWas[2];         // the highest pressure of each of the two seconds before
 
 static bool hasPressure() { return cfg.sensors & SENSOR_PRESSURE; }
 static bool hasFlow()     { return cfg.sensors & SENSOR_FLOW; }
@@ -137,10 +143,37 @@ void rateTick()
         alarmHeld[b] = (raw & bit) ? (alarmHeld[b] < 255 ? alarmHeld[b] + 1 : 255) : 0;
         if (alarmHeld[b] >= ALARM_CONFIRM_S) on |= bit;
     }
-    if (on & ~sprayAlarms) logEvent("alarm: %s%s%s%s%s", on & ALARM_PRESSURE_LOW & ~sprayAlarms ? "low pressure " : "",
-                                    on & ALARM_PRESSURE_HIGH & ~sprayAlarms ? "high pressure " : "",
-                                    on & ALARM_FLOW_LOW & ~sprayAlarms ? "flow too low " : "",
-                                    on & ALARM_FLOW_HIGH & ~sprayAlarms ? "flow too high " : "",
-                                    on & ALARM_FLOW_CLOSED & ~sprayAlarms ? "flow with the sections off" : "");
+    const uint8_t fresh = on & ~sprayAlarms;
+    if (fresh)
+    {
+        char t[88] = "", v[48];
+        if (fresh & ALARM_PRESSURE_LOW)  { snprintf(v, sizeof(v), "low pressure %.1f bar, ", p); strlcat(t, v, sizeof(t)); }
+        if (fresh & ALARM_PRESSURE_HIGH) { snprintf(v, sizeof(v), "high pressure %.1f bar, ", p); strlcat(t, v, sizeof(t)); }
+        if (fresh & ALARM_FLOW_LOW)      { snprintf(v, sizeof(v), "flow too low %.1f of %.1f L/min, ", flowLpm, expectedLpm); strlcat(t, v, sizeof(t)); }
+        if (fresh & ALARM_FLOW_HIGH)     { snprintf(v, sizeof(v), "flow too high %.1f of %.1f L/min, ", flowLpm, expectedLpm); strlcat(t, v, sizeof(t)); }
+        if (fresh & ALARM_FLOW_CLOSED)   { snprintf(v, sizeof(v), "flow with the sections off %.1f L/min, ", flowLpm); strlcat(t, v, sizeof(t)); }
+        const size_t n = strlen(t);
+        if (n >= 2) t[n - 2] = '\0';                        // the last ", "
+        logEvent("alarm: %s", t);
+    }
+
+    // The high pressure alarm: the highest read from the second the pressure went over the maximum, with the two
+    // seconds before (the smoothed pressure goes over the maximum a moment after the rise of the valves closing).
+    // Once the alarm is over the events say it, and the program is told with the next "alarms over" (zPgn.ino).
+    const float peak = pressurePeakTake();
+    const uint8_t over = alarmHeld[1];                      // seconds over the maximum (bit 1: ALARM_PRESSURE_HIGH)
+    if (over == 1)
+    {
+        highPeak = fmaxf(peak, fmaxf(peakWas[0], peakWas[1]));
+        highSinceMs = millis();
+    }
+    else if (peak > highPeak && (over || (sprayAlarms & ALARM_PRESSURE_HIGH))) highPeak = peak;
+    if ((sprayAlarms & ALARM_PRESSURE_HIGH) && !(on & ALARM_PRESSURE_HIGH))
+    {
+        pressureReached = highPeak;
+        logEvent("high pressure over after %lu s: it reached %.1f bar", (unsigned long)((millis() - highSinceMs) / 1000), highPeak);
+    }
+    peakWas[1] = peakWas[0];
+    peakWas[0] = peak;
     sprayAlarms = on;
 }
