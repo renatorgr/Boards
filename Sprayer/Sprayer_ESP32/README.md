@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.27, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.28, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 5 Dec 2026 | **0.10.28**: only the page. A refusal forgets the password only when it is the one sent; an open password box follows the one kept; a Save gets no answer after 10 s ([The web page](#the-web-page)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -278,8 +279,9 @@ The own network's password is typed once:
 - Every box that asks for it (Save, *Total back to 0*, *Restart module*, an install) and the field at the end of *Network settings* offer it again.
 - That lasts while the browser tab stays open, also after a reload or a web card closed and opened again.
 - It is forgotten when the module refuses it. A new one saved in *Network settings* takes its place.
-- A refusal that comes after another password was typed (an answer to the older one) leaves the newer one.
-- A Save with a new own-network password whose answer is lost forgets it: the module may have the new one or the old one, so the next box asks.
+- A refusal forgets it only when it is the password that request carried: a refusal of an older one (an answer that came after another password was typed) leaves the newer one.
+- A password box open when the password kept changes (the other card, a refusal) shows the new one, unless something was typed in the box.
+- A Save with a new own-network password whose answer is lost (none in 10 s) forgets it: the module may have the new one or the old one, so the next box asks.
 - The page open in two web cards of the same tab shares it: each box offers the one typed last in either.
 
 The tabs at the top are 44 px high, with the same 8 px corners as that box's buttons: a size a finger hits on the cab's screen.
@@ -588,6 +590,7 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.28**: only the page, from Sourcery's review of 0.10.25-27 ([The web page](#the-web-page)). A refusal is compared with the password the refused request carried, not with the one kept when it went: a newer one kept meanwhile stays. A password box left open while the other card changes the password, or a refusal forgets it, shows the new one (not if something was typed in it). A Save, or any other setting sent, with no answer in 10 s is *no answer*: a request that never ended kept the page waiting.
 - **0.10.27**: on 4 Dec 2026 at 16:33 and 17:53 the module restarted by *watchdog (other)*, *at the web page*.
   - Both times the tractor was turning by hand at full lock at the end of a pass, the sections closed 4 s and 16 s before.
   - There was no crash record. The whole chip stopped at once (*core 0 idle +2 ms*), with 44 flow pulses after the loop's last pass where 2 a second came before: a burst of noise on the wire. It was back on the network in about 3 s.

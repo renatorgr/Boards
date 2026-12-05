@@ -352,17 +352,23 @@ const PW_KEY='sprayerPw';
 let pwKeep='';
 // read again before it is offered: this page open twice in the tab (two web cards) shares it, and the other may have
 // changed or forgotten it (the browser says so too, by a storage event)
-function pwLoad(){try{pwKeep=sessionStorage.getItem(PW_KEY)||''}catch(e){}if($('pwW').value!==pwKeep)$('pwW').value=pwKeep;return pwKeep}
+function pwLoad(){try{pwKeep=sessionStorage.getItem(PW_KEY)||''}catch(e){}if($('pwW').value!==pwKeep)$('pwW').value=pwKeep;pwAskNow();return pwKeep}
 function pwSet(p){pwKeep=p||'';if($('pwW').value!==pwKeep)$('pwW').value=pwKeep;
-  try{if(pwKeep)sessionStorage.setItem(PW_KEY,pwKeep);else sessionStorage.removeItem(PW_KEY)}catch(e){}}
-// a refusal forgets the password kept, unless another one was kept meanwhile (k: the one kept when the request went):
-// the answer to a request with an older password does not take away a newer one
+  try{if(pwKeep)sessionStorage.setItem(PW_KEY,pwKeep);else sessionStorage.removeItem(PW_KEY)}catch(e){}pwAskNow()}
+// a refusal forgets the password kept only when it is the one the refused request carried (k): the answer to a request
+// with an older password does not take away a newer one
 function pwForget(k){if(pwLoad()===k)pwSet('')}
+// a password box open (pwAsk) shows the one kept now: changed or forgotten meanwhile (the other card, a refusal), the field
+// follows it while it still holds what it was filled with; one typed in the box, or being checked, is left as it is
+let pwAskAt=-1,pwAskWas='';
+function pwAskNow(){const i=$('askIn');
+  if(pwAskAt===askN&&!$('ask').hidden&&!i.readOnly&&i.value===pwAskWas&&i.value!==pwKeep){i.value=pwKeep;pwAskWas=pwKeep}}
 pwLoad();$('pwW').addEventListener('input',()=>pwSet($('pwW').value));
 addEventListener('storage',e=>{if(e.key===PW_KEY||e.key===null)pwLoad()});
 // the box with the password field, filled with the one kept: answers the password, or null for Cancel
 async function pwAsk(o){pwLoad();
-  if(!await askShow(Object.assign({input:true,pw:pwKeep,pwLabel:'Password of the own Wi-Fi network'},o)))return null;
+  const a=askShow(Object.assign({input:true,pw:pwKeep,pwLabel:'Password of the own Wi-Fi network'},o));pwAskAt=askN;pwAskWas=pwKeep;
+  if(!await a)return null;
   pwSet($('askIn').value);return pwKeep}
 const pw=()=>pwAsk({text:'Password of the own Wi-Fi network',pwLabel:''});   // a Promise: await it
 function cells(id,n,from){let h='';for(let i=0;i<n;i++)h+='<span id="'+id+(from+i)+'">'+(from+i+1)+'</span>';return h}
@@ -479,17 +485,20 @@ async function loadSettings(){
   for(const k of ['rate','nzSp','nzFl','nzBar','pLow','pHigh','fTol'])if(d[k]!==undefined)$(k).value=d[k];
 }
 async function post(url,fields,msgId,pass){
-  const p=pass!==undefined?pass:await pw();if(p===null)return;const k=pwLoad();
+  const p=pass!==undefined?pass:await pw();if(p===null)return;
   const body=new URLSearchParams(Object.assign({pw:p},fields));
   const m=$(msgId);m.textContent='…';
-  try{const r=await fetch(url,{method:'POST',body});const d=await r.json();
-    if(r.status===403)pwForget(k);   // the module refused the password: the boxes ask for it again
+  // no answer in 10 s is no answer (a module gone off the network mid-request): the caller sees nothing came back
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),10000);
+  try{const r=await fetch(url,{method:'POST',body,signal:ac.signal});const d=await r.json();
+    if(r.status===403)pwForget(p);   // the module refused the password: the boxes ask for it again
     // saved: the fields show what the module kept, before "done" (a restart: once it is back)
     if(d.ok&&d.restart)settingsLoaded=false;
     else if(d.ok)try{await loadSettings()}catch(e){}
     if(d.ok)say(m,'ok','done'+(d.restart?', restarting: reconnect in 10 s':''));else say(m,'bad',d.error);
     return d;
   }catch(e){m.innerHTML='<span class="bad">no answer</span>'}
+  finally{clearTimeout(t)}
 }
 // Wi-Fi settings, as on the XIAO page: the password typed in the Save card, a question before the restart
 async function saveWifi(){const m=$('msgWifi');
@@ -558,11 +567,11 @@ async function binInfo(blob,name){
 // the whole file has gone up. For the box's check (o.check): nothing only for the module's yes; anything else is said, and
 // nothing is sent (no answer in 8 s too)
 async function updateCheck(p){
-  const k=pwLoad(),ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
   try{const r=await fetch('/api/update-check',{method:'POST',body:new URLSearchParams({pw:p}),signal:ac.signal});
     let j={};try{j=await r.json()}catch(e){}
     if(r.ok&&j.ok)return null;
-    if(r.status===403)return {text:'Wrong password: nothing was sent. Type it again.',forget:()=>{pwForget(k)}};
+    if(r.status===403)return {text:'Wrong password: nothing was sent. Type it again.',forget:()=>{pwForget(p)}};
     const w=j.error||('error '+r.status);return {text:w.charAt(0).toUpperCase()+w.slice(1)+'. Nothing was sent.'}}
   catch(e){return {text:'No answer from the module: nothing was sent. Try again.'}}
   finally{clearTimeout(t)}}
@@ -603,7 +612,7 @@ async function binChosen(){
   sendBin(f,f.name,p,0);
 }
 // the .bin to the module, progress from p0 to 95 %
-function sendBin(blob,name,pass,p0){const k=pwLoad();
+function sendBin(blob,name,pass,p0){
   const g=$('prog');progMsg('Sending '+name+'…');
   const fd=new FormData();fd.append('bin',blob,name);
   const x=new XMLHttpRequest();x.open('POST','/api/update?pw='+encodeURIComponent(pass));
@@ -611,7 +620,7 @@ function sendBin(blob,name,pass,p0){const k=pwLoad();
   const fail=t=>{busy=false;g.hidden=true;progMsg(t,'bad');fwButtons()};
   x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
     if(x.status===200&&j.ok){g.value=100;waitBoot=true;progMsg('Installed. The module is restarting…','warn')}
-    else{if(x.status===403)pwForget(k);fail('Not installed: '+(j.error||('error '+x.status))+'. The current firmware keeps running.')}};
+    else{if(x.status===403)pwForget(pass);fail('Not installed: '+(j.error||('error '+x.status))+'. The current firmware keeps running.')}};
   x.onerror=()=>fail('The connection failed. The current firmware keeps running.');
   x.send(fd);
 }
