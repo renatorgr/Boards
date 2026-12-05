@@ -416,9 +416,10 @@ SCENARIO(User::Careful, "sprayer-power-dip", "sprays; closes the sections; a bur
     must("screen-power-dip", contains(screenMessages(w, from), "Sprayer module restarted: power dip (restart stuck)"),
          "AgOpenWeb's screen says it too", screenMessages(w, from));
     Json b = s["before"];
-    must("before-not-web-page", b["at"].str() != "the web page",
+    // the bench resets the chip between two passes of loop(), after its 1 ms rest: "between passes", never the web page
+    must("before-between-passes", b["at"].str() == "between passes",
          "a module with no browser on its page is not said to be at the web page (it rests 1 ms itself)", b["at"].str());
-    must("before-burst", b["flowAfter"].num() == 44 && b["flowAfterMs"].type == Json::Number && b["flowAfterMs"].num() <= 1,
+    must("before-burst", b["flowAfter"].num() == 44 && b["flowAfterMs"].type == Json::Number && b["flowAfterMs"].num() == 1.0,
          "the 44 pulses after the loop's last pass came within a ms: a burst on the wire, not flow",
          fmt("+%g in %g ms", b["flowAfter"].num(), b["flowAfterMs"].num()));
     must("log-power-dip", contains(pageLog(m), "start: power dip (restart stuck) (chip code 9)") && contains(pageLog(m), "+44 in 1.0 ms"),
@@ -457,6 +458,27 @@ SCENARIO(User::Careful, "sprayer-power-dip", "sprays; closes the sections; a bur
     must("start-asked-stuck", s["start"].str() == "restart asked (then stuck)" && s["before"]["at"].str() == "a restart",
          "a restart asked for that gets stuck is told apart", fmt("start '%s', at '%s'", s["start"].str().c_str(),
                                                                    s["before"]["at"].str().c_str()));
+
+    // the same crash again (or a power dip) with the crash record of before kept: the record is not new, so it can't tell
+    driveAndCompare(w, m, first(8), rs, 2000);
+    from = w.now();
+    m.resetBy(ESP_RST_WDT, RESET_REASON_CORE_RTC_WDT);
+    w.run(3000);
+    s = m.status();
+    must("start-dip-or-crash", s["start"].str() == "power dip or crash (restart stuck)" && s["crash"]["new"].num() == 0,
+         "with the crash record of before kept (a crash just like it writes the same one) it says both", s["start"].str());
+    must("screen-dip-or-crash", contains(screenMessages(w, from), "Sprayer module restarted: power dip or crash (restart stuck)"),
+         "the screen has room for it", screenMessages(w, from));
+
+    // a program update from 0.10.26 (the record's layout before) whose restart gets stuck: still a restart asked for
+    m.dev.restartStuck = true;
+    m.dev.rtcOlderLayout = 0x53505233u;     // "SPR3"
+    m.http(HTTP_POST, "/api/restart", { { "pw", "agopengps" } });
+    w.run(3000);
+    m.dev.restartStuck = false;
+    s = m.status();
+    must("start-asked-stuck-older", s["start"].str() == "restart asked (then stuck)",
+         "a restart asked for by the program before an update (the record's older layout) is not a power dip", s["start"].str());
 
     // the crash handler stuck 10 s (code 16): the RTC watchdog's other moment stays "watchdog (other)"
     m.resetBy(ESP_RST_WDT, RESET_REASON_SYS_RTC_WDT);
