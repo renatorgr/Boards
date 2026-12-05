@@ -231,6 +231,7 @@ async function teensy(browser, port, q, name) {
  const p160 = ours && spr;   // only the sprayer has sensors: the seed drill's module sends no PGN 160
  if ((await pg.locator("#mSprayCard.hidden").count() === 0) !== p160) fail.push(what + ": the Sprayer (PGN 160) card " + (p160 ? "is missing" : "shows without PGN 160"));
  if (p160) await expect(pg, what, "#mAlarms", /^none$/);   // its PGN 161 read too: the alarm bits
+ if (p160) await expect(pg, what, "#mRate", / · target 240 L\/ha$/);   // and its target, the sprayer page's (Renato's red nozzles)
  return pg;
 }
 
@@ -815,6 +816,25 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#dumpMsg", /^Downloaded: Sprayer_ESP32_report_/);
   await pg.close();
  }
+ // a tab that had the sprayer page open before Renato's red nozzles (its state saved with the old defaults, 120 L/ha and
+ // 0.8 L/min) takes the new ones when the page opens again; a target changed on the page stays
+ {
+  const what = "Sprayer page, a tab from before the red nozzles";
+  const pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/sprayer/", what);
+  await answerAsk(pg, "agopengps");
+  await pg.waitForTimeout(2500);
+  for (const [rate, want] of [[120, 240], [300, 300]]) {
+   await pg.evaluate(([k, r]) => { const x = JSON.parse(sessionStorage.getItem(k)); x.rate = r; x.nzFl = 0.8; delete x.redNozzles;
+    sessionStorage.setItem(k, JSON.stringify(x));
+    const set = Storage.prototype.setItem; Storage.prototype.setItem = function (a, b) { if (a !== k) set.call(this, a, b); };
+    location.reload(); }, ["aiosim.sprayer", rate]);
+   await pg.waitForTimeout(2500);
+   await expectSoon(pg, what, "#target", new RegExp("^target " + want + " L/ha$"));
+   const fl = await pg.evaluate(k => JSON.parse(sessionStorage.getItem(k)).nzFl, "aiosim.sprayer");
+   if (fl !== 1.6) fail.push(what + ": the nozzle flow saved is " + fl + " L/min, not the red nozzles' 1.6");
+  }
+  await pg.close();
+ }
  // a newer build of the sprayer program on GitHub: offered, marked on the Firmware tab, downloaded from GitHub (here: the
  // .bin on main with the version running and a later build date) and sent to the module, which then runs it
  {
@@ -1095,6 +1115,23 @@ async function teensy(browser, port, q, name) {
   if (odd) fail.push(what + ": the Messages of an implement's GPS speak of «" + odd[0] + "»");
   if (!/UDP ports 5120 positions out \(to 9990\)/.test(since) || !/link up, module IP 192\.168\.5\.130 .*, positions to UDP 9990/.test(since))
    fail.push(what + ": the Messages do not say its ports and its positions to UDP 9990");
+  await pg.close();
+ }
+ // with the sprayer chosen, a module in the Implement role keeps the tractor's antenna spacing: the 2.44 m handrail is the seed drill's
+ {
+  const what = "Teensy page, Implement role, sprayer";
+  const pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?park=1&gps=dualf9p&impl=sprayer", what);
+  await answerAsk(pg);
+  await pg.waitForTimeout(2500);
+  await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(700);
+  await pg.selectOption("select[name=role]", "1");
+  await pg.click("#fs button[type=submit]");
+  await expectSoon(pg, what, "#roleMsg", /^Implement saved: it takes effect when the module restarts\.$/);
+  await pg.click("#roleRestart");
+  try { await pg.waitForFunction(() => document.body.classList.contains("impl"), null, {timeout: 15000}); }
+  catch (e) { fail.push(what + ": the page does not know it is an implement's GPS after the restart"); }
+  await pg.click('nav button[data-t="status"]'); await pg.waitForTimeout(1500);
+  await expectSoon(pg, what, "#dualBase", /^121\.4 cm · carrSoln/);
   await pg.close();
  }
  // the seed drill's module with the network cable unplugged: sections closed, the program's request still outlined

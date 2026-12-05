@@ -12,7 +12,7 @@
 // The own-network password is the module's default, agopengps.
 "use strict";
 (function () {
-const S = window.AioSim, KEY = "aiosim.sprayer", MKEY = "aiosim.sprayer.module", M = S.Module(MKEY);
+const S = window.AioSim, KEY = S.SPRAYER_KEY, MKEY = "aiosim.sprayer.module", M = S.Module(MKEY);
 const B = S.BUILD.sprayer || {}, FW = B.name || "Sprayer_ESP32", VER = B.version || "0.5";
 const IMPL = S.IMPL, RELAYS = 8;
 const AP = "Sprayer-4E7C";                                      // from the ESP32's factory MAC, as zSettings.ino makes it
@@ -20,7 +20,7 @@ const AP = "Sprayer-4E7C";                                      // from the ESP3
 const NET = S.opt.wifi, LOST_AT = 24;
 // the spraying settings (Settings tab): Renato's red nozzles give 1.6 L/min at 3 bar (sim-common.js), the module's default, and
 // the target is what the pretend tractor sprays with them at 8 km/h (16 x 1.6 L/min on 8 m); the rest are the module's defaults
-const SPRAY = {rate: 240, nzSp: 0.5, nzFl: IMPL.nozzleLpm, nzBar: 3, pLow: 1, pHigh: 6, fTol: 20};
+const SPRAY = {rate: IMPL.rate, nzSp: 0.5, nzFl: IMPL.nozzleLpm, nzBar: 3, pLow: 1, pHigh: 6, fTol: 20};
 const TOOL_CM = Array.from({length: IMPL.sections}, () => Math.round(IMPL.width / IMPL.sections * 100));   // PGN 235, kept in flash
 const X = S.load(KEY, () => ({t0: Date.now() - S.RUNNING * 1000, ap: AP, pass: "agopengps", staOn: NET !== "ap", sta: NET === "ap" ? "" : "Farm WiFi",
  staPassSet: NET !== "ap", host: "sprayer", subnet: "192.168.5", ipLast: 123, sensors: 3,
@@ -28,6 +28,13 @@ const X = S.load(KEY, () => ({t0: Date.now() - S.RUNNING * 1000, ap: AP, pass: "
 if (X.sensors === undefined) X.sensors = 3;                         // kept from a page opened before v0.7.2
 if (X.ipLast === undefined) Object.assign(X, {ipLast: 123, secTop: 0});   // and before v0.8
 if (X.rate === undefined) Object.assign(X, SPRAY);                  // and before v0.10
+// and before Renato's red nozzles: the target and nozzle flow still at the old defaults (120 L/ha, 0.8 L/min) take the new
+// ones, once; a value changed on the page is kept
+if (!X.redNozzles) {
+ if (X.rate === 120) X.rate = SPRAY.rate;
+ if (X.nzFl === 0.8) X.nzFl = SPRAY.nzFl;
+ X.redNozzles = true;
+}
 const T = () => (Date.now() - X.t0) / 1000;
 S.bar("Made-up values, no board behind this page. Password agopengps. Park the tractor to close the sections.",
  ["wifi", "other", "park"], [KEY, MKEY]);
