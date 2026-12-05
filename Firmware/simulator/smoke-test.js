@@ -24,8 +24,9 @@ const TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 const fail = [];
 // an AgOpenWeb web card's frame (AgOpenWeb Docs/ADD_ON_CARDS.md): no allow-modals, so alert / confirm / prompt show nothing in it
 const CARD_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-downloads";
-// the whole check takes about two minutes; a browser that hangs must not hold the Action for hours
-const watchdog = setTimeout(() => { console.log("FAILED: the check did not finish in 6 minutes"); process.exit(1); }, 6 * 60 * 1000);
+// the whole check takes about six minutes on GitHub and grows with every page feature it opens (4 minutes in November 2026,
+// 5 min 55 s with the flow meter test); a browser that hangs must not hold the Action for hours
+const watchdog = setTimeout(() => { console.log("FAILED: the check did not finish in 10 minutes"); process.exit(1); }, 10 * 60 * 1000);
 
 const server = http.createServer((q, r) => {
  const u = decodeURIComponent(q.url.split("?")[0]);
