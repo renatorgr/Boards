@@ -153,6 +153,19 @@ esp_err_t esp_core_dump_get_panic_reason(char* buf, size_t size)
     snprintf(buf, size, "%s", cur->crash.reason.c_str());
     return ESP_OK;
 }
+// the crash record's area, 64 kB as in the Arduino core's partition tables
+const esp_partition_t* esp_partition_find_first(esp_partition_type_t type, esp_partition_subtype_t subtype, const char*)
+{
+    static const esp_partition_t coredump = { ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, 0x3F0000, 0x10000 };
+    return type == ESP_PARTITION_TYPE_DATA && subtype == ESP_PARTITION_SUBTYPE_DATA_COREDUMP ? &coredump : nullptr;
+}
+esp_err_t esp_partition_read(const esp_partition_t* partition, size_t src_offset, void* dst, size_t size)
+{
+    if (!partition || src_offset + size > partition->size) return ESP_ERR_INVALID_SIZE;
+    const std::vector<uint8_t>& b = cur->crash.bytes;
+    for (size_t i = 0; i < size; i++) ((uint8_t*)dst)[i] = src_offset + i < b.size() ? b[src_offset + i] : 0xFF;
+    return ESP_OK;
+}
 int esp_app_get_elf_sha256(char* dst, size_t size)
 {
     return snprintf(dst, size, "%s", cur->appSha.c_str());
