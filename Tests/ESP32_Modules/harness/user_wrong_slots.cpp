@@ -157,6 +157,40 @@ SCENARIO(User::WrongSlots, "two-seeders-right", "two seed drill modules for one 
 SCENARIO(User::WrongSlots, "two-seeders-same-first", "second seed drill module left at 'relay 1 = section 1'", seederBoards()) { twoSeeders(board, false, true); }
 SCENARIO(User::WrongSlots, "two-seeders-same-ip", "second seed drill module left at IP .123", seederBoards()) { twoSeeders(board, true, false); }
 
+// A second seed drill module left as it comes: A's IP and "relay 1 = section 1", both warnings at once. Its IP changed,
+// "IP .123 is its own again" goes to the screen, which shows one message at a time: the sections warning, still in
+// force, must come back once that has been seen, not at its next repeat a minute later (Sourcery on Boards #216).
+SCENARIO(User::WrongSlots, "two-seeders-ip-fixed-first", "second seed drill module left at IP .123 and 'relay 1 = section 1', its IP changed first", seederBoards())
+{
+    World w;
+    const int R = info(board).relays, total = std::min(64, 2 * R);
+    Module& a = readyModule(w, board, "module A", 123);
+    Module& b = readyModule(w, board, "module B", 123);
+    a.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", "1" }, { "secs", std::to_string(total) } });
+    b.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", "1" }, { "secs", std::to_string(total) } });
+    w.aow.toolSections = total;
+    w.aow.startup();
+    w.aow.sections = first(total);
+    w.run(15000);                           // both warnings said, each seen (one at a time)
+    const std::string nameA = a.status()["name"].str(), nameB = b.status()["name"].str();
+    const std::string twiceSaid = chk::fmt("Seed drill: see Settings, sections 1-%d also on ", R);
+    const std::string before = screenMessages(w, 0);
+    must("both-said", contains(before, "Seed drill: same IP .123, change one: ") && contains(before, twiceSaid),
+         "both modules left as they come: the screen is told of the IP and of the sections on two modules", before);
+    // module B moved to .124 (its page, as readyModule does it): A's IP is its own again, its sections still on B too
+    b.http(HTTP_POST, "/api/wifi", { { "pw", "agopengps" }, { "apSsid", b.dev.apSsid }, { "apPass", "" }, { "staOn", "0" },
+                                     { "staSsid", "" }, { "staPass", "" }, { "host", "seeder" }, { "subnet", "192.168.5" }, { "ipLast", "124" } });
+    const uint64_t moved = w.now();
+    w.run(8000);
+    const std::string after = screenMessages(w, moved);
+    // A's own: B's network starting again at .124 makes B say its warnings anew, so only A's count here
+    const size_t end = after.find("Seed drill: IP .123 is its own again");
+    const size_t again = end == std::string::npos ? end : after.find(twiceSaid + nameB, end);
+    must("sections-said-after-ip-end", end != std::string::npos && again != std::string::npos,
+         "module B at .124: module A tells the screen its IP is its own again, then, within seconds, that its sections are still on B",
+         "A is " + nameA + ", B is " + nameB + "; said since the move: " + after);
+}
+
 // A front sprayer and a seed drill at once, both left at IP .123 as they come: both say so; the seed drill moved to .124,
 // both are quiet again
 SCENARIO(User::WrongSlots, "sprayer-and-seeder-same-ip", "a sprayer (Wi-Fi) and a seed drill module (cable) both left at IP .123", seederBoards())

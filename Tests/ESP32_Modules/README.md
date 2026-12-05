@@ -25,6 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 5 Dec 2026 | `two-seeders-ip-fixed-first`: both warnings at once, the IP changed first: the sections warning comes back seconds after the IP's end ([The users](#the-users)). 48 scenarios. |
 | 4 Dec 2026 | `sprayer-and-seeder-same-ip`: the warning's end after the program was away, the other module named. `peer-port-busy`. `sprayer-power-dip`: the chip's reset code, a restart stuck 1 s ([The users](#the-users)). 47 scenarios. |
 | 2 Dec 2026 | The modules hear each other's "I am here" on UDP 8890, each socket on its own port ([How it works](#how-it-works)). `two-seeders-same-first`, `two-seeders-same-ip`: now a must. `sprayer-and-seeder-same-ip`. 45 scenarios ([The users](#the-users)). |
 | 24 Nov 2026 | `install-wrong-password`: a wrong password before an install is refused at once ([The users](#the-users)). `sprayer-litres-sections-closed`: water running back through the meter adds no litres applied. 44 scenarios. |
@@ -140,6 +141,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 
 - `two-relays-one-section`, `relay-on-missing-section`, `more-sections-than-relays`.
 - `two-seeders-right`, `two-seeders-same-first`, `two-seeders-same-ip`: two seed drill modules for one wide drill. They must list each other on their pages; a second one left at IP .123 or at "relay 1 = section 1" must be said on both pages and on the screen; set up right, nothing is said, not even when one is switched off.
+- `two-seeders-ip-fixed-first`: the second one left at both, then moved to .124: the first module must say its IP is its own again, then, within seconds, that its sections are still on the other one (the screen shows one message at a time).
 - `sprayer-and-seeder-same-ip`: a sprayer and a seed drill module both at .123: both say so, each naming the other; the seed drill moved to .124, the sprayer says its IP is its own again, also when the seed drill moved while AgOpenWeb was away (said when it is back).
 - `seeder-fewer-sections`, `seeder-pin-config-19`, `sensors-swapped`.
 - `other-modules-program`: the other module's .bin, a .merged.bin.
