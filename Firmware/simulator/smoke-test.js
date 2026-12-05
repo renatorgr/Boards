@@ -187,6 +187,12 @@ async function pwRules(fr, what, key, pw) {
  await fr.click("#restart");
  await askShown(fr, what, /^Every section closes for a few seconds\.$/, true, /^Restart the module\?$/);
  if (await fr.inputValue("#askIn") !== "another1") fail.push(what + ": the password another card of the page kept is not the one offered");
+ // the other card keeps another one while the box is open: the box shows it, unless something was typed there
+ await fr.evaluate(k => { sessionStorage.setItem(k, "another2"); dispatchEvent(new StorageEvent("storage", {key: k})); }, key);
+ if (await fr.inputValue("#askIn") !== "another2") fail.push(what + ": an open box keeps offering the password the other card replaced");
+ await fr.fill("#askIn", "typed123");
+ await fr.evaluate(k => { sessionStorage.setItem(k, "another3"); dispatchEvent(new StorageEvent("storage", {key: k})); }, key);
+ if (await fr.inputValue("#askIn") !== "typed123") fail.push(what + ": the other card's password replaced one typed in the open box");
  await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
  await fr.click('nav button[data-t="module"]'); await fr.waitForTimeout(300);
  await fr.fill("#pwW", pw); await fr.fill("#apPass", pw);
@@ -905,7 +911,7 @@ async function teensy(browser, port, q, name) {
    await fr.click('nav button[data-t="firmware"]'); await fr.waitForTimeout(300);
    await pwRules(fr, what, "sprayerPw", PW);
    await fr.waitForTimeout(3000);   // the module back after the restart
-   await fr.fill("#pwW", PW);   // kept again, so the wrong password below must take it away
+   await fr.fill("#pwW", PW);   // kept again: a wrong password typed over it in the box is refused, and the one kept stays
    // a .bin with a wrong password: said in the box at once, nothing sent; the right one typed there installs it
    await fr.click('nav button[data-t="firmware"]'); await fr.waitForTimeout(300);
    await fr.setInputFiles("#bin", onMain);
@@ -915,7 +921,7 @@ async function teensy(browser, port, q, name) {
    const wb = await fr.locator(".askBox").boundingBox(), wy = await fr.locator("#askYes").boundingBox();
    if (!wb || !wy || wb.y + wb.height > 320 || wy.y + wy.height > 320) fail.push(what + ": with the wrong-password line the box or its Install button leaves the card");
    await expect(fr, what, "#msgProg", /^$/);
-   if (await fr.inputValue("#pwW") !== "") fail.push(what + ": a refused password stays in the Network settings field");
+   if (await fr.inputValue("#pwW") !== PW) fail.push(what + ": a wrong password typed in the install box took away the one kept, which was not refused");
    await fr.fill("#askIn", PW); await fr.locator("#askIn").press("Enter"); await askClosed(fr, what, "Install with the right password");
    await expectSoon(fr, what, "#msgProg", /^(Sending|Installed)/);
   }
@@ -961,13 +967,13 @@ async function teensy(browser, port, q, name) {
    await fr.evaluate(() => location.reload()); await fr.waitForTimeout(2500);   // the page opened again in the same tab
    if (await fr.inputValue("#pwW") !== PW) fail.push(what + ": the password is forgotten when the page is opened again");
    await otherTab(pg, port, "/Boards/seeder/#module", what);
-   // a .bin with a wrong password: said in the box at once and forgotten, in Network settings too; nothing sent
+   // a .bin with a wrong password typed over the one kept: said in the box at once, nothing sent; the one kept, not refused, stays
    await fr.click('nav button[data-t="firmware"]'); await fr.waitForTimeout(300);
    await fr.setInputFiles("#bin", onMain);
    await askShown(fr, what, /^Every section closes during the update\.$/, true, /^Install this file\?$/);
    if (await fr.inputValue("#askIn") !== PW) fail.push(what + ": the password is not offered in the install box after the page was opened again");
    await wrongPassword(fr, what + " (Install with a wrong password)");
-   if (await fr.inputValue("#pwW") !== "") fail.push(what + ": a password refused in the install box stays in the Network settings field");
+   if (await fr.inputValue("#pwW") !== PW) fail.push(what + ": a wrong password typed in the install box took away the one kept, which was not refused");
    await fr.click("#askNo"); await askClosed(fr, what, "Cancel");
    await expect(fr, what, "#msgProg", /^$/);
    await pwRules(fr, what, "seederPw", PW);
