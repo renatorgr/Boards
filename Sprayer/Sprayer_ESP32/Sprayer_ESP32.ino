@@ -210,7 +210,6 @@ uint32_t count239 = 0, count229 = 0, countHello = 0, countCrcErr = 0, countOther
 float    pressureBar = 0, sensorVolts = 0;
 bool     pressureUnplugged = false; // the pressure sensor reads under 0.3 V (sensorsTick): a 0.5-4.5 V sensor never does
 float    flowLpm = 0, totalLitres = 0;   // the litres applied: kept in flash (totalLoad / totalSave in zSensors.ino)
-float    flowLitresLast = 0;        // litres through the meter since the flow was last worked out (about a second)
 uint32_t totalPulses = 0;
 uint32_t flowNoiseTotal = 0;        // edges on the flow wire left out as noise since the start (zSensors.ino flowIsr)
 
@@ -335,6 +334,8 @@ uint64_t peerSections(bool* heard);
 String peersJson();
 void rateTick();
 void rateArea();
+uint32_t flowPulsesSoFar();
+void flowCalibSet(float pulsesPerLitre);
 void outputsInit();
 void outputsAllOff();
 void hydTick();

@@ -68,10 +68,12 @@ The target rate, nozzles, pressure limits and flow tolerance are set on the modu
 
 **How the L/ha is worked out** (0.10.30):
 
-- It is the litres through the flow meter over the area the open sections covered in the same time.
-- The area is added up 20 times a second, each time with the width open and the speed at that moment.
+- It is the litres through the flow meter over the area the open sections covered in the same moments.
+- Both are added up 20 times a second: the area with the width that was open and the speed of that moment, the litres from the pulses that came in it.
+- Moments below 1 km/h or with every section closed count neither litres nor area.
 - The value shown covers the last two seconds, so a section opening or closing in the middle of a second does not move it.
-- Below 1 km/h, with no section open, or without the section widths, there is no L/ha.
+- Below 1 km/h, with no section open, or without the section widths, there is no L/ha. Nor in a second with a section open for less than a quarter of it: too few litres to tell.
+- A module that was busy for a while (a page being sent over a weak Wi-Fi) gives that time its own litres, width and speed when it is back.
 
 Until 0.10.29 it was the flow of the last second over the width open at the end of it. Closing half the boom showed twice the rate for a second, and opening it showed half. The real rate had not changed.
 
@@ -570,7 +572,7 @@ A value that is not known (sensor not fitted, tractor stopped, no target) is lef
 | 351 | total volume | ml | 0 | flow meter fitted |
 | 141 | actual work state (master switch) | 1 on, 0 off | 1 | always |
 | 161 | actual condensed work state, sections 1–16 | 2 bits per section: 01 open, 00 closed, 11 not there | 1 | always |
-| 2 | actual rate | 0.01 mm³/m² (L/ha × 10 000) | 1 | moving, widths known, flow meter fitted |
+| 2 | actual rate | 0.01 mm³/m² (L/ha × 10 000) | 1 | while there is an L/ha ([Rate and alarms](#rate-and-alarms)): moving, widths known, flow meter fitted, a section open for a quarter of the second or more |
 | 1 | target rate | 0.01 mm³/m² (L/ha × 10 000) | 1 | target set |
 | 193 | pressure that gives the target now | 0.1 Pa | 1 | moving with a target |
 | 195 / 196 | minimum / maximum pressure | 0.1 Pa | 1 | when set |
@@ -614,6 +616,11 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - A loop that came late (the page being sent over a weak Wi-Fi) read too much flow for that second: the flow is now the litres over the time really passed.
   - 44 pulses came on the flow wire within 1-2 ms as the module restarted: such bursts are left out and counted as noise.
   - Tested in `Tests/ESP32_Modules` (scenarios *sprayer-rate-steady* and *sprayer-flow-noise*; both fail on 0.10.29).
+  - From Sourcery's review of it, before it was merged:
+    - The litres are those of the same moments as the area. Litres that came while the tractor was nearly stopped, or while the module was busy, went on the area of the other moments.
+    - The time the module was busy has the width the relays had then, not the one set when it is back; and the flow is right after any wait, also one over 5 s.
+    - New pulses per litre saved on the page: the pulses that came before count with the old value, and the noise gap follows at once.
+    - Scenario *sprayer-calibration-while-spraying*, and the noise pulses of *sprayer-flow-noise* now come 300 µs apart (and 600 µs: counted).
 - **0.10.29**: from Sourcery's review of 0.10.27 ([Why the module started](#why-the-module-started)).
   - A stuck restart (code 9) with no new crash record and no restart asked for said *power dip* also when a crash record was kept. A crash just like the one before (the same task, place and calls) writes the same record, which does not read as new, so it now says *power dip or crash (restart stuck)*; with no crash record at all it is still *power dip*.
   - A restart asked for by the program before an update (0.10.20-0.10.26, the record's older layout) that got stuck said *power dip*: the step *a restart* is read from that layout too, so it says *restart asked (then stuck)*.

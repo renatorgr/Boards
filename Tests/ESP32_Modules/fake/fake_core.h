@@ -480,6 +480,7 @@ struct Device
     esp_reset_reason_t resetReason = ESP_RST_POWERON;   // why it started: esp_reset_reason() (power on, ESP.restart(), a brownout...)
     uint8_t  romCode = RESET_REASON_CHIP_POWER_ON;      // and the chip's own code: esp_rom_get_reset_reason()
     uint32_t millisOffset = 0;              // millis() = clockMs - bootAt + millisOffset (to try the 49-day wrap)
+    uint32_t usExtra = 0;                   // micros() = millis() x 1000 + this: where in the ms an interrupt comes
 
     // pins
     uint8_t  mode[40] = {};

@@ -11,8 +11,9 @@
 //   open width   = the widths (PGN 235) of the sections the relays have open
 //   open nozzles = per open section, its width / nozzle spacing, rounded
 //   L/ha         = the litres through the meter over the area the open sections covered in the same time: the last
-//                  two seconds, each 50 ms of them with its own open width and speed (rateArea). Not below 1 km/h
-//                  (stopped) or without the widths. It was the flow of the last second over the width open at its end:
+//                  two seconds, each 50 ms of them with its own open width, speed and litres (rateArea). Not below
+//                  1 km/h (stopped), without the widths, or in a second with a section open for less than
+//                  RATE_MIN_OPEN_MS (PGN 161 then goes without its DDI 2). It was the flow of the last second over the width open at its end:
 //                  a section closing took the litres of the whole boom over the width left, and the L/ha jumped (half
 //                  the boom: twice the rate) for a second or two after every section change.
 //   expected     = open nozzles x nozzle flow x sqrt(pressure / chart pressure): flow grows with the square root
@@ -26,15 +27,15 @@
 
 #define MIN_KMH_FOR_RATE    1.0f    // below this the tractor counts as stopped: no L/ha
 #define NO_FLOW_LPM         0.5f    // less than this counts as no flow (the flow meter's noise)
-#define RATE_MIN_OPEN_MS    250     // no L/ha for a second with a section open for less than this
-#define RATE_WHOLE_MS       900     // a section open this long in a second: open all through it (the loop's 50 ms steps)
+#define RATE_MIN_OPEN_MS    250     // no L/ha for a second with a section open for less than this: too few litres to tell
 
 static uint8_t  alarmHeld[5];       // seconds in a row per alarm bit
 static uint64_t lastOpen = ~(uint64_t)0;
 static uint8_t  sinceChange = 0;
 static float    areaNow = 0;        // m2 the open sections covered since the last rateTick (rateArea)
+static float    litresNow = 0;      // the litres that came through the meter in those same moments
 static uint32_t openMsNow = 0;      // and for how long a section was open while moving, ms
-static float    areaWas = 0, litresWas = 0;     // the second before, when a section was open all through it
+static float    areaWas = 0, litresWas = 0;     // the same of the second before
 
 static bool hasPressure() { return cfg.sensors & SENSOR_PRESSURE; }
 static bool hasFlow()     { return cfg.sensors & SENSOR_FLOW; }
@@ -55,22 +56,30 @@ static float openWidth(uint16_t* nozzles)
     return width;
 }
 
-// Every 50 ms, right after the relays are set: the area the open sections covered since the last call, at the speed
-// the program sends (PGN 239). Nothing while stopped (below MIN_KMH_FOR_RATE), as for the L/ha. A loop that came late
-// (a page being sent) still counts the time, as the flow meter's litres do; 5 s at most.
+// Every 50 ms, right after the relays are set: the area the open sections covered since the last call, and the litres
+// that came through the meter in the same time (the pulses counted so far, zSensors.ino). The time since the last call
+// had the sections as they were set then, and the speed between the one the program sent then and the one it sends
+// now; so a call that comes late (a page being sent) still gives that time its own width and speed, and its own
+// litres. Time below MIN_KMH_FOR_RATE (stopped) or with every section closed counts neither area nor litres: the L/ha
+// is the litres over the area of the same moments.
 void rateArea()
 {
-    static uint32_t lastMs = 0;
+    static uint32_t lastMs = 0, lastPulses = 0;
     static bool started = false;
-    const uint32_t now = millis(), ms = now - lastMs;
+    static float kmhWas = 0, widthWas = 0;
+    const uint32_t now = millis(), ms = now - lastMs, pulses = flowPulsesSoFar(), came = pulses - lastPulses;
     lastMs = now;
+    lastPulses = pulses;
+    const float kmhNow = linkOk ? gpsKmh : 0, widthNow = openWidth(nullptr);
+    const float kmh = (kmhWas + kmhNow) / 2, width = widthWas;
+    kmhWas = kmhNow;
+    widthWas = widthNow;
     const bool first = !started;
     started = true;
-    const float kmh = linkOk ? gpsKmh : 0, width = openWidth(nullptr);
     if (first || kmh < MIN_KMH_FOR_RATE || width <= 0) return;
-    const uint32_t took = ms < 5000 ? ms : 5000;
-    areaNow += kmh / 3.6f * (took / 1000.0f) * width;
-    openMsNow += took;
+    areaNow += kmh / 3.6f * (ms / 1000.0f) * width;
+    if (hasFlow()) litresNow += came / cfg.pulsesPerLitre;
+    openMsNow += ms;
 }
 
 void rateTick()
@@ -81,17 +90,15 @@ void rateTick()
     openWidthM = width;
     openNozzles = nozzles > 255 ? 255 : nozzles;
 
-    // The litres and the area of this second, with those of the second before when a section was open all through
-    // that one: a second with every section closed for part of it also has the litres of the valves closing (and of
-    // water running back), which are not on its area.
-    const float areaS = areaNow, litresS = hasFlow() ? flowLitresLast : 0;
+    // the litres and the area of this second, with those of the second before
+    const float areaS = areaNow, litresS = litresNow;
     const uint32_t openMs = openMsNow;
     areaNow = 0;
+    litresNow = 0;
     openMsNow = 0;
     const float area = areaS + areaWas, litres = litresS + litresWas;
-    const bool whole = openMs >= RATE_WHOLE_MS;
-    areaWas = whole ? areaS : 0;
-    litresWas = whole ? litresS : 0;
+    areaWas = areaS;
+    litresWas = litresS;
 
     const float p = hasPressure() ? pressureBar : 0;
     const bool chart = cfg.nozzleFlow > 0 && cfg.nozzleBar > 0;

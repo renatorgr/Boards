@@ -46,7 +46,7 @@ using fake::cur;
 
 // ---------------------------------------------------------------- Arduino basics
 uint32_t millis() { return (uint32_t)(fake::clockMs - cur->bootAt) + cur->millisOffset; }
-uint32_t micros() { return millis() * 1000u; }
+uint32_t micros() { return millis() * 1000u + cur->usExtra; }
 void delay(uint32_t ms) { fake::clockMs += ms; }
 
 void pinMode(uint8_t pin, uint8_t mode)
