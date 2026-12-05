@@ -174,6 +174,49 @@ SCENARIO(User::Careful, "sprayer-rate-steady", "sprays and opens and closes sect
          off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
     must("flow-steady-long-hold", fabs(lpmLong - 76.8) < 4, "the flow is the real 76.8 L/min after the loop was held for 6 s", fmt("%.2f L/min", lpmLong));
 
+    // 0.10.36: the tractor slows from 8 to 4 km/h as the loop is held for 6 s. A second and a half after it is back
+    // the rate is that of the new speed (480 L/ha), not mostly that of the 6 s it was held.
+    w.run(3000);
+    m.loopStuck = true;
+    w.aow.kmh = 4.0f;
+    w.run(6000);
+    m.loopStuck = false;
+    w.run(1500);
+    const double lhaAfterHold = m.status()["rate"]["lha"].num();
+    must("rate-after-hold-is-new", fabs(lhaAfterHold - 480) <= 48, "after a 6 s hold in which the speed halved, the next rate is the new one (480 L/ha)",
+         fmt("%.0f L/ha", lhaAfterHold));
+    w.aow.kmh = 8.0f;
+    w.run(4000);
+
+    // 0.10.36: the flow meter unticked on the page for a few seconds and ticked again while spraying: the first
+    // rates shown after are the real one, not litres of a moment over the area of two seconds
+    auto sensors = [&](const char* which) {
+        return m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", which }, { "ppl", "450" }, { "pmax", "10" }, { "pdiv", "0.5" } }).code;
+    };
+    const int unticked = sensors("1");
+    w.run(3300);
+    const double lhaNoMeter = m.status()["rate"]["lha"].num();
+    const int ticked = sensors("3");
+    seen = off = 0;
+    all.clear();
+    watch(0xFF, 4000, "the flow meter ticked again");
+    must("rate-after-meter-ticked", unticked == 200 && ticked == 200 && lhaNoMeter < 0 && seen >= 8 && off == 0,
+         "no L/ha without the flow meter, and every L/ha shown after it is ticked again is within 10 % of the real 240",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("answers %d %d, %.0f without it, %d values: %s", unticked, ticked, lhaNoMeter, seen, all.c_str()));
+
+    // unticked and ticked again within the same second (two saves one after the other): what was measured before is
+    // litres and area of the same moments, so the L/ha with it is still the real one
+    w.run(3000);
+    const int offQuick = sensors("1");
+    w.run(150);
+    const int onQuick = sensors("3");
+    seen = off = 0;
+    all.clear();
+    watch(0xFF, 4000, "the flow meter unticked and ticked in one second");
+    must("rate-after-meter-ticked-quickly", offQuick == 200 && onQuick == 200 && seen >= 8 && off == 0,
+         "the flow meter unticked and ticked again within a second: every L/ha shown after is within 10 % of the real 240",
+         off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("answers %d %d, %d values: %s", offQuick, onQuick, seen, all.c_str()));
+
     // the tractor nearly stops for 400 ms at odd moments (0.5 km/h: no rate there) while the pump keeps spraying:
     // the litres of those moments are not put on the area of the others
     seen = off = 0;
@@ -375,6 +418,143 @@ SCENARIO(User::Careful, "sprayer-pressure-peak", "sprays, closes every section (
     st = m.status();
     must("peak-short-rise-seen", fabs(st["spr"]["peak"].num() - 6.5) < 0.15, "a rise of 40 ms to 6.5 bar is the highest pressure",
          fmt("%.2f bar", st["spr"]["peak"].num()));
+
+    // 0.10.36: the loop held for 300 ms (a page being sent over a weak Wi-Fi) with a rise of 60 ms in the middle of
+    // it. The pressure is read by a timer of the chip, so the rise is not missed.
+    m.http(HTTP_POST, "/api/peak", { { "pw", "agopengps" } });
+    w.run(1500);
+    m.loopStuck = true;
+    w.run(100);
+    rig.spike(6.8f, 60);
+    w.run(200);
+    m.loopStuck = false;
+    w.run(1500);
+    st = m.status();
+    must("peak-seen-loop-held", fabs(st["spr"]["peak"].num() - 6.8) < 0.15, "a rise of 60 ms to 6.8 bar while the loop is held for 300 ms is the highest pressure",
+         fmt("%.2f bar", st["spr"]["peak"].num()));
+
+    // the timer's reads find the loop in the middle of a read of its own (the lock between the two taken), all
+    // through a rise of 40 ms: they wait the moment it takes, and the rise is not missed
+    m.http(HTTP_POST, "/api/peak", { { "pw", "agopengps" } });
+    w.run(1500);
+    m.dev.lockBusy = true;
+    rig.spike(6.6f, 40);
+    w.run(200);
+    m.dev.lockBusy = false;
+    w.run(1500);
+    st = m.status();
+    must("peak-seen-reads-colliding", fabs(st["spr"]["peak"].num() - 6.6) < 0.15, "a rise of 40 ms to 6.6 bar is the highest pressure, also when each of the timer's reads finds the loop reading",
+         fmt("%.2f bar", st["spr"]["peak"].num()));
+
+    // with no timer from the chip the loop reads it, as before
+    m.dev.timersFail = true;
+    m.powerOff();
+    w.run(1000);
+    m.powerOn();
+    w.run(8000);
+    m.http(HTTP_POST, "/api/peak", { { "pw", "agopengps" } });      // the 7.2 bar of the sections closed while it started
+    w.run(1500);
+    rig.spike(6.5f, 40);
+    w.run(2000);
+    st = m.status();
+    must("peak-without-timer", fabs(st["spr"]["peak"].num() - 6.5) < 0.15, "without a timer from the chip the loop still reads the highest pressure",
+         fmt("%.2f bar", st["spr"]["peak"].num()));
+    m.dev.timersFail = false;
+    m.powerOff();
+    w.run(1000);
+    m.powerOn();
+    w.run(8000);
+
+    // another sensor range saved (16 bar where it was 10): the 3 bar now read as 4.8, and no highest pressure of the
+    // old range is kept beside them
+    rig.spike(6.8f, 60);
+    w.run(2000);
+    r = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "3" }, { "ppl", "450" }, { "pmax", "16" }, { "pdiv", "0.5" } });
+    w.run(2000);
+    st = m.status();
+    must("peak-new-calibration", r.code == 200 && fabs(st["spr"]["bar"].num() - 4.8) < 0.2 && fabs(st["spr"]["peak"].num() - 4.8) < 0.2,
+         "a new sensor range starts the highest pressure again: 4.8 bar as the pressure now reads, not the 6.8 of the old range",
+         fmt("answer %d, pressure %.2f bar, highest %.2f bar", r.code, st["spr"]["bar"].num(), st["spr"]["peak"].num()));
+    statusAlwaysJson(m);
+}
+
+// 0.10.36 (Sourcery's review of 0.10.31): how high the pressure went is told when its alarm is over, also while another
+// alarm is still on, and it is kept until the program can hear it.
+SCENARIO(User::Careful, "sprayer-pressure-result-told", "has a high pressure alarm end while another alarm is still on, and another end while the tractor network is down",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 5000);
+    // "it reached 7.5 bar" in a text: the number, or -1
+    auto reachedBar = [](const std::string& text) {
+        const size_t at = text.rfind("reached ");
+        double bar = -1;
+        if (at == std::string::npos || sscanf(text.c_str() + at + 8, "%lf", &bar) != 1) return -1.0;
+        return bar;
+    };
+
+    // nozzles that give less than the chart and the pressure at 7.5 bar: two alarms; the pressure comes down, the flow
+    // alarm stays
+    rig.nozzleLpm = 1.0f;
+    rig.pumpBar = 7.5f;
+    w.run(9000);
+    Json st = m.status();
+    const int both = (int)st["rate"]["alarms"].num();
+    uint64_t from = w.now();
+    rig.pumpBar = 3.0f;
+    w.run(14000);
+    std::string screen = screenMessages(w, from);
+    st = m.status();
+    must("result-with-another-alarm-on", (both & 2) && (both & 4) && ((int)st["rate"]["alarms"].num() & 4) && contains(screen, "high pressure over, it reached")
+         && fabs(reachedBar(screen.substr(0, screen.find("high pressure over") + 60)) - 7.5) < 0.15,
+         "with flow too low still on, AgOpenWeb's screen says the high pressure is over and that it reached 7.5 bar",
+         fmt("alarms %d then %d; screen: %s", both, (int)st["rate"]["alarms"].num(), screen.empty() ? "(nothing)" : screen.c_str()));
+    const size_t overAt = screen.find("high pressure over");
+    must("other-alarm-still-said", overAt != std::string::npos && contains(screen.substr(overAt), "flow too low"), "and goes on saying flow too low after it",
+         screen.empty() ? "(nothing)" : screen);
+
+    // all well again; then high pressure, and the tractor network goes down before it is over
+    rig.nozzleLpm = 1.6f;
+    w.run(9000);
+    rig.pumpBar = 7.5f;
+    w.run(9000);
+    const bool on = ((int)m.status()["rate"]["alarms"].num() & 2) != 0;
+    fake::net.wifiOn = false;
+    w.run(3000);
+    rig.pumpBar = 3.0f;
+    w.run(9000);
+    const bool over = ((int)m.status()["rate"]["alarms"].num() & 2) == 0;
+    from = w.now();
+    fake::net.wifiOn = true;
+    w.run(12000);
+    screen = screenMessages(w, from);
+    must("result-kept-while-network-down", on && over && fabs(reachedBar(screen) - 7.5) < 0.15,
+         "a high pressure alarm that ended with the tractor network down is told when the network is back: it reached 7.5 bar",
+         fmt("alarm on %d, over %d; screen after the network came back: %s", on, over, screen.empty() ? "(nothing)" : screen.c_str()));
+    w.run(15000);
+    const std::string later = screenMessages(w, from + 12000);
+    must("result-told-once", !contains(later, "reached"), "and it is told once", later.empty() ? "(nothing)" : later);
+
+    // a high pressure alarm on, and the pressure sensor unticked on the page: the alarm is over because of that, and
+    // nothing says the pressure "reached 0.0 bar"
+    rig.pumpBar = 7.5f;
+    w.run(9000);
+    const bool onAgain = ((int)m.status()["rate"]["alarms"].num() & 2) != 0;
+    from = w.now();
+    const int saved = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "2" }, { "ppl", "450" }, { "pmax", "10" }, { "pdiv", "0.5" } }).code;
+    w.run(12000);
+    screen = screenMessages(w, from);
+    const std::string events = pageLog(m);
+    const size_t savedAt = events.rfind("high pressure over");
+    const std::string lastOver = savedAt == std::string::npos ? "" : events.substr(savedAt, 90);
+    must("alarm-ended-by-settings", onAgain && saved == 200 && !((int)m.status()["rate"]["alarms"].num() & 2) && contains(lastOver, "settings were changed")
+         && !contains(lastOver, "reached") && !contains(screen, "reached"),
+         "a high pressure alarm ended by unticking the pressure sensor says the settings were changed, not that it reached 0.0 bar",
+         fmt("alarm on %d, save %d; events: %s; screen: %s", onAgain, saved, lastOver.empty() ? "(no line)" : lastOver.c_str(), screen.empty() ? "(nothing)" : screen.c_str()));
+    rig.pumpBar = 3.0f;
     statusAlwaysJson(m);
 }
 
@@ -458,6 +638,423 @@ SCENARIO(User::Careful, "sprayer-alarm-numbers", "sprays with nozzles that give 
     screen = screenMessages(w, from);
     must("closed-flow-number-screen", contains(screen, "flow with the sections off 2.3 L/min"), "alone, the flow with the sections off has its number on the screen",
          screen.empty() ? "(nothing)" : screen);
+    statusAlwaysJson(m);
+}
+
+// 0.10.34: rate control. A motorised regulating valve on two spare relays; the module gives it short pulses so the
+// L/ha follows the target. Off, with no valve, until it is set up on the page.
+SCENARIO(User::Careful, "sprayer-rate-control", "fits a regulating valve on relays 7 and 8, switches the rate control on and sprays: other speeds, sections closing, the program going silent",
+         sprayerBoards())
+{
+    World w;
+    Module& m = valveSprayer(w, board, 2.0f);       // the valve left at 2 bar: 196 L/ha for the 240 wanted
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 6);
+
+    // nothing set up: the valve's relays stay at rest, whatever the rate is
+    driveAndCompare(w, m, first(6), rs, 15000);
+    Json st = m.status();
+    must("off-by-default", rig.regMovedMs == 0 && st["rc"]["state"].num() == 0 && st["rc"]["on"].num() == 0,
+         "with nothing set up the valve is never moved (no valve, control off)", fmt("the motor ran %u ms, state %g", rig.regMovedMs, st["rc"]["state"].num()));
+    const double lhaOff = st["rate"]["lha"].num();
+
+    // the valve's relays saved, the control still off: + and - on the page move it, the control does not
+    Http r = saveRateControl(m, false);
+    must("valve-saved", r.code == 200, "the page saves the valve's two relays", fmt("answer %d %s", r.code, r.body.c_str()));
+    w.run(5000);
+    must("off-until-switched-on", rig.regMovedMs == 0 && m.status()["rc"]["state"].num() == 1, "with the valve saved and automatic off, the valve is not moved",
+         fmt("the motor ran %u ms, state %g", rig.regMovedMs, m.status()["rc"]["state"].num()));
+    const float posBefore = rig.regPos;
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "up" } });
+    w.run(1000);
+    const uint32_t jogMs = rig.regMovedMs;
+    must("jog-up", r.code == 200 && rig.regPos > posBefore && jogMs >= 250 && jogMs <= 350, "+ on the page raises for 0.3 s", fmt("answer %d, the motor ran %u ms", r.code, jogMs));
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "down" } });
+    w.run(1000);
+    must("jog-down", r.code == 200 && fabs(rig.regPos - posBefore) < 0.01, "- lowers for 0.3 s: the valve is back where it was",
+         fmt("answer %d, at %.3f of its travel, was %.3f", r.code, rig.regPos, posBefore));
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "wrong" }, { "dir", "up" } });
+    must("jog-password", r.code == 403, "+ needs the module's password", fmt("answer %d", r.code));
+
+    // the timer that ends a pulse lost in the middle of one (it should never happen): the loop ends the pulse a
+    // moment late, and the events say so
+    uint32_t movedWas = rig.regMovedMs;
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "up" } });
+    w.run(100);
+    int lost = 0;
+    for (auto& t : m.dev.timers) if (t->on && !t->periodMs) { t->on = false; lost++; }
+    w.run(2000);
+    must("pulse-ended-by-the-loop", lost == 1 && rig.regMovedMs - movedWas >= 300 && rig.regMovedMs - movedWas <= 500 && contains(pageLog(m), "not ended by its timer"),
+         "a pulse whose timer was lost is ended by the loop a moment later, and the events say so",
+         fmt("timers lost: %d, the motor ran %u ms for a pulse of 300; events: %s", lost, rig.regMovedMs - movedWas, pageLog(m).c_str()));
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "down" } });
+    w.run(1000);
+    movedWas = rig.regMovedMs;
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "up" } });
+    w.run(1000);
+    must("pulse-timer-works-after", rig.regMovedMs - movedWas >= 250 && rig.regMovedMs - movedWas <= 350, "the next pulse ends by its timer again",
+         fmt("the motor ran %u ms", rig.regMovedMs - movedWas));
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "down" } });
+    w.run(1000);
+
+    // automatic on: the rate comes to the target and stays
+    r = saveRateControl(m, true);
+    must("control-saved", r.code == 200, "the page switches automatic on", fmt("answer %d %s", r.code, r.body.c_str()));
+    std::string seen;
+    uint32_t turns = rig.regTurns;
+    double worst = worstRate(w, m, 30000, 10000, 240, &seen);
+    must("rate-reaches-target", fabs(worst - 240) <= 240 * 0.05, "from 196 L/ha the rate comes within 5 % of the 240 wanted and stays (the last 10 of 30 s)",
+         fmt("%.0f L/ha at worst; was %.0f with the control off; each second: %s", worst, lhaOff, seen.c_str()));
+    must("no-hunting", rig.regTurns - turns <= 2, "the valve does not swing: it turns back twice at most on the way", fmt("%u turns", rig.regTurns - turns));
+
+    // faster, then slower: the pressure follows
+    for (float kmh : { 10.0f, 6.0f })
+    {
+        w.aow.kmh = kmh;
+        seen.clear();
+        turns = rig.regTurns;
+        worst = worstRate(w, m, 25000, 10000, 240, &seen);
+        must(kmh > 8 ? "rate-follows-faster" : "rate-follows-slower", fabs(worst - 240) <= 240 * 0.05,
+             fmt("at %.0f km/h the rate comes back within 5 %% of 240 and stays", kmh), fmt("%.0f L/ha at worst; each second: %s", worst, seen.c_str()));
+        must(kmh > 8 ? "no-hunting-faster" : "no-hunting-slower", rig.regTurns - turns <= 2, "the valve turns back twice at most on the way", fmt("%u turns", rig.regTurns - turns));
+    }
+    w.aow.kmh = 8.0f;
+    worstRate(w, m, 20000, 5000, 240);
+
+    // half the boom closes: this pump holds its pressure, so nothing is to be corrected
+    uint32_t moved = rig.regMovedMs;
+    w.aow.sections = 0x07;
+    seen.clear();
+    worst = worstRate(w, m, 10000, 6000, 240, &seen);
+    must("sections-close-rate-kept", fabs(worst - 240) <= 240 * 0.05 && rig.regMovedMs - moved <= 300, "with half the boom closed the rate stays and the valve hardly moves",
+         fmt("%.0f L/ha at worst, the motor ran %u ms; each second: %s", worst, rig.regMovedMs - moved, seen.c_str()));
+
+    // every section closed, then the program silent: the valve stands still
+    w.aow.kmh = 12.0f;                              // the rate would be far off, were it judged
+    w.aow.sections = 0;
+    w.run(300);
+    moved = rig.regMovedMs;
+    w.run(15000);
+    must("still-with-sections-closed", rig.regMovedMs == moved && m.status()["rc"]["state"].num() == 2, "with every section closed the valve stands still (waiting)",
+         fmt("the motor ran %u ms, state %g: %s", rig.regMovedMs - moved, m.status()["rc"]["state"].num(), m.status()["rc"]["why"].str().c_str()));
+    w.aow.sections = 0x3F;
+    w.run(2500);
+    w.aow.on = false;                               // the tablet off in the middle of a correction
+    for (int i = 0; i < 6000 && m.status()["aog"]["link"].b; i++) w.run(1);
+    w.run(100);
+    moved = rig.regMovedMs;
+    w.run(10000);
+    must("still-with-program-silent", rig.regMovedMs == moved && !m.status()["aog"]["link"].b, "once the program counts as silent the valve stands still",
+         fmt("the motor ran %u ms", rig.regMovedMs - moved));
+    w.aow.on = true;
+    w.aow.kmh = 8.0f;
+    worst = worstRate(w, m, 30000, 10000, 240);
+    must("rate-back-after-silence", fabs(worst - 240) <= 240 * 0.05, "with the program back the rate comes to the target again", fmt("%.0f L/ha at worst", worst));
+
+    // What makes the control wait also cuts a pulse in its middle. On target at 8 km/h, then 12 km/h: the rate is far
+    // off and the pulse a full second. 200 ms into it the stop comes, and the motor's time from there is counted.
+    auto midPulse = [&](std::function<void()> stop, std::function<void()> back, uint32_t watchMs = 1200) {
+        w.aow.kmh = 8.0f;
+        worstRate(w, m, 20000, 5000, 240);
+        w.aow.kmh = 12.0f;
+        bool done = false;
+        uint32_t run = 0, movedAtStop = 0;
+        w.watchers.push_back([&]() {
+            run = ((m.relays() >> 6) & 3) ? run + 1 : 0;
+            if (run == 200 && !done) { done = true; movedAtStop = rig.regMovedMs; stop(); }
+        });
+        for (int i = 0; i < 8000 && !done; i++) w.run(1);
+        w.run(watchMs);
+        w.watchers.clear();
+        const int after = done ? (int)(rig.regMovedMs - movedAtStop) : -1;
+        w.run(3000);
+        back();
+        return after;
+    };
+    int after = midPulse([&]() { w.aow.sections = 0x07; }, [&]() { w.aow.sections = 0x3F; });
+    must("pulse-cut-when-sections-change", after >= 0 && after <= 200, "half the boom closes in the middle of a pulse: the pulse is cut (it was judged for the whole boom)",
+         fmt("the motor ran %d ms after the sections changed (-1: no pulse came)", after));
+    after = midPulse([&]() { w.aow.kmh = 0.0f; }, [&]() { w.aow.kmh = 8.0f; });
+    must("pulse-cut-when-stopping", after >= 0 && after <= 200, "the tractor stops in the middle of a pulse: the pulse is cut",
+         fmt("the motor ran %d ms after the speed went to 0 (-1: no pulse came)", after));
+    after = midPulse([&]() { rig.pumpOn = false; }, [&]() { rig.pumpOn = true; });
+    must("pulse-cut-when-pump-stops", after >= 0 && after <= 100, "the pump stops in the middle of a pulse: the pulse is cut, the valve is not wound up",
+         fmt("the motor ran %d ms after the pump stopped (-1: no pulse came)", after));
+    after = midPulse([&]() { w.aow.on = false; }, [&]() { w.aow.on = true; }, 4000);
+    must("pulse-cut-when-program-silent", after >= 0 && after <= 2150, "the tablet goes off in the middle of a pulse: no pulse goes past the moment the program counts as silent",
+         fmt("the motor ran %d ms after the last message (-1: no pulse came)", after));
+    w.aow.kmh = 8.0f;
+    worstRate(w, m, 20000, 5000, 240);
+
+    must("never-both-relays", rig.regBothMs == 0, "the valve's two relays are never on together", fmt("%u ms", rig.regBothMs));
+    must("still-while-closed", rig.regMovedClosedMs <= 60, "the valve never moves with every section valve closed (a pulse is cut within 50 ms)", fmt("%u ms", rig.regMovedClosedMs));
+    st = m.status();
+    note("rate control", fmt("%g pulses, %.1f s up, %.1f s down", st["rc"]["pulses"].num(), st["rc"]["upMs"].num() / 1000, st["rc"]["downMs"].num() / 1000));
+
+    // + and - are for setting the valve up, in the yard: they work with every section closed and the tablet off. The
+    // Relays card shows the valve's relay on meanwhile. A program update that begins in the middle of a press stops it.
+    saveRateControl(m, false);
+    w.aow.sections = 0;
+    w.aow.on = false;
+    w.run(5000);
+    movedWas = rig.regMovedMs;
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "up" } });
+    w.run(100);
+    const int bitsMid = (int)m.status()["out"]["bits"].num();
+    w.run(900);
+    const int bitsAfter = (int)m.status()["out"]["bits"].num();
+    must("jog-works-standing", r.code == 200 && rig.regMovedMs - movedWas >= 250 && rig.regMovedMs - movedWas <= 350 && ((bitsMid >> 6) & 1) && !((bitsAfter >> 6) & 3),
+         "+ moves the valve its 0.3 s with every section closed and the program silent, and the Relays card shows relay 7 on meanwhile",
+         fmt("answer %d, the motor ran %u ms, relay bits %d in the middle and %d after", r.code, rig.regMovedMs - movedWas, bitsMid, bitsAfter));
+    movedWas = rig.regMovedMs;
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "down" } });
+    w.run(100);
+    m.dev.updBegun = true;                          // a program upload begins (the loop would be held by it)
+    m.loopStuck = true;
+    w.run(400);
+    m.loopStuck = false;
+    m.dev.updBegun = false;
+    must("jog-cut-by-update", r.code == 200 && rig.regMovedMs - movedWas >= 90 && rig.regMovedMs - movedWas <= 115, "a program update that begins in the middle of a press stops the valve at once, with the loop held by the upload",
+         fmt("answer %d, the motor ran %u ms of the 300", r.code, rig.regMovedMs - movedWas));
+    w.aow.on = true;
+    w.run(3000);
+    statusAlwaysJson(m);
+}
+
+// 0.10.34: the rate control's limits. It never raises at the maximum pressure, stops pushing a valve that is at its
+// end, leaves the valve alone with the pump off, and a pulse ends on time with the loop held.
+// The boom takes all 8 relays of the board (as on the sprayer this was made for): the valve's motor goes on a motor
+// driver wired to the board's two valve pins, which the page offers as outputs 9 and 10.
+SCENARIO(User::Careful, "sprayer-rate-control-all-relays", "uses all 8 relays for the boom and puts the regulating valve on a motor driver, on the board's two valve pins",
+         { Board::SprayerX8 })
+{
+    World w;
+    Module& m = readyModule(w, board);
+    SprayerRig& rig = w.addRig(m);
+    rig.regFitted = true;
+    rig.regUpPin = 21;
+    rig.regDownPin = 22;
+    rig.regPos = (2.0f - rig.regMinBar) / (rig.regMaxBar - rig.regMinBar);         // left at 2 bar: 196 L/ha for the 240 wanted
+    const auto low = [&](int pin) { return m.dev.mode[pin] == OUTPUT && m.dev.level[pin] == LOW; };
+    must("valve-pins-low-from-start", low(21) && low(22), "the two valve pins are outputs at LOW from the start, valve or no valve",
+         fmt("G21 mode %d level %d, G22 mode %d level %d", m.dev.mode[21], m.dev.level[21], m.dev.mode[22], m.dev.level[22]));
+    w.aow.toolSections = 8;
+    w.aow.startup(false, { 1, 2, 3, 4, 5, 6, 7, 8 });
+    Http r = m.http(HTTP_POST, "/api/spray", { { "pw", "agopengps" }, { "rate", "240" }, { "nzSp", "0.5" }, { "nzFl", "1.6" },
+                                               { "nzBar", "3" }, { "pLow", "1" }, { "pHigh", "6" }, { "fTol", "20" } });
+    must("spray-settings-saved", r.code == 200, "the page saves the spraying settings", fmt("answer %d %s", r.code, r.body.c_str()));
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+
+    const Http got = m.http(HTTP_GET, "/api/settings");
+    const Json& pins = got.json["valvePins"];
+    must("page-offers-valve-pins", got.json["relays"].num() == 8 && pins.size() == 2 && pins[(size_t)0].num() == 21 && pins[(size_t)1].num() == 22,
+         "the settings name the board's 8 relays and its valve pins G21 and G22 for the page's lists", fmt("relays %g, %zu valve pins", got.json["relays"].num(), pins.size()));
+
+    r = saveRateControl(m, false, 9, 8);
+    must("relay-and-pin-refused", r.code == 400, "one valve pin with one relay is refused", fmt("answer %d %s", r.code, r.body.c_str()));
+    r = saveRateControl(m, false, 9, 11);
+    must("no-third-pin", r.code == 400, "an output after the two valve pins is refused", fmt("answer %d %s", r.code, r.body.c_str()));
+    r = saveRateControl(m, false, 9, 10);
+    must("valve-on-pins-saved", r.code == 200, "the page saves the valve on the two valve pins", fmt("answer %d %s", r.code, r.body.c_str()));
+
+    // + and - move it, and the 8 sections are still all the boom's
+    const float posBefore = rig.regPos;
+    r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "up" } });
+    w.run(1000);
+    must("jog-up-on-pins", r.code == 200 && rig.regPos > posBefore && rig.regMovedMs >= 250 && rig.regMovedMs <= 350, "+ on the page raises for 0.3 s",
+         fmt("answer %d, the motor ran %u ms", r.code, rig.regMovedMs));
+    std::string bad;
+    int wrong = driveAndCompare(w, m, first(8), rs, 5000, &bad);
+    must("eight-sections-kept", wrong == 0, "relays 1 to 8 open with sections 1 to 8, as without a valve", bad);
+
+    r = saveRateControl(m, true, 9, 10);
+    must("control-saved", r.code == 200, "the page switches automatic on", fmt("answer %d %s", r.code, r.body.c_str()));
+    std::string seen;
+    const uint32_t turns = rig.regTurns;
+    const double worst = worstRate(w, m, 30000, 10000, 240, &seen);
+    must("rate-reaches-target", fabs(worst - 240) <= 240 * 0.05, "from 196 L/ha the rate comes within 5 % of the 240 wanted and stays (the last 10 of 30 s)",
+         fmt("%.0f L/ha at worst; each second: %s", worst, seen.c_str()));
+    must("no-hunting", rig.regTurns - turns <= 2, "the valve turns back twice at most on the way", fmt("%u turns", rig.regTurns - turns));
+    wrong = driveAndCompare(w, m, 0xA5, rs, 3000, &bad);
+    must("sections-follow-while-controlling", wrong == 0, "the relays follow the sections while the valve is being moved", bad);
+    must("never-both", rig.regBothMs == 0, "the two valve pins are never HIGH together", fmt("%u ms", rig.regBothMs));
+
+    // the power goes in the middle of a pulse and comes back: nothing moves until the rate is judged again
+    w.aow.sections = first(8);
+    w.aow.kmh = 12.0f;                              // far off the target: long pulses
+    for (int i = 0; i < 3000 && !m.status()["rc"]["dir"].num(); i += 50) w.run(50);
+    const bool moving = m.status()["rc"]["dir"].num() != 0;
+    m.powerOff();
+    const uint32_t moved = rig.regMovedMs;
+    w.run(3000);
+    m.powerOn();
+    w.run(1500);
+    must("still-through-a-power-cut", moving && rig.regMovedMs == moved && low(21) && low(22),
+         "a power cut in the middle of a pulse stops the motor, and it stays stopped while the module starts",
+         fmt("a pulse was %s under way; the motor ran %u ms more", moving ? "" : "not", rig.regMovedMs - moved));
+    Json st = m.status();
+    must("valve-kept-after-restart", st["rc"]["up"].num() == 9 && st["rc"]["down"].num() == 10 && st["rc"]["on"].num() == 1,
+         "the valve on the valve pins and automatic on are kept through a restart", fmt("up %g, down %g, on %g", st["rc"]["up"].num(), st["rc"]["down"].num(), st["rc"]["on"].num()));
+    statusAlwaysJson(m);
+}
+
+SCENARIO(User::Careful, "sprayer-rate-control-limits", "sprays with the rate control on where the target cannot be reached, with the pump off, and with the module busy in the middle of a pulse",
+         sprayerBoards())
+{
+    World w;
+    Module& m = valveSprayer(w, board, 3.0f, 8.0f);     // this valve can give 8 bar; the page's maximum is 6
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 6);
+    Http r = saveRateControl(m, true);
+    must("control-saved", r.code == 200, "the page switches automatic on", fmt("answer %d %s", r.code, r.body.c_str()));
+    driveAndCompare(w, m, first(6), rs, 15000);
+
+    // 14 km/h needs 9.2 bar: it raises to the maximum and no further
+    const uint64_t fromFast = w.now();
+    w.aow.kmh = 14.0f;
+    float top = 0;
+    w.watchers.push_back([&]() { top = std::max(top, rig.bar); });
+    w.run(40000);
+    w.watchers.clear();
+    Json st = m.status();
+    must("stops-at-maximum-pressure", top <= 6.05f && top >= 5.6f && st["rc"]["state"].num() == 6,
+         "with a target that needs 9.2 bar it raises to the 6 bar maximum and no further, and says so",
+         fmt("%.2f bar at most, state %g, events: %s", top, st["rc"]["state"].num(), pageLog(m).c_str()));
+    chk::tell("maximum-pressure-told", contains(screenMessages(w, fromFast), "rate low at the maximum pressure, slow down"), "AgOpenWeb's screen says to slow down",
+         screenMessages(w, fromFast).empty() ? "(nothing on the screen)" : screenMessages(w, fromFast));
+    uint32_t moved = rig.regMovedMs;
+    w.run(15000);
+    must("still-at-maximum-pressure", rig.regMovedMs - moved <= 200, "at the maximum it stands still", fmt("the motor ran %u ms in 15 s", rig.regMovedMs - moved));
+
+    // the pump off with the sections open: the valve is left where it is
+    w.aow.kmh = 8.0f;
+    w.run(30000);
+    rig.pumpOn = false;
+    w.run(2500);
+    moved = rig.regMovedMs;
+    w.run(20000);
+    st = m.status();
+    must("still-with-pump-off", rig.regMovedMs == moved && st["rc"]["state"].num() == 2 && contains(st["rc"]["why"].str(), "pump"),
+         "with the pump off the valve is not wound up", fmt("the motor ran %u ms, state %g: %s", rig.regMovedMs - moved, st["rc"]["state"].num(), st["rc"]["why"].str().c_str()));
+    rig.pumpOn = true;
+    w.run(20000);
+
+    // the module busy for 3 s from the middle of a long pulse: the pulse still ends on time
+    w.aow.kmh = 12.0f;                              // far off: pulses of a full second
+    bool held = false;
+    uint32_t longest = 0, run = 0;
+    w.watchers.push_back([&]() {
+        const bool on = (m.relays() >> 6) & 3;
+        run = on ? run + 1 : 0;
+        longest = std::max(longest, run);
+        if (on && run == 200 && !held) { held = true; m.loopStuck = true; }
+    });
+    w.run(1500);
+    for (int i = 0; i < 3000 && !held; i++) w.run(1);
+    w.run(3000);
+    const bool onAtEnd = (m.relays() >> 6) & 3;
+    m.loopStuck = false;
+    w.watchers.clear();
+    must("pulse-ends-with-loop-held", held && !onAtEnd && longest <= 1010, "a pulse ends on time while the module is busy for 3 s",
+         fmt("held: %s, the longest pulse %u ms, a relay still on after 3 s: %s", held ? "yes" : "no", longest, onAtEnd ? "yes" : "no"));
+    w.aow.kmh = 8.0f;
+    w.run(20000);
+
+    // a valve quicker than the page was told (2 s end to end, not 7) and the module busy from the start of a pulse up:
+    // a full pulse would take the pressure from 3 to 6.7 bar. It is cut at the maximum all the same.
+    rig.regTravelS = 2.0f;
+    w.aow.kmh = 14.0f;
+    held = false;
+    bool upWas = false;
+    float heldFrom = 0, heldTop = 0;
+    w.watchers.push_back([&]() {
+        const bool up = (m.relays() >> 6) & 1;
+        if (up && !upWas && !held) { held = true; heldFrom = rig.bar; m.loopStuck = true; }
+        upWas = up;
+        if (held) heldTop = std::max(heldTop, rig.bar);
+    });
+    for (int i = 0; i < 20000 && !held; i++) w.run(1);
+    w.run(2000);
+    const bool upAtEnd = (m.relays() >> 6) & 1;
+    m.loopStuck = false;
+    w.watchers.clear();
+    must("pulse-cut-at-maximum-with-loop-held", held && !upAtEnd && heldTop > 5.0f && heldTop <= 6.05f,
+         "a pulse up is cut at the maximum pressure while the module is busy, with a valve quicker than the page was told",
+         fmt("held: %s, from %.2f bar it went to %.2f bar (the maximum is 6)", held ? "yes" : "no", heldFrom, heldTop));
+    rig.regTravelS = 7.0f;
+    w.aow.kmh = 8.0f;
+    w.run(30000);
+
+    // a pump that gives 4 bar at most and a target that needs 4.7: the valve goes to its end, and the pushing stops
+    rig.regMaxBar = 4.0f;
+    w.aow.sections = 0;
+    w.run(3000);
+    w.aow.sections = 0x3F;
+    w.aow.kmh = 10.0f;
+    const uint64_t from = w.now();
+    w.run(110000);
+    st = m.status();
+    const std::string screen = screenMessages(w, from);
+    must("valve-at-its-end-told", st["rc"]["state"].num() == 8 && contains(screen, "rate valve at its end"), "a valve at its end with the rate still low is said on the page and on AgOpenWeb's screen",
+         fmt("state %g; screen: %s", st["rc"]["state"].num(), screen.empty() ? "(nothing)" : screen.c_str()));
+    moved = rig.regMovedMs;
+    w.run(20000);
+    must("valve-at-its-end-left", rig.regMovedMs == moved, "and it is not pushed any more", fmt("the motor ran %u ms in 20 s", rig.regMovedMs - moved));
+    must("never-both-relays", rig.regBothMs == 0, "the valve's two relays are never on together", fmt("%u ms", rig.regBothMs));
+
+    // the chip gives no timer for the pressure reads (it should never happen): with the loop held nothing would cut a
+    // pulse at the maximum pressure, so the valve is left alone, by the control and by + and -
+    rig.regMaxBar = 8.0f;
+    m.dev.timerFailName = "pressure peak";
+    m.powerOff();
+    w.run(1000);
+    m.powerOn();
+    w.run(8000);
+    moved = rig.regMovedMs;
+    w.aow.kmh = 12.0f;
+    w.run(15000);
+    st = m.status();
+    const Http jog = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "up" } });
+    w.run(1000);
+    must("left-alone-without-pressure-timer", rig.regMovedMs == moved && st["rc"]["state"].num() == 2 && contains(st["rc"]["why"].str(), "timer") && jog.code != 200,
+         "without a timer for the pressure reads the valve is not moved, and the page says why",
+         fmt("the motor ran %u ms, state %g: %s; + answered %d %s", rig.regMovedMs - moved, st["rc"]["state"].num(), st["rc"]["why"].str().c_str(), jog.code, jog.body.c_str()));
+    m.dev.timerFailName.clear();
+    statusAlwaysJson(m);
+}
+
+// 0.10.34: the tank runs empty with the rate control on. The pump gives less and less, the control raises, the flow
+// keeps falling: it must not wind the valve to its end (full pressure when the tank is filled and the pump starts).
+SCENARIO(User::Careful, "sprayer-rate-control-tank-empty", "sprays with the rate control on until the tank is empty, fills it and sprays on", sprayerBoards())
+{
+    World w;
+    Module& m = valveSprayer(w, board);
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 6);
+    Http r = saveRateControl(m, true);
+    must("control-saved", r.code == 200, "the page switches automatic on", fmt("answer %d %s", r.code, r.body.c_str()));
+    driveAndCompare(w, m, first(6), rs, 15000);
+    const float posBefore = rig.regPos;
+    const uint64_t from = w.now();
+    for (int i = 0; i < 80; i++) { rig.pumpPart = 1.0f - i * 0.01f; w.run(100); }    // 8 s: down to 20 % of the pressure
+    w.run(20000);
+    Json st = m.status();
+    const std::string screen = screenMessages(w, from);
+    must("tank-empty-valve-not-wound-up", rig.regPos - posBefore < 0.45f && rig.regPos < 0.95f, "the valve is not wound to its end while the tank runs empty",
+         fmt("from %.2f to %.2f of its travel; state %g %s", posBefore, rig.regPos, st["rc"]["state"].num(), st["rc"]["why"].str().c_str()));
+    chk::tell("tank-empty-told", contains(screen, "flow falls while raising"), "AgOpenWeb's screen says the flow falls while the valve raises", screen.empty() ? "(nothing)" : screen);
+    const uint32_t moved = rig.regMovedMs;
+    w.run(20000);
+    must("tank-empty-still", rig.regMovedMs == moved, "and the valve stands still while there is no pressure", fmt("the motor ran %u ms", rig.regMovedMs - moved));
+
+    // the tank filled, the sections closed and opened: it sprays on at the target
+    w.aow.sections = 0;
+    w.run(5000);
+    rig.pumpPart = 1.0f;
+    w.aow.sections = 0x3F;
+    std::string seen;
+    const double worst = worstRate(w, m, 40000, 10000, 240, &seen);
+    must("tank-filled-rate-back", fabs(worst - 240) <= 240 * 0.05, "with the tank filled the rate comes back to the target", fmt("%.0f L/ha at worst; each second: %s", worst, seen.c_str()));
     statusAlwaysJson(m);
 }
 

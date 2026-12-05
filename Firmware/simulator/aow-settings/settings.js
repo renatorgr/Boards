@@ -12,8 +12,8 @@
 // (Sagitta or Keyhole), a pass at twice the radius or more gets a plain semicircle.
 "use strict";
 (function (root) {
- const VERSION = "1.14";       // shown under the page's title and in index.html's "settings.js?v=": raise both with every change
- const RADIUS_FACTOR = 1.2;    // the turn radius over the tightest the tractor can do: the steering stays off its stop
+ const VERSION = "1.15";       // shown under the page's title and in index.html's "settings.js?v=": raise both with every change
+ const RADIUS_FACTOR = 1.2;    // the turn radius over the tightest AgOpenWeb can steer: the steering stays off its Max Steer Angle
  const RADIUS_FLOOR = 4.0;     // AgOpenWeb's simple turn path never goes below 4 m
  const MARGIN = 1.0;           // room kept between what sweeps the widest and the field edge, unless `margin` says otherwise
  const MAX_HITCH_DEG = 75;     // drawbar ÷ sin 75°: the radius where a trailed implement's wheels still roll round a circle of
@@ -226,7 +226,8 @@
 
  // `input`: machine ("tractor": the front wheels steer, the pivot is the rear axle; "articulated": the machine bends at a
  // joint midway between the axles; "harvester": the rear wheels steer, the pivot is the front axle), wheelbase, maxSteerDeg
- // (the front wheels', the articulation's or the rear wheels' angle on the stop), overhang (tractor and articulated: front
+ // (AgOpenWeb's AutoSteer › Max Steer Angle, the most it ever steers: the front wheels', the articulation's or the rear
+ // wheels' angle; their stop if that is less), overhang (tractor and articulated: front
  // axle to the nose; harvester: rear axle to the back end). The implement as AgOpenWeb's Tool page has it: mount ("front",
  // "rear", "trailed" or "tbt"), width (or sections × sectionWidth in cm), overlap (a gap is negative), offset (the working
  // line's centre right of the machine's, left is negative: Tool offset), axleToTool (rigid: the axle nearest the implement to
@@ -256,7 +257,7 @@
   const trailed = i.mount === "trailed" || i.mount === "tbt", tbt = i.mount === "tbt", front = i.mount === "front", problems = [];
   const articulated = i.machine === "articulated", harvester = i.machine === "harvester";
   const spacing = i.width - i.overlap, offset = Math.abs(i.offset), length = Math.max(0, i.length);
-  if (!(i.wheelbase > 0) || !(i.maxSteerDeg > 0 && i.maxSteerDeg < 90)) problems.push("The wheelbase and the maximum steering angle must be above 0 (the angle below 90°).");
+  if (!(i.wheelbase > 0) || !(i.maxSteerDeg > 0 && i.maxSteerDeg < 90)) problems.push("The wheelbase and the Max Steer Angle must be above 0 (the angle below 90°).");
   if (!(i.width > 0)) problems.push("The implement needs a width (or sections and a section width).");
   else if (!(spacing > 0.01)) problems.push("The overlap must be less than the implement width.");
   if (!(i.margin >= 0)) problems.push("The safety margin to the field edge cannot be negative.");
@@ -283,8 +284,8 @@
   // an articulated machine with the joint midway turns both axles on (wheelbase ÷ 2) ÷ tan(angle ÷ 2)
   const rMin = articulated ? (i.wheelbase / 2) / Math.tan(rad(i.maxSteerDeg / 2)) : i.wheelbase / Math.tan(rad(i.maxSteerDeg));
   const rMinWhy = articulated ? "(wheelbase ÷ 2) ÷ tan(articulation angle ÷ 2), with the joint midway between the axles: both axles run on the same circle"
-   : harvester ? "wheelbase ÷ tan(rear wheel angle), the radius at the front axle (the pivot of a harvester) with the wheels on the stop"
-   : "wheelbase ÷ tan(maximum steering angle), the radius at the pivot with the wheels on the stop";
+   : harvester ? "wheelbase ÷ tan(rear wheel angle), the radius at the front axle (the pivot of a harvester) with the wheels at the Max Steer Angle"
+   : "wheelbase ÷ tan(Max Steer Angle), the radius at the pivot with the wheels at the most AgOpenWeb steers";
   let radius = Math.max(RADIUS_FACTOR * rMin, RADIUS_FLOOR), why = [];
   why.push(RADIUS_FACTOR + " × the tightest radius " + r1(rMin) + " m (" + (articulated ? "(" + i.wheelbase + " ÷ 2) ÷ tan(" + i.maxSteerDeg + "° ÷ 2)" : i.wheelbase + " ÷ tan " + i.maxSteerDeg + "°") + ")");
   if (radius === RADIUS_FLOOR && RADIUS_FACTOR * rMin < RADIUS_FLOOR) why.push("AgOpenWeb's simple turn path goes no tighter than " + RADIUS_FLOOR + " m");

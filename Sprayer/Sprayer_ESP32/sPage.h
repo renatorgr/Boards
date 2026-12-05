@@ -77,7 +77,7 @@ button:disabled{opacity:.45;cursor:default}
 .field{display:flex;flex-direction:column;gap:3px;margin:8px 0}
 .field span{color:var(--mute);font-size:13.5px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
-input[type=text],input[type=password],input[type=number]{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
+input[type=text],input[type=password],input[type=number],select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
 .opt{display:flex;gap:10px;align-items:center;padding:5px 0}
 label.opt{align-items:flex-start}
 label.opt input{margin-top:4px}
@@ -139,11 +139,13 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="alarm" id="alarms" hidden></div>
 <div class="silent" id="silent" hidden>No messages from AgOpenWeb: every section is closed.</div>
 <div class="silent" id="noRelay" hidden></div>
+<div class="silent" id="rcWarn" hidden></div>
 <div class="silent" id="peerIp" hidden></div>
 <div class="card" style="margin-top:12px"><h2>Sections</h2>
 <div class="secs work" id="secs"></div>
 <p class="note">Green = open. Orange outline = asked for by the program but not open (master switch off, or program silent). Red dashes = no relay follows that section.</p>
 <p class="note" id="detail">–</p>
+<p class="note" id="rcLine" hidden></p>
 <p class="note rp" id="peakRow">Highest pressure: <b id="peak">–</b> · <button type="button" class="lnk" onclick="post('/api/peak',{},'msgPeak')">Forget</button> <span id="msgPeak"></span></p>
 </div>
 </section>
@@ -152,7 +154,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="grid">
 
 <div class="card"><h2>Spraying</h2>
-<div class="field"><span>Target rate (L/ha, 0 = none). Only shown and checked: the pressure is set by hand</span><input type="number" id="rate" step="5" min="0"></div>
+<div class="field"><span>Target rate (L/ha, 0 = none). Shown and checked; the pressure is set by hand, or by Rate control below</span><input type="number" id="rate" step="5" min="0"></div>
 <div class="field"><span>Nozzle spacing (m): a section's nozzles = its width ÷ this</span><input type="number" id="nzSp" step="0.05" min="0"></div>
 <div class="two">
 <div class="field"><span>One nozzle (L/min, 0 = no flow alarm)</span><input type="number" id="nzFl" step="0.01" min="0"></div>
@@ -164,6 +166,27 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="row"><button class="act" onclick="saveSpray()">Save</button></div>
 <div class="msg" id="msgSpray"></div>
 <p class="note">An alarm comes on after 3 s: pressure below the minimum while spraying, above the maximum, flow outside the tolerance, or flow with every section closed. AgOpenWeb shows it and sounds it.</p>
+</div>
+
+<div class="card"><h2>Rate control</h2>
+<p class="note" style="margin-top:0">For a motorised regulating valve, on a motor driver or on two spare relays (README, Rate control). Off, with no valve, until it is set here.</p>
+<div class="two">
+<div class="field"><span>Raises the rate</span><select id="rcUp"></select></div>
+<div class="field"><span>Lowers it</span><select id="rcDown"></select></div>
+</div>
+<div class="opt"><input type="checkbox" id="rcOn"><label for="rcOn">Automatic: the module moves the valve so the L/ha follows the target</label></div>
+<div class="opt"><input type="checkbox" id="rcByP"><label for="rcByP">Follow the pressure and the nozzle chart, not the flow meter</label></div>
+<div class="two">
+<div class="field"><span>Hold within (% of the target)</span><input type="number" id="rcBand" step="1" min="1" max="20"></div>
+<div class="field"><span>Valve travel, end to end (s)</span><input type="number" id="rcTravel" step="0.5" min="2" max="60"></div>
+</div>
+<div class="field"><span>Response (1 gentle to 10 bold): lower it if the rate swings</span><input type="number" id="rcGain" step="1" min="1" max="10"></div>
+<div class="row"><button class="act" onclick="saveRc()">Save</button></div>
+<div class="msg" id="msgRc"></div>
+<p class="note" id="rcNow">–</p>
+<div class="row"><button class="sec" type="button" onclick="rcMove('down')">− Lower 0.3 s</button><button class="sec" type="button" onclick="rcMove('up')">+ Raise 0.3 s</button><span id="msgRcMove"></span></div>
+<p class="note">Test first, with the valve saved and the pump on: <b>+</b> must raise the pressure. If it lowers it, swap the two choices above and save.</p>
+<p class="note">The valve stands still while the program is silent, every section is closed, the tractor is stopped or the pump is off. It never raises at the maximum pressure and never lowers at the minimum (Spraying card).</p>
 </div>
 
 <div class="card"><h2>Sections from AgOpenWeb</h2>
@@ -346,7 +369,12 @@ $('ask').onkeydown=e=>{if(e.key==='Escape')askEnd(false);
   else if(e.key==='Enter'){if(e.repeat){e.preventDefault();return}
     if(e.target===$('askIn')){e.preventDefault();if($('askIn').value&&!e.isComposing&&!$('askYes').disabled&&!$('askYes').hidden)askOk()}}};
 // relay functions as the module sends them: 1-64 a section, 101-105 the program's other functions
-const FN={0:'–',101:'Lift ↓',102:'Lift ↑',103:'Tram R',104:'Tram L',105:'Geo'};
+const FN={0:'–',101:'Lift ↓',102:'Lift ↑',103:'Tram R',104:'Tram L',105:'Geo',106:'Rate +',107:'Rate −'};
+// rate control: what it is doing (rc.state), and the three stops that need a look
+const RC=['','off, the valve is moved by hand','waiting','on target','raising','lowering','at the maximum pressure: slow down','at the minimum pressure: speed up','the valve is at its end','the flow falls while the valve raises','stopped, the valve moves the wrong way'];
+const RC_WARN={8:'Rate control: the valve is at its end and the rate is still off the target. Pump speed, nozzle size or travel speed?',
+  9:'Rate control: the flow falls while the valve raises. Tank empty, pump slower, or the valve\'s two outputs swapped?',
+  10:'Rate control stopped: lowering raised the flow. Swap what raises and what lowers (Settings, Rate control) and save.'};
 function fnName(f){return f>=1&&f<=64?'S'+f:(FN[f]||'?')}
 // one coloured word as an element's only content: the text goes in as text, never as markup
 // (a network name may hold < and >, and the page must not run it)
@@ -467,6 +495,12 @@ async function refresh(){
     if(sn&2)det.push(f1(d.spr.total)+' L applied');
     if(!d.spr.master)det.push('master switch off');
     $('detail').textContent=det.join(' · ');
+    // rate control: a line under the sections while there is a valve, a box for a stop that needs a look
+    const rc=d.rc||{state:0,err:0,why:'',pulses:0,upMs:0,downMs:0},rcErr='rate '+(rc.err>0?'+':'')+Math.round(rc.err)+' %';
+    const rcText=rc.state===2?'waiting, '+rc.why:RC[rc.state]+(rc.state>=3&&rc.state<=8?' ('+rcErr+')':'');
+    $('rcLine').hidden=!rc.state;$('rcLine').textContent='Rate control: '+rcText;
+    $('rcWarn').hidden=!RC_WARN[rc.state];$('rcWarn').textContent=RC_WARN[rc.state]||'';
+    $('rcNow').textContent=rc.state?'Now: '+rcText+' · '+rc.pulses+' pulses since the start ('+(rc.upMs/1000).toFixed(1)+' s up, '+(rc.downMs/1000).toFixed(1)+' s down)':'No valve set.';
     // the highest pressure read (200 times a second, so the rise as the valves close shows), and when
     const pa=d.spr.peakAgo||0;
     $('peak').textContent=d.spr.peak>0?f1(d.spr.peak)+' bar, '+(pa<90?pa+' s':Math.round(pa/60)+' min')+' ago, '+(d.spr.peakOpen?'a section open':'sections closed'):'–';
@@ -516,7 +550,9 @@ async function loadSettings(){
   $('apPass').value='';$('staPass').value='';$('staPass').placeholder=d.staPassSet?'(saved)':'';
   $('ppl').value=pplLoaded=d.ppl;$('pmax').value=d.pmax;$('pdiv').value=d.pdiv;
   const sn=d.sensors===undefined?3:d.sensors;$('snP').checked=!!(sn&1);$('snF').checked=!!(sn&2);showFitted();
-  for(const k of ['rate','nzSp','nzFl','nzBar','pLow','pHigh','fTol'])if(d[k]!==undefined)$(k).value=d[k];
+  rcOuts(d.relays||8,d.valvePins||[]);
+  for(const k of ['rate','nzSp','nzFl','nzBar','pLow','pHigh','fTol','rcUp','rcDown','rcBand','rcGain','rcTravel'])if(d[k]!==undefined)$(k).value=d[k];
+  $('rcOn').checked=!!d.rcOn;$('rcByP').checked=d.rcBy===1;
   ftList();
 }
 async function post(url,fields,msgId,pass){
@@ -570,6 +606,12 @@ async function scanNets(){const m=$('scanMsg'),b=$('scan');m.textContent='search
 // over the one a flow meter test saved meanwhile (the module keeps the value in use when none comes)
 function saveCalib(){const f={sensors:ticked(),pmax:$('pmax').value,pdiv:$('pdiv').value};
   if(parseFloat($('ppl').value)!==pplLoaded)f.ppl=$('ppl').value;post('/api/calib',f,'msgCalib')}
+function saveRc(){const f={on:$('rcOn').checked?1:0,by:$('rcByP').checked?1:0};for(const k of ['Up','Down','Band','Gain','Travel'])f[k.toLowerCase()]=$('rc'+k).value.trim();post('/api/rc',f,'msgRc')}
+function rcMove(dir){post('/api/rc/move',{dir:dir},'msgRcMove')}
+// what the valve can be on: none, the board's valve pins (numbered after the relays), a relay
+function rcOuts(relays,pins){for(const id of ['rcUp','rcDown']){const s=$(id);s.textContent='';
+  const o=(v,t)=>{const e=document.createElement('option');e.value=v;e.textContent=t;s.appendChild(e)};
+  o(0,'no valve');pins.forEach((g,i)=>o(relays+1+i,'pin G'+g+' (motor driver)'));for(let i=1;i<=relays;i++)o(i,'relay '+i)}}
 // ---- the flow meter test (zSensorTest.ino): the module counts the pulses, the page shows them and asks for the litres
 let ft=null,ftPpl=0,ftLpm=0;   // the test in the last status, the pulses per litre in use, the flow now
 let ftSeq=0;                   // counts the answers to Start, Stop, Cancel and the saves (refresh: a status older than one)

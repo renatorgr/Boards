@@ -56,6 +56,17 @@ void settingsLoad()
     cfg.minBar          = prefs.getFloat("pLow", d.minBar);
     cfg.maxBar          = prefs.getFloat("pHigh", d.maxBar);
     cfg.flowTolerance   = prefs.getUChar("fTol", d.flowTolerance);
+    // the valve's outputs, automatic on or off, what it follows and a stop for the wrong way: one value, so a power
+    // cut in the middle of a save cannot leave a new output with an old one, or automatic on with them
+    const uint32_t rc   = prefs.getUInt("rc", 0);
+    cfg.rcOn            = rc & 1;
+    cfg.rcWrong         = (rc >> 1) & 1;
+    cfg.rcBy            = (rc >> 2) & 1;
+    cfg.rcUp            = (rc >> 8) & 0xFF;
+    cfg.rcDown          = (rc >> 16) & 0xFF;
+    cfg.rcBand          = prefs.getUChar("rcBand", d.rcBand);
+    cfg.rcGain          = prefs.getUChar("rcGain", d.rcGain);
+    cfg.rcTravel        = prefs.getFloat("rcTravel", d.rcTravel);
     cfg.toolSections    = prefs.getUChar("secN", 0);
     if (prefs.getBytesLength("secCm") == sizeof(cfg.sectionCm)) prefs.getBytes("secCm", cfg.sectionCm, sizeof(cfg.sectionCm));
     prefs.end();
@@ -77,7 +88,27 @@ void settingsLoad()
     if (!(cfg.maxBar >= 0 && cfg.maxBar <= 50))            cfg.maxBar = d.maxBar;
     if (cfg.flowTolerance < 1 || cfg.flowTolerance > 100)  cfg.flowTolerance = d.flowTolerance;
     cfg.sensors &= SENSOR_PRESSURE | SENSOR_FLOW;
+    // rate control: two different relays of this board or no valve at all, and never on without a valve
+    if (!rcOutputsOk(cfg.rcUp, cfg.rcDown)) cfg.rcUp = cfg.rcDown = 0;
+    if (!cfg.rcUp) cfg.rcOn = cfg.rcWrong = 0;
+    if (cfg.rcBand < 1 || cfg.rcBand > 20) cfg.rcBand = d.rcBand;
+    if (cfg.rcGain < 1 || cfg.rcGain > 10) cfg.rcGain = d.rcGain;
+    if (!(cfg.rcTravel >= 2 && cfg.rcTravel <= 60)) cfg.rcTravel = d.rcTravel;
     for (uint8_t i = 0; i < 24; i++) if (cfg.pin[i] > PIN_GEO_STOP) cfg.pin[i] = 0;
+}
+
+// The rate control's settings that go together, as one value (settingsLoad takes it apart)
+static uint32_t rcPacked()
+{
+    return (cfg.rcOn ? 1u : 0u) | (cfg.rcWrong ? 2u : 0u) | (cfg.rcBy ? 4u : 0u) | ((uint32_t)cfg.rcUp << 8) | ((uint32_t)cfg.rcDown << 16);
+}
+
+// Only that value (the control stopped itself: the valve moved the wrong way)
+void settingsSaveRc()
+{
+    prefs.begin("sprayer", false);
+    prefs.putUInt("rc", rcPacked());
+    prefs.end();
 }
 
 void settingsSave()
@@ -113,6 +144,10 @@ void settingsSave()
     prefs.putFloat("pLow", cfg.minBar);
     prefs.putFloat("pHigh", cfg.maxBar);
     prefs.putUChar("fTol", cfg.flowTolerance);
+    prefs.putUInt("rc", rcPacked());
+    prefs.putUChar("rcBand", cfg.rcBand);
+    prefs.putUChar("rcGain", cfg.rcGain);
+    prefs.putFloat("rcTravel", cfg.rcTravel);
     prefs.putUChar("secN", cfg.toolSections);
     prefs.putBytes("secCm", cfg.sectionCm, sizeof(cfg.sectionCm));
     prefs.end();

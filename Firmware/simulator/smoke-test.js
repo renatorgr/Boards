@@ -274,7 +274,12 @@ async function teensy(browser, port, q, name) {
   const pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/aow-settings/", what);
   await pg.waitForTimeout(500);
   await expect(pg, what, "h1", /^Set up AgOpenWeb from your measures$/);
-  // it opens on Renato's Case and front sprayer
+  // it opens on Renato's Case and front sprayer: the Maxxum's AgOpenWeb steers no further than its Max Steer Angle, 23°
+  if ((await pg.inputValue("#steer")) !== "23") fail.push(what + ": the Maxxum should open with its AgOpenWeb Max Steer Angle, 23°");
+  await expect(pg, what, "#steerLabel", /^Max Steer Angle \(°\)AgOpenWeb's AutoSteer › Max Steer Angle/);
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^7\.7 m$/);        // 1.2 × (2.7 ÷ tan 23°) = 7.6, up to 7.7
+  // the rest: a tractor whose AgOpenWeb steers to 42°, so the 4 m floor, the drawbar and the roller's stop set the radius
+  await pg.fill("#steer", "42"); await pg.waitForTimeout(300);
   await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^4 m$/);          // U-Turn radius: 1.2 × (2.7 ÷ tan 42°) = 3.6, floor 4 m
   await expect(pg, what, "#results tbody tr[data-key=distance] td.v", /^1 m$/);        // a hard edge (the page's choice): AgOpenWeb keeps the boom itself 1 m away
   await expect(pg, what, "#legend", /AgOpenWeb moves the turn in until the implement is 1 m/);
@@ -339,7 +344,10 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#results tbody tr[data-key=fold] td.v", /^touches the tyres at 82\.5°$/);
   await pg.click("button:has-text('Case IH Maxxum 135')"); await pg.waitForTimeout(300);
   if ((await pg.inputValue("#hitch")) !== "0.7") fail.push(what + ": the Maxxum button should put the spreader back on its 0.7 m pin");
-  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5\.4 m$/);
+  if ((await pg.inputValue("#steer")) !== "23") fail.push(what + ": the Maxxum button should set its AgOpenWeb Max Steer Angle, 23°");
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^7\.7 m$/);     // AgOpenWeb steers it to 23° at most: the tractor sets the radius
+  await pg.fill("#steer", "42"); await pg.waitForTimeout(300);
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5\.4 m$/);     // steered to 42°, the tyres set it again
   // Renato's centre-pivot mower conditioner comes with the Farmall, on its lower links, swung across in the turn, onto the next pass; then back to the Maxxum
   await pg.click("button:has-text('3.2 m centre-pivot mower conditioner')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#implements button.on", /^3\.2 m centre-pivot mower conditioner$/);
@@ -357,6 +365,7 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^27\.9 m \(9 passes\)$/);
   await pg.click("button:has-text('Case IH Maxxum 135')"); await pg.waitForTimeout(300);
   if ((await pg.inputValue("#hitch")) !== "1.55") fail.push(what + ": the mower is on the lower links: another tractor should keep its 1.55 m swivel");
+  await pg.fill("#steer", "42"); await pg.waitForTimeout(300);     // the implements below on a tractor AgOpenWeb steers to 42°
   await pg.click("button:has-text('4 m disc harrow')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^Sagitta, skip 2$/);
   if ((await pg.inputValue("#turnSwingDeg")) !== "0") fail.push(what + ": only the centre-pivot mower is swung in the turn");
@@ -394,6 +403,15 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#draw svg text:last-child", /^next pass 8 m away: K-turn, radius 4\.7 m, 5\.8 m deep \(the backing up included\)$/);
   if ((await pg.locator("#draw svg path[stroke-dasharray='7 5']").count()) !== 1) fail.push(what + ": the K-turn's backing up should be drawn dashed");
   await shot(pg, "aow-settings-front-kturn");
+  // Renato's Maxxum and seed drill as he sows (5 Dec 2026): AgOpenWeb steers no further than 23°, so the turn can be no
+  // tighter than 6.4 m; the 4.3 m the page gave with 42° ran the tractor 2.8 m wide of the turn, towards the fence
+  await pg.click("button:has-text('Case IH Maxxum 135')"); await pg.click("button:has-text('3 m no-till drill')"); await pg.waitForTimeout(300);
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^7\.7 m$/);
+  await pg.click("#results tbody tr[data-key=radius] button.why"); await pg.waitForTimeout(200);
+  await expect(pg, what, "#results tbody tr[data-key=radius] + tr.why td", /tightest radius 6\.4 m \(2\.7 ÷ tan 23°\)/);
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^Sagitta, skip 5$/);     // 5 rows skipped: a plain semicircle at 7.7 m
+  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^21\.35 m \(7 passes\)$/);
+  await shot(pg, "aow-settings-maxxum-drill");
   await pg.close();
  }
  for (const [q, name] of [["", "um982"], ["?gps=x20p&xiao=0&mach=0", "x20p"], ["?gps=f9p&imu=bno&motor=keya&prog=aog&mach=aog", "f9p"],
@@ -813,6 +831,32 @@ async function teensy(browser, port, q, name) {
   if (!/(^|&)ppl=431(&|$)/.test(calibBody || "")) fail.push(what + ": a pulses per litre typed in the Sensors card is not sent (" + calibBody + ")");
   await expectSoon(pg, what, "#log", /saved: pressure sensor \+ flow meter, 431\.0 pulses\/L/);
   if (await tested()) fail.push(what + ": a pulses per litre typed by hand is still told as a flow meter test's");
+  // rate control: no valve as it comes; the two lists offer the board's valve pins and its relays; automatic is refused
+  // without a valve; the valve saved on the two pins, + pressed, automatic on and off again
+  await expect(pg, what, "#rcNow", /^No valve set\.$/);
+  if ((await pg.locator("#rcUp option").count()) !== 11 || (await pg.locator("#rcUp option").nth(1).textContent()) !== "pin G21 (motor driver)")
+   fail.push(what + ": the valve's list does not offer no valve, the two valve pins and the 8 relays");
+  await pg.check("#rcOn");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#msgRc", /^automatic needs the valve's two outputs$/);
+  await pg.uncheck("#rcOn");
+  await pg.selectOption("#rcUp", "9"); await pg.selectOption("#rcDown", "8");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#msgRc", /^the valve goes on two relays or on the two valve pins, not one of each$/);
+  await pg.selectOption("#rcDown", "10");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#msgRc", /^done$/);
+  await expectSoon(pg, what, "#log", /saved: rate control off, valve on outputs 9 \(raise\) and 10 \(lower\), by flow, within 3 %, 7 s, response 5/);
+  await expectSoon(pg, what, "#rcNow", /^Now: off, the valve is moved by hand · 0 pulses since the start/);
+  await pg.click("button[onclick=\"rcMove('up')\"]");
+  await expectSoon(pg, what, "#rcNow", /· 1 pulses since the start \(0\.3 s up, 0\.0 s down\)$/);
+  await pg.check("#rcOn");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#rcNow", /^Now: (on target|raising|lowering) \(rate [+-]?\d+ %\)/);
+  await shot(pg, "sprayer-rate-control");
+  await pg.uncheck("#rcOn");
+  await pg.click("button[onclick='saveRc()']");
+  await expectSoon(pg, what, "#rcNow", /^Now: off, the valve is moved by hand/);
   await pg.fill("#rate", "400");
   await pg.click("button[onclick='saveSpray()']"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgSpray", /done/);
