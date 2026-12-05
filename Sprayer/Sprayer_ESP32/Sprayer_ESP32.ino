@@ -41,8 +41,8 @@
 //       http://192.168.4.1/ (192.168.40.1 when the tractor network is 192.168.4.x: the "xiao-network" notes
 //       below). On the tractor network, the AiO board's XIAO's too: http://<subnet>.123/ or http://sprayer.local/
 //   - the page: Spraying tab with the L/ha (actual and target), the pressure (and what gives the target) and the
-//       sections; Settings tab with the target rate, nozzles, pressure limits, flow tolerance, the sensors fitted and
-//       their calibration; Module tab with the link to the program, the relays, the Wi-Fi settings and program subnet
+//       sections; Settings tab with the target rate, nozzles, pressure limits, flow tolerance, the sensors fitted,
+//       their calibration and the flow meter test (zSensorTest.ino: its tests are kept in flash); Module tab with the link to the program, the relays, the Wi-Fi settings and program subnet
 //       and the events; Firmware tab with the program installed, the newest on GitHub (Install from GitHub, when the
 //       phone has internet), a program update (.bin), a restart and "Download the report" (a .json file to send when
 //       something goes wrong).
@@ -68,7 +68,7 @@
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.31"
+#define FW_VERSION          "0.10.33"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -138,6 +138,7 @@ const uint8_t RELAY_PIN[] = { 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 
 #define INVERT_REPEAT_S     10      // while the outputs are inverted on a POLARITY_FIXED board, that warning comes again this often
 #define NO_RELAY_REPEAT_S   60      // while the program asks for a section no relay follows, that warning comes again this often
 #define TOTAL_SAVE_S        10      // the litres applied go to flash this often while they change (zSensors.ino)
+#define FLOW_TESTS_KEPT     10      // the flow meter tests kept in flash, the newest first (zSensorTest.ino)
 #define START_WARNING_S     30      // how long the program's screen shows a restart nobody asked for (zPgn.ino)
 #define SCREEN_NAME         "Sprayer"   // how the module's messages start on the program's screen
 #define MODULE_KIND         KIND_SPRAYER   // what it tells the other modules it is (zPgnPeers.ino)
@@ -170,7 +171,7 @@ struct Settings
     uint8_t pin[24] = { 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     // sensors fitted and their calibration
     uint8_t sensors = SENSOR_PRESSURE | SENSOR_FLOW;   // none: no PGN 160, no readings on the page
-    float   pulsesPerLitre = 450.0f;        // YF-S201: about 450. Calibrate with a bucket (README)
+    float   pulsesPerLitre = 450.0f;        // YF-S201: about 450. The flow meter test finds it (zSensorTest.ino)
     float   pressureMaxBar = 10.0f;         // 0-10 bar sensor, 0.5 V = 0 bar, 4.5 V = full scale
     float   pressureDivider = 0.5f;         // the divider on the pressure signal: 10k / (10k + 10k)
     // the spraying, set on the page (Settings tab): the defaults are AgOpenWeb's
@@ -333,6 +334,13 @@ uint64_t noRelaySections();
 void totalLoad();
 void totalSave();
 void totalTick();
+uint32_t flowPulsesSoFar();
+void flowTestLoad();
+void flowTestTick();
+String flowTestJson();
+void apiFlowTestPost();
+void apiFlowTestsGet();
+bool flowMeterTested();
 void startNoteTick();
 const char* noRelayWhere();
 void peersStart();
@@ -707,6 +715,7 @@ void setup()
     settingsLoad();
     startRead();                    // why the chip started
     totalLoad();                    // the litres applied so far, from flash
+    flowTestLoad();                 // the flow meter tests kept
     lastRunRead();                  // what it was doing before a start nobody asked for
     crashRead();                    // the crash record the chip keeps in flash
     startWatchdogWhy();             // which "other" watchdog: a power dip, a crash, a restart asked for
@@ -774,6 +783,7 @@ void loop()
         lastRun.step = STEP_FLOW;
         updateFlow();
         sensorsTick();              // a pressure sensor that is not there
+        flowTestTick();             // a flow meter test running: its pressure
         rateTick();                 // L/ha, pressure for the target, alarms
         lastRun.step = STEP_SEND;
         sendReadings();

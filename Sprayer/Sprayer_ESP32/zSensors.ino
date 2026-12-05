@@ -19,6 +19,7 @@ static volatile bool     flowApplied = false;   // a section open, or closed les
 static volatile uint32_t flowEdgeUs = 0;        // the last edge on the flow wire, counted or not
 static volatile uint32_t flowNoise = 0;         // edges that came too soon after the one before: noise, not flow
 static volatile uint32_t flowGapUs = FLOW_MIN_GAP_US;   // "too soon", from the meter's pulses per litre (flowGap)
+static uint32_t          flowPulsesAll = 0;     // every pulse since the start, never set to 0 (the flow meter test)
 
 // Each falling edge on the flow wire. An edge that comes less than flowGapUs after the one before is noise on the wire
 // (a coil switching, a supply dip), not water: the YF-S201 gives 225 pulses a second at most, one every 4.4 ms. On
@@ -208,7 +209,19 @@ void updateFlow()
     flowLpm = flowLitresLast * 60000.0f / (ms >= 500 && ms <= 5000 ? ms : 1000);   // the first call: taken as 1 s
     totalLitres += applied / cfg.pulsesPerLitre;
     totalPulses += n;
+    flowPulsesAll += n;
     noiseTick(noise);
+}
+
+// Every pulse the meter gave since the start, those since the last count too (noise on the wire left out, as in the
+// litres): the flow meter test (zSensorTest.ino) counts from it, so "Total back to 0" in the middle of a test and the
+// end of a second do not change what the test counted
+uint32_t flowPulsesSoFar()
+{
+    noInterrupts();
+    const uint32_t n = flowPulsesAll + flowPulses;
+    interrupts();
+    return n;
 }
 
 // The litres applied (and the flow pulses) are kept in flash, in their own namespace so the settings are not written
