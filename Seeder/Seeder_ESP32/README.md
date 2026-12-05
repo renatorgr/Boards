@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 5 Dec 2026 | **0.2.23**: the screen shows one message at a time, so a warning about another module still in force comes back seconds after the other one's message, not a minute later ([Other modules](#other-modules-on-the-network)). |
 | 4 Dec 2026 | **0.2.21**, **0.2.22**: the password kept follows the module's answers ([The web page](#the-web-page)); a warning about another module ends on the screen after the program was away too, and names the module last ([Other modules](#other-modules-on-the-network)). |
 | 2 Dec 2026 | **0.2.19**, **0.2.20**: the own network's password is typed once ([The web page](#the-web-page)); a second module at the same IP, or a second seed drill module on the same sections, is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 24 Nov 2026 | **0.2.18**: an install asks the module for the password before the file is downloaded or sent: a wrong one is said at once in the box, which stays open to type it again ([The web page](#the-web-page)). |
@@ -91,7 +92,7 @@ Now every module says "I am here" once a second to the other modules ([PGN 180](
 - the same sections on two seed drill modules: the Sowing tab, the log, and *Seed drill: see Settings, sections 1-24 also on Seeder-91D0*;
 - the sections no relay follows on any of the seed drill modules heard count as [sections with no relay](#sections-with-no-relay), and are said the same way.
 
-On the screen: when it starts, when it ends, when the program comes back, and every 60 s while it lasts. The end is said once the screen was shown the warning, also when it came while the program was away (a tablet asleep). The screen's message is cut at 60 characters, so what to do comes first and the names last: the Module tab lists every module whole. A module silent for 5 s is forgotten, and nothing new is said then: a module switched off is no mistake.
+On the screen: when it starts, when it ends, when the program comes back, and every 60 s while it lasts. The end is said once the screen was shown the warning, also when it came while the program was away (a tablet asleep). The screen shows one message at a time, each for its seconds (10 for a warning, 3 for its end): a warning still in force is shown again once the other message has been seen (0.2.23). The screen's message is cut at 60 characters, so what to do comes first and the names last: the Module tab lists every module whole. A module silent for 5 s is forgotten, and nothing new is said then: a module switched off is no mistake.
 
 **Every module on the tractor needs this firmware** (seed drill 0.2.20 or later, sprayer 0.10.24 or later). A module with an older one sends no "I am here": it is not listed, and nothing is said about it, even at the same IP. If the module cannot open its UDP port 8890 when it starts, its log says so and it tries again every second.
 
@@ -212,7 +213,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.22` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.23` and `ready`.
 
 ### Later program updates
 
@@ -442,6 +443,8 @@ All messages:
 The module only accepts messages with a right checksum from source `0x7F` (the program), and on UDP 8890 the other modules' PGN 180 (source `0x7B`).
 
 ## Notes
+
+- **0.2.23**: from Sourcery's review of 0.2.22 ([Other modules on the network](#other-modules-on-the-network)). The screen shows one message at a time, each in place of the one before. With a second seed drill module left as it came (the same IP and the same sections), its IP changed: *IP .123 is its own again* took the place of *see Settings, sections ... also on ...*, which came back only at its next repeat, up to a minute later. A warning still in force now goes again once the other message has been seen (3 s after an end, 10 s after a warning), and two warnings due at once go one after the other. The harness checks it (scenario *two-seeders-ip-fixed-first*, which fails on 0.2.22). The sprayer's program has the same lines (shared code) and works as before: only seed drill modules send the sections warning, so its version stays.
 
 - **0.2.22**: from Sourcery's review of 0.2.20 ([Other modules on the network](#other-modules-on-the-network)). The end of a warning (the IP is its own again, no section on two modules) is sent once the screen was shown it, also when it came while the program was away: it was lost then, and the screen kept the warning. A warning names the other module again when another module takes the first one's place on the same sections. The screen's texts put what to do before the names (*same IP .123, change one: ...*, *see Settings, sections ... also on ...*), as a long name cut the end. The UDP port for the other modules is opened again every second if it could not be at the start, with a line in the log. The harness checks the names, the end after the program was away and the port (scenario *peer-port-busy*).
 
