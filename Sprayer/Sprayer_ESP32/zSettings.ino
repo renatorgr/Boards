@@ -153,6 +153,16 @@ void settingsSave()
     prefs.end();
 }
 
+// Only the pulses per litre, and whether flash took it: the flow meter test saves its value in checked steps
+// (zSensorTest.ino); settingsSave writes the same key with everything else
+bool settingsSavePpl(float pulsesPerLitre)
+{
+    prefs.begin("sprayer", false);
+    const bool ok = prefs.putFloat("ppl", pulsesPerLitre) == sizeof(float);
+    prefs.end();
+    return ok;
+}
+
 // Only the Wi-Fi settings and the host name go back to the defaults (a forgotten password); the
 // program's config, the output functions and the calibration stay
 // ==== shared "settings-reset-wifi": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)

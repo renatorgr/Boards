@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.39, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.40, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28-36**: password and review fixes, *power dip or crash*, L/ha steady, alarm numbers, highest pressure ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.39**: [rate control](#rate-control), off as it comes. |
+| 5 Dec 2026 | **0.10.28-36**: password and review fixes, *power dip or crash*, L/ha steady, alarm numbers, highest pressure ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.39**: [rate control](#rate-control), off as it comes. **0.10.40**: the flow test's saves ([Notes](#notes)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -545,9 +545,13 @@ A YF-S201 gives a different number of pulses per litre at each flow, so a value 
 
 The card warns when a test is poor: under 1 L/min on average (less than the meter measures well), under 5 L measured, or a result more than 25 % away from the value in use (check the litres typed).
 
+While a test runs, the pulses per litre can't be changed in the *Sensors* card (a test counts under one value); the card's other settings can. The card sends the pulses per litre only when that field was changed: a page left open with an older value does not put it back over a test's value, and its field follows the value in use.
+
+**Use this value** is written to the module's memory (flash) in four steps, each checked: the test as kept, the value in use, that value marked as a test's, the test marked as used. If flash refuses a write the card says so in red, with what was kept, and never *done*. A power cut between two steps leaves at worst a test listed as *not used* whose value is in use: never a test listed as used with another value in use.
+
 Every test saved is kept in flash, used or not: its time, pulses, seconds, litres, average pressure, result and the value in use before it. The ten newest are listed on the card, and are in the report file (*Firmware* tab, **Download the report**: `flowtests`). The events say each result. A test that is running is lost at a restart; *Cancel* drops it. *Total back to 0* during a test does not change what the test counts.
 
-For other programs: `POST /api/flowtest` with `do=start` (`at=` the time as text), `stop`, `cancel` or `save` (`litres=`, `use=1` to put the result in use); `GET /api/flowtests` lists the tests kept; `/api/status` has the test running in `ft` (`tested`: the value in use is the one a test put there, not one typed since).
+For other programs: `POST /api/flowtest` with `do=start` (`at=` the time as text), `stop`, `cancel` or `save` (`litres=`, `use=1` to put the result in use); `GET /api/flowtests` lists the tests kept; `/api/status` has the test running in `ft` (`tested`: the value in use is the one a test put there; any value typed since is not, the same number typed back too). `POST /api/calib` takes `ppl` only when it is to change: with none the value in use stays, and a change is refused while a test runs.
 
 ## Rate control
 
@@ -752,6 +756,13 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.40**: from Sourcery's review of the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter)).
+  - *Use this value* wrote the list of tests first and the value in use after, and looked at neither write: a power cut between the two left a test listed as used with the old value in use. Now four checked writes in an order that never leaves that, and a refused write is told on the card.
+  - A page left open since before a test still had the old pulses per litre in its field, and saving its *Sensors* card put that back. The card now sends the value only when the field was changed, and the field follows the value in use.
+  - The pulses per litre could be changed in the *Sensors* card while a test ran, which also moved the gap that tells noise from water in the middle of the count. Refused now.
+  - A value typed within 0.1 of a test's was still told as the test's (`tested` in `/api/status`). Now only the very value the test saved, and not after any change by hand.
+  - A status answer asked before Start or Stop was answered could put the older test state back on the card for a second.
+  - Tested in `Tests/ESP32_Modules`: *sprayer-flow-test* types litres of its own (the rig's flow and time) and holds the result to pulses ÷ litres; new scenario *sprayer-flow-test-flash* (flash that takes none, one, two or three of the four writes, then a restart).
 - **0.10.39**: [rate control](#rate-control), for when a motorised regulating valve is fitted. Off, with no valve, as the module comes.
   - New file `zRateControl.ino`; a *Rate control* card on the Settings tab; `rc` in the status; relays 106 *Rate +* and 107 *Rate −* on the Relays card when the valve is on relays.
   - The sprayer it was written for uses all 8 relays, so the board's spare pins G21 and G22 can drive a motor driver for the valve.

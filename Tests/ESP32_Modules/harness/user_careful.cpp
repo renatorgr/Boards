@@ -1157,6 +1157,16 @@ SCENARIO(User::Careful, "sprayer-flow-test", "has 424 pulses per litre from an e
     must("flow-test-started", r.code == 200 && m.status()["ft"]["run"].num() == 1, "Start begins a test", fmt("answer %d %s", r.code, r.body.c_str()));
     must("flow-test-one-at-a-time", test("start").code == 400 && test("save", { { "litres", "10" } }).code == 400,
          "a second Start, or a Save, is refused while a test runs");
+    // the Sensors card while the test runs: another pulses per litre is refused (the test counts under one value), the
+    // card saved with the value in use, or with none (as the page sends it when that field was not changed), is taken
+    const std::map<std::string, std::string> card = { { "pw", "agopengps" }, { "pmax", "10" }, { "pdiv", "0.5" }, { "sensors", "3" } };
+    auto cardWith = [&](const std::string& ppl) { auto c = card; c["ppl"] = ppl; return c; };
+    r = m.http(HTTP_POST, "/api/calib", cardWith("500"));
+    must("flow-test-value-held", r.code == 400 && m.status()["cal"]["ppl"].num() == 424 && m.status()["ft"]["run"].num() == 1
+         && m.http(HTTP_POST, "/api/calib", cardWith("424")).code == 200 && m.http(HTTP_POST, "/api/calib", card).code == 200
+         && m.status()["cal"]["ppl"].num() == 424 && m.status()["ft"]["run"].num() == 1,
+         "while a test runs the pulses per litre can't be changed in the Sensors card; the card's other settings can be saved",
+         fmt("answer %d %s, %.1f in use", r.code, r.body.c_str(), m.status()["cal"]["ppl"].num()));
     driveAndCompare(w, m, first(8), rs, 30000);
     m.http(HTTP_POST, "/api/total", { { "pw", "agopengps" } });
     driveAndCompare(w, m, first(8), rs, 30000);
@@ -1179,13 +1189,14 @@ SCENARIO(User::Careful, "sprayer-flow-test", "has 424 pulses per litre from an e
          && test("save", { { "litres", "abc" } }).code == 400 && test("save", { { "litres", "-5" } }).code == 400
          && test("save", { { "litres", "0.1" } }).code == 400 && m.status()["ft"]["done"].num() == 1,
          "litres that are no number, 0, or that give an impossible value are refused, and the test still waits");
-    const std::string litres = fmt("%.2f", pulses / 450.0);     // measured by hand: what went through
-    r = test("save", { { "litres", litres }, { "use", "0" } });
+    // measured by hand: the litres that went through (the rig's own flow and time, not the count), so the result must be
+    // the pulses counted divided by them
+    r = test("save", { { "litres", fmt("%.2f", through) }, { "use", "0" } });
     s = m.status();
-    must("flow-test-kept-not-used", r.code == 200 && fabs(r.json["ppl"].num() - 450) < 0.3 && s["cal"]["ppl"].num() == 424
-         && s["ft"]["kept"].num() == 1 && s["ft"]["tested"].num() == 0 && s["ft"]["done"].num() == 0,
-         "\"Keep the test only\" works out 450 pulses per litre, keeps the test and leaves 424 in use",
-         fmt("answer %d %s, %.1f in use", r.code, r.body.c_str(), s["cal"]["ppl"].num()));
+    must("flow-test-kept-not-used", r.code == 200 && fabs(r.json["ppl"].num() - pulses / through) < 0.06 && s["cal"]["ppl"].num() == 424
+         && s["ft"]["kept"].num() == 1 && s["ft"]["tested"].num() == 0 && s["ft"]["done"].num() == 0 && r.json["ft"]["done"].num() == 0,
+         "\"Keep the test only\" works out the pulses counted divided by the litres typed, keeps the test and leaves 424 in use",
+         fmt("answer %d %s, %.0f pulses / %.2f L = %.1f, %.1f in use", r.code, r.body.c_str(), pulses, through, pulses / through, s["cal"]["ppl"].num()));
 
     // a test cancelled is not kept; a second test, used this time
     test("start", { { "at", "2026-12-05 14:40" } });
@@ -1195,13 +1206,15 @@ SCENARIO(User::Careful, "sprayer-flow-test", "has 424 pulses per litre from an e
     test("start", { { "at", "2026-12-05 14:45" } });
     driveAndCompare(w, m, first(8), rs, 20000);
     test("stop");
-    r = test("save", { { "litres", fmt("%.2f", m.status()["ft"]["pulses"].num() / 450.0) }, { "use", "1" } });
+    const double pulses2 = m.status()["ft"]["pulses"].num(), through2 = 76.8 * 20 / 60;    // 20 s at 76.8 L/min
+    r = test("save", { { "litres", fmt("%.2f", through2) }, { "use", "1" } });
     driveAndCompare(w, m, first(8), rs, 3000);
     s = m.status();
-    must("flow-test-used", r.code == 200 && fabs(s["cal"]["ppl"].num() - 450) < 0.5 && s["ft"]["tested"].num() == 1 && fabs(s["spr"]["lpm"].num() - 76.8) < 2,
-         "\"Use this value\" puts 450 pulses per litre in use, and the flow reads right",
-         fmt("answer %d, %.1f pulses/L, %.1f L/min (76.8 sprayed)", r.code, s["cal"]["ppl"].num(), s["spr"]["lpm"].num()));
     const double used = s["cal"]["ppl"].num();           // as the page shows it, with one decimal
+    must("flow-test-used", r.code == 200 && fabs(used - pulses2 / through2) < 0.06 && fabs(r.json["ppl"].num() - used) < 0.01 && fabs(used - 450) < 450 * 0.03
+         && s["ft"]["tested"].num() == 1 && fabs(s["spr"]["lpm"].num() - 76.8 * 450 / used) < 1,
+         "\"Use this value\" puts the pulses counted divided by the litres typed in use (about the meter's 450), and the flow reads by it",
+         fmt("answer %d, %.0f pulses / %.2f L = %.1f, %.1f pulses/L in use, %.1f L/min (76.8 sprayed)", r.code, pulses2, through2, pulses2 / through2, used, s["spr"]["lpm"].num()));
     must("flow-test-in-log", contains(pageLog(m), "now in use (was 424.0)"), "the events say the test's result and the value before", pageLog(m));
 
     // a power cut with a test running: that test is gone, the tests saved and the value in use are still there
@@ -1217,8 +1230,9 @@ SCENARIO(User::Careful, "sprayer-flow-test", "has 424 pulses per litre from an e
          && s["ft"]["tested"].num() == 1 && kept.size() == 2,
          "a power cut loses only the test that was running", fmt("%zu tests kept, %.1f pulses/L", kept.size(), s["cal"]["ppl"].num()));
     must("flow-test-list", kept.size() == 2 && kept[0]["at"].str() == "2026-12-05 14:45" && kept[0]["used"].num() == 1 && kept[0]["before"].num() == 424
-         && kept[1]["at"].str() == "2026-12-05 14:30" && kept[1]["used"].num() == 0 && fabs(kept[1]["ppl"].num() - 450) < 0.3
-         && fabs(kept[1]["l"].num() - pulses / 450.0) < 0.01 && kept[1]["pulses"].num() == pulses && fabs(kept[1]["bar"].num() - 3.0) < 0.3,
+         && kept[1]["at"].str() == "2026-12-05 14:30" && kept[1]["used"].num() == 0
+         && fabs(kept[1]["ppl"].num() - pulses / through) < 0.06 && fabs(kept[0]["ppl"].num() - used) < 0.01
+         && fabs(kept[1]["l"].num() - through) < 0.01 && kept[1]["pulses"].num() == pulses && fabs(kept[1]["bar"].num() - 3.0) < 0.3,
          "the list has both tests, the newest first, each with its time, pulses, litres, pressure, result and the value before");
 
     // ten are kept: nine more short ones push the oldest out
@@ -1227,29 +1241,114 @@ SCENARIO(User::Careful, "sprayer-flow-test", "has 424 pulses per litre from an e
         test("start", { { "at", fmt("2026-12-05 15:%02d", i) } });
         driveAndCompare(w, m, first(8), rs, 2000);
         test("stop");
-        test("save", { { "litres", fmt("%.2f", m.status()["ft"]["pulses"].num() / 450.0) }, { "use", "0" } });
+        test("save", { { "litres", "2.50" }, { "use", "0" } });
     }
     kept = m.http(HTTP_GET, "/api/flowtests").json["tests"];
     must("flow-test-ten-kept", kept.size() == 10 && kept[0]["at"].str() == "2026-12-05 15:08" && kept[9]["at"].str() == "2026-12-05 14:45"
          && m.status()["ft"]["tested"].num() == 1, "the ten newest tests are kept", fmt("%zu kept, the oldest %s", kept.size(), kept.size() ? kept[kept.size() - 1]["at"].str().c_str() : "-"));
 
-    // a value typed in the Sensors card is not a test's; the test's own value saved again there is
-    m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "ppl", "430" }, { "pmax", "10" }, { "pdiv", "0.5" }, { "sensors", "3" } });
-    const bool typed = m.status()["ft"]["tested"].num() == 0;
-    m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "ppl", fmt("%.1f", used) }, { "pmax", "10" }, { "pdiv", "0.5" }, { "sensors", "3" } });
+    // the Sensors card saved from a page that did not change the pulses per litre (it sends none): the test's value stays
+    r = m.http(HTTP_POST, "/api/calib", card);
+    s = m.status();
+    must("flow-test-card-keeps-value", r.code == 200 && s["cal"]["ppl"].num() == used && s["ft"]["tested"].num() == 1,
+         "the Sensors card saved without a pulses per litre keeps the flow meter test's value in use",
+         fmt("answer %d, %.1f in use", r.code, s["cal"]["ppl"].num()));
+    // a value typed there is not a test's, however near the test's it is; nor is the test's own number typed back
+    m.http(HTTP_POST, "/api/calib", cardWith(fmt("%.2f", used + 0.04)));
+    const bool near = m.status()["ft"]["tested"].num() == 0;
+    m.http(HTTP_POST, "/api/calib", cardWith(fmt("%.1f", used)));
+    const bool back = m.status()["ft"]["tested"].num() == 0;
     m.powerOff();
     w.run(500);
     m.powerOn();
     w.run(3000);
-    must("flow-test-value-typed", typed && m.status()["ft"]["tested"].num() == 1,
-         "a value typed by hand is not told as a test's, and the test's value put back is, after a restart too");
+    must("flow-test-value-typed", near && back && m.status()["ft"]["tested"].num() == 0 && m.status()["cal"]["ppl"].num() == used,
+         "a value typed by hand is not told as a test's: one 0.04 away from it, the test's own number typed back, after a restart too",
+         fmt("0.04 away %s, typed back %s", near ? "not a test's" : "TOLD AS TESTED", back ? "not a test's" : "TOLD AS TESTED"));
 
     // the flow meter unticked: no test, and one running ends
     test("start");
-    m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "ppl", "450" }, { "pmax", "10" }, { "pdiv", "0.5" }, { "sensors", "1" } });
+    m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "pmax", "10" }, { "pdiv", "0.5" }, { "sensors", "1" } });
     w.run(2000);
     must("flow-test-needs-meter", m.status()["ft"]["run"].num() == 0 && test("start").code == 400,
          "with the flow meter not ticked as fitted a test running ends and none starts");
+    statusAlwaysJson(m);
+}
+
+// "Use this value" writes to flash four times: the test as kept, the value in use, the value a test put in use, the test
+// marked as used. Flash that refuses a write (worn, full), or the power going between two of them, must never leave a
+// test told as used with another value in use, nor a value told as a test's that no test put there.
+SCENARIO(User::Careful, "sprayer-flow-test-flash", "saves a flow meter test with \"Use this value\" while flash takes none, one, two or three of its four writes; restarts",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    auto test = [&](const std::string& what, std::map<std::string, std::string> more = {}) {
+        more["pw"] = "agopengps";
+        more["do"] = what;
+        return m.http(HTTP_POST, "/api/flowtest", more);
+    };
+    // a first test, used: the state every refused save starts from
+    test("start", { { "at", "2026-12-05 16:00" } });
+    driveAndCompare(w, m, first(8), rs, 10000);
+    test("stop");
+    Http r = test("save", { { "litres", "12.80" }, { "use", "1" } });
+    double inUse = m.status()["cal"]["ppl"].num();
+    must("flash-first-test", r.code == 200 && m.status()["ft"]["tested"].num() == 1 && m.status()["ft"]["kept"].num() == 1,
+         "a first test is saved and put in use", fmt("answer %d %s", r.code, r.body.c_str()));
+    int kept = 1;
+    bool tested = true;
+
+    for (int writes = 0; writes <= 3; writes++)
+    {
+        const std::string n = fmt("%d", writes);
+        test("start", { { "at", "2026-12-05 16:1" + n } });
+        driveAndCompare(w, m, first(8), rs, 4000);
+        test("stop");
+        w.run(3000);                                        // nothing else of the program is about to write
+        const double pulses = m.status()["ft"]["pulses"].num(), litres = 4.0 + writes;      // every test another value
+        const double ppl = pulses / litres;
+        m.dev.flashWritesLeft = writes;
+        r = test("save", { { "litres", fmt("%.2f", litres) }, { "use", "1" } });
+        m.dev.flashWritesLeft = -1;
+        // what flash took: 0 nothing; 1 the test, kept; 2 the value in use as well; 3 that value told as a test's too
+        if (writes >= 1) kept++;
+        if (writes >= 2) { inUse = ppl; tested = writes >= 3; }
+        auto holds = [&](const char* when) {
+            const Json s = m.status();
+            const Json list = m.http(HTTP_GET, "/api/flowtests").json["tests"];
+            const bool waits = s["ft"]["done"].num() == 1;
+            const bool ok = (int)list.size() == kept && fabs(s["cal"]["ppl"].num() - inUse) < 0.06 && (s["ft"]["tested"].num() == 1) == tested
+                && (writes == 0 || (list[0]["at"].str() == "2026-12-05 16:1" + n && list[0]["used"].num() == 0 && fabs(list[0]["ppl"].num() - ppl) < 0.06));
+            must("flash-refused-" + n + "-" + when, ok,
+                 "after " + n + " of the four writes: " + (writes == 0 ? "nothing is kept" : writes == 1 ? "the test is kept as not used, the value in use is the old one"
+                    : writes == 2 ? "the value is in use, not told as a test's, its test kept as not used" : "the value is in use and told as a test's, its test kept as not used")
+                    + " (" + when + ")",
+                 fmt("%zu kept (%d expected), %.1f in use (%.1f expected), tested %g (%d expected)%s", list.size(), kept, s["cal"]["ppl"].num(), inUse,
+                     s["ft"]["tested"].num(), tested ? 1 : 0, list.size() ? fmt(", newest %s used %g", list[0]["at"].str().c_str(), list[0]["used"].num()).c_str() : ""));
+            return waits;
+        };
+        const bool waits = holds("as answered");
+        must("flash-refused-" + n + "-told", r.code == 500 && contains(r.body, "refused a write") && waits == (writes == 0)
+             && contains(pageLog(m), "flash refused a write"),
+             "the page is told that flash refused a write, never \"done\"; a test with nothing kept still waits for its save",
+             fmt("answer %d %s, the test %s", r.code, r.body.c_str(), waits ? "still waits" : "no longer waits"));
+        if (writes == 0)
+        {
+            // flash takes writes again: the same test saved again, kept only
+            r = test("save", { { "litres", fmt("%.2f", litres) }, { "use", "0" } });
+            kept++;
+            must("flash-refused-0-again", r.code == 200 && m.status()["ft"]["kept"].num() == kept, "the test that still waited is saved at the next try",
+                 fmt("answer %d %s", r.code, r.body.c_str()));
+            continue;
+        }
+        m.powerOff();
+        w.run(500);
+        m.powerOn();
+        w.run(3000);
+        holds("after a restart");
+    }
     statusAlwaysJson(m);
 }
 

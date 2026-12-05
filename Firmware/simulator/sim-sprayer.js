@@ -242,14 +242,20 @@ function scan() {
  return S.ok({busy: false, list: [{s: "Farm WiFi", r: -58, c: 6, open: false}, {s: "Phone hotspot", r: -66, c: 1, open: false},
   {s: "Workshop", r: -77, c: 11, open: false}, {s: "Guest", r: -84, c: 6, open: true}]});
 }
+// apiCalibPost: the pulses per litre comes only when the page changed that field; a change is refused while a flow meter
+// test runs, and from then on the value is not a test's
 function calibPost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
- const ppl = parseFloat(b.ppl) || 0, pmax = parseFloat(b.pmax) || 0, pdiv = parseFloat(b.pdiv) || 0;
+ const ppl = b.ppl === undefined ? X.ppl : parseFloat(b.ppl) || 0, pmax = parseFloat(b.pmax) || 0, pdiv = parseFloat(b.pdiv) || 0;
  const sensors = b.sensors === undefined ? X.sensors : parseInt(b.sensors, 10);
  if (!(ppl > 1 && ppl < 100000)) return S.err(400, "pulses per litre: 1 to 100000");
  if (!(pmax > 0.5 && pmax < 100)) return S.err(400, "sensor range: 0.5 to 100 bar");
  if (!(pdiv > 0.1 && pdiv <= 1)) return S.err(400, "divider: 0.1 to 1");
  if (!(sensors >= 0 && sensors <= 3)) return S.err(400, "sensors: 0 to 3");
+ if (ppl !== X.ppl) {
+  if (X.ft && X.ft.run) return S.err(400, "a flow meter test is running: stop or cancel it before changing the pulses per litre");
+  X.ftUsed = 0;
+ }
  Object.assign(X, {sensors: sensors, ppl: ppl, pmax: pmax, pdiv: pdiv});
  event("saved: " + ["no sensors", "pressure sensor", "flow meter", "pressure sensor + flow meter"][sensors] + ", " + ppl.toFixed(1) + " pulses/L, " + pmax.toFixed(1) + " bar sensor, divider " + pdiv.toFixed(3));
  return S.ok();
@@ -343,7 +349,7 @@ function ftNow() {
 }
 function flowTest() {
  const f = X.ft, n = ftNow(), kept = X.tests || [];
- return {run: !!(f && f.run), done: !!(f && !f.run), pulses: n.pulses, s: n.s, bar: n.bar, at: f ? f.at : "", kept: kept.length, tested: !!X.ftUsed && Math.abs(X.ppl - X.ftUsed) < 0.1};
+ return {run: !!(f && f.run), done: !!(f && !f.run), pulses: n.pulses, s: n.s, bar: n.bar, at: f ? f.at : "", kept: kept.length, tested: !!X.ftUsed && X.ppl === X.ftUsed};
 }
 function flowTestPost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
@@ -373,9 +379,9 @@ function flowTestPost(b) {
   X.tests = [{at: f.at, pulses: f.pulses, s: f.s, l: S.r2(litres, 2), ppl: S.r2(ppl, 1), bar: f.bar, before: X.ppl, used: use}].concat(X.tests || []).slice(0, TESTS_KEPT);
   event("flow meter test: " + f.pulses + " pulses / " + litres.toFixed(2) + " L = " + ppl.toFixed(1) + " pulses/L, " + (use ? "now in use" : "not used")
    + " (was " + X.ppl.toFixed(1) + ")");
-  if (use) { X.ppl = S.r2(ppl, 1); X.ftUsed = ppl; }
+  if (use) X.ppl = X.ftUsed = S.r2(ppl, 1);
   X.ft = null;
-  return S.ok({ok: true, ppl: S.r2(ppl, 1), used: use});
+  return S.ok({ok: true, ppl: S.r2(ppl, 1), used: use, ft: flowTest()});
  } else return S.err(400, "do: start, stop, cancel or save");
  return S.ok({ok: true, ft: flowTest()});
 }

@@ -428,10 +428,12 @@ static void apiScan()
 }
 // ==== end shared "network-settings-post"
 
+// The Sensors card. The pulses per litre comes only when the page changed that field: a page left open with an older
+// value must not put it back over the one a flow meter test saved meanwhile; without it the value in use stays.
 static void apiCalibPost()
 {
     if (!passwordOk()) return;
-    const float ppl = server.arg("ppl").toFloat();
+    const float ppl = server.hasArg("ppl") ? server.arg("ppl").toFloat() : cfg.pulsesPerLitre;
     const float pmax = server.arg("pmax").toFloat();
     const float pdiv = server.arg("pdiv").toFloat();
     long sensors = cfg.sensors;                             // an older page sends none
@@ -439,6 +441,11 @@ static void apiCalibPost()
     if (!(ppl > 1 && ppl < 100000)) { sendError(400, "pulses per litre: 1 to 100000"); return; }
     if (!(pmax > 0.5f && pmax < 100)) { sendError(400, "sensor range: 0.5 to 100 bar"); return; }
     if (!(pdiv > 0.1f && pdiv <= 1)) { sendError(400, "divider: 0.1 to 1"); return; }
+    if (ppl != cfg.pulsesPerLitre)
+    {
+        if (flowTestRunning()) { sendError(400, "a flow meter test is running: stop or cancel it before changing the pulses per litre"); return; }
+        flowTestValueTyped();                               // from here on the value is not a flow meter test's
+    }
     flowCalibSet(ppl);                                      // the pulses so far with the value they came under
     const bool pressureChanged = pmax != cfg.pressureMaxBar || pdiv != cfg.pressureDivider || ((sensors ^ cfg.sensors) & SENSOR_PRESSURE);
     cfg.sensors = sensors;

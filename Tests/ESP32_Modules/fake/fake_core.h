@@ -533,6 +533,7 @@ struct Device
     // flash
     std::map<std::string, std::map<std::string, PrefValue>> prefs;
     uint32_t flashWrites = 0;               // putX calls that changed something (flash wear)
+    int      flashWritesLeft = -1;          // putX calls flash still takes; at 0 every one is refused (gives 0, keeps nothing). -1: no limit
     std::vector<uint8_t> rtc;               // RTC memory the program keeps through a reset (RTC_NOINIT_ATTR lastRun); empty = rubbish
     char coreTask[2][16] = { "", "loopTask" };  // the task each core runs (the task watchdog's hook reads them); "" = none
     esp_freertos_idle_cb_t idleHook = nullptr;  // the program's idle hook on core 0 (cleared before the program goes)
