@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | **0.10.28-36**: password refusals, *power dip or crash*, L/ha steady, flow noise left out, highest pressure, alarm numbers ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter), review fixes ([Notes](#notes)). |
+| 5 Dec 2026 | **0.10.28-29**: password refusals, *power dip or crash*. **0.10.30-34**: L/ha steady, alarm numbers ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.35-36**: review fixes: password box, hidden warning, crash record, highest pressure ([Notes](#notes)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
 | 27 Nov 2026 | A wiring drawing with a 1N4007 diode across each valve, valves on NO (*Invert relay* off) so a module with no power closes them, the diodes in the parts list, a numbered photo of a built box ([Wiring](#wiring), [The box](#the-box)). |
@@ -219,7 +219,7 @@ How to read it:
 
 - **pc** and **bt** are addresses in the program. The `.elf` file of that version's compile turns them into the file and the line (`xtensa-esp32-elf-addr2line -pfiaC -e Sprayer_ESP32.ino.elf 0x400d1234`): send the report, Claude keeps the `.elf` of each version.
 - **same** `false`: an older program wrote it, before an update.
-- **damaged**: the chip stopped while writing it, as when the supply goes right after a crash.
+- **damaged**: the chip stopped while writing it, as when the supply goes right after a crash. It is new once, and known again by its bytes (0.10.35; by its size alone before, so a second damaged record of the same size read as the one before and the start said *power dip or crash*).
 - *watchdog (other)* writes no record of its own. It is the chip's own watchdog, which ESP-IDF arms only while the chip restarts or starts, so that restart did not finish. A new record at that start says a crash came first; none points at the supply.
 
 ### Sections with no relay
@@ -246,6 +246,7 @@ Now every module says "I am here" once a second to the other modules (PGN 180, o
 
 - the Module tab lists it under *Other modules*: its name, what it is and its IP;
 - the same IP: the Spraying tab says so in red, the log has a line, and the program's screen shows *Sprayer: same IP .123, change one: Seeder-91D0*: when it starts, when it ends, when the program comes back, and every 60 s while it lasts. The end is said once the screen was shown the warning, also when it came while the program was away (a tablet asleep). The screen's message is cut at 60 characters, so what to do comes first and the names last: the Module tab lists every module whole.
+- the screen shows one message at a time, each in place of the one before. When another of the module's messages (a [section with no relay](#sections-with-no-relay), an alarm, the note at the start) takes the screen from the warning before its 10 s are up, the warning is sent again once that message has had its seconds (0.10.35; it waited for its next repeat, up to a minute). Under an alarm that lasts, which is itself sent again every 10 s, the warning keeps its 60 s and does not take the screen from the alarm.
 
 **Every module on the tractor needs this firmware** (0.10.24 or later on the sprayer, and the other modules' firmware of the same day). A module with an older one sends no "I am here": it is not listed, and nothing is said about it, even at the same IP. If the module cannot open its UDP port 8890 when it starts, its log says so and it tries again every second.
 
@@ -327,7 +328,8 @@ The own network's password is typed once:
 - That lasts while the browser tab stays open, also after a reload or a web card closed and opened again.
 - It is forgotten when the module refuses it. A new one saved in *Network settings* takes its place.
 - A refusal forgets it only when it is the password that request carried: a refusal of an older one (an answer that came after another password was typed) leaves the newer one.
-- A password box open when the password kept changes (the other card, a refusal) shows the new one, unless something was typed in the box.
+- A password box open when the password kept changes (the other card, a refusal) shows the new one, unless something was typed in the box. One that changed while the box was checking its own is taken when that check ends with no answer, and a box a refusal emptied takes the one the other card keeps after it (0.10.35).
+- A box answered with the password the page put in it leaves the one kept as it is; only one typed in the box takes its place (0.10.35: a newer one kept by the other card while the box checked its own was put back to the old one).
 - A Save with a new own-network password whose answer is lost (none in 10 s) forgets it: the module may have the new one or the old one, so the next box asks.
 - The page open in two web cards of the same tab shares it: each box offers the one typed last in either.
 
@@ -660,6 +662,11 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - The flow meter ticked again while spraying: the L/ha starts from that moment (it showed 24 L/ha for a real 240 for two seconds).
   - New pulses per litre saved: the L/ha's litres up to that moment are worked out with the old value too. A moment that began or ended below 1 km/h counts as stopped.
   - Tested in `Tests/ESP32_Modules`: more cases in *sprayer-pressure-peak* and *sprayer-rate-steady*, scenario *sprayer-pressure-result-told*.
+- **0.10.35**: from Sourcery's reviews of 0.10.28 and 0.10.29, and of the warning about another module.
+  - The page ([The page's questions and the password](#the-pages-questions-and-the-password)). A password box answered with the password the page put in it no longer puts it back as the one kept: a newer one saved in the other card while the box checked its own was lost. A box whose check ended with no answer, or whose password was refused, takes the one the other card kept meanwhile; one typed in the box stays.
+  - The program's screen ([Other modules on the network](#other-modules-on-the-network)). The *same IP* warning that another message of the module took the screen from before its 10 s were up goes again once that message has had its seconds, where it waited for its next repeat.
+  - A damaged crash record is known by its bytes, not by its size alone ([Why the module started](#why-the-module-started)): a second one of the same size is new, and that start says *crash (restart stuck)*. A damaged one kept by an older program is not told as new after the update.
+  - Tested in `Tests/ESP32_Modules` (*sprayer-power-dip*: a second damaged record, and one kept by the program before; the screen's lines in *two-seeders-sections-after-ip* and *two-seeders-no-relay-after-ip*), the password box in a browser. Not yet run on the sprayer.
 - **0.10.34**: from Sourcery's review of 0.10.30 ([Rate and alarms](#rate-and-alarms)).
   - The litres are those of the same moments as the area. Litres that came while the tractor was nearly stopped, or while the module was busy, went on the area of the other moments (282 L/ha shown for a real 240).
   - The time the module was busy has the width the relays had then, not the one set when it is back; and the flow is right after any wait, also one over 5 s.

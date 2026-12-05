@@ -62,6 +62,7 @@
 #include <Update.h>
 #include "esp_system.h"
 #include "esp_core_dump.h"        // the crash record the chip keeps in flash (crashRead)
+#include "esp_partition.h"        // and its bytes, when it is damaged
 #include "esp_app_desc.h"         // this program's fingerprint, to tell its crash record from an earlier program's
 #include "esp_freertos_hooks.h"   // core 0's idle time (core0Idle)
 #include "esp_rom_sys.h"           // the chip's own reset code (startRead): which watchdog, at which moment
@@ -578,7 +579,9 @@ static bool core0Idle()
 // The crash record the chip keeps in flash (ESP-IDF core dump; the Arduino core writes it on a crash, the task watchdog
 // too, and checks it at the start): read once at the start, for the events, the Firmware tab and the report. A record
 // whose check fails was not written to the end: the chip stopped while writing it. Whether it is new is kept in flash
-// as a small sum of it (namespace "crash"), so the events say a record once, the start after the crash.
+// as a small sum of it (namespace "crash"), so the events say a record once, the start after the crash. A damaged
+// record's sum is of its size and of every byte the area holds of it: by its size alone, a second damaged record as
+// long as the one before was not new, and that crash was told as "power dip or crash" (Sourcery on #221).
 static uint32_t crashSum(const void* p, size_t n, uint32_t h)
 {
     for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t*)p)[i]) * 16777619u;
@@ -588,13 +591,22 @@ static uint32_t crashSum(const void* p, size_t n, uint32_t h)
 static void crashRead()
 {
     const esp_err_t check = esp_core_dump_image_check();
-    uint32_t sum = 2166136261u;
+    uint32_t sum = 2166136261u, bySize = 0;
     if (check == ESP_ERR_INVALID_CRC)
     {
         size_t addr = 0, size = 0;
         esp_core_dump_image_get(&addr, &size);
         crash.state = CRASH_DAMAGED;
-        sum = crashSum(&size, sizeof(size), sum ^ 0xDA);
+        sum = bySize = crashSum(&size, sizeof(size), sum ^ 0xDA);       // bySize: all its sum was before 0.10.35
+        const esp_partition_t* area = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, NULL);
+        static uint8_t piece[256];          // not on the stack
+        if (area && size > area->size) size = area->size;
+        for (size_t at = 0; area && at < size; at += sizeof(piece))
+        {
+            const size_t n = size - at < sizeof(piece) ? size - at : sizeof(piece);
+            if (esp_partition_read(area, at, piece, n) != ESP_OK) break;
+            sum = crashSum(piece, n, sum);
+        }
     }
     else if (check == ESP_OK)
     {
@@ -631,8 +643,9 @@ static void crashRead()
     prefs.begin("crash", true);
     const uint32_t seen = prefs.getUInt("seen", 0);
     prefs.end();
-    crash.isNew = seen != sum;
-    if (!crash.isNew) return;
+    if (seen == sum) return;
+    // a damaged record kept by its size alone (a program before 0.10.35) is the one seen then: not new, its sum kept anew
+    crash.isNew = !(crash.state == CRASH_DAMAGED && seen == bySize);
     prefs.begin("crash", false);
     prefs.putUInt("seen", sum);
     prefs.end();
@@ -693,7 +706,7 @@ static void lastRunTick()
 // record, the whole chip at once (core 0 idle +2 ms), with a burst of flow pulses on the wire and back on the network
 // within a few seconds: a power dip, not the web page its loop was resting in.
 // A crash record that is not new does not rule a crash out: a crash just like the one before (the same task, place and
-// calls, a damaged record of the same size) writes the same record, so with one kept the start says both, in the 34
+// calls, a damaged record the same to the byte) writes the same record, so with one kept the start says both, in the 34
 // characters the screen has after "Sprayer module restarted: " (Sourcery on #217). A new record, a damaged one too, is
 // a crash: only the crash handler writes one. Code 16 keeps "watchdog (other)".
 static void startWatchdogWhy()

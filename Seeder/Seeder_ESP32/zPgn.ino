@@ -45,6 +45,10 @@ static IPAddress broadcastIp()
 
 // ==== shared "no-relay": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
 // PGN 221: { 0x80, 0x81, 0x7B, 221, n + 2, seconds to show, colour (0 = warning), text of n bytes (60 at most), CRC }
+// The program's screen shows one message at a time, each in place of the one before. When the last one went, for how
+// long it shows and how many went so far: a warning that must be seen knows by them that another message took the
+// screen from it (peersTick()).
+static uint32_t screenMs = 0, screenForMs = 0, screenSeq = 0;
 static void sendHardwareMessage(const char* text, uint8_t seconds, bool warning)
 {
     uint8_t msg[8 + 60] = { 0x80, 0x81, 0x7B, HARDWARE_MESSAGE_PGN };
@@ -55,6 +59,9 @@ static void sendHardwareMessage(const char* text, uint8_t seconds, bool warning)
     msg[6] = warning ? 0 : 1;
     memcpy(msg + 7, text, n);
     sendPgn(msg, 8 + n, broadcastIp());
+    screenMs = millis();
+    screenForMs = seconds * 1000UL;
+    screenSeq++;
 }
 
 // Sections as a short list, section 1 = bit 0: "7-8", "2, 9-12"

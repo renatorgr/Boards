@@ -1156,6 +1156,52 @@ SCENARIO(User::Careful, "sprayer-power-dip", "sprays; closes the sections; a bur
     must("start-asked-stuck-older", s["start"].str() == "restart asked (then stuck)",
          "a restart asked for by the program before an update (the record's older layout) is not a power dip", s["start"].str());
 
+    // the chip stopped while writing its crash record (damaged), and at the next crash again, the second record as long
+    // as the first: its bytes are others, so it is a new crash, not "power dip or crash" (Sourcery on Boards #221)
+    driveAndCompare(w, m, first(8), rs, 2000);
+    m.dev.crash.state = 2;
+    m.dev.crash.bytes.assign(900, 0x11);
+    m.resetBy(ESP_RST_WDT, RESET_REASON_CORE_RTC_WDT);
+    w.run(3000);
+    s = m.status();
+    must("start-damaged-crash", s["start"].str() == "crash (restart stuck)" && s["crash"]["new"].num() == 1 && s["crash"]["damaged"].num() == 1,
+         "a new damaged crash record is a crash too", fmt("start '%s', new %g", s["start"].str().c_str(), s["crash"]["new"].num()));
+    driveAndCompare(w, m, first(8), rs, 2000);
+    m.dev.crash.bytes.assign(900, 0x22);
+    m.resetBy(ESP_RST_WDT, RESET_REASON_CORE_RTC_WDT);
+    w.run(3000);
+    s = m.status();
+    must("start-damaged-crash-again", s["start"].str() == "crash (restart stuck)" && s["crash"]["new"].num() == 1,
+         "a second damaged record as long as the first, with other bytes, is a new crash",
+         fmt("start '%s', new %g", s["start"].str().c_str(), s["crash"]["new"].num()));
+    driveAndCompare(w, m, first(8), rs, 2000);
+    m.resetBy(ESP_RST_WDT, RESET_REASON_CORE_RTC_WDT);
+    w.run(3000);
+    s = m.status();
+    must("start-damaged-kept", s["start"].str() == "power dip or crash (restart stuck)" && s["crash"]["new"].num() == 0,
+         "the same damaged record kept is not new: it can't tell", fmt("start '%s', new %g", s["start"].str().c_str(), s["crash"]["new"].num()));
+    // a damaged record that a program before 0.10.35 kept by its size alone is the one seen then, not a new crash
+    {
+        uint32_t sum = 2166136261u ^ 0xDA;
+        const uint32_t size = (uint32_t)m.dev.crash.size;
+        for (int i = 0; i < 4; i++) sum = (sum ^ ((size >> (8 * i)) & 0xFF)) * 16777619u;
+        std::vector<uint8_t> kept(4);
+        memcpy(kept.data(), &sum, 4);
+        m.dev.prefs["crash"]["seen"] = fake::PrefValue { 'u', kept };
+    }
+    driveAndCompare(w, m, first(8), rs, 2000);
+    m.resetBy(ESP_RST_WDT, RESET_REASON_CORE_RTC_WDT);
+    w.run(3000);
+    s = m.status();
+    must("start-damaged-kept-by-size", s["start"].str() == "power dip or crash (restart stuck)" && s["crash"]["new"].num() == 0
+         && !contains(pageLog(m), "crash record, new"),
+         "a damaged record the program before kept by its size alone is not told as new after the update",
+         fmt("start '%s', new %g", s["start"].str().c_str(), s["crash"]["new"].num()) + "\n" + pageLog(m));
+    driveAndCompare(w, m, first(8), rs, 2000);
+    m.resetBy(ESP_RST_WDT, RESET_REASON_CORE_RTC_WDT);
+    w.run(3000);
+    must("start-damaged-kept-anew", m.status()["crash"]["new"].num() == 0, "and its sum is kept anew: not new at the start after either", "");
+
     // the crash handler stuck 10 s (code 16): the RTC watchdog's other moment stays "watchdog (other)"
     m.resetBy(ESP_RST_WDT, RESET_REASON_SYS_RTC_WDT);
     w.run(3000);

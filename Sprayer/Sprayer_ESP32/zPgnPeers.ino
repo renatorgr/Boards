@@ -19,7 +19,8 @@
 // log (on a change) and on the program's screen (PGN 221: on a change, when the program comes back, then every
 // PEER_REPEAT_S; the end of a warning the screen was shown, when the program is there to hear it, also after it was
 // away; what to do comes before the names, as the screen's message is cut at 60 characters; the screen shows one
-// message at a time, so a warning still in force goes again once the other message sent with it has been seen):
+// message at a time, so a warning still in force that another message took the screen from goes again once that
+// message has been seen):
 //   - another module has its IP: the page, and AgOpenWeb's web card, reach only one of the two at that address;
 //   - (seed drill) another seed drill module's relays follow some of its sections too: those rows on both modules
 //     sow together, and some other sections are left with no relay (noRelaySections() counts the others' sections).
@@ -33,6 +34,8 @@
 #define PEER_EVERY_MS    1000
 #define PEER_GONE_MS     5000
 #define PEER_REPEAT_S    60
+#define PEER_WARNING_S   10     // a warning shows this long on the program's screen
+#define PEER_NOTE_S      3      // and the note that one is over
 #define PEER_MAX         6      // other modules kept at most
 #define PEER_NAME_MAX    32
 #define KIND_SPRAYER     1
@@ -55,6 +58,32 @@ static bool    peerListening = false;   // PEER_PORT is open: the others' "I am 
 String   peerSameIp;                    // the names of the other modules with this module's IP ("": none), for the page
 uint64_t peerTwice = 0;                 // sections another seed drill module's relays follow too (seed drill)
 String   peerTwiceWith;                 // the names of those modules
+
+// One warning about the other modules, on the program's screen
+struct PeerWarning
+{
+    uint32_t toldMs = 0;                // when it was last sent
+    uint32_t seq = 0;                   // the screen's count of messages just after that
+    bool     shown = false;             // the screen was shown the warning, and not its end
+    bool     again = false;             // to send once the message on the screen has been seen
+};
+
+// Another message took the screen from a warning before its seconds were up: it goes again once that one has been seen
+static void peerCutShort(PeerWarning& w)
+{
+    if (!w.shown || screenSeq == w.seq) return;
+    if (screenMs - w.toldMs < PEER_WARNING_S * 1000UL) w.again = true;
+    w.seq = screenSeq;
+}
+
+static void peerTell(PeerWarning& w, const char* text, uint32_t now)
+{
+    sendHardwareMessage(text, PEER_WARNING_S, true);
+    w.toldMs = now;
+    w.seq = screenSeq;
+    w.shown = true;
+    w.again = false;
+}
 
 static const char* kindName(uint8_t kind) { return kind == KIND_SPRAYER ? "sprayer" : kind == KIND_SEED_DRILL ? "seed drill" : "machine"; }
 
@@ -170,8 +199,8 @@ void peersPoll()
 // Once a second: "I am here" to the others, the silent ones forgotten, and what the others show
 void peersTick()
 {
-    static uint32_t ipToldMs = 0, twiceToldMs = 0;
-    static bool wasLink = false, ipShown = false, twiceShown = false;   // the screen was shown the warning, and not its end
+    static PeerWarning ipW, twiceW;
+    static bool wasLink = false;
     const uint32_t now = millis();
     if (!peerListening && (peerListening = peerUdp.begin(PEER_PORT) == 1)) logEvent("UDP port %u open: other modules heard", PEER_PORT);
     peerSend();
@@ -215,44 +244,49 @@ void peersTick()
         else logEvent("no section on two modules now");
     }
     if (!linkOk) return;
-    // The screen shows one message at a time, each in place of the one before (PGN 221): a warning still in force is
-    // sent again once the other message sent with it has been seen (its seconds), not at its next repeat (Sourcery on
-    // Boards #216: "IP .123 is its own again" hid "sections 1-8 also on ..." for up to a minute).
+    // The screen shows one message at a time, each in place of the one before (PGN 221). A warning still in force that
+    // another message took the screen from before its seconds were up (the other warning here, the note that one is
+    // over, a section with no relay, an alarm) is sent again once that message has been seen, not at its next repeat a
+    // minute later; of two due in the same second the second waits for the first (Sourcery on Boards #216 and #220).
+    // Under a message that is sent again before its own seconds are up (an alarm that lasts) the screen is never
+    // free: the warning then keeps its repeat, and does not take the screen from the alarm.
     const uint32_t repeatMs = PEER_REPEAT_S * 1000UL;
-    uint32_t sentMs = 0;                                                 // on the screen for that long from now, if sent
-    if (same.length() && (ipChanged || back || now - ipToldMs >= repeatMs))
+    peerCutShort(ipW);
+    peerCutShort(twiceW);
+    const bool seen = now - screenMs >= screenForMs;                     // the last message has had its seconds
+    bool sent = false;                                                   // a message went in this second
+    if (same.length() && (ipChanged || back || now - ipW.toldMs >= repeatMs || (ipW.again && seen)))
     {
         snprintf(text, sizeof(text), "%s: same IP .%u, change one: %s", SCREEN_NAME, (unsigned)ip[3], same.c_str());
-        sendHardwareMessage(text, 10, true);
-        ipToldMs = now;
-        ipShown = true;
-        sentMs = 10000;
+        peerTell(ipW, text, now);
+        sent = true;
     }
-    else if (!same.length() && ipShown)
+    else if (!same.length() && ipW.shown)
     {
         snprintf(text, sizeof(text), "%s: IP .%u is its own again", SCREEN_NAME, (unsigned)ip[3]);
-        sendHardwareMessage(text, 3, false);
-        ipShown = false;
-        sentMs = 3000;
+        sendHardwareMessage(text, PEER_NOTE_S, false);
+        ipW.shown = false;
+        sent = true;
     }
-    if (twice && (sentMs || twiceChanged || back || now - twiceToldMs >= repeatMs))
+    if (!same.length()) ipW.again = false;
+    const bool twiceDue = twice && (twiceChanged || back || now - twiceW.toldMs >= repeatMs);
+    if (twiceDue && sent)
     {
-        if (sentMs) twiceToldMs = now - repeatMs + sentMs;               // after the IP message: due once it has been seen
-        else
-        {
-            snprintf(text, sizeof(text), "%s: see Settings, %s %s also on %s", SCREEN_NAME, one ? "section" : "sections", list, with.c_str());
-            sendHardwareMessage(text, 10, true);
-            twiceToldMs = now;
-            twiceShown = true;
-        }
+        twiceW.again = true;                                             // after the IP message: once it has been seen
+        twiceW.toldMs = now;                                             // and its repeat counts from here
     }
-    else if (!twice && twiceShown)
+    else if (twiceDue || (twice && twiceW.again && seen && !sent))
+    {
+        snprintf(text, sizeof(text), "%s: see Settings, %s %s also on %s", SCREEN_NAME, one ? "section" : "sections", list, with.c_str());
+        peerTell(twiceW, text, now);
+    }
+    else if (!twice && twiceW.shown)
     {
         snprintf(text, sizeof(text), "%s: no section on two modules now", SCREEN_NAME);
-        sendHardwareMessage(text, 3, false);
-        twiceShown = false;
-        if (same.length()) ipToldMs = now - repeatMs + 3000UL;           // the IP warning goes again once this has been seen
+        sendHardwareMessage(text, PEER_NOTE_S, false);
+        twiceW.shown = false;
     }
+    if (!twice) twiceW.again = false;
 }
 
 // For /api/status: "peers":{"list":[{"name","kind","ip","secs","ago"}...],"sameIp":"names","twice":"hex","twiceWith":"names"}

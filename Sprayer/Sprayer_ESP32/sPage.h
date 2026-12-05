@@ -334,7 +334,9 @@ async function askOk(){const i=$('askIn'),y=$('askYes'),e=$('askErr'),f=$('askFo
   if(n!==askN)return;   // closed meanwhile (Cancel, Escape), or another question
   i.readOnly=false;f.disabled=false;y.disabled=false;
   if(!r){askEnd(true);return}
-  if(r.forget){r.forget();i.value=''}
+  // refused: the field is emptied first, so it can take a password another card kept meanwhile; any other answer (no
+  // answer from the module): the field picks up one kept while it was being checked
+  if(r.forget){i.value='';pwAskEmptied();r.forget()}else pwLoad();
   e.className='bad';e.textContent=r.text;(i.hidden||i.value?y:i).focus();e.scrollIntoView({block:'nearest'})}
 $('askYes').onclick=askOk;$('askNo').onclick=()=>askEnd(false);
 $('ask').onclick=e=>{if(e.target===$('ask'))askEnd(false)};
@@ -377,17 +379,22 @@ function pwSet(p){pwKeep=p||'';if($('pwW').value!==pwKeep)$('pwW').value=pwKeep;
 // with an older password does not take away a newer one
 function pwForget(k){if(pwLoad()===k)pwSet('')}
 // a password box open (pwAsk) shows the one kept now: changed or forgotten meanwhile (the other card, a refusal), the field
-// follows it while it still holds what it was filled with; one typed in the box, or being checked, is left as it is
-let pwAskAt=-1,pwAskWas='';
+// follows it while it still holds what the page put there (pwAskMine: the one kept then, or nothing once a refusal emptied
+// it); one typed in the box, or being checked, is left as it is. pwAskWas is the kept one the box last went by: an emptied
+// field takes only another one, not the one it was opened with again
+let pwAskAt=-1,pwAskWas='',pwAskMine='';
 function pwAskNow(){const i=$('askIn');
-  if(pwAskAt===askN&&!$('ask').hidden&&!i.readOnly&&i.value===pwAskWas&&i.value!==pwKeep){i.value=pwKeep;pwAskWas=pwKeep}}
+  if(pwAskAt===askN&&!$('ask').hidden&&!i.readOnly&&i.value===pwAskMine&&pwKeep!==pwAskWas){i.value=pwKeep;pwAskMine=pwAskWas=pwKeep}}
+function pwAskEmptied(){if(pwAskAt===askN)pwAskMine=''}
 pwLoad();$('pwW').addEventListener('input',()=>pwSet($('pwW').value));
 addEventListener('storage',e=>{if(e.key===PW_KEY||e.key===null)pwLoad()});
-// the box with the password field, filled with the one kept: answers the password, or null for Cancel
+// the box with the password field, filled with the one kept: answers the password, or null for Cancel. One typed in the
+// box is the one kept from now on; answered with what the page put there, the one kept stays as it is (the other card may
+// have kept a newer one while this one was being checked, and the field does not follow then)
 async function pwAsk(o){pwLoad();
-  const a=askShow(Object.assign({input:true,pw:pwKeep,pwLabel:'Password of the own Wi-Fi network'},o));pwAskAt=askN;pwAskWas=pwKeep;
+  const a=askShow(Object.assign({input:true,pw:pwKeep,pwLabel:'Password of the own Wi-Fi network'},o));pwAskAt=askN;pwAskMine=pwAskWas=pwKeep;
   if(!await a)return null;
-  pwSet($('askIn').value);return pwKeep}
+  const p=$('askIn').value;if(p!==pwAskMine)pwSet(p);return p}
 const pw=()=>pwAsk({text:'Password of the own Wi-Fi network',pwLabel:''});   // a Promise: await it
 function cells(id,n,from){let h='';for(let i=0;i<n;i++)h+='<span id="'+id+(from+i)+'">'+(from+i+1)+'</span>';return h}
 let nSecs=0,nRelays=0;
