@@ -14,6 +14,7 @@
 // its divider the pin floats and would show made-up pressure or pulses.
 
 static volatile uint32_t flowPulses = 0;
+static volatile uint32_t flowPulsesEver = 0;    // every pulse counted since the start, never set back (flowPulsesSoFar)
 static volatile uint32_t appliedPulses = 0;     // of those, the ones that came while the flow counts as applied
 static volatile bool     flowApplied = false;   // a section open, or closed less than FLOW_AFTER_CLOSE_S ago (noteSectionsOpen)
 static volatile uint32_t flowEdgeUs = 0;        // the last edge on the flow wire, counted or not
@@ -34,16 +35,22 @@ static void IRAM_ATTR flowIsr()
     flowEdgeUs = us;
     if (tooSoon) { flowNoise = flowNoise + 1; return; }
     flowPulses = flowPulses + 1;
+    flowPulsesEver = flowPulsesEver + 1;
     if (flowApplied) appliedPulses = appliedPulses + 1;
 }
 
 // The gap that tells noise from water: half the time between two pulses of this meter (cfg.pulsesPerLitre) at
-// FLOW_MAX_LPM, and FLOW_MIN_GAP_US at most. So a meter with many pulses per litre never has real pulses left out.
+// FLOW_MAX_LPM, and FLOW_MIN_GAP_US at most. So a meter with many pulses per litre never has real pulses left out
+// below FLOW_MAX_LPM, whatever its pulses per litre (2 us for the 100 000 the page takes at most).
 static uint32_t flowGap()
 {
     const float us = 60.0e6f / (cfg.pulsesPerLitre * FLOW_MAX_LPM) / 2;
-    return us >= FLOW_MIN_GAP_US ? FLOW_MIN_GAP_US : us < 10 ? 10 : (uint32_t)us;
+    return us >= FLOW_MIN_GAP_US ? FLOW_MIN_GAP_US : (uint32_t)us;
 }
+
+// The pulses counted since the start (the noise left out), read at any moment: zRate.ino takes the litres of each
+// 50 ms from it
+uint32_t flowPulsesSoFar() { return flowPulsesEver; }
 
 void sensorsInit()
 {
@@ -186,9 +193,13 @@ static void noiseTick(uint32_t noise)
 // back through it to the tank (the pump slowing with the hoses at 6-7 bar), with a tap open or a leak: on 22 Nov 2026
 // that added litres at the end of a job with nothing sprayed. The alarm "flow with the sections off" tells about it.
 // The pulses count everything the meter gives (the flow meter's own count), not the noise flowIsr leaves out.
-// The flow is the litres over the time since the last call, as measured: the loop can come late (a page being sent),
-// and a second taken as 1000 ms when it was 1300 read 30 % too much flow, and as much L/ha, for that second.
+// The flow is the litres over the time since the last call, as measured, however long: the loop can come late (a page
+// being sent), and a second taken as 1000 ms when it was 1300 read 30 % too much flow for that second. Only the first
+// call after a start has no time before it, and is taken as a second. A call that comes less than FLOW_MIN_MS after
+// the one before (flowCalibSet) keeps the flow as it was: two or three pulses in a few ms say nothing.
+#define FLOW_MIN_MS 200
 static uint32_t flowAtMs = 0;           // the last call
+static bool     flowTimed = false;      // there was one
 
 void updateFlow()
 {
@@ -199,16 +210,33 @@ void updateFlow()
     flowNoise = 0;
     interrupts();
     if (!(cfg.sensors & SENSOR_FLOW)) n = applied = noise = 0;
-    flowGapUs = flowGap();                                  // the pulses per litre may have been changed on the page
+    flowGapUs = flowGap();                                  // the sensors may have been changed on the page
 
-    const uint32_t now = millis(), ms = now - flowAtMs;
-    flowAtMs = now;
+    const uint32_t now = millis(), ms = flowTimed ? now - flowAtMs : 1000;
+    static float    held = 0;                               // the litres of a call that came too soon go in the next flow
+    static uint32_t heldMs = 0;
     lastRun.pulsesLastS = n;                                // kept through a reset (what it was doing)
-    flowLitresLast = n / cfg.pulsesPerLitre;                // litres since the last call (zRate.ino: the L/ha)
-    flowLpm = flowLitresLast * 60000.0f / (ms >= 500 && ms <= 5000 ? ms : 1000);   // the first call: taken as 1 s
     totalLitres += applied / cfg.pulsesPerLitre;
     totalPulses += n;
     noiseTick(noise);
+    flowAtMs = now;
+    flowTimed = true;
+    held += n / cfg.pulsesPerLitre;
+    heldMs += ms;
+    if (heldMs < FLOW_MIN_MS) return;
+    flowLpm = held * 60000.0f / heldMs;
+    held = 0;
+    heldMs = 0;
+}
+
+// A new pulses per litre from the page (the Sensors card). The pulses that came so far are counted with the value they
+// came under, and the gap that tells noise from water follows the new value at once: flowIsr took the old gap until the
+// next second, and that second's litres were worked out with the new value.
+void flowCalibSet(float pulsesPerLitre)
+{
+    updateFlow();
+    cfg.pulsesPerLitre = pulsesPerLitre;
+    flowGapUs = flowGap();
 }
 
 // The litres applied (and the flow pulses) are kept in flash, in their own namespace so the settings are not written

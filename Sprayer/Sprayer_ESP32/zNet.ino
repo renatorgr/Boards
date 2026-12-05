@@ -421,8 +421,8 @@ static void apiCalibPost()
     if (!(ppl > 1 && ppl < 100000)) { sendError(400, "pulses per litre: 1 to 100000"); return; }
     if (!(pmax > 0.5f && pmax < 100)) { sendError(400, "sensor range: 0.5 to 100 bar"); return; }
     if (!(pdiv > 0.1f && pdiv <= 1)) { sendError(400, "divider: 0.1 to 1"); return; }
+    flowCalibSet(ppl);                                      // the pulses so far with the value they came under
     cfg.sensors = sensors;
-    cfg.pulsesPerLitre = ppl;
     cfg.pressureMaxBar = pmax;
     cfg.pressureDivider = pdiv;
     settingsSave();
