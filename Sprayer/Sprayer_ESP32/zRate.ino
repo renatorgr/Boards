@@ -73,6 +73,19 @@ static float openWidth(uint16_t* nozzles)
     return width;
 }
 
+// The cut-off's timer switched every relay off with the loop held (zOutputs.ino cutOffRun, from the chip's timer
+// task): when, and the flow meter's pulses up to then, for rateArea(). The first one counts until rateArea() has
+// taken it: with a second one before that, the time between the two is left out, its area and its litres alike.
+static volatile bool     cutSeen = false;
+static volatile uint32_t cutMs = 0, cutPulses = 0;
+void rateCutOff(uint32_t ms)
+{
+    if (cutSeen) return;
+    cutMs = ms;
+    cutPulses = flowPulsesSoFar();
+    cutSeen = true;
+}
+
 // Every 50 ms, right after the relays are set: the area the open sections covered since the last call, and the litres
 // that came through the meter in the same time (the pulses counted so far, zSensors.ino). The time since the last call
 // had the sections as they were set then, and the speed between the one the program sent then and the one it sends
@@ -86,7 +99,17 @@ void rateArea()
     static uint32_t lastMs = 0, lastPulses = 0;
     static bool started = false;
     static float kmhWas = 0, widthWas = 0;
-    const uint32_t now = millis(), ms = now - lastMs, pulses = flowPulsesSoFar(), came = pulses - lastPulses;
+    const uint32_t now = millis(), pulses = flowPulsesSoFar();
+    uint32_t ms = now - lastMs, came = pulses - lastPulses;
+    if (cutSeen)
+    {
+        // The cut-off's timer closed the sections since the last call (rateCutOff): they were open until then, so the
+        // time and the litres of this call are those up to there. What came after it, with the sections closed (and
+        // open again, if the loop opened them before this call), counts neither area nor litres.
+        const uint32_t openMs = cutMs - lastMs, openPulses = cutPulses - lastPulses;
+        if (openMs <= ms && openPulses <= came) { ms = openMs; came = openPulses; }
+        cutSeen = false;
+    }
     lastMs = now;
     lastPulses = pulses;
     const float kmhNow = linkOk ? gpsKmh : 0, widthNow = openWidth(nullptr);

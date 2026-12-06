@@ -7,7 +7,7 @@ Each section is one linear actuator, switched by a 12 V DPDT relay. Two boards:
 - the **[Relay24_ESP32](../../Relay24_ESP32)** board of this repository (the default): an ESP32 DevKitC on a board with 24 DPDT relays and a network socket, the actuators wired straight to it
 - a **KinCony KC868-A32** (ESP32, 32 relays, network socket), each relay switching an external DPDT relay
 
-Version 0.2.26, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
+Version 0.2.27, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 6 Dec 2026 | **0.2.26**: fixes from Sourcery's reviews of older pull requests: outputs at power on and before a restart, subnets and network names, long [no relay](#sections-with-no-relay) lists, a relay chip silent from the start ([Notes](#notes)). |
+| 6 Dec 2026 | **0.2.26**: fixes from Sourcery's reviews of older pull requests: outputs at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.2.27**: the rows close after 2 s also with the module busy ([Safety](#safety)). |
 | 5 Dec 2026 | **0.2.23**-**0.2.25**: a warning about another module that any other message hid comes back seconds after it ([Other modules](#other-modules-on-the-network)); the password kept follows refusals and the other card ([The web page](#the-web-page)). |
 | 4 Dec 2026 | **0.2.21**, **0.2.22**: the password kept follows the module's answers ([The web page](#the-web-page)); a warning about another module ends on the screen after the program was away too, and names the module last ([Other modules](#other-modules-on-the-network)). |
 | 2 Dec 2026 | **0.2.19**, **0.2.20**: the own network's password is typed once ([The web page](#the-web-page)); a second module at the same IP, or a second seed drill module on the same sections, is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
@@ -106,6 +106,8 @@ On the [XIAO's WiFi](#no-router-on-the-tractor) (no router) the message reaches 
 ### Safety
 
 - No message from the program for **2 seconds** (cable pulled, tablet frozen): every relay drops and every row closes.
+  - Also while the module is busy (0.2.27). The loop dropped them, and a page sent to a slow browser can hold the loop for seconds. A timer of the chip now looks every 50 ms: with a relay still on 2.1 s after the program's last message, it drops them all itself. When the loop is back the events say so: *loop held: the timer switched the relays off 3.9 s ago, 2.1 s after the last message*.
+  - A chip that gives no timer for it says so in the events at the start (*no timer for the relays' cut-off*): the loop alone drops them then, as before 0.2.27.
 - No pressure or flow sensor: no PGN 160 (that is the sprayer's).
 
 ### The web page
@@ -218,7 +220,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.26` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.27` and `ready`.
 
 ### Later program updates
 
@@ -449,6 +451,12 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
 
 ## Notes
 
+- **0.2.27**: from Sourcery's review of an older pull request (#47), done as Renato chose on 6 Dec 2026: the relays drop 2 s after the program's last message also while the loop is held ([Safety](#safety)).
+  - Only the loop dropped them. A page sent to a slow browser can hold the loop for seconds, and the rows stayed open that long with the program silent.
+  - A timer of the chip (`esp_timer`, every 50 ms) drops them 2.1 s after the last message when the loop has not. The loop and the timer take turns at the relays (a lock): the timer never waits for it, and tries again 50 ms later.
+  - KC868-A32: the timer writes the relay chips without a line in the events (that task must not write them); a chip that did not answer it is said by the loop once it is back.
+  - Tested in `Tests/ESP32_Modules`: new scenarios *loop-held-relays-off*, *loop-held-lock-busy*, *no-cut-off-timer*, *kc868-chip-silent-in-held-loop*. Each of them fails on the program without the timer.
+  - Not yet run on a board.
 - **0.2.26**: from Sourcery's reviews of older pull requests, each point checked against today's program first.
   - **Outputs at power on.** The outputs were driven before the saved settings were read. With the program's *relay active high* kept from before, every relay stayed closed from power on until the network and the page had started. The settings are read first now.
   - **Outputs before a restart.** With a restart on its way (a program installed, *Restart module*, the network settings saved, a subnet from the program) no relay is switched on any more. An install opens every relay as it starts; the program's next message closed them again for the half second before the restart.

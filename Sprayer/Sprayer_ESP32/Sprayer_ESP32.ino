@@ -64,11 +64,11 @@
 #include "esp_app_desc.h"         // this program's fingerprint, to tell its crash record from an earlier program's
 #include "esp_freertos_hooks.h"   // core 0's idle time (core0Idle)
 #include "esp_rom_sys.h"           // the chip's own reset code (startRead): which watchdog, at which moment
-#include "esp_timer.h"             // the chip's timers: the pressure read for its highest value (zSensors.ino), the end of each pulse of the regulating valve (zRateControl.ino)
+#include "esp_timer.h"             // the chip's timers: the pressure read for its highest value (zSensors.ino), the end of each pulse of the regulating valve (zRateControl.ino), the relays' cut-off with the loop held (zOutputs.ino)
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.41"
+#define FW_VERSION          "0.10.42"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -394,6 +394,8 @@ void outputsInit();
 void outputsAllOff();
 void hydTick();
 void applyOutputs();
+void cutOffInit();
+void rateCutOff(uint32_t ms);
 uint8_t relayFn(uint8_t i);
 bool rcRelay(uint8_t i);
 bool rcOutputsOk(uint8_t up, uint8_t down);
@@ -797,6 +799,7 @@ void setup()
     udpStart();
     peersStart();
     webStart();
+    cutOffInit();                   // the timer that switches the relays off when the loop is held
     logEvent("ready: module IP %u.%u.%u.%u on the tractor network, page at %s", cfg.subnet[0], cfg.subnet[1], cfg.subnet[2], cfg.ipLast, apIp().toString().c_str());
 }
 

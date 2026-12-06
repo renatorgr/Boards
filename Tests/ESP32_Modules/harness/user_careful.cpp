@@ -160,19 +160,29 @@ SCENARIO(User::Careful, "sprayer-rate-steady", "sprays and opens and closes sect
     must("rate-steady-change-in-hold", seen >= 8 && off == 0, "the L/ha stays within 10 % when the sections change while the loop is held",
          off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
 
-    // the loop held for 6 s: that long "second" has its own litres, time and area
+    // the loop held for 6 s: that long "second" has its own litres, time and area. 0.10.42: the relays' own timer
+    // closes every section 2.1 s into the hold (no message handled for 2 s), so that "second" sprayed for about a
+    // third of its time: its flow is about a third of the real one, its L/ha still the real one (the area counts only
+    // the time the sections were open)
     seen = off = 0;
     all.clear();
     watch(0xFF, 2430, "before a 6 s hold");
     m.loopStuck = true;
     w.run(6000);
+    const uint32_t relaysEndOfHold = m.relays();
     m.loopStuck = false;
     w.run(300);
     const double lpmLong = m.status()["spr"]["lpm"].num();
     watch(0xFF, 3000, "a 6 s hold");
+    const double lpmAfterLong = m.status()["spr"]["lpm"].num();
     must("rate-steady-long-hold", seen >= 15 && off == 0, "the L/ha stays within 10 % after the loop was held for 6 s",
          off ? fmt("%d of %d values off, first %s; values %s", off, seen, firstOff.c_str(), all.c_str()) : fmt("%d values: %s", seen, all.c_str()));
-    must("flow-steady-long-hold", fabs(lpmLong - 76.8) < 4, "the flow is the real 76.8 L/min after the loop was held for 6 s", fmt("%.2f L/min", lpmLong));
+    must("closed-in-long-hold", relaysEndOfHold == 0, "every section is closed at the end of a 6 s hold of the loop",
+         fmt("relays %s", hex(relaysEndOfHold).c_str()));
+    must("flow-in-long-hold", lpmLong > 20 && lpmLong < 40, "the flow of the held 'second' is that of the 2.1 s it sprayed (about 31 L/min)",
+         fmt("%.2f L/min", lpmLong));
+    must("flow-steady-long-hold", fabs(lpmAfterLong - 76.8) < 4, "the flow is the real 76.8 L/min again 3 s after the loop is back",
+         fmt("%.2f L/min", lpmAfterLong));
 
     // 0.10.36: the tractor slows from 8 to 4 km/h as the loop is held for 6 s. A second and a half after it is back
     // the rate is that of the new speed (480 L/ha), not mostly that of the 6 s it was held.
@@ -2103,4 +2113,186 @@ SCENARIO(User::Careful, "kc868-relay-chip-silent-from-start", "powers the KC868-
     n = driveAndCompare(w, m, first(19), rs, 3000, &bad);
     must("works-after", n == 0, "and the relays follow the sections again", bad);
     statusAlwaysJson(m);
+}
+
+// Sprayer 0.10.42, seed drill 0.2.27: a slow browser on the module's page holds the loop (the web server waits up to
+// 5 s on each read), so the loop's own cut-off 2 s after the program's last message cannot run. The chip's timer does
+// it: every relay off about 2.1 s after the last message the loop handled, and back as soon as the loop handles
+// messages again (Sourcery on Boards #47).
+static Module& workingModule(World& w, Board board, int& nSec)
+{
+    Module& m = readyModule(w, board);
+    nSec = m.bi.sprayer ? 8 : 19;
+    w.aow.toolSections = nSec;
+    if (m.bi.sprayer)
+    {
+        w.addRig(m);
+        w.aow.startup(false, { 1, 2, 3, 4, 5, 6, 7, 8 });
+    }
+    else w.aow.startup();
+    return m;
+}
+
+// The relays closed at some moment over ms (one look a millisecond)
+static uint32_t closedOver(World& w, Module& m, uint32_t ms)
+{
+    uint32_t seen = 0;
+    for (uint32_t t = 0; t < ms; t++) { w.run(1); seen |= m.relays(); }
+    return seen;
+}
+
+// Of the relays 'all', those open at some moment over ms
+static uint32_t openedOver(World& w, Module& m, uint32_t ms, uint32_t all)
+{
+    uint32_t gone = 0;
+    for (uint32_t t = 0; t < ms; t++) { w.run(1); gone |= all & ~m.relays(); }
+    return gone;
+}
+
+SCENARIO(User::Careful, "loop-held-relays-off", "works with every section open while the module's page holds its loop for 6 s, then for 1.5 s, then with the tablet silent as well",
+         allBoards())
+{
+    World w;
+    int nSec = 0;
+    Module& m = workingModule(w, board, nSec);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, nSec);
+    const uint32_t all = expected(rs, first(nSec));
+    std::string bad;
+    int n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works-before", n == 0, "the relays follow the sections", bad);
+
+    // held 6 s, the program asking for every section all along
+    m.loopStuck = true;
+    const int off = msUntilAllOff(w, m, 6000);
+    const uint32_t closedAfter = off >= 0 ? closedOver(w, m, 6000 - off) : m.relays();
+    m.loopStuck = false;
+    must("held-all-off", off >= 1900 && off <= 2200, "the loop held: every relay opens about 2.1 s after the program's last message it handled",
+         off < 0 ? "still closed after 6 s" : fmt("after %d ms", off));
+    must("held-stay-off", closedAfter == 0, "and none closes again while the loop is still held", fmt("relays %s closed", hex(closedAfter).c_str()));
+    n = driveAndCompare(w, m, first(nSec), rs, 1000, &bad);
+    must("back-follow", n == 0, "the loop back: the relays follow the sections again within 150 ms", bad);
+    const std::string log = pageLog(m);
+    must("held-said", contains(log, "loop held: the timer switched the relays off") && contains(log, "2.1 s after the last message"),
+         "the events say the timer switched the relays off, 2.1 s after the last message", log);
+
+    // a hold under 2 s opens nothing
+    w.run(37);
+    m.loopStuck = true;
+    const uint32_t opened = openedOver(w, m, 1500, all);
+    m.loopStuck = false;
+    n = driveAndCompare(w, m, first(nSec), rs, 1000, &bad);
+    must("short-hold-keeps", opened == 0 && n == 0, "the loop held for 1.5 s: no relay opens",
+         opened ? fmt("relays %s opened", hex(opened).c_str()) : bad);
+
+    // the tablet goes silent and the loop is held at the same moment: open as soon, and still open once the loop is back
+    w.aow.on = false;
+    m.loopStuck = true;
+    const int off2 = msUntilAllOff(w, m, 3000);
+    w.run(1000);
+    m.loopStuck = false;
+    const uint32_t closedSilent = closedOver(w, m, 2000);
+    must("silent-and-held-off", off2 >= 0 && off2 <= 2200 && closedSilent == 0,
+         "the tablet silent with the loop held: every relay opens within 2.2 s, and stays open once the loop is back",
+         off2 < 0 ? "still closed after 3 s" : fmt("after %d ms; relays %s closed after the loop came back", off2, hex(closedSilent).c_str()));
+    w.aow.on = true;
+    n = driveAndCompare(w, m, first(nSec), rs, 2000, &bad);
+    must("silent-back-follow", n == 0, "the tablet back: the relays follow the sections again", bad);
+    statusAlwaysJson(m);
+}
+
+// The loop writing the relays at the moment the timer looks (it holds their lock): the timer leaves them to it and
+// looks again at its next tick, 50 ms on
+SCENARIO(User::Careful, "loop-held-lock-busy", "works with every section open while the module's page holds its loop, at a moment the relays' lock is taken",
+         allBoards())
+{
+    World w;
+    int nSec = 0;
+    Module& m = workingModule(w, board, nSec);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, nSec);
+    const uint32_t all = expected(rs, first(nSec));
+    std::string bad;
+    int n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works-before", n == 0, "the relays follow the sections", bad);
+
+    m.loopStuck = true;
+    m.dev.lockBusy = true;
+    const uint32_t opened = openedOver(w, m, 3000, all);
+    m.dev.lockBusy = false;
+    const int off = msUntilAllOff(w, m, 1000);
+    m.loopStuck = false;
+    must("busy-left-alone", opened == 0, "the relays' lock taken: the timer does not write them", fmt("relays %s opened", hex(opened).c_str()));
+    must("busy-then-off", off >= 0 && off <= 60, "the lock free again: every relay opens at the timer's next look",
+         off < 0 ? "still closed 1 s later" : fmt("after %d ms", off));
+    n = driveAndCompare(w, m, first(nSec), rs, 1000, &bad);
+    must("back-follow", n == 0, "the loop back: the relays follow the sections again", bad);
+}
+
+// The chip had no timer to give as the module started (no memory): the events say so, the loop's own cut-off works,
+// and while the loop is held the relays stay as they were (as before 0.10.42 / 0.2.27). On the sprayer that long
+// "second" has its own litres and time: the flow is the real one.
+SCENARIO(User::Careful, "no-cut-off-timer", "works on a module that got no timer for the relays' cut-off as it started", allBoards())
+{
+    World w;
+    int nSec = 0;
+    Module& m = info(board).sprayer ? carefulSprayer(w, board) : workingModule(w, board, nSec);
+    nSec = m.bi.sprayer ? 8 : 19;
+    m.dev.timerFailName = "relay cut-off";
+    m.powerOff();
+    w.run(1000);
+    m.powerOn();
+    w.run(8000);
+    must("no-timer-said", contains(pageLog(m), "no timer for the relays' cut-off: only the loop switches them off"),
+         "the events say the module has no timer for the relays' cut-off", pageLog(m));
+    const std::vector<int> rs = inARow(m.bi.relays, 1, nSec);
+    std::string bad;
+    int n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works", n == 0, "the relays follow the sections", bad);
+    w.aow.on = false;
+    const int off = msUntilAllOff(w, m, 3000);
+    must("silent-all-off", off >= 0 && off <= 2100, "the tablet silent: every relay opens within 2 s, by the loop's own cut-off",
+         off < 0 ? "still closed after 3 s" : fmt("after %d ms", off));
+    w.aow.on = true;
+    n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("back-follow", n == 0, "the tablet back: the relays follow the sections again", bad);
+    if (!m.bi.sprayer) return;
+    m.loopStuck = true;
+    w.run(6000);
+    m.loopStuck = false;
+    w.run(300);
+    const double lpm = m.status()["spr"]["lpm"].num();
+    must("flow-steady-long-hold", fabs(lpm - 76.8) < 4, "the loop held for 6 s with no timer: the flow of that long 'second' is the real 76.8 L/min",
+         fmt("%.2f L/min", lpm));
+}
+
+// KC868-A32: a relay chip stops answering while the loop is held. The timer writes nothing to the events (its task may
+// not): the chip's silence is said by the loop once it is back.
+SCENARIO(User::Careful, "kc868-chip-silent-in-held-loop", "sows with every section open; the module's page holds the loop and one relay chip stops answering meanwhile",
+         { Board::SeederKC868 })
+{
+    World w;
+    int nSec = 0;
+    Module& m = workingModule(w, board, nSec);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, nSec);
+    std::string bad;
+    int n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works-before", n == 0, "the relays follow the sections", bad);
+
+    m.loopStuck = true;
+    w.run(500);
+    m.dev.i2cPresent[0x25] = false;                         // the chip of relays 9-16
+    w.run(3000);
+    const uint32_t inHold = m.relays();
+    m.loopStuck = false;
+    w.run(500);
+    must("others-off", (inHold & ~0xFF00u) == 0, "2.1 s into the hold the relays on the chips that answer open (those of the silent chip cannot)",
+         fmt("relays %s closed", hex(inHold).c_str()));
+    const std::string log = pageLog(m);
+    const size_t held = log.find("loop held: the timer switched the relays off"), silent = log.find("relays 9-16: no answer from their chip (I2C 0x25)");
+    must("silence-said-by-loop", held != std::string::npos && silent != std::string::npos && held < silent,
+         "the events say the chip's silence once the loop is back, never from the timer", log);
+    m.dev.i2cPresent[0x25] = true;
+    w.run(1500);
+    must("back-said", contains(pageLog(m), "relays 9-16 answer again"), "the chip answers again: the events say so", pageLog(m));
+    n = driveAndCompare(w, m, first(nSec), rs, 2000, &bad);
+    must("works-after", n == 0, "and the relays follow the sections again", bad);
 }

@@ -41,8 +41,9 @@ uint8_t relayFn(uint8_t i)
     return p <= 16 ? p : 0;
 }
 
-// The regulating valve's two relays are left alone: only zRateControl.ino drives them
-static void relaysWrite(uint32_t bits)
+// The regulating valve's two relays are left alone: only zRateControl.ino drives them.
+// quiet: called from the chip's timer task (the cut-off below), where nothing may be written to the events
+static void relaysWrite(uint32_t bits, bool /*quiet*/)
 {
     for (uint8_t i = 0; i < NUM_RELAYS; i++)
         if (!rcRelay(i)) digitalWrite(RELAY_PIN[i], relayLevel((bits >> i) & 1));
@@ -66,12 +67,72 @@ void outputsInit()
 }
 
 // ==== shared "outputs": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
-// Everything off, whatever the polarity setting says (used before a restart or a program update)
-void outputsAllOff()
+// The relays are written by the loop and, when the loop is late, by the cut-off's timer (cutOffNow): one at a time.
+// The loop waits for the lock, which the timer holds for one write; the timer never waits.
+#define CUT_OFF_EVERY_MS    50      // the timer looks this often
+#define CUT_OFF_LATE_MS     100     // and acts when the loop is this late with its own cut-off
+static SemaphoreHandle_t  relayLock = nullptr;
+static esp_timer_handle_t cutOffTimer = nullptr;    // nullptr: the chip gave none, the loop alone switches them off
+static volatile bool      cutOffFired = false;      // the timer switched the relays off: applyOutputs() says so
+static volatile uint32_t  cutOffAtMs = 0, cutOffSilentMs = 0;   // when, and how old the program's last message was
+static void cutOffRun(void*);
+
+static void relaysSet(uint32_t bits, uint64_t open)
 {
-    relaysWrite(0);
-    relayBits = 0;
-    sectionsOn = 0;
+    if (relayLock) xSemaphoreTake(relayLock, portMAX_DELAY);
+    relaysWrite(bits, false);
+    relayBits = bits;
+    sectionsOn = open;
+    if (relayLock) xSemaphoreGive(relayLock);
+}
+
+// Everything off, whatever the polarity setting says (used before a restart or a program update)
+void outputsAllOff() { relaysSet(0, 0); }
+
+// The cut-off of NO_DATA_TIMEOUT_MS is the loop's (applyOutputs), and the loop also answers the web page: a browser
+// that sends its request in pieces, or takes an answer slowly over a weak Wi-Fi, can hold it for seconds, and for
+// that time the relays stayed as they were. So a timer of the chip looks as well, whatever the loop is doing: a relay
+// still on with the program's last message CUT_OFF_LATE_MS past the cut-off means the loop did not get to it, and
+// the timer switches every relay off. The program's messages wait for the loop too, so the timer cannot know what
+// the program asks meanwhile: it closes, and the loop puts the relays back with the first message it handles.
+// Returns true when it switched them off. From the chip's timer task: no events from here.
+// sectionsOn has 64 bits: a page being made in the held loop at that very moment can read half of it as it was.
+static bool cutOffNow()
+{
+    if (!relayBits || !have239) return false;
+    // the message's time before the time now: read the other way round, a message handled between the two reads
+    // would be newer than "now", and the difference a huge number
+    uint32_t last = last239Ms, now = millis();
+    if (now - last < NO_DATA_TIMEOUT_MS + CUT_OFF_LATE_MS) return false;
+    if (xSemaphoreTake(relayLock, 0) != pdTRUE) return false;   // the loop is writing them this moment: it is back
+    last = last239Ms;                                           // looked at again with the lock held: a message that
+    now = millis();                                             // came meanwhile has its relays written after this
+    const bool late = relayBits && now - last >= NO_DATA_TIMEOUT_MS + CUT_OFF_LATE_MS;
+    if (late)
+    {
+        relaysWrite(0, true);
+        relayBits = 0;
+        sectionsOn = 0;
+        cutOffAtMs = now;
+        cutOffSilentMs = now - last;
+        cutOffFired = true;
+    }
+    xSemaphoreGive(relayLock);
+    return late;
+}
+
+// At the end of setup(). Without the lock or the timer (no memory) the loop switches them off alone, as before.
+void cutOffInit()
+{
+    relayLock = xSemaphoreCreateMutex();
+    esp_timer_create_args_t args = {};
+    args.callback = cutOffRun;
+    args.dispatch_method = ESP_TIMER_TASK;
+    args.name = "relay cut-off";
+    args.skip_unhandled_events = true;                      // late: one look, not all the missed ones in a row
+    if (!relayLock || esp_timer_create(&args, &cutOffTimer) != ESP_OK) cutOffTimer = nullptr;
+    else if (esp_timer_start_periodic(cutOffTimer, CUT_OFF_EVERY_MS * 1000ULL) != ESP_OK) cutOffTimer = nullptr;
+    if (!cutOffTimer) logEvent("no timer for the relays' cut-off: only the loop switches them off when the program is silent");
 }
 
 // Every 200 ms: the hydraulic lift pulses, as the official module does them (raise/lower time in s)
@@ -102,6 +163,13 @@ void hydTick()
 // Every 50 ms and right after a PGN 239 or 229: the relays follow the program
 void applyOutputs()
 {
+    if (cutOffFired)                                        // the loop is back: what the timer did meanwhile
+    {
+        cutOffFired = false;
+        const uint32_t at = cutOffAtMs, silent = cutOffSilentMs;    // the time now is read after these: never before them
+        logEvent("loop held: the timer switched the relays off %.1f s ago, %.1f s after the last message",
+                 (millis() - at) / 1000.0f, silent / 1000.0f);
+    }
     const uint32_t now = millis();
     linkOk = have239 && (now - last239Ms) < NO_DATA_TIMEOUT_MS;
 
@@ -135,9 +203,7 @@ void applyOutputs()
         bits |= (uint32_t)1 << i;
         if (f <= MAX_SECTIONS) open |= (uint64_t)1 << (f - 1);
     }
-    relaysWrite(bits);
-    relayBits = bits;
-    sectionsOn = open;
+    relaysSet(bits, open);
 // ==== end shared "outputs"
     // The time of each relay change, for "what it was doing" (lastRun): here, where the relays are written. A PGN
     // applies them at once (handlePgn), and noted only at the loop's next 50 ms look the record said "none" for a
@@ -147,4 +213,14 @@ void applyOutputs()
         lastRun.relays = relayBits;
         lastRun.relayMs = millis();
     }
+}
+
+// The chip's timer task, every CUT_OFF_EVERY_MS, whatever the loop is doing. When it switched the relays off: the
+// rate's area and litres of this moment end here (zRate.ino), and so does "what it was doing" (lastRun).
+static void cutOffRun(void*)
+{
+    if (!cutOffNow()) return;
+    rateCutOff(cutOffAtMs);
+    lastRun.relays = 0;
+    lastRun.relayMs = cutOffAtMs;
 }
