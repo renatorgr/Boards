@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.41, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.42, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 6 Dec 2026 | **0.10.41**: fixes from Sourcery's reviews of older pull requests: relays at power on and before a restart, subnets and network names, long [no relay](#sections-with-no-relay) lists, the record of the last run, *Total back to 0* ([Notes](#notes)). |
+| 6 Dec 2026 | **0.10.41**: fixes from Sourcery's reviews of older pull requests: relays at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.10.42**: the sections close after 2 s also with the module busy ([Safety](#safety)). |
 | 5 Dec 2026 | **0.10.28-36**: password and review fixes, *power dip or crash*, L/ha steady, alarm numbers, highest pressure ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.39**: [rate control](#rate-control), off as it comes. **0.10.40**: the flow test's saves ([Notes](#notes)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
@@ -81,6 +81,7 @@ The pressure is set by hand. With a motorised regulating valve the module can se
 - Below 1 km/h, with no section open, or without the section widths, there is no L/ha. Nor in a second with a section open for less than a quarter of it: too few litres to tell.
 - A module that was busy for a while (a page being sent over a weak Wi-Fi) gives that time its own litres, width and speed when it is back.
   - Busy for more than 2 s: that long time is in the rate shown first, and not in the next one, which is of the new second alone.
+  - Busy for more than 2.1 s with the program silent: the sections were closed in it ([Safety](#safety)), so its litres and area end where they closed (0.10.42).
 - A moment that began or ended below 1 km/h counts as stopped, whole.
 - With the flow meter not ticked nothing is added up: ticked again while spraying, the L/ha starts from that moment.
 
@@ -134,6 +135,8 @@ An alarm also goes to the program as PGN 221, the text message it shows on its s
 
 - The valves are normally closed: no power = valve closed.
 - No message from the program for **2 seconds** (Wi-Fi gone, tablet frozen): every section closes.
+  - Also while the module is busy (0.10.42). The loop closed them, and a page sent over a weak Wi-Fi can hold the loop for seconds. A timer of the chip now looks every 50 ms: with a section still open 2.1 s after the program's last message, it closes them all itself. When the loop is back the events say so: *loop held: the timer switched the relays off 3.9 s ago, 2.1 s after the last message*.
+  - A chip that gives no timer for it says so in the events at the start (*no timer for the relays' cut-off*): the loop alone closes them then, as before 0.10.42.
 - The master switch cuts the 12 V to the relay COM terminals in the wiring. So it works even if the ESP32 or the tablet freezes.
 
 ### The litres applied
@@ -762,6 +765,12 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.42**: from Sourcery's review of an older pull request (#47), done as Renato chose on 6 Dec 2026: the sections close 2 s after the program's last message also while the loop is held ([Safety](#safety)).
+  - Only the loop closed them. A page sent over a weak Wi-Fi can hold the loop for seconds, and the sections stayed open that long with the program silent.
+  - A timer of the chip (`esp_timer`, every 50 ms) closes them 2.1 s after the last message when the loop has not. The loop and the timer take turns at the relays (a lock): the timer never waits for it, and tries again 50 ms later.
+  - The litres and the area of that held time end where the sections closed, so its L/ha is the real one.
+  - Tested in `Tests/ESP32_Modules`: new scenarios *loop-held-relays-off*, *loop-held-lock-busy*, *no-cut-off-timer*; *sprayer-rate-steady* checks that every section is closed at the end of its 6 s hold, and the flow of that time. Each of them fails on the program without the timer.
+  - Not yet tried on the sprayer.
 - **0.10.41**: from Sourcery's reviews of older pull requests, each point checked against today's program first.
   - **Relays at power on.** The relay pins were driven before the saved settings were read. With the program's *relay active high* kept from before (a dev module whose relay boards close on HIGH), every relay stayed closed from power on until the Wi-Fi and the page had started. The settings are read first now.
   - **Relays before a restart.** With a restart on its way (a program installed, *Restart module*, the network settings saved, a subnet from the program) no relay is switched on any more. An install opens every relay as it starts; the program's next message closed them again for the half second before the restart.

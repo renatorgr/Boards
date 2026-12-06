@@ -61,11 +61,12 @@
 #include <Preferences.h>
 #include <Update.h>
 #include "esp_system.h"
+#include "esp_timer.h"              // the chip's timers: the relays' cut-off with the loop held (zOutputs.ino)
 #include "driver/gpio.h"
 #include "dPage.h"
 
 #define FW_NAME             "Seeder_ESP32"
-#define FW_VERSION          "0.2.26"
+#define FW_VERSION          "0.2.27"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -211,6 +212,7 @@ void outputsInit();
 void outputsAllOff();
 void hydTick();
 void applyOutputs();
+void cutOffInit();
 uint8_t relayFn(uint8_t i);
 void noRelayTick();
 void invertTick();
@@ -345,6 +347,7 @@ void setup()
     udpStart();
     peersStart();
     webStart();
+    cutOffInit();                   // the timer that switches the relays off when the loop is held
     logEvent("ready: module IP %u.%u.%u.%u on the tractor network, page at %s", cfg.subnet[0], cfg.subnet[1], cfg.subnet[2], cfg.ipLast, apIp().toString().c_str());
 }
 
