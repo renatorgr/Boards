@@ -12,6 +12,7 @@
 #define SOL_SOCKET    0xfff
 #define SO_REUSEADDR  0x0004
 #define SO_BROADCAST  0x0020
+#define SO_BINDTODEVICE 0x100b      // a socket gets only what came in on one interface (and sends out of it)
 #define MSG_DONTWAIT  0x08
 #define INADDR_ANY    ((uint32_t)0)
 
@@ -19,6 +20,8 @@
 typedef uint32_t socklen_t;
 #define __socklen_t_defined
 #endif
+#define IFNAMSIZ      6                 // NETIF_NAMESIZE: two letters, a number, the end
+struct ifreq { char ifr_name[IFNAMSIZ]; };
 struct in_addr { uint32_t s_addr; };
 struct sockaddr { uint8_t sa_len; uint8_t sa_family; char sa_data[14]; };
 struct sockaddr_in { uint8_t sin_len; uint8_t sin_family; uint16_t sin_port; struct in_addr sin_addr; char sin_zero[8]; };

@@ -28,7 +28,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 6 Dec 2026 | Six scenarios for the fixes after Sourcery's reviews of old PRs: memory short with a phone gone or nobody there, the official machine module, a restart then autosteer, a search in a page wait; three checks tightened ([The users](#the-users)). |
+| 6 Dec 2026 | Nine scenarios for fixes after Sourcery's old reviews: memory short, the official machine module, a restart then autosteer, a search in a page wait, the bridge tied to its own WiFi; [found](#what-it-found) no. 3 fixed ([The users](#the-users)). |
 | 24 Nov 2026 | `memory-low-noted`: lowest free memory, when and what was going on ([How it works](#how-it-works)). The check before an install (`/api/update-check`): wrong password, autosteer on, silent Teensy, said at once ([The users](#the-users)). |
 | 23 Nov 2026 | `careful-sign-in-page`: the XIAO's own DNS server, «Done on this device» and its MAC list over a restart; the pretend core gets the access point's device list ([How it works](#how-it-works)). |
 | 22 Nov 2026 | First version, then section modules on its WiFi (and in the Machine tab), its network on the module's numbers, the module's page: 76 scenarios, five users, two XIAOs (88 runs) ([How it works](#how-it-works)). Two of four findings fixed ([What it found](#what-it-found)). |
@@ -100,7 +100,9 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - also in the middle of a wait of the loop's, as a task of a higher priority does on the chip;
 - the loop stands still for that turn.
 
-**And:** WiFi (its own network, joining another, searching), UDP sockets, the flash (Preferences), mDNS, the USB port.
+**UDP sockets** as lwIP's: each datagram knows the WiFi it came in on (the XIAO's own, or the other network it joined), and a socket tied to one of them (`SO_BINDTODEVICE`) gets nothing from the other, and sends nothing once that WiFi is gone. The access point's name in lwIP (`esp_netif_get_netif_impl_name`, "ap2") can be another interface's for its first looks, as before it is up (`Device::apNameOther`), and the tie can be refused (`Device::bindRefused`).
+
+**And:** WiFi (its own network, joining another, searching), the flash (Preferences), mDNS, the USB port.
 
 ### Around the XIAO
 
@@ -164,6 +166,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - `conn-not-a-teensy`, `conn-broken-wire`, `conn-teensy-restarts`, `conn-xiao-loses-power`.
 - `conn-odd-packets`, `conn-search-while-steering`.
 - Section modules: `conn-forged-module`, `conn-modules-bridge-off`, `conn-five-modules` (there are places for four), `conn-module-subnet-and-scan`.
+- The bridge tied to the XIAO's own WiFi: `conn-forged-while-ap-starts` (forged packets from the start, while lwIP gives the farm's WiFi's name for the access point), `conn-bridge-not-tied` (the tie refused: the bridge takes nothing), `conn-ap-new-number` (the access point added to lwIP anew while a tablet steers).
 - `module-page-old-teensy`, `module-page-other-network`, `machine-tab-old-teensy`.
 
 **Bad link**
@@ -254,11 +257,11 @@ That fix had a mistake of its own, found the same day by reading the code and no
 
 ### 3. The bridge goes by the address a packet claims
 
-**Not fixed, in `known-bugs.txt`.**
+**Fixed on 6 Dec 2026**: the bridge's sockets are tied to the XIAO's own WiFi (`SO_BINDTODEVICE`), so lwIP gives them nothing that came in on the other one. Before:
 
-- A datagram that arrives on the other network (the farm's WiFi the XIAO joined) with a sender address of the XIAO's own network (192.168.4.x) is passed to the Teensy.
+- A datagram that arrived on the other network (the farm's WiFi the XIAO joined) with a sender address of the XIAO's own network (192.168.4.x) was passed to the Teensy.
 - It takes someone on the farm's WiFi who forges packets on purpose (`conn-forged-address`).
-- The port the section modules send to (added 22 Nov 2026) goes by the claimed address the same way: such a sender is taken for a module and its packets go on to the program (`conn-forged-module`, in `known-bugs.txt` with the same fix to come).
+- The port the section modules send to (added 22 Nov 2026) went by the claimed address the same way: such a sender was taken for a module and its packets went on to the program (`conn-forged-module`).
 
 ### 4. The chip check of the XIAO's own update looks at more than the first piece
 
@@ -321,6 +324,8 @@ A change to what the program or the Teensy sends over the link needs the pretend
 - The link task gets its turn only where pretend time moves, and a task that would have to wait for a lock is not played.
 - That the loop and the link task are never in the program's own code together is the lock's work on the chip; the harness shows what each does with its turn, not a race.
 - A mistake that needs a wait to fall in one particular pass of `loop()` (the old time of 22 Nov 2026) shows only in a scenario timed for it.
+
+**What lwIP does on the chip.** The pretend sockets do what lwIP's code does with `SO_BINDTODEVICE` (`udp_input_local_match`, `netif_find`) and the name it gives the access point (`netif_index_to_name`); that the chip's lwIP does the same is for a real XIAO to show.
 
 **The radio and the real chip:** WiFi range, the delay and loss in the air, a search taking the radio off its channel, two networks with the same numbers, real timing, heap, the flash wearing out.
 

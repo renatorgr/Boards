@@ -457,12 +457,14 @@ struct Datagram
     uint32_t src = 0, dst = 0;              // as in a sockaddr (IPAddress::raw)
     uint16_t srcPort = 0, dstPort = 0;
     std::vector<uint8_t> data;
+    bool     onSta = false;                 // it came in on the XIAO's link to the other network (WiFi STA), not on its own
 };
 
 struct UdpSocket
 {
     bool     open = false;
     uint16_t port = 0;
+    std::string boundIf;                    // SO_BINDTODEVICE: only what came in on this interface ("" any)
     std::deque<Datagram> rx;                // waiting for recvfrom(); lwIP keeps UDP_RX_QUEUE at most
     uint32_t rxDropped = 0;                 // arrived with the queue full
 };
@@ -581,6 +583,11 @@ struct Device
     std::vector<uint32_t> apPeers;          // devices on the XIAO's own network so far, by address (IPAddress::raw): the
                                             // access point's list; each one's MAC is 02:00:00:00:00:<last number>
     bool        udpJam = false;             // the WiFi takes no datagram now (its queue is full): sendto() fails
+    int         apIfNum = 2, staIfNum = 1;  // the interfaces' numbers in lwIP: names "ap2", "st1" (a start gives them again)
+    uint32_t    apNameOther = 0;            // so many esp_netif_get_netif_impl_name() of the access point give another
+                                            // interface's name, as lwIP does for one not added yet (a scenario's switch)
+    bool        bindRefused = false;        // SO_BINDTODEVICE is refused (a scenario's switch)
+    uint32_t    udpOtherIf = 0;             // datagrams that no socket took for the interface they came in on
     uint32_t    udpSendFails = 0;
 
     // browsers: connections waiting to be accepted, and every connection (the harness looks at them)
@@ -610,6 +617,9 @@ struct Device
     size_t    udpOpen() const { size_t n = 0; for (auto& s : udp) n += s.open && s.port != 53; return n; }   // UDP sockets the program has open (its DNS server's on port 53, always open, not counted)
     bool      dnsOpen() const { for (auto& s : udp) if (s.open && s.port == 53) return true; return false; }
     IPAddress staIp() const { return IPAddress(router.subnet[0], router.subnet[1], router.subnet[2], 50); }
+    std::string apIf() const { return "ap" + std::to_string(apIfNum); }
+    std::string staIf() const { return "st" + std::to_string(staIfNum); }
+    bool      ifUp(const std::string& n) const { return (apOn && n == apIf()) || ((wifiMode & WIFI_STA) && n == staIf()); }
 
     // ---- what the harness does to the board
     void      step();                       // one millisecond of the board's own surroundings: the other network, browsers' connections

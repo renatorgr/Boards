@@ -50,7 +50,8 @@ SCENARIO(User::WrongConnections, "conn-program-on-other-network", "The tablet is
     w.run(15000);
     must("not-passed", w.far.nPassed == 0 && w.teensy.netIn == 0 && w.teensy.rtcm.empty() && !w.teensy.steering() && w.far.got == 0,
          "Nothing from the other network reaches the Teensy: the bridge is for the XIAO's own network only", fmt("%u passed, %u bytes of corrections", w.far.nPassed, (unsigned)w.teensy.rtcm.size()));
-    must("heard", w.far.nSent > 1000 && w.far.nNotTaken < w.far.nSent, "(the XIAO did hear those packets)", fmt("%u sent, %u not taken", w.far.nSent, w.far.nNotTaken));
+    must("heard", w.far.nSent > 1000 && w.dev.udpOtherIf > 1000, "(those packets did reach the XIAO: lwIP gave them to none of the bridge's sockets, tied to its own WiFi)",
+         fmt("%u sent, %u came in on the farm's WiFi with no socket for them", w.far.nSent, w.dev.udpOtherIf));
     const JsonDoc st = w.state();
     tell("told", w.said("other network") && w.said("192.168.1.77"), "Messages say that a program on the other network is calling and why it is not answered",
          fmt("nothing in Messages; on the page the bridge shows no program (counter 'other': %g)", st["bridge"]["other"].num()));
@@ -99,6 +100,69 @@ SCENARIO(User::WrongConnections, "conn-forged-module", "Something on the farm's 
     must("not-taken", w.state()["bridge"]["mods"].a.empty() && !w.said("a module at 192.168.5.77"), "It is not taken for a module on the XIAO's network",
          "the XIAO lists a module at 192.168.5.77: the program's packets would go to that address on its own network (where nobody is), and such packets would go on to the program");
     w.run(4000);
+    rules(w);
+}
+
+// The bridge's sockets are tied to the XIAO's own WiFi (lwIP's interface "ap" and its number). Before the access point is
+// up, lwIP gives the name of the interface that has its number: the farm's one ("st1") here, for the first looks.
+SCENARIO(User::WrongConnections, "conn-forged-while-ap-starts", "Something on the farm's WiFi sends steering packets from the moment the XIAO starts, before its own WiFi is up", oneKit())
+{
+    World w(kit);
+    w.bridgeSaved();
+    w.flash("staOn", true);
+    w.flash("staSsid", "Farm");
+    w.flash("staPass", "farm12345");
+    w.dev.apNameOther = 7;                  // the first seven looks at the access point's interface give the farm's one
+    w.far.forged = true;                    // "from 192.168.5.77", sent to the XIAO's address on the farm's network
+    w.far.on = w.far.engaged = true;
+    w.start();
+    w.run(12000);
+    must("not-passed", w.teensy.netIn == 0 && !w.teensy.steering(), "Nothing from the farm's WiFi reaches the Teensy, also before the XIAO's own WiFi is up",
+         fmt("%u packets reached the Teensy, and it %s", w.teensy.netIn, w.teensy.steering() ? "switched autosteer on for them" : "did not steer"));
+    bool onFarm = false, onOwn = true;
+    for (auto& s : w.dev.udp)
+        if (s.open && s.port != 53) { onFarm = onFarm || s.boundIf == w.dev.staIf(); onOwn = onOwn && s.boundIf == w.dev.apIf(); }
+    must("tied-own", !onFarm && onOwn, "The bridge is tied to the XIAO's own WiFi, never to the farm's", onFarm ? "a socket of the bridge is tied to the farm's WiFi" : "a socket of the bridge is tied to no WiFi");
+    tell("told", w.said("not up yet") && w.said("takes only what comes in on the XIAO's own WiFi (" + w.dev.apIf() + ")"),
+         "Messages say that the bridge waited for the XIAO's own WiFi, then that it takes only what comes in on it", "");
+    w.far.on = false;
+    if (beginSteer(w)) { w.run(5000); endSteer(w); }
+    rules(w);
+}
+
+SCENARIO(User::WrongConnections, "conn-bridge-not-tied", "The XIAO cannot tie its WiFi bridge to its own WiFi (lwIP refuses it)", oneKit())
+{
+    World w(kit);
+    w.bridgeSaved();
+    w.dev.bindRefused = true;
+    w.start();
+    w.tab.on = w.tab.engaged = true;
+    w.mod[0].on = true;
+    w.run(10000);
+    must("nothing", w.teensy.netIn == 0 && !w.teensy.steering() && w.tab.got == 0 && w.state()["bridge"]["mods"].a.empty(),
+         "The bridge takes nothing at all: it never goes by the sender's address alone",
+         fmt("%u packets reached the Teensy, %u answers reached the tablet", w.teensy.netIn, w.tab.got));
+    must("told", w.said("could NOT tie it to the XIAO's own WiFi"), "Messages say that the bridge could not be tied to the XIAO's own WiFi, and that it takes nothing", "");
+    w.tab.on = false;
+    w.mod[0].on = false;
+    w.run(2000);
+    rules(w);
+}
+
+SCENARIO(User::WrongConnections, "conn-ap-new-number", "While a tablet steers through the bridge the XIAO's own WiFi gets another number in lwIP (added anew)", oneKit())
+{
+    World w(kit);
+    w.bridgeSaved();
+    w.start();
+    if (beginSteer(w))
+    {
+        w.run(3000);
+        w.dev.apIfNum = 5;                  // the access point added to lwIP anew: the bridge's sockets get nothing on the old number
+        must("back", w.runUntil([&]() { return w.said("came back as ap5"); }, 2500) && w.dev.udpOtherIf > 0,
+             "Within a second and a half the bridge is tied to it again, and Messages say so", fmt("%u datagrams came in meanwhile on the old number", w.dev.udpOtherIf));
+        w.run(5000);
+        endSteer(w, 1500);
+    }
     rules(w);
 }
 

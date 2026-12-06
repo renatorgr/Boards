@@ -216,6 +216,7 @@ void Program::send(uint16_t port, const std::vector<uint8_t>& data, bool toAll)
     else d.dst = toAll ? IPAddress(me[0], me[1], me[2], 255).raw() : (otherNet ? w.dev.staIp() : w.dev.apIp).raw();
     d.dstPort = port;
     d.data = data;
+    d.onSta = otherNet;
     const bool link = w.xiao.on && (otherNet ? w.dev.staJoined : w.apUsable());
     const bool taken = link && w.dev.udpIn(d);
     if (port == 8888)

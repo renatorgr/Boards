@@ -26,7 +26,7 @@ Version 4.5, the same number as the Teensy firmware it goes with (v4.5_AiO_WEB).
 
 | Date | What changed |
 |---|---|
-| 6 Dec 2026 | Sourcery, old PRs: short of memory, the [module's page](#the-modules-page-through-the-xiao) lets go of a phone that left; a restart waits while a tablet steers ([WiFi bridge](#wifi-bridge)); the official machine module is [heard](#section-modules-on-the-xiaos-wifi). `.bin` rebuilt. |
+| 6 Dec 2026 | Sourcery, old PRs: the [module's page](#the-modules-page-through-the-xiao) short of memory; a restart waits while a tablet steers, the [bridge](#wifi-bridge) takes only its own WiFi's packets; the official machine module is [heard](#section-modules-on-the-xiaos-wifi). `.bin` rebuilt. |
 | 26 Nov 2026 | A green dot on the Firmware button when a newer XIAO or module firmware is [on GitHub](#update-from-github), as on the sprayer page. `.bin` rebuilt. |
 | 24 Nov 2026 | Short of memory (under 32 kB): when, and what it was doing ([Short of memory](#short-of-memory)). An install (XIAO or module) is checked before the file is sent: a wrong password said at once ([The password](#the-password-and-the-pages-questions)). `.bin` rebuilt. |
 | 23 Nov 2026 | **Done on this device** ends the «sign in to this network» notice on a phone or tablet, by its MAC address ([What it does](#what-it-does)). The [dot at the top](#the-dot-at-the-top) turns orange when no program talks. `.bin` rebuilt. |
@@ -181,6 +181,8 @@ For a tablet with **no network cable to the module** (no USB-Ethernet adapter).
 - **One way at a time.** While the program on the WiFi has the module, nothing for the program goes out on the network cable: a tablet on both would get everything twice, from two addresses.
 - **One program on the WiFi**: the first one heard, until it has been silent for 3 s.
 - **Only from the XIAO's own network** (the module's numbers, above). Never from the other network the XIAO joined.
+  - Since 6 Dec 2026 by the WiFi a packet came in on, not by the address it claims: anything on the other network could write an address of the XIAO's own network on its packets, and they went to the Teensy. The bridge is tied to the XIAO's own WiFi (lwIP's `SO_BINDTODEVICE`), and gets nothing that came in on the other one. Messages say so at the start: "takes only what comes in on the XIAO's own WiFi (ap2)".
+  - Not tied (the chip refused it, or its own WiFi is not up yet), the bridge takes nothing at all, and Messages say why.
 - **The module's subnet (PGN 201) and scan (PGN 202) are not done.** They are for the module's network cable, and a subnet change would restart the module under the tablet. Messages says so.
 - **While the program has the module, no search for networks.**
   - The XIAO has one radio: a search (for the other network when it is out of reach, or the WiFi tab's button) takes it to every channel in turn, away from the steering data.
@@ -573,6 +575,17 @@ To set up or recover the XIAO without opening the box: a panel-mount USB-C socke
   - an other network with the same numbers: left, said on the page and in Messages
   - the modules' harness keeps the module on subnet 192.168.5
 - **Not yet tried on a real XIAO**.
+
+**[Only from the XIAO's own network](#wifi-bridge)** (6 Dec 2026, after Sourcery's reviews of #165 and #169)
+
+- It compiles with esp32 3.3.12 with no warnings in the program: XIAO_ESP32C3 1,188,293 bytes (90 %), XIAO_ESP32S3 1,072,396 bytes (32 %).
+- In the harness, the pretend XIAO knows the WiFi each packet came in on, and its sockets do what lwIP does with `SO_BINDTODEVICE`:
+  - packets from the other network with an address of the XIAO's own: none to the Teensy, none taken for a module (`conn-forged-address`, `conn-forged-module`, known bugs until then)
+  - the same from the moment the XIAO starts, while lwIP still gives the other network's name for the access point
+  - the tie refused: the bridge takes nothing, and Messages say why
+  - the access point added anew while a tablet steers: tied to it again within a second
+  - each new story fails on the program with its part of the fix taken out
+- **Not yet tried on a real XIAO.** At the start Messages must say "takes only what comes in on the XIAO's own WiFi (ap...)", and the tablet steer through the bridge as before.
 
 ## Credits and licence
 
