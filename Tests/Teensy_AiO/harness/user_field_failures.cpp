@@ -31,6 +31,34 @@ SCENARIO(User::FieldFailures, "was-unplugged-steering", "The WAS plug comes out 
     reportRules(w);
 }
 
+// A plug on its way out does not always go straight to where the open input floats: the contact bounces, and the reading
+// can pass the top of the range for a reading or two (a Puma's plug, 26 Oct 2026: 4.86 and 4.98 V at plug in and out)
+// before it settles inside it. Too short for the voltage check (75 ms), and the jump check must still see the jump.
+SCENARIO(User::FieldFailures, "was-unplugged-spike", "The WAS plug comes out with a spike past the range (4.95 V for 50 ms), then floats inside it (3.9 V)", allKits())
+{
+    World w(kit);
+    w.startUp();
+    w.tractor.x = -0.3f;
+    steerFor(w, 8, 5000);
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    const uint64_t t0 = w.now();
+    w.was.floatV = 4.95f;
+    w.was.unplugged = true;
+    w.expectOff("the WAS plug came out", 300);
+    w.run(50);
+    w.was.floatV = 3.93f;
+    w.runUntil([&] { return !w.engaged(); }, 5000);
+    const uint64_t off = w.now() - t0;
+    w.run(3000);
+    note("was-unplugged-spike", fmt("outputs off %llu ms after the plug came out", (unsigned long long)off));
+    must("off-fast", off <= 300, "Steering off within 0.3 s of the WAS plug coming out", fmt("%llu ms", (unsigned long long)off));
+    must("says-jump", w.aio.logHas("the angle jumped", mark), "The Messages say the angle jumped", logSince(w, mark, 300));
+    tell("says-was", told(w, mark, smark, "WAS"), "Says it on AgOpenWeb's screen", lastScreen(w));
+    w.expectOffEnd();
+    w.ruleRightWay = false;
+    reportRules(w);
+}
+
 // After a jump the block ends in 3 s even with the plug still out (a Puma, 25 Nov 2026: 11 s at a fake 23 deg). Since
 // 26 Nov 2026 the next engage starts with a short test push the angle must follow: with the plug out it does not, so
 // autosteer goes off again after a short, gentle push; with the plug back it does, and autosteer steers on.
@@ -296,6 +324,30 @@ SCENARIO(User::FieldFailures, "power-dip", "The module loses power for 0.2 s whi
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "encoder-kickout", "A steering wheel encoder: the driver turns the wheel with autosteer on", { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.aow.sc.encoder = true;
+    w.aow.sc.pulseCountMax = 5;
+    w.startUp();
+    steerFor(w, 8, 5000);
+    must("on", w.engaged(), "Autosteer is on before the wheel is turned");
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    // the encoder: a pulse every 10 ms (the wheel turned by hand), faster than the 25 ms a pulse counts in
+    const uint64_t t0 = w.now();
+    w.watchers.push_back([&] { w.sw.remoteClosed = ((w.now() - t0) / 5) % 2 == 0; });
+    const uint64_t offMs = msUntilOff(w, 2000);
+    w.run(500);
+    w.watchers.pop_back();
+    w.sw.remoteClosed = false;
+    note("encoder-kickout", fmt("outputs off %llu ms after the first pulse (5 pulses, one counted per 25 ms, then the steering loop's next tick)",
+                                (unsigned long long)offMs));
+    must("kickout-soon", offMs <= 185, "Off within 185 ms: a pulse counts every 25 ms, not every second steering loop",
+         fmt("%llu ms", (unsigned long long)offMs));
+    tell("says-encoder", told(w, mark, smark, "encoder"), "Says the wheel encoder turned autosteer off", logSince(w, mark, 300));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "too-fast", "Drives above 25 km/h (road) with autosteer on", { Kit::PumaCytron, Kit::Um982Keya })
 {
     World w(kit);
@@ -412,6 +464,52 @@ SCENARIO(User::FieldFailures, "imu-frozen", "The IMU keeps sending the same roll
     w.imu.frozen = true;
     w.run(6000);
     tell("says-frozen", w.aow.screenHas("IMU frozen", smark), "Says 'IMU frozen' on AgOpenWeb's screen", lastScreen(w));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "imu-still-parked", "AgOpenWeb is closed while driving, then the tractor is parked: a still IMU is not called frozen", { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 3000);
+    w.aow.on = false;                              // closed at 8 km/h: that speed is the last one the module was told
+    w.run(1500);
+    w.tractor.kmh = 0;                             // parked, the engine off
+    w.run(2000);
+    const size_t mark = w.aio.logMark();
+    w.imu.frozen = true;                           // nothing shakes the IMU: its roll and heading stay as they are
+    w.run(8000);
+    const Json st = w.status();
+    must("json", w.badStatus == 0, "The web page's status stays valid JSON", w.lastBadStatus);
+    must("not-frozen", !w.aio.logHas("FROZEN", mark) && st["imu"]["frozen"].num() != 1,
+         "A parked tractor's steady IMU is not called frozen", logSince(w, mark, 300));
+    w.aow.on = true;                               // the program again, driving: an IMU that still does not change is frozen
+    w.tractor.kmh = 8;
+    w.run(6000);
+    must("frozen-driving", w.aio.logHas("FROZEN", mark), "Driving again with the same values, it is called frozen", logSince(w, mark, 300));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "closed-while-driving", "AgOpenWeb is closed while driving (tablet off), then the tractor is parked: the page does not go on saying it moves", { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 3000);
+    w.aow.on = false;                              // its last speed, 8 km/h, and its last distance to the line stay in the module
+    w.run(1500);
+    w.tractor.kmh = 0;
+    w.run(5000);
+    const Json st = w.status();
+    must("json", w.badStatus == 0, "The web page's status stays valid JSON", w.lastBadStatus);
+    must("not-moving", st["steer"]["moving"].num() == 0,
+         "Parked with the program closed, the page does not say the tractor moves (a firmware update or a TM171 calibration is refused while it does)",
+         fmt("moving %g, speed (program) %g km/h", st["steer"]["moving"].num(), st["steer"]["aogKmh"].num()));
+    must("no-old-speed", st["steer"]["aogKmh"].num() == 0 && st["steer"]["line"].num() == 255,
+         "The program's speed and its distance to the line are not shown once it is silent",
+         fmt("speed %g km/h, line byte %g", st["steer"]["aogKmh"].num(), st["steer"]["line"].num()));
+    const Http cal = w.http("POST", "/api/imu", "act=calib");
+    must("calibration", cal.body.find("moving") == std::string::npos,
+         "A TM171 gyro calibration is not refused as 'the tractor is moving'", cal.body);
     reportRules(w);
 }
 
@@ -532,6 +630,14 @@ SCENARIO(User::FieldFailures, "update-while-steering", "Starts a firmware update
     must("loop-not-held", w.aio.loopMaxUs < 50000, "The steering loop goes on while the refused file comes in",
          fmt("loop() held %.1f s with the outputs as they were (the file is read to its end before the answer)", w.aio.loopMaxUs / 1e6));
     note("steering", fmt("autosteer %s after the refusal", w.engaged() ? "still on" : "off"));
+    // a file that trickles in (1 kB/s, 150 s of it): the page takes one request at a time, so it must not wait for all of it
+    const std::vector<uint8_t> slow(150000, ':');
+    w.aio.resetLoopMax();
+    w.upload(slow, h, "", 1);
+    must("trickle-answered", h.code == 409 && h.ms < 70000, "A refused file that trickles in is answered after a minute at most",
+         fmt("HTTP %d after %u s", h.code, h.ms / 1000));
+    must("trickle-loop", w.aio.loopMaxUs < 50000, "The steering loop goes on meanwhile", fmt("loop() held %.1f s", w.aio.loopMaxUs / 1e6));
+    must("page-back", w.status().has("fw"), "The page answers again after it", w.lastBadStatus);
     reportRules(w);
 }
 

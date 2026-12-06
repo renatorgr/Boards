@@ -175,6 +175,13 @@ bool guidanceStatusChanged = false;
 
 //speed sent as *10
 float gpsSpeed = 0;
+// AiO_WEB: the program's speed while it still arrives (a steering packet, PGN 254, in the last second, as the speed
+// pulse output asks), 0 once it is silent. For what asks "is the tractor moving?" and for the web page: gpsSpeed keeps
+// the last speed of a program closed while driving, so a parked tractor went on "moving" (no firmware update, no TM171
+// calibration, a steady IMU called frozen) until a restart. The steering itself reads gpsSpeed, as before
+// (Teensy harness, closed-while-driving, imu-still-parked)
+#define PROGRAM_KMH_FRESH_MS 1000
+float programKmh() { return gpsSpeedUpdateTimer < PROGRAM_KMH_FRESH_MS ? gpsSpeed : 0.0f; }
 
 //steering variables
 float steerAngleActual = 0;
@@ -263,16 +270,17 @@ void steerSettingsInit()
 // damaged EEPROM reads 0xFF behind a good mark: every flag on (an IBT2 then driven as a Cytron with the relay
 // inverted: full lock, nobody asked), counts per degree and Ackerman not numbers, the subnet 255.255.255. A block
 // with a value the program cannot send goes back to a new board's defaults (saved), with a line in the messages;
-// the program's next PGN 252 / 251 puts its own values back. (Teensy harness, eeprom-damaged.)
+// the program's next PGN 252 / 251 puts its own values back. (Teensy harness, eeprom-damaged.) Counts per degree
+// under 1 are such a value too: they divide the WAS reading into the wheel angle (eeprom-counts-zero).
 static void steerStoredCheck()
 {
 	const Storage& s = steerSettings;
-	if (!(isfinite(s.steerSensorCounts) && s.steerSensorCounts >= 0 && s.steerSensorCounts <= 255 &&
+	if (!(isfinite(s.steerSensorCounts) && s.steerSensorCounts >= 1 && s.steerSensorCounts <= 255 &&
 	      isfinite(s.AckermanFix) && s.AckermanFix >= 0 && s.AckermanFix <= 2.56f))
 	{
 		steerSettings = Storage();
 		EEPROM.put(10, steerSettings);
-		StatusLog.line("[status] stored steer settings damaged (counts per degree or Ackerman not a number): the defaults until the program sends its own");
+		StatusLog.line("[status] stored steer settings damaged (counts per degree or Ackerman not usable): the defaults until the program sends its own");
 	}
 
 	const Setup& c = steerConfig;
@@ -414,9 +422,6 @@ void autosteerLoop()
 		const uint32_t elapsedMs = currentTime - autsteerLastTime;   // 25 or 10 ms; more when something held the loop
 		autsteerLastTime = currentTime;
 		steerLoopN++;
-
-		//reset debounce (AiO_WEB: one pulse per ENC_DEBOUNCE_MS at most, it was one per loop)
-		if (!encEnable && currentTime - encPulseMs >= ENC_DEBOUNCE_MS) encEnable = true;
 
 		//If connection lost to AgOpenGPS, the watchdog will count up and turn off steering (AiO_WEB: in milliseconds)
 		if (watchdogTimer < WATCHDOG_FORCE_VALUE)
@@ -613,7 +618,7 @@ void autosteerLoop()
 		const bool keyaWas = isKeya && !steerConfig.SingleInputWAS;
 
 		//get steering position
-		if (keyaWas) { }
+		if (keyaWas) { wasChecksIdle(); }      // AiO_WEB: the WAS is not read: no fault of it is kept (zSafety.ino)
 		else if (steerConfig.SingleInputWAS)   //Single Input ADS
 		{
 			adc.setMux(ADS1115_REG_CONFIG_MUX_SINGLE_0);
@@ -827,6 +832,11 @@ void autosteerLoop()
 		noTone(velocityPWM_Pin);
 	}
 
+	// reset debounce. AiO_WEB: one pulse per ENC_DEBOUNCE_MS at most at both loop rates (it was one per loop), looked
+	// at on every pass. Looked at on the steering loop's tick only, a pulse counted just after a tick waited two ticks:
+	// one pulse per 50 ms at 40 Hz, and the encoder kickout came twice as late (Teensy harness, encoder-kickout)
+	if (!encEnable && millis() - encPulseMs >= ENC_DEBOUNCE_MS) encEnable = true;
+
 	if (encEnable)
 	{
 		thisEnc = digitalRead(REMOTE_PIN);
@@ -1039,7 +1049,21 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				float temp = (float)steerSettings.minPWM * 1.2;
 				steerSettings.lowPWM = temp < 255 ? (byte)temp : 255;   // AiO_WEB: Min To Move above 212 overflowed the byte
 
-				steerSettings.steerSensorCounts = autoSteerUdpData[9]; //sent as setting displayed in AOG
+				// AiO_WEB: the counts per degree divide the WAS reading into the wheel angle, so 0 gives no angle (a
+				// division by zero). AgOpenWeb and AgOpenGPS send 1 to 255: a 0 is not taken, the counts stay as they
+				// were, said once until a usable value comes (Teensy harness, counts-zero)
+				static bool saidCountsZero = false;
+				if (autoSteerUdpData[9] >= 1)
+				{
+					steerSettings.steerSensorCounts = autoSteerUdpData[9]; //sent as setting displayed in AOG
+					saidCountsZero = false;
+				}
+				else if (!saidCountsZero)
+				{
+					saidCountsZero = true;
+					StatusLog.line("[status] Counts per degree 0 from the program cannot be used (it gives no wheel angle): kept at %.0f - set it in the program",
+					               steerSettings.steerSensorCounts);
+				}
 
 				steerSettings.wasOffset = (autoSteerUdpData[10]);  //read was zero offset Lo
 

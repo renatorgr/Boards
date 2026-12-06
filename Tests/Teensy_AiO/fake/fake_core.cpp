@@ -86,8 +86,8 @@ void resetRegs(uint32_t srsr)
     {
         cur->wdtWarnMs = (x & 0x8000) ? (x & 0xFF) * 500 : 0;
     };
-    theRegs.mac0.v = 0x00A13F2Au;
-    theRegs.mac1.v = 0x0004u;
+    theRegs.mac0.v = cur ? cur->fuseMac0 : 0xE50C3F2Au;
+    theRegs.mac1.v = cur ? cur->fuseMac1 : 0x04E9u;
     if (cur)
     {
         cur->wdtOn = false;
@@ -493,7 +493,7 @@ void EthernetClient::stop()
 }
 
 int MDNSClass::begin(const char* host, int) { cur->mdnsOn = true; cur->mdnsHost = host ? host : ""; return 1; }
-void MDNSClass::setServiceName(const char*) {}
+void MDNSClass::setServiceName(const char* name) { cur->mdnsName = name ? name : ""; }
 int MDNSClass::addService(const char*, uint16_t, const fnet_mdns_txt_key_t* (*)()) { return 1; }
 
 uint8_t EthernetUDP::begin(uint16_t port)

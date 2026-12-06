@@ -9,7 +9,7 @@
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
 */
-void EthernetStart()
+FLASHMEM void EthernetStart()      // set-up, once: in flash, not in RAM1 (CLAUDE.md, "RAM1 and the stack")
 {
 #ifdef ARDUINO_TEENSY41
   // start the Ethernet connection (its [boot] line at the end; the link and the module IP: the
@@ -116,10 +116,11 @@ static const fnet_mdns_txt_key_t* aowcardTxt()  // the TXT record of "_aowcard._
 }
 #endif
 
-static void mdnsStart()
+FLASHMEM static void mdnsStart()
 {
 #ifdef ARDUINO_TEENSY41
-  snprintf(mdnsName, sizeof(mdnsName), "AiO-%04X", (unsigned)(HW_OCOTP_MAC0 & 0xFFFF));
+  // from the MAC Ethernet was started with, so a Teensy with no MAC in its fuses is "AiO-0078", as its MAC ends
+  snprintf(mdnsName, sizeof(mdnsName), "AiO-%02X%02X", mac[4], mac[5]);
   const char* host = implementMode() ? MDNS_HOST_IMPLEMENT : MDNS_HOST;
   MDNS.begin(host, 2);                          // the host name and room for two services
   MDNS.setServiceName(mdnsName);                // NativeEthernet: one instance name for every service

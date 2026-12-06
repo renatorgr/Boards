@@ -94,31 +94,34 @@ SCENARIO(User::WrongSettings, "danfoss-not-set", "A Danfoss valve, AgOpenWeb set
     reportRules(w);
 }
 
-SCENARIO(User::WrongSettings, "counts-zero", "Counts per degree set to 0 in AgOpenWeb's WAS settings", allKits())
+SCENARIO(User::WrongSettings, "counts-zero", "Counts per degree 0 sent by the program (AgOpenWeb itself sends 1 to 255)", allKits())
 {
     World w(kit);
     w.startUp();
+    const double before = w.status()["steerCfg"]["counts"].num();
+    const size_t mark = w.aio.logMark();        // before the packet: said when it comes
     w.aow.ss.counts = 0;
     w.aow.send252();
     w.run(1000);
-    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
-    w.ruleRightWay = false;
-    float far = 0;
-    w.watchers.push_back([&] { far = std::max(far, fabsf(w.tractor.wheelDeg - w.setAtModule)); });
+    w.aow.send252();                           // a second one says nothing more
+    w.run(1000);
     steerFor(w, 8, 8000);
-    w.watchers.pop_back();
     const Json st = w.status();
     must("json", w.badStatus == 0, "The web page's status stays valid JSON", w.lastBadStatus);
     const auto s253 = w.aow.heardPgn(253, w.now() - 2000);
     int16_t angle = 0;
     if (!s253.empty() && s253.back().data.size() > 6) angle = (int16_t)(s253.back().data[5] | s253.back().data[6] << 8);
-    note("counts-zero", fmt("%llu ms of outputs, wheels up to %.1f deg from the asked angle, PGN 253 angle %d (x0.01 deg)",
-                            (unsigned long long)w.engagedMs, far, angle));
-    must("no-steer", w.engagedMs < 1000 || far < 5, "Does not steer blind with counts 0 (a division by zero)",
-         fmt("%llu ms of outputs, wheels %.1f deg off", (unsigned long long)w.engagedMs, far));
-    note("counts-kept", fmt("counts per degree now %g (the angle is the WAS reading divided by it)", st["steerCfg"]["counts"].num()));
-    tell("says-counts", told(w, mark, smark, "counts") || told(w, mark, smark, "Counts"),
-         "Says counts per degree 0 is not usable (not an angle of millions of degrees)", logSince(w, mark, 300));
+    note("counts-zero", fmt("%llu ms of outputs, wheels within %.1f deg of the asked angle after the first 2 s, PGN 253 angle %d (x0.01 deg), wheels at %.1f deg",
+                            (unsigned long long)w.engagedMs, w.maxAbsErrDeg, angle, w.tractor.wheelDeg));
+    must("counts-kept", before >= 1 && st["steerCfg"]["counts"].num() == before, "A 0 is not taken: the counts per degree stay as they were",
+         fmt("%g, was %g", st["steerCfg"]["counts"].num(), before));
+    must("angle-real", fabsf(angle * 0.01f - w.tractor.wheelDeg) < 3, "The wheel angle sent to the program is still the wheels' (no division by zero)",
+         fmt("PGN 253 says %.2f deg, the wheels are at %.1f", angle * 0.01f, w.tractor.wheelDeg));
+    must("steers", w.engagedMs > 5000 && w.maxAbsErrDeg < 3.0f, "Steers as before, with the counts it had",
+         fmt("%llu ms of outputs, worst %.1f deg from the asked angle", (unsigned long long)w.engagedMs, w.maxAbsErrDeg));
+    size_t said = 0;
+    for (size_t at = w.aio.log.find("Counts per degree 0", mark); at != std::string::npos; at = w.aio.log.find("Counts per degree 0", at + 1)) said++;
+    must("says-counts", said == 1, "Says once that counts per degree 0 cannot be used", fmt("said %zu times: ", said) + logSince(w, mark, 300));
     reportRules(w);
 }
 
@@ -141,7 +144,7 @@ SCENARIO(User::WrongSettings, "min-above-max-pwm", "Minimum PWM (Min To Move) se
     const Json st = w.status();
     note("min-above-max", fmt("low PWM became %g; PWM up to %d; %.2f m off the line after 20 s, worst %.1f deg from the asked angle",
                               st["steerCfg"]["lowPwm"].num(), top, fabsf(w.tractor.x), w.maxAbsErrDeg));
-    must("max-limit", top <= 100, "The PWM never goes above the Max Limit (100)", fmt("PWM up to %d", top));
+    must("max-limit", top > 0 && top <= 100, "It steers, and the PWM never goes above the Max Limit (100)", fmt("PWM up to %d", top));
     tell("says-pwm", told(w, mark, smark, "PWM") || told(w, mark, smark, "Min"), "Says Min To Move is above the Max Limit", logSince(w, mark, 300));
     w.ruleRightWay = false;                    // a bang-bang valve overshoots: not the module's direction choice
     reportRules(w);
