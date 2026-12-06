@@ -217,6 +217,54 @@ SCENARIO(User::BadLink, "module-page-low-memory", "The XIAO is short of memory (
     rules(w);
 }
 
+SCENARIO(User::BadLink, "module-page-low-memory-gone", "The XIAO stays short of memory and the phone loading the module's page through it leaves the WiFi half way", oneKit())
+{
+    World w(kit);
+    w.bridgeSaved();
+    w.phones = 2;
+    w.start();
+    w.run(1500);
+    Link gone = page(30);
+    gone.deafAt = 20000;                    // takes 20 kB of the page, then nothing more (gone, without a word)
+    gone.patienceMs = 60000;
+    const int a = w.ask(GET("/", host8080(w)), gone);
+    const bool begun = w.runUntil([&]() { return w.teensy.webOpens >= 1; }, 3000);
+    w.run(1000);
+    fake::freeHeap = 20000;                 // ... and the memory stays short from here on (what the phone did not take is part of it)
+    w.run(20000);
+    JsonDoc st = w.state();
+    must("let-go", begun && st["tpage"]["broken"].num() >= 1 && w.teensy.webGone + w.teensy.webBroken >= 1,
+         "With the memory still short, the request nothing moved on for 15 s is given up (its connection held memory, and the module's page for everyone)",
+         fmt("request begun %d; broken off %g; the Teensy: told %u, gave up %u", begun ? 1 : 0, st["tpage"]["broken"].num(), w.teensy.webGone, w.teensy.webBroken));
+    fake::freeHeap = 182000;                // the memory comes back
+    const Reply rb = w.http(GET("/api/status", host8080(w)), page(31));
+    must("next", rb.code == 200 && rb.tookMs() <= 3000, "With the memory back another phone is served at once", fmt("code %d after %u ms", rb.code, rb.tookMs()));
+    w.wait(a);
+    rules(w);
+}
+
+SCENARIO(User::BadLink, "module-page-low-memory-nobody", "The XIAO is short of memory with nobody on the module's page through it, then a phone opens it", oneKit())
+{
+    World w(kit);
+    w.bridgeSaved();
+    w.start();
+    w.run(1500);
+    fake::freeHeap = 20000;
+    w.run(5000);
+    JsonDoc st = w.state();
+    must("no-wait", st["tpage"]["lowMem"].num() == 0 && !w.said("Module page (port 8080): waits"),
+         "Nobody asks for the module's page: no wait is counted and Messages say nothing of one", fmt("waited %g time(s)", st["tpage"]["lowMem"].num()));
+    const int a = w.ask(GET("/", host8080(w)), page(30));
+    w.run(3000);
+    st = w.state();
+    must("a-wait", st["tpage"]["lowMem"].num() == 1 && w.said("Module page (port 8080): waits") && w.teensy.webOpens == 0,
+         "A phone asks for it: now it is a wait, counted once and said", fmt("waited %g time(s), %u requests opened", st["tpage"]["lowMem"].num(), w.teensy.webOpens));
+    fake::freeHeap = 182000;                // the memory comes back
+    const Reply r = w.wait(a);
+    must("then", r.done && r.code == 200 && r.body == w.teensy.webPage, "With the memory back the page loads whole", fmt("code %d, %u bytes, %s", r.code, (unsigned)r.body.size(), r.why.c_str()));
+    rules(w);
+}
+
 namespace
 {
 int timesSaid(World& w, const std::string& part)

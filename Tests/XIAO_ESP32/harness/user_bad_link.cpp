@@ -460,6 +460,62 @@ SCENARIO(User::BadLink, "link-own-update-while-steering", "While the tablet stee
     rules(w);
 }
 
+SCENARIO(User::BadLink, "link-restart-then-steer", "Restart is pressed on the XIAO page and, before the XIAO restarts a second later, the tablet engages autosteer through the bridge", oneKit())
+{
+    World w(kit);
+    w.bridgeSaved();
+    w.phones = 2;
+    w.start();
+    w.tab.on = true;                        // the program runs, autosteer off
+    const bool has = w.runUntil([&]() { return w.teensy.brState == 2; }, 8000);
+    w.run(3000);
+    Link phone;
+    phone.ipLast = 21;
+    const int boots = w.xiao.boots;
+    const Reply rs = w.post("/api/restart", { { "pw", "trator-2026" } }, phone);
+    must("accepted", has && rs.code == 200, "With autosteer off, Restart is accepted", fmt("code %d '%s'", rs.code, rs.error().c_str()));
+    if (beginSteer(w))                      // ... and autosteer is engaged right after
+    {
+        w.run(8000);
+        must("put-off", w.xiao.boots == boots && w.xiao.restarts.empty() && w.said("Restart put off"),
+             "The XIAO does not restart under the steering: the restart is put off, and Messages say so", fmt("%d restart(s)", w.xiao.boots - boots));
+        endSteer(w);
+        w.noteUserRestart();
+        must("then", backAfterRestart(w, boots, 6000), "With autosteer off for 2 s the XIAO restarts, as asked", fmt("%d restart(s)", w.xiao.boots - boots));
+        w.run(3000);
+    }
+    rules(w);
+}
+
+SCENARIO(User::BadLink, "link-search-stops-in-page-wait", "The farm's WiFi is set but out of reach; a phone's request hangs for 4 s (its second piece late) and the tablet's program starts meanwhile", oneKit())
+{
+    World w(kit);
+    w.bridgeSaved();
+    w.flash("staOn", true);
+    w.flash("staSsid", "Farm");
+    w.flash("staPass", "farm12345");
+    w.dev.router.on = false;                // the farm's WiFi does not reach the field
+    w.phones = 2;
+    w.start();
+    w.run(2000);
+    must("searching", w.dev.staSearching(), "With no program running the XIAO searches for the farm's WiFi", "");
+    Link weak;
+    weak.ipLast = 21;
+    weak.stallAt = 20;                      // the first 20 bytes arrive, the rest 4 s later: the page's web server waits for them
+    weak.stallMs = 4000;
+    bool has = false, searching = true;
+    w.later(300, [&]() { w.tab.on = true; });                                              // the program starts in that wait ...
+    w.later(2800, [&]() { has = w.teensy.brState == 2; searching = w.dev.staSearching(); });   // ... and 2.5 s on, still in it:
+    const Reply r = w.http(GET("/api/state"), weak);
+    must("answered", r.code == 200 && r.tookMs() >= 3500, "The request is answered when its second piece arrives", fmt("code %d after %u ms", r.code, r.tookMs()));
+    must("stopped", has && !searching && w.said("not searching for 'Farm' while a program runs"),
+         "The search stopped while the web server still waited (a search takes the radio away from the tablet)",
+         fmt("2.5 s after the program started: it has the module %d, the XIAO searching %d", has ? 1 : 0, searching ? 1 : 0));
+    w.tab.on = false;
+    w.run(1000);
+    rules(w);
+}
+
 SCENARIO(User::BadLink, "link-module-goes-wrong", "A section module on the XIAO's WiFi goes wrong while the tablet steers: 3000 packets a second, then it drops off the network without a word", oneKit())
 {
     World w(kit);
@@ -471,13 +527,15 @@ SCENARIO(User::BadLink, "link-module-goes-wrong", "A section module on the XIAO'
     if (beginSteer(w))
     {
         w.run(3000);
-        const uint32_t m0 = w.tab.gotMachine, b0 = drill.got239;
+        const uint32_t m0 = w.tab.gotMachineOf[sprayer.ipLast], d0 = w.tab.gotMachineOf[drill.ipLast], b0 = drill.got239;
         sprayer.extraPerMs = 3;             // 3000 a second
         w.run(10000);
         sprayer.extraPerMs = 0;
-        const uint32_t passed = w.tab.gotMachine - m0;
-        must("capped", passed <= 10 * (60 + 10) + 20, "Of that module's packets only 60 a second go on to the tablet: the WiFi stays free for the steering",
-             fmt("%u packets of the modules reached the tablet in 10 s", passed));
+        const uint32_t passed = w.tab.gotMachineOf[sprayer.ipLast] - m0, others = w.tab.gotMachineOf[drill.ipLast] - d0;
+        // (10 s can touch 11 of the XIAO's one-second counts: 660 at most; 65 a second would be 650 to 715)
+        must("capped", passed >= 540 && passed <= 11 * 60, "Of that module's packets only 60 a second go on to the tablet: the WiFi stays free for the steering",
+             fmt("%u of its packets reached the tablet in 10 s", passed));
+        must("other-heard", others >= 58 && others <= 62, "The other module's own packets still all reach the tablet (PGN 237 five times a second, a hello answer every second)", fmt("%u in 10 s", others));
         tell("told", w.said("sends more than 60 packets a second"), "Messages say which module sends too much", "nothing");
         must("other-served", drill.got239 >= b0 + 98, "The other module still gets the program's machine data", fmt("%u of 100", drill.got239 - b0));
         sprayer.on = false;                 // ... and it is gone, without a word
