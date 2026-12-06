@@ -110,7 +110,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 5 Dec 2026 | Sourcery: the Machine tab shows the sprayer's target and no Sprayer card with no sensor ticked; the implement keeps 121.4 cm ([implement](#choosing-the-set-up)). Checks: install password, flow test, rate control, notes not read ([Action](#the-github-action)). **Set up AgOpenWeb** 1.15: turns by the Max Steer Angle ([machines](#renatos-machines)). |
+| 5 Dec 2026 | Sourcery: the Machine tab shows the sprayer's target, no Sprayer card with no sensor ticked; the implement keeps 121.4 cm ([implement](#choosing-the-set-up)). Checks: password, flow test, rate, notes ([Action](#the-github-action)). **Set up AgOpenWeb** 1.15: Max Steer Angle ([machines](#renatos-machines)). |
 | 4 Dec 2026 | Check of the pages' password in a web card: not the default, another tab, a late refusal, a lost Save answer, a second card ([Action](#the-github-action)). [Other modules](#choosing-the-set-up): the log follows changes, no-relay as the module. |
 | 3 Dec 2026 | Renato's real numbers ([implement](#choosing-the-set-up)): the seed drill sows 3 m, the sprayer's red nozzles give 1.6 L/min (240 L/ha), a drill GPS's dual F9P 2.44 m apart. **Set up AgOpenWeb** 1.14: drill pivot 1.7 m. |
 | 2 Dec 2026 | Implement GPS: no steering words after Restore defaults; a Keya told after setup ([implement mode](../v4.5_AiO_WEB/README.md#implement-mode)). [Other modules](#choosing-the-set-up). [Update](#with-the-tractor-parked): new build from the restart. |
