@@ -9,8 +9,6 @@
    Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
 */
-// Seeder_ESP32.ino  v0.2.8 (2026-11-13), not yet run on a board.
-//
 // Boards (BOARD below):
 //   - Relay24_ESP32 (folder Relay24_ESP32 of this repository): an ESP32 DevKitC V4 plugged into a board with
 //     24 DPDT relays, one per section, that turn the linear actuator's polarity round themselves, and a
@@ -67,7 +65,7 @@
 #include "dPage.h"
 
 #define FW_NAME             "Seeder_ESP32"
-#define FW_VERSION          "0.2.25"
+#define FW_VERSION          "0.2.26"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -333,13 +331,16 @@ static void buttonTick()
 // ---------------------------------------------------------------- setup and loop
 void setup()
 {
+    // The saved settings first: "off" is a level of the output that depends on the program's "relay active high"
+    // setting (relayLevel), so with it ticked the outputs driven before it was read held every relay closed until the
+    // first applyOutputs(), seconds later.
+    settingsLoad();
     outputsInit();                  // relays off straight away (every row shut)
     pinMode(BUTTON_PIN, INPUT_PULLUP);
     Serial.begin(115200);
     delay(100);
     Serial.printf("\n%s v%s\n", FW_NAME, FW_VERSION);
 
-    settingsLoad();
     wifiStart();
     udpStart();
     peersStart();

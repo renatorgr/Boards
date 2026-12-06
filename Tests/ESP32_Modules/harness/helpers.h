@@ -7,6 +7,8 @@
 */
 #pragma once
 #include "checks.h"
+#include <fstream>
+#include <iterator>
 
 namespace h
 {
@@ -128,6 +130,26 @@ inline std::string screenMessages(World& w, uint64_t sinceMs)
     return o;
 }
 
+// A "no relay" warning for these sections ("7-8", "2"), looked for in the page's event log and on AgOpenWeb's screen
+// each on its own: joined into one text, a warning in one of the two passed for both. The log says "sections 7-8: no
+// relay follows them", the screen "<module>: sections 7-8 have no relay".
+struct Said
+{
+    bool log = false, screen = false;
+    std::string seen;                       // what was found, for the report
+    bool both() const { return log && screen; }
+};
+inline Said noRelaySaid(World& w, Module& m, uint64_t sinceMs, const std::string& list)
+{
+    const bool one = list.find_first_of("-,") == std::string::npos;
+    const std::string log = pageLog(m), screen = screenMessages(w, sinceMs);
+    Said s;
+    s.log = contains(log, (one ? "section " : "sections ") + list + ": no relay follows");
+    s.screen = contains(screen, (one ? "section " : "sections ") + list + (one ? " has no relay" : " have no relay"));
+    s.seen = std::string(s.log ? "" : "NOT in the log; ") + (s.screen ? "" : "NOT on the screen; ") + "log: " + log + "screen: " + screen;
+    return s;
+}
+
 // A sprayer with a motorised regulating valve for the rate control: a boom of 6 sections on relays 1-6 (18 m, 36
 // nozzles: 240 L/ha at 8 km/h is 57.6 L/min, at 3 bar), the valve's motor on relays 7 (raise) and 8 (lower), 7 s from
 // end to end, 0.5 bar at one end and maxBar at the other. The spraying settings saved; the rate control not set up.
@@ -171,6 +193,21 @@ inline double worstRate(World& w, Module& m, uint32_t ms, uint32_t lastMs, doubl
         if (fabs(lha - target) > off) { off = fabs(lha - target); worst = lha; }
     }
     return worst;
+}
+
+// A file of the repository as bytes (the programs' .bin files, for an update); empty when it is not there
+inline std::vector<uint8_t> readFile(const std::string& path)
+{
+    std::ifstream f(path, std::ios::binary);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
+// The module's own program as the repository has it compiled (<sketch>.ino.bin), for an update from the page
+inline std::vector<uint8_t> ownProgram(const Module& m)
+{
+    const char* root = getenv("BOARDS_REPO");
+    const std::string repo = root && root[0] ? root : "../..";
+    return readFile(repo + (m.bi.sprayer ? "/Sprayer/Sprayer_ESP32/Sprayer_ESP32.ino.bin" : "/Seeder/Seeder_ESP32/Seeder_ESP32.ino.bin"));
 }
 
 // The status JSON stayed valid all along (a NaN or a broken string would break the page)

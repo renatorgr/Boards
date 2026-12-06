@@ -155,7 +155,7 @@ p.chk{text-align:right;margin:4px 0 0}
 
 <div class="card"><h2>Spraying</h2>
 <div class="field"><span>Target rate (L/ha, 0 = none). Shown and checked; the pressure is set by hand, or by Rate control below</span><input type="number" id="rate" step="5" min="0"></div>
-<div class="field"><span>Nozzle spacing (m): a section's nozzles = its width ÷ this</span><input type="number" id="nzSp" step="0.05" min="0"></div>
+<div class="field"><span>Nozzle spacing (m, 0 = no flow alarm): a section's nozzles = its width ÷ this</span><input type="number" id="nzSp" step="0.05" min="0"></div>
 <div class="two">
 <div class="field"><span>One nozzle (L/min, 0 = no flow alarm)</span><input type="number" id="nzFl" step="0.01" min="0"></div>
 <div class="field"><span>at (bar), from the nozzle chart</span><input type="number" id="nzBar" step="0.1" min="0.1"></div>
@@ -165,7 +165,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="field"><span>Flow tolerance (%): alarm when the flow is this far from what the open nozzles should give</span><input type="number" id="fTol" step="1" min="1" max="100"></div>
 <div class="row"><button class="act" onclick="saveSpray()">Save</button></div>
 <div class="msg" id="msgSpray"></div>
-<p class="note">An alarm comes on after 3 s: pressure below the minimum while spraying, above the maximum, flow outside the tolerance, or flow with every section closed. AgOpenWeb shows it and sounds it.</p>
+<p class="note">An alarm comes on after 3 s: pressure below the minimum while spraying, above the maximum, flow outside the tolerance, or flow with every section closed. The flow is not checked for 3 s after the sections change, so a flow alarm comes 5 to 6 s after a change. AgOpenWeb shows it and sounds it.</p>
 </div>
 
 <div class="card"><h2>Rate control</h2>
@@ -281,7 +281,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="field"><span>Module name on that network (letters, digits and -)</span><input type="text" id="host" maxlength="24" oninput="$('hostShow').textContent=this.value||'sprayer'"></div>
 <p class="grp">Program network</p>
 <div class="field"><span>Program subnet: the first three numbers of the tablet's IP on the tractor network</span><input type="text" id="subnetIn" maxlength="11" placeholder="192.168.5" inputmode="decimal"></div>
-<div class="field"><span>Module IP, last number: 123 = the machine module; another number (124, 125…) for a second module. Not 126, the AiO steer module's</span><input type="number" id="ipLast" min="2" max="254" step="1"></div>
+<div class="field"><span>Module IP, last number: 123 = the machine module; another number (124, 125…) for a second module. Not 126 or 130, the AiO boards' own</span><input type="number" id="ipLast" min="2" max="254" step="1"></div>
 <p class="note">No router on the tractor? Join the Wi-Fi of the AiO board's XIAO (with its WiFi bridge switched on) as the tractor network, and keep the subnet: the XIAO's network has the AiO module's numbers (192.168.5).</p>
 <hr class="grp">
 <div class="field"><span>Current password of the own Wi-Fi network (to confirm)</span><input type="password" id="pwW" maxlength="63"></div>
@@ -437,7 +437,7 @@ function show(t){
   if(!['work','settings','module','firmware'].includes(t))t='work';
   for(const b of document.querySelectorAll('nav button'))b.classList.toggle('on',b.dataset.t===t);
   for(const s of document.querySelectorAll('main>section'))s.hidden=s.id!=='t-'+t;
-  history.replaceState(null,'',t==='work'?location.pathname:'#'+t);
+  history.replaceState(null,'',t==='work'?location.pathname+location.search:'#'+t);   // the first tab keeps what came after the ? too
 }
 $('nav').addEventListener('click',e=>{if(e.target.dataset.t)show(e.target.dataset.t)});
 show(location.hash.slice(1));
@@ -451,7 +451,7 @@ function toolText(t){
 const DOT_TITLE={on:'The module answers and the program talks to it',warn:'The module answers, but the program is silent',
  '':'No answer from the module'};
 function setDot(c){const e=$('dot');e.className='dot'+(c?' '+c:'');e.title=DOT_TITLE[c];}
-let settingsLoaded=false,pplLoaded=null;   // pplLoaded: the pulses per litre the Sensors field was last filled with
+let settingsLoaded=false,subnetLoaded=null,ipLastLoaded=null,pplLoaded=null;   // pplLoaded: the pulses per litre the Sensors field was last filled with
 async function refresh(){
   if(busy&&!waitBoot)return;   // sending a program: the module has no time for anything else
   try{
@@ -528,6 +528,10 @@ async function refresh(){
     if(!d.wifi.staOn)say($('sta'),'warn','not set');else say($('sta'),d.wifi.up?'ok':'bad',d.wifi.sta+(d.wifi.up?'':' (not joined'+(d.wifi.why?': '+d.wifi.why:'')+')'));
     $('ip').textContent=d.wifi.up?d.wifi.ip:'–';$('rssi').textContent=d.wifi.up?d.wifi.rssi+' dBm':'–';
     $('subnet').textContent=d.wifi.subnet+' → module '+d.wifi.subnet+'.'+(d.wifi.ipLast||123);
+    // the Network card's subnet and last number follow a value changed elsewhere (the program's PGN 201, another page),
+    // unless they were edited here: a page left open sent the old subnet back with its next Save
+    if(subnetLoaded!==null&&d.wifi.subnet!==subnetLoaded&&$('subnetIn').value.trim()===subnetLoaded)$('subnetIn').value=subnetLoaded=d.wifi.subnet;
+    const ipl=d.wifi.ipLast||123;if(ipLastLoaded!==null&&ipl!==ipLastLoaded&&+$('ipLast').value===ipLastLoaded)$('ipLast').value=ipLastLoaded=ipl;
     $('log').textContent=d.log.join('\n');
     // Firmware tab
     $('ver').textContent=d.fw+' '+verText(d.ver,d.built);$('board').textContent=d.board||'–';
@@ -545,8 +549,8 @@ async function refresh(){
 async function loadSettings(){
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
   let d;try{d=await (await fetch('/api/settings',{cache:'no-store',signal:ac.signal})).json()}finally{clearTimeout(t)}
-  $('apSsid').value=d.apSsid;$('staOn').checked=d.staOn;$('staSsid').value=d.staSsid;$('host').value=d.host;$('subnetIn').value=d.subnet;
-  $('hostShow').textContent=d.host;$('ipLast').value=d.ipLast||123;
+  $('apSsid').value=d.apSsid;$('staOn').checked=d.staOn;$('staSsid').value=d.staSsid;$('host').value=d.host;$('subnetIn').value=subnetLoaded=d.subnet;
+  $('hostShow').textContent=d.host;$('ipLast').value=ipLastLoaded=d.ipLast||123;
   $('apPass').value='';$('staPass').value='';$('staPass').placeholder=d.staPassSet?'(saved)':'';
   $('ppl').value=pplLoaded=d.ppl;$('pmax').value=d.pmax;$('pdiv').value=d.pdiv;
   const sn=d.sensors===undefined?3:d.sensors;$('snP').checked=!!(sn&1);$('snF').checked=!!(sn&2);showFitted();
@@ -596,9 +600,11 @@ function showNets(list){const box=$('netList');box.textContent='';
     box.appendChild(b)}}
 async function scanNets(){const m=$('scanMsg'),b=$('scan');m.textContent='searching…';m.className='note';$('netList').textContent='';b.disabled=true;
   try{for(let i=0;i<20;i++){
-      try{const j=await (await fetch('/api/scan',{cache:'no-store'})).json();
+      // each request gives up after 8 s, as the page's other reads: a module that went away left "searching…" for good
+      try{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);let j;
+        try{j=await (await fetch('/api/scan',{cache:'no-store',signal:ac.signal})).json()}finally{clearTimeout(t)}
         if(j.list){j.list.sort((x,y)=>y.r-x.r);showNets(j.list);const n=j.list.length;
-          m.textContent=n?(n===1?'1 network':n+' networks')+' · tap one to choose it':'no network found';return}}catch(e){}
+          m.textContent=n?(n===1?'1 network':n+' networks')+' · tap one to choose it':'no network found';return}}catch(e){if(e.name==='AbortError')break}
       await new Promise(r=>setTimeout(r,800))}
     m.textContent='no answer'}
   finally{b.disabled=false}}
@@ -743,12 +749,19 @@ function sendBin(blob,name,pass,p0){
   const g=$('prog');progMsg('Sending '+name+'…');
   const fd=new FormData();fd.append('bin',blob,name);
   const x=new XMLHttpRequest();x.open('POST','/api/update?pw='+encodeURIComponent(pass));
+  let sent=false;   // the whole file went up
   x.upload.onprogress=e=>{if(e.lengthComputable)g.value=p0+Math.round(e.loaded/e.total*(95-p0))};
-  const fail=t=>{busy=false;g.hidden=true;progMsg(t,'bad');fwButtons()};
+  x.upload.onload=()=>{sent=true};
+  const fail=(t,c)=>{busy=false;g.hidden=true;progMsg(t,c||'bad');fwButtons()};
+  // no answer: with the whole file gone up the module may have installed it and restarted before its answer came
+  const lost=why=>fail(sent?why+' after the whole file was sent: the module may be restarting with the new program. "Installed" above says which one it has.'
+    :why+'. The current firmware keeps running.',sent?'warn':'bad');
+  x.timeout=180000;   // 3 minutes: a connection that stopped answering left the page busy until it was opened again
   x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
     if(x.status===200&&j.ok){g.value=100;waitBoot=true;progMsg('Installed. The module is restarting…','warn')}
     else{if(x.status===403)pwForget(pass);fail('Not installed: '+(j.error||('error '+x.status))+'. The current firmware keeps running.')}};
-  x.onerror=()=>fail('The connection failed. The current firmware keeps running.');
+  x.onerror=()=>lost('The connection failed');
+  x.ontimeout=()=>lost('No answer from the module in 3 minutes');
   x.send(fd);
 }
 // Restart module: the same box, with the password
@@ -772,12 +785,17 @@ function builtKey(b){const m=/^([A-Z][a-z]{2}) +(\d{1,2}) (\d{4}) (\d\d):(\d\d):
 function builtCmp(a,b){a=builtKey(a);b=builtKey(b);return a&&b?(a>b)-(a<b):0}
 function builtText(b){const k=builtKey(b);return k?(+k.slice(6,8))+' '+MON.substr(k.slice(4,6)*3-3,3)+' '+k.slice(0,4)+' '+k.slice(8,10)+':'+k.slice(10,12):''}   // "2 Nov 2026 10:41"
 function verText(v,b){const t=builtText(b);return (v?'v'+v:'')+(t?(v?', ':'')+'built '+t:'')}
+// a request to GitHub that gives up after ms: a connection that stopped answering left "searching…" or the
+// installation's busy state until the page was opened again
+function limit(ms,why){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);return {signal:ac.signal,why:why,done:()=>clearTimeout(t)}}
 async function ghCheck(){
   if(ghState==='busy')return;
   ghState='busy';renderGh();
-  try{const r=await fetch(GH_PUB,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+  const lim=limit(20000);
+  try{const r=await fetch(GH_PUB,{cache:'no-store',signal:lim.signal});if(!r.ok)throw new Error('HTTP '+r.status);
     const j=await r.json();gh=j.sprayer&&j.sprayer.file?j.sprayer:null;ghState=gh?'ok':'none'}
   catch(e){ghState='fail'}
+  finally{lim.done()}
   ghAt=Date.now();renderGh();
 }
 function ghBoardOk(){return !gh||!gh.board||!fwNow||!fwNow.board||gh.board===fwNow.board}
@@ -811,21 +829,24 @@ async function ghInstall(){
   if(pass===null)return;
   busy=true;fwButtons();const g=$('prog');g.hidden=false;g.value=0;
   progMsg('Downloading from GitHub…');
+  let lim=limit(20000,'GitHub did not answer in 20 s');   // GitHub's list of files, then the download: each has its limit
   try{
-    const dir=gh.file.replace(/\/[^/]*$/,''),r=await fetch(GH_API+dir+'?ref=main');if(!r.ok)throw new Error('GitHub: HTTP '+r.status);
-    const f=(await r.json()).find(e=>e.type==='file'&&e.name===name);
+    const dir=gh.file.replace(/\/[^/]*$/,''),r=await fetch(GH_API+dir+'?ref=main',{signal:lim.signal});if(!r.ok)throw new Error('GitHub: HTTP '+r.status);
+    const f=(await r.json()).find(e=>e.type==='file'&&e.name===name);lim.done();
     if(!f)throw new Error('the file '+name+' is not on GitHub');
     if(want&&f.size!==want)throw new Error('GitHub is still publishing the new file: try again in a few minutes');
-    const res=await fetch(f.download_url);if(!res.ok)throw new Error('GitHub: HTTP '+res.status);
+    lim=limit(180000,'the download took more than 3 minutes');
+    const res=await fetch(f.download_url,{signal:lim.signal});if(!res.ok)throw new Error('GitHub: HTTP '+res.status);
     const rd=res.body.getReader(),parts=[];let got=0;
     for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;g.value=Math.round(got/f.size*45)}
+    lim.done();
     const blob=new Blob(parts);
     if(blob.size!==f.size)throw new Error('file incomplete ('+blob.size+' of '+f.size+' bytes)');
     const i=await binInfo(blob,name);if(i.error)throw new Error(i.error);
     if(gh.built&&i.built!==gh.built)throw new Error('GitHub is still publishing the new file: try again in a few minutes');
     sendBin(blob,name,pass,45);
-  }catch(e){busy=false;g.hidden=true;fwButtons();
-    progMsg('Not downloaded: '+e.message+'. The current firmware keeps running.','bad')}
+  }catch(e){lim.done();busy=false;g.hidden=true;fwButtons();
+    progMsg('Not downloaded: '+(e.name==='AbortError'?lim.why:e.message)+'. The current firmware keeps running.','bad')}
 }
 refresh();setInterval(refresh,1000);
 </script>

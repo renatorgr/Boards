@@ -1895,3 +1895,212 @@ SCENARIO(User::Careful, "careful-tablet-hotspot", "no router: the tablet's own h
     must("silent-all-off", off >= 0 && off <= 2100, "every section closes within 2 s when AgOpenWeb goes silent", off < 0 ? "still on after 3 s" : fmt("after %d ms", off));
     statusAlwaysJson(m);
 }
+
+// The dev module with relay modules that close on HIGH, "relay active high" ticked in the program (right for them).
+// The relays' pins are driven from the first line of setup(), and "off" was the level of the setting as it comes
+// until the saved one was read: every relay closed at each start, until the module first looked at the sections.
+SCENARIO(User::Careful, "devkit-active-high-start", "has relay modules that close on HIGH on the dev module ('relay active high' ticked, right for them): a power cycle, a watchdog reset, Restart on the page",
+         { Board::SprayerDevkit })
+{
+    World w;
+    Module& m = readyModule(w, board);
+    w.aow.toolSections = 8;
+    w.aow.startup(true, { 1, 2, 3, 4, 5, 6, 7, 8 });
+    w.run(1500);
+    // these relay modules close while their pin is HIGH (the bench's relays() reads the kind that closes on LOW)
+    const std::vector<uint8_t>& pins = Module::relayPins(board);
+    auto closed = [&]() {
+        uint32_t r = 0;
+        for (size_t i = 0; i < pins.size(); i++) if (m.dev.mode[pins[i]] == OUTPUT && m.dev.level[pins[i]] == HIGH) r |= 1u << i;
+        return r;
+    };
+    auto follows = [&](const std::string& key, const std::string& when) {
+        w.aow.sections = first(8);
+        w.run(500);
+        const uint32_t on = closed();
+        w.aow.sections = 0;
+        w.run(500);
+        must(key, on == 0xFF && closed() == 0, when + ": relays 1-8 close with sections 1-8 and open with none (pin HIGH = closed)",
+             fmt("closed %s with all 8 asked, %s with none", hex(on).c_str(), hex(closed()).c_str()));
+    };
+    follows("follows", "set up");
+
+    // every kind of start, with the program running and no section asked (a headland): no relay closes at any moment
+    auto start = [&](const std::string& key, const std::string& what, const std::function<void()>& how) {
+        const uint32_t was = m.boots;
+        how();
+        uint32_t seen = 0;
+        int ms = 0;
+        for (int t = 0; t < 5000; t++)
+        {
+            const uint32_t c = m.on() ? closed() : 0;
+            if (c) { seen |= c; ms++; }
+            w.run(1);
+        }
+        must(key, m.boots > was && seen == 0, what + ": no relay closes while the module starts (the saved setting is read before the pins are driven)",
+             m.boots > was ? fmt("relays %s closed for %d ms with no section asked", hex(seen).c_str(), ms) : "the module did not start again");
+    };
+    start("power-cycle", "a power cycle", [&]() { m.powerOff(); w.run(1000); m.powerOn(); });
+    start("watchdog-reset", "a watchdog reset", [&]() { m.resetBy(ESP_RST_TASK_WDT); });
+    start("page-restart", "Restart on the page", [&]() { m.http(HTTP_POST, "/api/restart", { { "pw", "agopengps" } }); });
+    follows("follows-after", "after the three starts");
+    statusAlwaysJson(m);
+}
+
+// Two things a restart's record of "before" got wrong. The lowest free memory was filled in a second after the start:
+// a module that restarted again within that second said "heap min 0 kB". And the relays' last change was noted at the
+// loop's next 50 ms look, not where a message from the program switches them: a reset a moment after the sections
+// came on said the relays were off.
+SCENARIO(User::Careful, "sprayer-restart-record-right-away", "sprays; the watchdog restarts the module twice within a second, then again in the moment the sections come on",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 5000);
+    m.resetBy(ESP_RST_TASK_WDT);
+    w.run(300);                                             // up for 0.3 s only
+    m.resetBy(ESP_RST_TASK_WDT);
+    w.run(3000);
+    Json b = m.status()["before"];
+    must("heap-known-at-once", b.type == Json::Object && b["up"].num() == 0 && b["heapMin"].num() > 0 && !contains(pageLog(m), "heap min 0 kB"),
+         "restarted again 0.3 s after a start, the record of before has the lowest free memory (not 0 kB)",
+         fmt("up %g s, heap min %g; log: %s", b["up"].num(), b["heapMin"].num(), pageLog(m).c_str()));
+
+    // Every section off for 3 s, then asked for: the reset comes in the very ms the relays close. The program's message
+    // comes at five moments of the module's 50 ms round, so not only in the pass that looks at everything.
+    bool noted = true;
+    std::string seen;
+    for (int shift : { 3, 13, 23, 33, 43 })
+    {
+        driveAndCompare(w, m, 0, rs, 3000);
+        w.aow.last239 = fake::clockMs - 100 + shift;        // its next message comes `shift` ms from now
+        w.aow.sections = first(8);
+        int waited = 0;
+        while (m.relays() == 0 && waited < 500) { w.run(1); waited++; }
+        const uint32_t closed = m.relays();
+        m.resetBy(ESP_RST_TASK_WDT);
+        w.run(3000);
+        b = m.status()["before"];
+        const bool timed = b["relaysMs"].type == Json::Number;
+        if (!(closed != 0 && b.type == Json::Object && b["relays"].num() == closed && timed && b["relaysMs"].num() <= 5)) noted = false;
+        seen += fmt("[+%d ms: relays %s closed %d ms after being asked; before: relays %g, last change %s] ", shift, hex(closed).c_str(), waited,
+                    b["relays"].num(), timed ? fmt("%g ms before the loop's last pass", b["relaysMs"].num()).c_str() : "none");
+    }
+    must("relay-change-noted", noted,
+         "a reset in the moment the relays close: the record of before has them closed, and that it was just then", seen);
+    statusAlwaysJson(m);
+}
+
+// "Set the total to 0" pressed while spraying: the pulses since the module last counted the flow (up to a second of
+// them) were still to be added, and went into the new total.
+SCENARIO(User::Careful, "sprayer-total-reset-while-spraying", "sets the litres applied back to 0 while spraying, most of a second after the module last counted the flow",
+         sprayerBoards())
+{
+    World w;
+    Module& m = carefulSprayer(w, board);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 10000);
+    // the moment the module counts the flow (once a second): the total on the page moves
+    const double was = m.status()["spr"]["total"].num();
+    int waited = 0;
+    for (; waited < 1500; waited++)
+    {
+        w.run(1);
+        if (m.status()["spr"]["total"].num() != was) break;
+    }
+    w.run(900);
+    const Http r = m.http(HTTP_POST, "/api/total", { { "pw", "agopengps" } });
+    const double atOnce = m.status()["spr"]["total"].num();
+    w.run(200);                                             // the next count: 0.1 s of spraying since the press
+    const double after = m.status()["spr"]["total"].num();
+    must("total-from-the-press", r.code == 200 && waited < 1500 && atOnce == 0 && after > 0.05 && after < 0.4,
+         "the total starts from 0 at the press: 0.2 s on it has the litres since then (about 0.13 L at 76.8 L/min), not the second before too",
+         fmt("answer %d; %.1f L at once, %.1f L 0.2 s on (the module counted the flow %d ms into the wait)", r.code, atOnce, after, waited));
+    statusAlwaysJson(m);
+}
+
+// A restart on its way (an update installed, Restart on the page) with the program still asking for sections: nothing
+// is switched on any more. An update opens every relay as it starts, and the program's next message closed them again
+// for the half second before the restart.
+SCENARIO(User::Careful, "no-relay-closes-before-restart", "installs a program update from the page, then presses Restart, with the program still asking for every section",
+         allBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    const int nSec = m.bi.sprayer ? 8 : 19;
+    w.aow.toolSections = nSec;
+    if (m.bi.sprayer)
+    {
+        w.addRig(m);
+        w.aow.startup(false, { 1, 2, 3, 4, 5, 6, 7, 8 });
+    }
+    else w.aow.startup();
+    const std::vector<int> rs = inARow(m.bi.relays, 1, nSec);
+    std::string bad;
+    int n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works-before", n == 0, "the relays follow the sections before the update", bad);
+
+    // from 60 ms after the page's answer (one look at the outputs) to the restart: how long any relay is closed
+    auto closedUntilRestart = [&](uint32_t& seen) {
+        const uint32_t was = m.boots;
+        int ms = 0;
+        seen = 0;
+        w.run(60);
+        for (int t = 0; t < 3000 && m.boots == was; t++)
+        {
+            const uint32_t c = m.relays();
+            if (c) { seen |= c; ms++; }
+            w.run(1);
+        }
+        return m.boots == was ? -1 : ms;
+    };
+    const std::vector<uint8_t> own = ownProgram(m);
+    if (own.empty()) { must("bin-found", false, "the module's .bin file is in the repository"); return; }
+    Http r = m.http(HTTP_POST, "/api/update", { { "pw", "agopengps" } }, true, &own, "own.bin");
+    uint32_t seen = 0;
+    int ms = closedUntilRestart(seen);
+    must("update-keeps-open", r.code == 200 && ms == 0, "an update installed: no relay closes again before the restart, with every section still asked for",
+         ms < 0 ? fmt("answer %d: no restart within 3 s", r.code) : fmt("answer %d; relays %s closed for %d ms", r.code, hex(seen).c_str(), ms));
+    w.run(3000);                                            // started again, back on the tractor network
+    n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works-after-update", n == 0, "after the restart the relays follow the sections again", bad);
+
+    r = m.http(HTTP_POST, "/api/restart", { { "pw", "agopengps" } });
+    ms = closedUntilRestart(seen);
+    must("restart-keeps-open", r.code == 200 && ms == 0, "Restart on the page: the relays open at once and none closes again before the restart",
+         ms < 0 ? fmt("answer %d: no restart within 3 s", r.code) : fmt("answer %d; relays %s closed for %d ms", r.code, hex(seen).c_str(), ms));
+    w.run(3000);
+    n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works-after-restart", n == 0, "after the restart the relays follow the sections again", bad);
+    statusAlwaysJson(m);
+}
+
+// KC868-A32: a relay chip that does not answer from the very start. The start-up write kept "no answer" quietly, so
+// the writes after it saw no change and the events never said it.
+SCENARIO(User::Careful, "kc868-relay-chip-silent-from-start", "powers the KC868-A32 on with one of its four relay chips not answering (a bad joint), then it answers again",
+         { Board::SeederKC868 })
+{
+    World w;
+    Module& m = readyModule(w, board);
+    w.aow.toolSections = 19;
+    w.aow.startup();
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 19);
+    std::string bad;
+    int n = driveAndCompare(w, m, first(19), rs, 3000, &bad);
+    must("works-before", n == 0, "the relays follow the sections with every chip answering", bad);
+
+    m.powerOff();
+    w.run(1000);
+    m.dev.i2cPresent[0x25] = false;                         // the chip of relays 9-16
+    m.powerOn();
+    w.run(5000);
+    must("silent-chip-said", contains(pageLog(m), "relays 9-16: no answer from their chip (I2C 0x25)"),
+         "a relay chip silent from power on: the events say which relays do not answer", pageLog(m));
+    m.dev.i2cPresent[0x25] = true;
+    w.run(3000);
+    must("back-said", contains(pageLog(m), "relays 9-16 answer again"), "the chip answers again: the events say so", pageLog(m));
+    n = driveAndCompare(w, m, first(19), rs, 3000, &bad);
+    must("works-after", n == 0, "and the relays follow the sections again", bad);
+    statusAlwaysJson(m);
+}

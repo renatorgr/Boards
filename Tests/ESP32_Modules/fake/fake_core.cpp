@@ -217,7 +217,9 @@ int WiFiClass::onEvent(WiFiEventFuncCb cb, arduino_event_id_t event)
     return (int)cur->wifiEvents.size();
 }
 // As the core does: "got IP" once joined, "disconnected" with ESP-IDF's reason when the link goes, and again every few
-// seconds while it keeps trying (no network of that name: 201; a wrong WPA2 password usually ends the 4-way handshake: 15)
+// seconds while it keeps trying (no network of that name: 201; a wrong WPA2 password usually ends the 4-way handshake: 15;
+// the name heard with another kind of security than what was typed asks for, ESP-IDF 5: no password typed for a network
+// that asks for one 210, a password typed for a network that takes none 211)
 void fake::Device::tickWifi()
 {
     if (wifiEvents.empty() || !staBegun || !(wifiMode & WIFI_STA)) { staLinked = false; return; }
@@ -234,7 +236,10 @@ void fake::Device::tickWifi()
     if (fake::clockMs - staBeginAt < 1500 || (staEventAt && fake::clockMs - staEventAt < 3000)) return;
     staEventAt = fake::clockMs;
     const bool found = fake::net.wifiOn && staSsid == fake::net.ssid;
-    fire(ARDUINO_EVENT_WIFI_STA_DISCONNECTED, found ? WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT : WIFI_REASON_NO_AP_FOUND);
+    uint8_t reason = WIFI_REASON_NO_AP_FOUND;
+    if (found && staPass.empty() == fake::net.pass.empty()) reason = WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT;
+    else if (found) reason = staPass.empty() ? WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY : WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD;
+    fire(ARDUINO_EVENT_WIFI_STA_DISCONNECTED, reason);
 }
 wl_status_t WiFiClass::status()
 {
