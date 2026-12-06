@@ -7,8 +7,6 @@
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
 */
-// Sprayer_ESP32.ino  v0.10.7 (2026-11-13), not yet tested on the sprayer.
-//
 // Board: "ESP32_Relay_X8" (303E32DC810): ESP32-WROOM-32E, 8 relays, 5-30 V DC in, LM2596 on board.
 //   Or any ESP32 dev module with relay modules, up to 16 relays (BOARD_DEVKIT below).
 // The ESP32 is the standard AgOpenGPS "machine module" on the tractor's Wi-Fi network, IP <subnet>.123,
@@ -70,7 +68,7 @@
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.40"
+#define FW_VERSION          "0.10.41"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -370,6 +368,7 @@ void pressurePeakForget();
 uint64_t noRelaySections();
 void totalLoad();
 void totalSave();
+void totalReset();
 void totalTick();
 uint32_t flowPulsesSoFar();
 void flowTestLoad();
@@ -517,7 +516,7 @@ static void serialCommands()
         if      (!strcmp(line, "status"))      printStatus();
         else if (!strcmp(line, "restart"))     { logEvent("restart (serial)"); restartAtMs = millis() + 200; }
         else if (!strcmp(line, "wifi-reset"))  { settingsResetWifi(); logEvent("Wi-Fi settings back to the defaults (serial)"); restartAtMs = millis() + 200; }
-        else if (!strcmp(line, "total-reset")) { totalLitres = 0; totalPulses = 0; totalSave(); logEvent("total set to 0 (serial)"); }
+        else if (!strcmp(line, "total-reset")) { totalReset(); logEvent("total set to 0 (serial)"); }
         else if (line[0]) Serial.println("commands: status, wifi-reset, total-reset, restart");
     }
 }
@@ -585,6 +584,7 @@ static void lastRunRead()
     memset(&lastRun, 0, sizeof(lastRun));
     lastRun.magic = LAST_RUN_MAGIC;
     lastRun.step = STEP_START;
+    lastRun.heapMin = ESP.getMinFreeHeap();    // lastRunTick() fills it a second on: a restart before that read "0 kB"
 }
 
 // The flow pulses that came after the loop's last pass, and how many us after its start the last of them came
@@ -768,6 +768,10 @@ static void startWatchdogWhy()
 // ---------------------------------------------------------------- setup and loop
 void setup()
 {
+    // The saved settings first: "off" is a level of the pin that depends on the program's "relay active high" setting
+    // (relayLevel), so with it ticked the pins driven before it was read held every relay closed until the first
+    // applyOutputs(), seconds later.
+    settingsLoad();
     outputsInit();                  // relays off straight away (valves closed)
     pinMode(BUTTON_PIN, INPUT_PULLUP);
 #if LED_PIN >= 0
@@ -777,7 +781,6 @@ void setup()
     delay(100);
     Serial.printf("\n%s v%s\n", FW_NAME, FW_VERSION);
 
-    settingsLoad();
     startRead();                    // why the chip started
     totalLoad();                    // the litres applied so far, from flash
     flowTestLoad();                 // the flow meter tests kept
@@ -828,11 +831,6 @@ void loop()
         noteSectionsOpen();         // the litres applied count while a section is open
         rateArea();                 // the area the open sections cover, for the L/ha
         rcGuard();                  // the regulating valve stands still when it must
-        if (relayBits != lastRun.relays)    // the time of each relay change (lastRun: what it was doing)
-        {
-            lastRun.relays = relayBits;
-            lastRun.relayMs = millis();
-        }
         ledTick();
     }
 

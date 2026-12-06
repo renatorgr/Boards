@@ -7,7 +7,7 @@ Each section is one linear actuator, switched by a 12 V DPDT relay. Two boards:
 - the **[Relay24_ESP32](../../Relay24_ESP32)** board of this repository (the default): an ESP32 DevKitC on a board with 24 DPDT relays and a network socket, the actuators wired straight to it
 - a **KinCony KC868-A32** (ESP32, 32 relays, network socket), each relay switching an external DPDT relay
 
-Version 0.2.25, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
+Version 0.2.26, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 6 Dec 2026 | **0.2.26**: fixes from Sourcery's reviews of older pull requests: outputs at power on and before a restart, subnets and network names, long [no relay](#sections-with-no-relay) lists, a relay chip silent from the start ([Notes](#notes)). |
 | 5 Dec 2026 | **0.2.23**-**0.2.25**: a warning about another module that any other message hid comes back seconds after it ([Other modules](#other-modules-on-the-network)); the password kept follows refusals and the other card ([The web page](#the-web-page)). |
 | 4 Dec 2026 | **0.2.21**, **0.2.22**: the password kept follows the module's answers ([The web page](#the-web-page)); a warning about another module ends on the screen after the program was away too, and names the module last ([Other modules](#other-modules-on-the-network)). |
 | 2 Dec 2026 | **0.2.19**, **0.2.20**: the own network's password is typed once ([The web page](#the-web-page)); a second module at the same IP, or a second seed drill module on the same sections, is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
@@ -42,6 +43,7 @@ Relay24_ESP32 (192.168.5.123) ──► DPDT relays 1–19 ──► 19 actuator
 ### On the network
 
 - The board is the standard AgOpenGPS **machine module**, IP `<subnet>.123`, on the **network cable**. That is 192.168.5.123 until the program, or the page, says otherwise.
+  - A subnet no module can be on (the first number 0, 127, or 224 and above) is refused on the page and not taken from the program; the page also refuses the last numbers 126 and 130, the AiO boards' own (0.2.26).
 - No Wi-Fi to set up. The page can switch it to the tractor's Wi-Fi instead (with *Search for networks*, as on the XIAO page).
 - The page shows network names and the module's answers as text, never as markup: a network name may hold `<` and `>`.
 - It speaks the same messages as the official `Machine_UDP_v5` module:
@@ -71,6 +73,7 @@ The module says so:
 - the Sowing tab shows the sections in red, with red dashes around them
 - the log has a line
 - the program's screen shows *Seed drill: sections 17-19 have no relay* (PGN 221): when it starts, when it changes, and every 60 s while the program asks for one of them
+  - The screen takes 60 characters. A text that does not fit goes without the place to put it right, then with fewer sections and *...* after the last whole one: *Seed drill: sections 2, 4, 6, 8, 10, 12, ... have no relay* (0.2.26). The page shows them all.
 
 Which sections count:
 
@@ -215,7 +218,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.25` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.26` and `ready`.
 
 ### Later program updates
 
@@ -393,7 +396,7 @@ The same with the **IO0 / BOOT** button held for 5 seconds while the board runs:
 | 229 | program → module | sections 1–64 (bytes 5–12, 8 per byte, section 1 = byte 5 bit 0), sent with every 239 when the tool has more than 16 sections |
 | 238 | program → module | machine config: raise / lower time, lift enable, byte 8 bit 0 = outputs inverted. Saved |
 | 236 | program → module | 24 output functions: 1–16 section, 17 lift lower, 18 lift raise, 19 tramline right, 20 tramline left, 21 geo stop. Saved; used only with *Relay 1 follows section* at 0 |
-| 201 | program → module | subnet; the module restarts as `<subnet>.123` (or the last number set on the page). Saved |
+| 201 | program → module | subnet; the module restarts as `<subnet>.123` (or the last number set on the page). Saved. Not taken, with a line in the events: a subnet that starts with 0, 127 or 224 and above, and any subnet while the module is restarting |
 | 200 → 123 | hello / reply | reply carries the sections 1–16 really open (bytes 5–6) |
 | 202 → 203 | scan / reply | the module's IP |
 | 221 | module → program | the text message the program shows on its screen, as the AiO Teensy sends it: [below](#pgn-221-the-text-message) |
@@ -446,6 +449,20 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
 
 ## Notes
 
+- **0.2.26**: from Sourcery's reviews of older pull requests, each point checked against today's program first.
+  - **Outputs at power on.** The outputs were driven before the saved settings were read. With the program's *relay active high* kept from before, every relay stayed closed from power on until the network and the page had started. The settings are read first now.
+  - **Outputs before a restart.** With a restart on its way (a program installed, *Restart module*, the network settings saved, a subnet from the program) no relay is switched on any more. An install opens every relay as it starts; the program's next message closed them again for the half second before the restart.
+  - **Subnet and IP** ([On the network](#on-the-network)). A subnet no module can be on is refused on the page and not taken from the program (PGN 201), with a line in the events: saved, the module started at an address nothing reaches. A subnet from the program is not taken either while the module is restarting with what the page just saved. The page refuses the last numbers 126 and 130.
+  - **Tractor Wi-Fi.** Its name may hold letters with accents and other alphabets (1 to 32 bytes): a name picked from *Search for networks* was refused. *Not joined* says *that network asks for a password*, or *that network takes no password, or another kind*, when the name was heard but its security does not fit what was typed (it said *no network of that name in range*).
+  - **[Sections with no relay](#sections-with-no-relay).** A long list ends in *...* after a whole number, on the screen and in the events: it was cut in the middle of a number, and the screen's text lost its end (*Seed drill: sections 17-19 have no relay (AgOpenWeb Pin config)* is 63 characters).
+  - **KC868-A32.** A relay chip that does not answer from the very start is said in the events at the first write. Noted quietly at the start, it was never said.
+  - **The page.**
+    - The Network card's subnet and last number follow a value changed elsewhere (the program, another page) unless they were edited here: a page left open sent the old subnet back with its next Save.
+    - *Search for networks*, *Check now* and an install's two downloads give up after a time and say so (8 s, 20 s, 3 min). A connection that stopped answering left *searching…* or the busy state until the page was opened again.
+    - With the whole file sent and no answer from the module, the page says the module may be restarting with the new program. It said *The current firmware keeps running*, which it cannot know then.
+    - The first tab keeps what follows the `?` in the address.
+  - Tested in `Tests/ESP32_Modules`: new scenarios *no-relay-closes-before-restart*, *subnet-from-program-no-network*, *no-relay-list-too-long*, *kc868-relay-chip-silent-from-start*; *page-typos* types the new refusals; the *no relay* checks look at the events and at the screen apart.
+  - Not yet run on a board.
 - **0.2.25**: from Sourcery's reviews of 0.2.23 and 0.2.24.
   - The program's screen ([Other modules on the network](#other-modules-on-the-network)). 0.2.23 sent a warning again only after the message the same pass sent with it. With the *same IP* warning 3 s old, *see Settings, sections ... also on ...* took its place and the IP warning came back only at its next repeat, up to a minute later; so did either warning after *section 25 has no relay*. Each warning now notes any message sent after it before its 10 s were up, and goes again once that message has had its seconds. The harness checks it (scenarios *two-seeders-sections-after-ip* and *two-seeders-no-relay-after-ip*, which fail on 0.2.24).
   - The page ([The web page](#the-web-page)). A password box answered with the password the page put in it no longer puts it back as the one kept: a newer one saved in the other card while the box checked its own was lost. A box whose check ended with no answer, or whose password was refused, takes the one the other card kept meanwhile; one typed in the box stays. Tried in a browser.

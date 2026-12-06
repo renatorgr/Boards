@@ -79,11 +79,11 @@ SCENARIO(User::Unconfigured, "aow-default-pins", "8-section boom, but AgOpenWeb'
     must("follows-pin-config", n == 0, "relays 1-6 follow sections 1-6, relays 7-8 stay open-circuit (as the pin config says)", bad);
     Json s = m.status();
     note("what AgOpenWeb is told", fmt("asked %s, open %s (PGN 237)", s["aog"]["req"].str().c_str(), s["out"]["on"].str().c_str()));
-    const std::string said = pageLog(m) + screenMessages(w, 0);
+    const Said said = noRelaySaid(w, m, 0, "7-8");
     note("AgOpenWeb's screen shows", screenMessages(w, 0));
-    must("sections-without-relay", contains(said, "sections 7-8") && contains(said, "no relay") && s["out"]["noRelay"].str() == "c0",
-         "the module says sections 7-8 have no relay (they would never spray): log, page, AgOpenWeb's screen",
-         fmt("noRelay %s; said: %s", s["out"]["noRelay"].str().c_str(), said.c_str()));
+    must("sections-without-relay", said.both() && s["out"]["noRelay"].str() == "c0",
+         "the module says sections 7-8 have no relay (they would never spray): log, page, AgOpenWeb's screen, each looked at on its own",
+         fmt("noRelay %s; %s", s["out"]["noRelay"].str().c_str(), said.seen.c_str()));
     statusAlwaysJson(m);
 }
 

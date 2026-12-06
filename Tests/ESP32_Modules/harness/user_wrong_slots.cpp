@@ -33,8 +33,8 @@ SCENARIO(User::WrongSlots, "two-relays-one-section", "AgOpenWeb's pin config: re
     int n = driveAndCompare(w, m, first(8), rs, 5000, &bad);
     n += driveAndCompare(w, m, 0x02, rs, 3000, n ? nullptr : &bad);
     must("follows-pin-config", n == 0, "the relays do what the pin config says (relay 2 follows section 1, not section 2)", bad);
-    const std::string said = pageLog(m) + screenMessages(w, from);
-    must("double-said", contains(said, "section 2:") && contains(said, NO_RELAY_WORDS), "the module says section 2 has no relay", said);
+    const Said said = noRelaySaid(w, m, from, "2");
+    must("double-said", said.both(), "the module says section 2 has no relay: in its log and on AgOpenWeb's screen", said.seen);
 }
 
 SCENARIO(User::WrongSlots, "relay-on-missing-section", "pin config: relay 8 on section 12 of an 8-section boom", sprayerBoards())
@@ -46,8 +46,8 @@ SCENARIO(User::WrongSlots, "relay-on-missing-section", "pin config: relay 8 on s
     const uint64_t from = w.now();
     driveAndCompare(w, m, first(8), {}, 5000);
     must("section-12-never", ((m.relays() >> 7) & 1) == 0, "relay 8 stays open (section 12 is never asked for)", hex(m.relays()));
-    const std::string said = pageLog(m) + screenMessages(w, from);
-    must("missing-section-said", contains(said, "section 8:") && contains(said, NO_RELAY_WORDS), "the module says section 8 has no relay", said);
+    const Said said = noRelaySaid(w, m, from, "8");
+    must("missing-section-said", said.both(), "the module says section 8 has no relay: in its log and on AgOpenWeb's screen", said.seen);
 }
 
 SCENARIO(User::WrongSlots, "more-sections-than-relays", "12-section boom on the 8-relay board", { Board::SprayerX8 })
@@ -64,9 +64,9 @@ SCENARIO(User::WrongSlots, "more-sections-than-relays", "12-section boom on the 
     must("first-8-follow", n == 0, "relays 1-8 follow sections 1-8", bad);
     Json s = m.status();
     note("PGN 237 tells AgOpenWeb", "open " + s["out"]["on"].str() + " of asked " + s["aog"]["req"].str());
-    const std::string said = pageLog(m) + screenMessages(w, from);
-    must("too-few-relays-said", contains(said, "sections 9-12") && contains(said, NO_RELAY_WORDS),
-         "the module says sections 9-12 have no relay (8 relays for 12 sections)", said);
+    const Said said = noRelaySaid(w, m, from, "9-12");
+    must("too-few-relays-said", said.both(),
+         "the module says sections 9-12 have no relay (8 relays for 12 sections): in its log and on AgOpenWeb's screen", said.seen);
 }
 
 // The names of the other modules a module's page lists (zPgnPeers.ino)
@@ -324,10 +324,10 @@ SCENARIO(User::WrongSlots, "seeder-fewer-sections", "seed drill page set to 16 s
     std::string bad;
     const int n = driveAndCompare(w, m, first(19), inARow(m.bi.relays, 1, 16), 5000, &bad);
     must("follows-16", n == 0, "relays 1-16 follow sections 1-16, 17-19 stay off (as set)", bad);
-    const std::string said = pageLog(m) + screenMessages(w, from);
+    const Said said = noRelaySaid(w, m, from, "17-19");
     note("AgOpenWeb's screen shows", screenMessages(w, from));
-    must("fewer-sections-said", contains(said, "sections 17-19") && contains(said, NO_RELAY_WORDS),
-         "the module says sections 17-19 have no relay (the page is set to 16 sections)", said);
+    must("fewer-sections-said", said.both(),
+         "the module says sections 17-19 have no relay (the page is set to 16 sections): in its log and on AgOpenWeb's screen", said.seen);
 }
 
 SCENARIO(User::WrongSlots, "seeder-pin-config-19", "seed drill set to 'the program's pin config' with 19 sections (it only knows 1-16)", seederBoards())
@@ -343,9 +343,86 @@ SCENARIO(User::WrongSlots, "seeder-pin-config-19", "seed drill set to 'the progr
     rs.resize(m.bi.relays, 0);
     const int n = driveAndCompare(w, m, first(19), rs, 5000, &bad);
     must("follows-pins", n == 0, "relays 1-16 follow the pin config, sections 17-19 have no relay", bad);
-    const std::string said = pageLog(m) + screenMessages(w, from);
-    must("pin-config-limit-said", contains(said, "sections 17-19") && contains(said, NO_RELAY_WORDS),
-         "the module says sections 17-19 have no relay (the program's pin config only knows 1-16)", said);
+    const Said said = noRelaySaid(w, m, from, "17-19");
+    must("pin-config-limit-said", said.both(),
+         "the module says sections 17-19 have no relay (the program's pin config only knows 1-16): in its log and on AgOpenWeb's screen", said.seen);
+}
+
+// A pin config full of holes: the list of sections with no relay is long. AgOpenWeb's screen takes 60 characters, and
+// the text was cut wherever they ended: without "no relay", or in the middle of a number.
+SCENARIO(User::WrongSlots, "no-relay-list-too-long", "a 20-section tool whose pin config has relays on sections 1, 3, 5, 7, 9, 11, 13 and 16 only", allBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    if (m.bi.sprayer) w.addRig(m);
+    w.aow.toolSections = 20;
+    for (int i = 8; i < 16; i++) w.aow.widthCm[i] = 300;
+    w.aow.startup(false, { 1, 3, 5, 7, 9, 11, 13, 16 });
+    if (!m.bi.sprayer) m.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", "0" }, { "secs", "20" } });   // the program's pin config
+    const uint64_t from = w.now();
+    w.aow.sections = first(20);
+    w.run(5000);
+    const std::string full = "2, 4, 6, 8, 10, 12, 14-15, 17-20";
+    const uint64_t want = first(20) & ~0x9555ull;           // sections 1, 3, 5, 7, 9, 11, 13 and 16 have a relay
+    const Json s = m.status();
+    must("page-has-them-all", hexOf(s["out"]["noRelay"]) == want, "the page marks every section with no relay", "noRelay " + s["out"]["noRelay"].str());
+    must("log-has-them-all", contains(pageLog(m), "sections " + full + ": no relay follows them"), "the log names them all", pageLog(m));
+    // every text sent to AgOpenWeb's screen about it
+    int texts = 0, wrong = 0;
+    std::string firstWrong, shown;
+    for (auto& hd : w.aow.heardPgn(221, from))
+    {
+        if (hd.data.size() <= 8) continue;
+        const std::string t(hd.data.begin() + 7, hd.data.end() - 1);
+        if (!contains(t, "relay") && !contains(t, "sections 2")) continue;
+        texts++;
+        shown = t;
+        // "<module>: sections <list> have no relay": the list whole, or whole items of it and then ", ..."
+        const size_t a = t.find(": sections "), b = t.rfind(" have no relay");
+        bool ok = t.size() <= 60 && a != std::string::npos && b != std::string::npos && b + 14 == t.size() && b > a + 11;
+        if (ok)
+        {
+            std::string list = t.substr(a + 11, b - a - 11);
+            if (list != full)
+            {
+                ok = list.size() > 5 && list.compare(list.size() - 5, 5, ", ...") == 0;
+                if (ok) { list.resize(list.size() - 5); ok = full.compare(0, list.size() + 2, list + ", ") == 0; }
+            }
+        }
+        if (!ok && !wrong++) firstWrong = t;
+    }
+    note("AgOpenWeb's screen shows", shown.empty() ? "(nothing)" : fmt("%s (%zu characters)", shown.c_str(), shown.size()));
+    must("screen-text-whole", texts > 0 && wrong == 0,
+         "the screen's text fits its 60 characters, says 'have no relay', and its list ends after a whole section or range (then ', ...')",
+         texts ? fmt("%d of %d texts wrong, the first: '%s'", wrong, texts, firstWrong.c_str()) : "(nothing on the screen)");
+}
+
+// The tool changed in the program for one with fewer sections: the highest section asked for since the start was kept,
+// so the sections the old tool had beyond the new one went on being told as "no relay" until the module restarted.
+SCENARIO(User::WrongSlots, "fewer-sections-after-more", "a 12-section boom on the 8-relay board, then the tool changed in the program to the 8-section one", { Board::SprayerX8 })
+{
+    World w;
+    Module& m = readyModule(w, board);
+    w.addRig(m);
+    w.aow.toolSections = 12;
+    for (int i = 8; i < 12; i++) w.aow.widthCm[i] = 300;
+    w.aow.startup();                                        // pins 1-12 = sections 1-12
+    uint64_t from = w.now();
+    driveAndCompare(w, m, first(12), inARow(8, 1, 8), 3000);
+    const Said before = noRelaySaid(w, m, from, "9-12");
+    must("twelve-said", before.both() && m.status()["out"]["noRelay"].str() == "f00", "with 12 sections, 9-12 have no relay: said", before.seen);
+    // the 8-section tool
+    w.aow.toolSections = 8;
+    from = w.now();
+    w.aow.startup(false, { 1, 2, 3, 4, 5, 6, 7, 8 });
+    std::string bad;
+    const int n = driveAndCompare(w, m, first(8), inARow(8, 1, 8), 5000, &bad);
+    const Json s = m.status();
+    const std::string screen = screenMessages(w, from);
+    must("eight-all-have", n == 0 && s["out"]["noRelay"].str() == "0" && contains(pageLog(m), "every section has a relay again")
+         && contains(screen, "every section has a relay again") && !contains(screen, "no relay"),
+         "with the 8-section tool every section has a relay: the page, the log and the screen say so, and nothing is told about 9-12 any more",
+         fmt("noRelay %s; %s; screen: %s", s["out"]["noRelay"].str().c_str(), bad.c_str(), screen.c_str()));
 }
 
 SCENARIO(User::WrongSlots, "sensors-swapped", "plugs the flow meter into the pressure input and the pressure sensor into the flow input", sprayerBoards())
@@ -363,12 +440,6 @@ SCENARIO(User::WrongSlots, "sensors-swapped", "plugs the flow meter into the pre
     note("module reads", fmt("%.2f bar, %.2f L/min (real: 3.0 bar, 76.8 L/min)", s["spr"]["bar"].num(), s["spr"]["lpm"].num()));
     const std::string screen = screenMessages(w, from);
     tell("swap-gives-alarm", !screen.empty(), "an alarm reaches AgOpenWeb's screen", screen.empty() ? "(nothing)" : screen);
-}
-
-static std::vector<uint8_t> readFile(const std::string& path)
-{
-    std::ifstream f(path, std::ios::binary);
-    return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
 }
 
 SCENARIO(User::WrongSlots, "other-modules-program", "sends the other module's program (.bin) to a module's update", allBoards())

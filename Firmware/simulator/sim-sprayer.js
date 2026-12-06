@@ -168,12 +168,13 @@ function peers() {
   sameIp: X.subnet + at === ip() ? OTHER : "", twice: "0", twiceWith: ""};
 }
 const hex = v => v.toString(16);                                    // sections as the module sends them (jsonHex)
-// the sections of the boom (the tool's, or the most asked for) that no relay follows (noRelaySections, up to 31 here)
+// the sections of the boom (the tool's, or the most asked for) that no relay follows (noRelaySections): all 64, as the
+// module's (the pretend program asks for 31 at most)
 function noRelay(fn) {
- let covered = 0, want = 0;
- fn.forEach(f => { if (f >= 1 && f <= 31) covered |= 1 << (f - 1); });
- for (let k = 1; k <= Math.min(31, Math.max(TOOL_CM.length, X.secTop)); k++) want |= 1 << (k - 1);
- return (want & ~covered) >>> 0;
+ let covered = 0n;
+ fn.forEach(f => { if (f >= 1 && f <= 64) covered |= 1n << BigInt(f - 1); });
+ const want = (1n << BigInt(Math.min(64, Math.max(TOOL_CM.length, X.secTop)))) - 1n;
+ return want & ~covered;
 }
 
 function status() {
@@ -207,24 +208,28 @@ const settings = () => ({apSsid: X.ap, staOn: X.staOn, staSsid: X.sta, staPassSe
 const number = (v, lo, hi) => /^\d{1,5}$/.test(String(v)) && +v >= lo && +v <= hi;   // argNumber
 
 const printable = (v, lo, hi) => typeof v === "string" && v.length >= lo && v.length <= hi && /^[\x20-\x7E]*$/.test(v);
-// "192.168.1" -> "192.168.1" with the numbers tidied, or "" when it is not three numbers 0-255 (parseSubnet)
+// "192.168.1" -> "192.168.1" with the numbers tidied, or "" when it is not three numbers 0-255 (parseSubnet) or starts
+// with 0, 127 or 224 and above (subnetUsable)
 function subnet(text) {
  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(text || "").trim());
  if (!m) return "";
  const n = m.slice(1).map(Number);
- return n.every(v => v <= 255) ? n.join(".") : "";
+ return n.every(v => v <= 255) && n[0] !== 0 && n[0] !== 127 && n[0] < 224 ? n.join(".") : "";
 }
+// a Wi-Fi network's name: 1 to 32 bytes, no control characters; letters with accents are taken (networkName)
+const networkName = v => typeof v === "string" && !/[\x00-\x1F\x7F]/.test(v) && (n => n >= 1 && n <= 32)(new TextEncoder().encode(v).length);
 function wifiPost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
  if (!printable(b.apSsid || "", 1, 32)) return S.err(400, "own network name: 1 to 32 characters");
  if (b.apPass && !printable(b.apPass, 8, 63)) return S.err(400, "own network password: 8 to 63 characters");
  const staOn = b.staOn === "1", staSsid = b.staSsid || "";
- if (staOn && !printable(staSsid, 1, 32)) return S.err(400, "tractor network name: 1 to 32 characters");
+ if (staOn && !networkName(staSsid)) return S.err(400, "tractor network name: 1 to 32 characters (a letter with an accent counts as 2)");
  if (b.staPass && !printable(b.staPass, 8, 63)) return S.err(400, "tractor network password: 8 to 63 characters");
  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,22}[A-Za-z0-9])?$/.test(b.host || "")) return S.err(400, "name: 1 to 24 letters, digits or -, no spaces");
  const net = subnet(b.subnet);
- if (!net) return S.err(400, "subnet: three numbers, like 192.168.1");
+ if (!net) return S.err(400, "subnet: three numbers, like 192.168.1 (the first 1 to 223, not 127)");
  if (b.ipLast !== undefined && !number(b.ipLast, 2, 254)) return S.err(400, "module IP last number: 2 to 254");
+ if (+b.ipLast === 126 || +b.ipLast === 130) return S.err(400, "module IP last number: 126 and 130 are the AiO boards' own");
  if (b.staPass || staSsid !== X.sta) X.staPassSet = !!b.staPass;   // a new network without a password: an open one
  Object.assign(X, {ap: b.apSsid, staOn: staOn, sta: staSsid, host: b.host, subnet: net, ipLast: b.ipLast === undefined ? X.ipLast : +b.ipLast});
  if (b.apPass) X.pass = b.apPass;
