@@ -288,13 +288,14 @@ let lastState=null,lastTeensy=null,lastNets=null,tab="status",chipId=-1,chipName
 const fmt=(v,d,u)=>(v===null||v===undefined||Number.isNaN(v))?"–":Number(v).toFixed(d)+(u||"");
 function set(id,txt,cls){const e=$(id);if(!e)return;e.textContent=txt;e.classList.remove("ok","warn","bad");if(cls)e.classList.add(cls);}
 function pill(id,txt,cls){const e=$(id);e.textContent="";const s=document.createElement("span");s.className="pill "+(cls||"");s.textContent=txt;e.appendChild(s);}
-let capPressed=false;
+let capPressed=false;const capMsg0=$("capMsg").innerHTML;
 $("capDone").onclick=async()=>{const m=$("capMsg");m.textContent="…";m.className="note";
  const j=await getJ("/api/captive",{method:"POST"}).catch(()=>({error:"no answer"}));
  if(j.ok){capPressed=true;$("capDone").disabled=true;m.textContent="Done. Close this window; the device now says «no internet» on this WiFi, which is right. The page is at http://"+apAddr+"/";m.className="note ok";}
  else{m.textContent="Not done: "+(j.error||"no answer");m.className="note bad";}};
 $("capForget").onclick=async()=>{const p=await fwAsk({text:"Every device gets the sign-in page again when it joins. Go on?"});if(!p)return;
  const j=await getJ("/api/captive",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"forget=1&pw="+encodeURIComponent(p)});if(!j.ok)pwRefused(403,j.error);
+ if(j.ok){capPressed=false;$("capDone").disabled=false;const m=$("capMsg");m.innerHTML=capMsg0;m.className="note";}   // this device too: its notice and its button are back
  set("capN",j.ok?"Done: every device gets it again.":"Not done: "+(j.error||"no answer"),j.ok?"ok":"bad");};
 async function getJ(u,o){const r=await fetch(u,Object.assign({cache:"no-store"},o||{}));let j={};try{j=await r.json();}catch(e){}if(!r.ok&&!j.error)j.error="HTTP "+r.status;return j;}
 function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+" h "+m+" min":m?m+" min "+(s%60)+" s":s+" s";}
@@ -336,6 +337,7 @@ function renderVer(){
 function renderState(x){
  lastState=x;lastUp=x.up;if(x.chipId!==undefined){chipId=x.chipId;chipName=x.chip;}
  if(x.wifi.apIp){apAddr=x.wifi.apIp;$("apAt").textContent=apAddr;}
+ if(x.wifi.modNet&&x.wifi.modNet!==modNet){modNet=x.wifi.modNet;if(setLoaded)brNote();}   // the module's numbers changed with this page open
  {const c=x.captive;if(c){$("capNote").classList.toggle("hidden",!c.ap||c.done||capPressed);for(const b of document.querySelectorAll(".capAt"))b.textContent=apAddr;   // the sign-in page (23 Nov 2026)
   set("capN",c.n?c.n+" device(s) done.":"No device done yet.");$("capForget").classList.toggle("hidden",!c.n);}}
  {const a=$("mPageX"),tp=x.tpage;a.href="http://"+apAddr+":8080/";a.textContent=a.href;   // the module's page through the XIAO (Nov 2026)
@@ -692,7 +694,7 @@ function hexRead(text){
  let s="";
  for(const ln of text.split("\n")){if(ln.charCodeAt(0)!==58||ln.substr(7,2)!=="00")continue;const n=parseInt(ln.substr(1,2),16);let o="";for(let i=0;i<n;i++)o+=String.fromCharCode(parseInt(ln.substr(9+2*i,2),16));s+=o;}
  const m=/\[boot\] (v[\w.]+_AiO_WEB), built ([A-Z][a-z]{2} [ \d]\d \d{4} \d\d:\d\d:\d\d)/.exec(s);
- return {fw:m?m[1]:"",built:m?m[2].replace("  "," "):"",t41:s.includes("fw_teensy41"),marker:s.includes("AiO-WEB-OTA-1")||s.includes("AOG-UM982-TM171-WEB-OTA-1")};
+ return {fw:m?m[1]:"",built:m?m[2].replace("  "," "):"",t41:s.includes("fw_teensy41"),marker:s.includes("AiO-WEB-OTA-1")};   // (the name of before 22 Oct 2026 is no longer taken by the Teensy: zOTA.ino)
 }
 function tName(fw){return String(fw||"").split(" ")[0];}
 function tVer(fw){return (/^v(\d+(?:\.\d+)*)_/.exec(fw||"")||[])[1]||"";}

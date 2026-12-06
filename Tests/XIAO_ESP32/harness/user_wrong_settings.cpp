@@ -272,7 +272,8 @@ SCENARIO(User::WrongSettings, "settings-bridge-module-subnet", "With the bridge 
     w.bridgeSaved();
     w.start();
     w.run(2000);
-    must("at-5", w.dev.apIp == IPAddress(192, 168, 5, 1), "With the bridge on the XIAO's network is at 192.168.5.1 (the module is at 192.168.5.126)", w.dev.apIp.toString().c_str());
+    must("at-5", w.dev.apIp == IPAddress(192, 168, 5, 1) && w.state()["wifi"]["modNet"].str() == "192.168.5",
+         "With the bridge on the XIAO's network is at 192.168.5.1 (the module is at 192.168.5.126), and the page is told the module's numbers", w.dev.apIp.toString().c_str());
     const int boots = w.xiao.boots;
     const Reply r = w.post("/api/subnet", { { "subnet", "192.168.1" }, { "pw", "trator-2026" } });
     w.noteUserRestart();
@@ -280,7 +281,8 @@ SCENARIO(User::WrongSettings, "settings-bridge-module-subnet", "With the bridge 
     const bool followed = w.runUntil([&]() { return w.said("The module is now on 192.168.1.x") && w.xiao.boots > boots && w.xiao.on; }, 20000);
     must("followed", followed, "Once the Teensy says its new address the XIAO says so in Messages and restarts", "");
     w.run(3000);
-    must("at-1", w.dev.apIp == IPAddress(192, 168, 1, 1) && w.state()["wifi"]["apIp"].str() == "192.168.1.1", "... and its network is then at 192.168.1.1",
+    must("at-1", w.dev.apIp == IPAddress(192, 168, 1, 1) && w.state()["wifi"]["apIp"].str() == "192.168.1.1" && w.state()["wifi"]["modNet"].str() == "192.168.1",
+         "... and its network is then at 192.168.1.1 (the page is told the new numbers with every state, not only when it loads the settings)",
          w.dev.apIp.toString().c_str());
     must("kept", w.flashStr("modNet") == "192.168.1", "The module's numbers are kept in the XIAO's flash (the next start has them at once)", w.flashStr("modNet"));
     if (beginSteer(w))

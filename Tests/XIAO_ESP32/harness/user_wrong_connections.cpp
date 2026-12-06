@@ -128,8 +128,9 @@ SCENARIO(User::WrongConnections, "conn-five-modules", "Five section modules join
     {
         w.run(20000);
         int served = 0;
-        for (Machine& m : w.mod) served += m.got239 >= 190;
-        must("four", served == 4, "Four of them get the program's packets, the fifth none", fmt("%d served", served));
+        for (int i = 0; i < 4; i++) served += w.mod[i].got239 >= 190;
+        must("four", served == 4 && w.mod[4].got == 0, "The first four heard (.123 to .126) get the program's packets, the fifth (.127) none",
+             fmt("%d of the first four served, %u datagrams to the fifth", served, w.mod[4].got));
         tell("told", w.said("more than 4 modules on this network"), "Messages say that one module too many is on the network, and which", "nothing");
         endSteer(w);
         must("steering-untouched", w.tab.nNotPassed == 0 && w.tab.worstDelayMs <= 20, "The steering through the bridge is not disturbed", fmt("%u not passed, longest delay %u ms", w.tab.nNotPassed, w.tab.worstDelayMs));

@@ -26,6 +26,7 @@ Version 4.5, the same number as the Teensy firmware it goes with (v4.5_AiO_WEB).
 
 | Date | What changed |
 |---|---|
+| 6 Dec 2026 | Sourcery, old PRs: short of memory, the [module's page](#the-modules-page-through-the-xiao) lets go of a phone that left; a restart waits while a tablet steers ([WiFi bridge](#wifi-bridge)); the official machine module is [heard](#section-modules-on-the-xiaos-wifi). `.bin` rebuilt. |
 | 26 Nov 2026 | A green dot on the Firmware button when a newer XIAO or module firmware is [on GitHub](#update-from-github), as on the sprayer page. `.bin` rebuilt. |
 | 24 Nov 2026 | Short of memory (under 32 kB): when, and what it was doing ([Short of memory](#short-of-memory)). An install (XIAO or module) is checked before the file is sent: a wrong password said at once ([The password](#the-password-and-the-pages-questions)). `.bin` rebuilt. |
 | 23 Nov 2026 | **Done on this device** ends the «sign in to this network» notice on a phone or tablet, by its MAC address ([What it does](#what-it-does)). The [dot at the top](#the-dot-at-the-top) turns orange when no program talks. `.bin` rebuilt. |
@@ -59,7 +60,7 @@ Version 4.5, the same number as the Teensy firmware it goes with (v4.5_AiO_WEB).
 
 - On the Status tab, **Done on this device** ends that for that device. It then says only «no internet» (true: the XIAO's WiFi has none), and the page stays at its address.
 - Kept by the device's MAC address, over restarts, for 16 devices.
-- WiFi tab › **Show it again on all** (password) undoes it.
+- WiFi tab › **Show it again on all** (password) undoes it, on the device that pressed it too (its notice and its button are back at once, since 6 Dec 2026).
 - The device is never told «there is internet»: a tablet would then send all its traffic here, its NTRIP over mobile data too.
 
 ### Another WiFi network too
@@ -185,7 +186,9 @@ For a tablet with **no network cable to the module** (no USB-Ethernet adapter).
   - The XIAO has one radio: a search (for the other network when it is out of reach, or the WiFi tab's button) takes it to every channel in turn, away from the steering data.
   - The search for the other network starts again 10 s after the program left.
   - A network already joined stays joined.
+  - Looked at twice a second, also while the page waits for a slow browser (since 6 Dec 2026; before, a search went on for as long as that wait, up to seconds, under a program that had just started).
 - **With autosteer on over the bridge, the page refuses a save, an update (the XIAO's or the module's) and a restart.** Each would stop the steering in the middle of the field. Switch autosteer off first.
+  - A restart already on its way waits too (since 6 Dec 2026). It comes a second or so after Restart, Save, an update or the module's new numbers, and autosteer may be engaged in that time: Messages then says "Restart put off", and the XIAO restarts 2 s after autosteer is off.
 
 **When the link stops** (the XIAO restarts or loses power, the tablet goes out of range):
 
@@ -225,6 +228,7 @@ Without the bridge it stays at 192.168.4.x, as every ESP32's own network.
 - The program keeps the subnet it has on the network cable.
 - A [sprayer or seed drill module](#section-modules-on-the-xiaos-wifi) joins this network with its own subnet unchanged: its page is at its usual address (http://192.168.5.123/).
 - The XIAO reads the module's numbers in the Teensy's status and keeps them. When they change (WiFi tab, **Module network**, or the module's own page), the XIAO restarts and its network follows; Messages says so. Devices on it join again.
+  - A page left open is told the new numbers with the next state (`wifi.modNet`, since 6 Dec 2026), so the WiFi tab's note about the bridge names the right address without a reload.
 - An **other network** with the same numbers (a tractor's router at 192.168.5.1) is left as soon as the XIAO gets its address there, and not joined again while the bridge is on. With two networks of the same numbers, the XIAO could send the program's packets out on the wrong one. Status says "left: it has this network's numbers".
 
 ## The module's page through the XIAO
@@ -245,6 +249,8 @@ Rules:
 - **With little free memory** (under 32 kB) the page **waits**: no new request, no answer bytes sent on, until the memory is back (Messages says so, once a minute at most).
   - On a busy WiFi a C3 fell to 2 kB free while this page loaded (bench, 22 Nov 2026).
   - Out of memory the XIAO would restart, and the bridge with it.
+  - What is over is still let go meanwhile (since 6 Dec 2026): a phone that left, a connection that asked nothing, a request nothing moved on for 15 s. Before, they were kept for as long as the memory stayed low, and what such a phone had not taken is memory too.
+  - It counts as a wait, and is said, only when a browser is waiting for this page.
 - **No firmware update there.** The module's firmware update and going back to its previous firmware are **not** done there: use this page's Firmware tab, [The module's firmware from this page](#the-modules-firmware-from-this-page).
 - **It needs a Teensy firmware that knows it** (22 Nov 2026, "the page through the XIAO"). With an older one the browser is told to install the newer firmware first. Nothing is sent to an older Teensy.
 - **One request at a time**, as the module serves them. The steering through the bridge comes first on the link, both ways.
@@ -277,6 +283,7 @@ A module set to the subnet **192.168.4** for the first version of this (XIAO `.b
 - **The XIAO knows a module** from the packets it sends by itself (five a second to UDP 9999, program or not), and forgets it 3 s after the last.
   - Nothing to set on the XIAO.
   - Up to 4 modules; a fifth is named in Messages and not served.
+  - The official `Machine_UDP_v5` module too (since 6 Dec 2026): its PGN 237 carries the program's own source byte (0x7F). Before, it was dropped as a program's packet, so such a module was known only from its hello answers, with a program running.
 - **Every packet goes to one address**: the program's to each module, a module's to the program.
   - Why: a packet "to everyone" waits at a WiFi access point for the next beacon, and is not sent again when lost. Sections would switch late.
 - **The module answers the XIAO only**, and leaves alone the program's own packets "to everyone" that arrive beside the XIAO's copies.
@@ -453,6 +460,7 @@ For when the module's (Teensy's) own page does not open, while this XIAO still a
 **After it**: the card waits for the module to come back (its time on starts again, or another build runs) and says which firmware it runs. The module's own messages are on the Messages tab.
 
 - A `.hex` without the update page inside (another firmware for the Teensy 4.1) waits in the box for **Install it anyway**; the next update is then by USB.
+  - Since 6 Dec 2026 that is also a build from before 22 Oct 2026 (its family name is the old one, which the Teensy no longer takes): before, the page sent it as one of ours and the Teensy refused it at the end.
 - Not yet tried on a board (2 Nov 2026): try it first on the bench with the box open and the USB cable at hand.
 
 ## USB serial commands
