@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 6 Dec 2026 | Sourcery, old PRs: a receiver settings file over 8 kB asked through the XIAO held the loop for 3 s and came cut; now in pieces, one over 16 kB refused there ([Receiver check](#receiver-check-gps-tab)). Not compiled here. |
 | 5 Dec 2026 | Sourcery, old PRs: a WAS plug past 4.8 V is still a jump, none with a Keya as the angle ([WAS check](#was-check)); a closed program's speed dropped, counts 0 refused ([Steering](#steering)); notes off until read, a silent sprayer all orange ([tabs](#the-tabs)). Not compiled here. |
 | 2 Dec 2026 | Own Teensy MAC: two AiO boards on one switch ([Network stack](#network-stack)). [Implement mode](#implement-mode): defaults, Keya fault, GGA with no time told right. Press note 40/100 Hz ([WiFi bridge](#wifi-bridge)). [Soft start](#soft-start) per side. Not compiled here. |
 | 30 Nov 2026 | [Left / right balance](#left--right-balance) (PGN 251). AutoSteer press kept until read ([WiFi bridge](#wifi-bridge)). [Implement mode](#implement-mode): WORK input `W1` / `W0`; Messages without steering lines, no Keya wait. Not compiled here. |
@@ -467,6 +468,7 @@ Seen on the bench on 4 Nov 2026:
 - The ones that differ from the factory defaults are kept (up to 512; `CFG-SEC-*` left out).
 - They are downloaded as a u-center configuration file named after the model (`X20P.txt`): a comment line, then `CFG-VALGET - 06 8B …` lines of up to 64 key + value pairs. That is the form of the AOGConfigOMatic files that `zRxConfig.h` is made from.
 - Reading does not change the receiver, and is allowed with autosteer on.
+- Asked through the XIAO (port 8080), the file goes in pieces like the page, and one over 16 kB is refused there: read it on the network cable. Until 6 Dec 2026 a file over 8 kB that way held the Teensy's loop for 3 s and arrived cut.
 
 One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it.
 

@@ -819,11 +819,26 @@ static void apiGpsGet(Client& c)
 
 // GET /api/rxdump: the settings "Read all settings" found different from the factory defaults, as a u-center
 // configuration file (the form of the AOGConfigOMatic files; zRxCheck.ino). Line by line: it can be longer than webBuf.
+// Through the XIAO it goes from webBuf, in pieces from webLoop(): the link holds 8 kB waiting and is emptied from
+// the main loop, so a longer answer written here held the loop for WEB_TIMEOUT_MS and arrived cut. One that does not
+// fit webBuf is refused there (it is read on the network cable).
 FLASHMEM static void apiRxDump(Client& c)
 {
     if (!rxCkDumpReady()) { webSend(c, 404, "text/plain", "No settings read yet", 20); return; }
     size_t total = 0;
     for (uint16_t i = 0;; i++) { const size_t n = rxCkDumpLine(i, webBuf, sizeof(webBuf)); if (!n) break; total += n; }
+    if (rq.viaXiao)
+    {
+        if (total + 64 > sizeof(webBuf))                 // (rxCkDumpLine wants 64 bytes of room for a line)
+        {
+            webSendError(c, 500, "The settings file is too long to pass through the XIAO: read it at the module's own address, on the network cable");
+            return;
+        }
+        size_t at = 0;
+        for (uint16_t i = 0;; i++) { const size_t n = rxCkDumpLine(i, webBuf + at, sizeof(webBuf) - at); if (!n) break; at += n; }
+        webSend(c, 200, "text/plain; charset=utf-8", webBuf, at);
+        return;
+    }
     char h[160];
     const int hn = snprintf(h, sizeof(h), "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %u\r\n"
                             "Cache-Control: no-store\r\nConnection: close\r\n\r\n", (unsigned)total);
@@ -1054,7 +1069,7 @@ static void apiRevert(Client& c)
 
 // ---------------------------------------------------------------- request handling
 // The XIAO opened a new request while this one was still on (it is done with this one): over, with no answer
-void webXiaoDropped()
+FLASHMEM void webXiaoDropped()
 {
     if (!rq.active || rq.cl != &xiaoWeb) return;
     rq.active = false;
