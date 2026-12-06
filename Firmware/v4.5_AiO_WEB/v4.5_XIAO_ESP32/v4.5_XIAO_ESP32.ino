@@ -325,6 +325,8 @@ static uint32_t sketchSize = 0, sketchFree = 0;   // read once at start-up (getS
 //   - only from the XIAO's own network, never from the other network the XIAO may have joined. With the bridge on
 //     our own network has the module's numbers (192.168.5.x by default, apNet): the program keeps its subnet, and a
 //     sprayer or seed drill module joins it as it is. An other network with those numbers too is left (wifiWatch).
+//     The bridge's sockets are tied to the access point's own interface (bridgeTieWatch): a sender's address is not
+//     enough, anything on the other network can write ours on its datagrams.
 //   - one program at a time: the first one heard, until it has been silent for BRIDGE_PROG_GONE_MS.
 //   - the Teensy decides who has the module (xLink.h, bridgeState): a program on its network cable comes first,
 //     and then only our program's hello is passed on (so the Teensy's log can say that it is calling).
@@ -354,6 +356,8 @@ static uint32_t sketchSize = 0, sketchFree = 0;   // read once at start-up (getS
                                      // serial driver keeps a few bytes of its own with every write, and a write
                                      // with too little room waits
 #define BRIDGE_STA_BACK_MS   10000   // the search for the other network starts again this long after the program left
+#define BRIDGE_TIE_EVERY_MS  1000    // the access point's interface is looked at this often (bridgeTieWatch)
+#define BRIDGE_TIE_TELL_MS   5000    // the bridge not tied to it this long after its start: Messages say so
 
 struct BridgeModule
 {
@@ -385,6 +389,10 @@ struct Bridge
     uint32_t dropBig = 0;            // not passed on: longer than a frame carries
     uint32_t dropOut = 0;            // not sent to the program: the WiFi did not take it
     uint32_t other = 0;              // from another program while one has the bridge
+    char     tiedTo[8] = "";         // lwIP's name of the interface the sockets are tied to ("ap2"; "" not tied: nothing is taken)
+    uint32_t tieMs = 0;              // when that was last looked at (0 = never)
+    uint32_t startMs = 0;            // when the bridge started
+    bool     tieTold = false;        // Messages said why it is not tied
     bool     staPaused = false;      // the search for the other network is stopped (bridgeStaWatch)
 } bridge;
 
@@ -423,6 +431,80 @@ static int bridgeSocket(uint16_t port)
     a.sin_addr.s_addr = htonl(INADDR_ANY);
     if (lwip_bind(s, (struct sockaddr*)&a, sizeof(a)) < 0) { lwip_close(s); return -1; }
     return s;
+}
+
+// The bridge takes only what came in on the XIAO's own WiFi, and sends out of it (Dec 2026, Sourcery on #165 and #169).
+// The sender's address is not enough. lwIP takes a datagram sent to the XIAO's address on any of its interfaces, and
+// anything on the other network the XIAO joined can write an address of our network on its datagrams (or send them to
+// everyone there): such packets went to the Teensy, and could steer. Tied to the access point's interface
+// (SO_BINDTODEVICE, lwIP's udp_input_local_match), a socket gets nothing that came in on the other one. Not tied, the
+// bridge takes nothing at all: it never goes by the address alone.
+
+// The access point's interface as lwIP names it ("ap" and its number). false while it is not up: lwIP then gives the name
+// of the interface that has that number, another one's, or none.
+static bool apIfName(char* name, size_t cap)
+{
+    esp_netif_t* ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+    char n[16];
+    memset(n, 0, sizeof(n));
+    if (!ap || esp_netif_get_netif_impl_name(ap, n) != ESP_OK) return false;
+    n[sizeof(n) - 1] = 0;
+    if (n[0] != 'a' || n[1] != 'p' || n[2] < '0' || n[2] > '9' || strlen(n) >= cap || strlen(n) >= IFNAMSIZ) return false;
+    strcpy(name, n);
+    return true;
+}
+
+static bool bridgeTie(int s, const char* name)
+{
+    struct ifreq r;
+    memset(&r, 0, sizeof(r));
+    strncpy(r.ifr_name, name, sizeof(r.ifr_name) - 1);
+    return lwip_setsockopt(s, SOL_SOCKET, SO_BINDTODEVICE, &r, sizeof(r)) == 0;
+}
+
+// What waits in a socket is thrown away: it came before the socket was tied, from either network
+static void bridgeDrain(int s)
+{
+    static uint8_t b[16];
+    for (int k = 0; k < 64; k++)
+        if (lwip_recvfrom(s, b, sizeof(b), MSG_DONTWAIT, nullptr, nullptr) <= 0) break;
+}
+
+// Once a second (bridgePoll): the three sockets tied to the access point's interface, and again if lwIP has given it
+// another number since (an access point started again is added to lwIP anew). Until they are, nothing is taken.
+static void bridgeTieWatch(uint32_t now)
+{
+    if (bridge.tieMs != 0 && now - bridge.tieMs < BRIDGE_TIE_EVERY_MS) return;
+    bridge.tieMs = msStamp(now);
+    char n[8];
+    if (!apIfName(n, sizeof(n)))
+    {
+        if (!bridge.tiedTo[0] && !bridge.tieTold && now - bridge.startMs >= BRIDGE_TIE_TELL_MS)
+        {
+            bridge.tieTold = true;
+            logEvent("WiFi bridge: the XIAO's own WiFi is not up yet - the bridge takes nothing until it is");
+        }
+        return;                                                       // (tied before: it stays tied to that one)
+    }
+    if (!strcmp(n, bridge.tiedTo)) return;
+    const bool again = bridge.tiedTo[0] != 0;
+    bridge.tiedTo[0] = 0;
+    if (!bridgeTie(bridge.sIn, n) || !bridgeTie(bridge.sRtcm, n) || !bridgeTie(bridge.sMod, n))
+    {
+        if (!bridge.tieTold)
+        {
+            bridge.tieTold = true;
+            logEvent("WiFi bridge: could NOT tie it to the XIAO's own WiFi (%s, error %d) - it takes nothing", n, errno);
+        }
+        return;
+    }
+    bridgeDrain(bridge.sIn);
+    bridgeDrain(bridge.sRtcm);
+    bridgeDrain(bridge.sMod);
+    strcpy(bridge.tiedTo, n);
+    bridge.tieTold = false;
+    if (again) logEvent("WiFi bridge: the XIAO's own WiFi came back as %s - tied to it again", n);
+    else logEvent("WiFi bridge: takes only what comes in on the XIAO's own WiFi (%s)", n);
 }
 
 // A datagram for the program from the Teensy (PGN 148, called by teensy.poll): to that program only
@@ -584,6 +666,14 @@ static void bridgePoll(uint32_t now)
         ipText(t, sizeof(t), bridge.progIp);
         logEvent("WiFi bridge: the program at %s is silent (%lu packets to the module, %lu to it)", t, (unsigned long)bridge.in, (unsigned long)bridge.out);
         bridge.progIp = 0;
+    }
+    bridgeTieWatch(now);
+    if (!bridge.tiedTo[0])                                            // not tied: nothing is taken
+    {
+        bridgeDrain(bridge.sIn);
+        bridgeDrain(bridge.sRtcm);
+        bridgeDrain(bridge.sMod);
+        return;
     }
     if (bridgeBusy(now)) bridge.busyMs = msStamp(now);
     bridgeFromModules(now);
@@ -1133,6 +1223,9 @@ static void bridgeStart()
         logEvent("WiFi bridge: could NOT open UDP %u / %u / %u - the bridge is off", BRIDGE_PORT_IN, BRIDGE_PORT_RTCM, BRIDGE_PORT_OUT);
         return;
     }
+    bridge.startMs = msStamp(millis());
+    bridge.tiedTo[0] = 0;
+    bridge.tieMs = 0;
     logEvent("WiFi bridge on: a program on the XIAO's network (UDP %u) reaches the module through the XIAO", BRIDGE_PORT_IN);
 }
 

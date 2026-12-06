@@ -139,13 +139,16 @@ bool Device::udpIn(const Datagram& d)
 {
     const IPAddress from = IPAddress::fromRaw(d.src);
     if (from[0] == apIp[0] && from[1] == apIp[1] && from[2] == apIp[2] && std::find(apPeers.begin(), apPeers.end(), d.src) == apPeers.end()) apPeers.push_back(d.src);
+    bool otherIf = false;
     for (auto& s : udp)
     {
         if (!s.open || s.port != d.dstPort) continue;
+        if (!s.boundIf.empty() && s.boundIf != (d.onSta ? staIf() : apIf())) { otherIf = true; continue; }   // lwIP's udp_input_local_match
         if (s.rx.size() >= UDP_RX_QUEUE) { s.rxDropped++; return false; }
         s.rx.push_back(d);
         return true;
     }
+    if (otherIf) udpOtherIf++;
     return false;
 }
 
@@ -180,6 +183,7 @@ void Device::stopped(esp_reset_reason_t why)
     wifiMode = WIFI_OFF;
     apOn = false;
     apIp = IPAddress(192, 168, 4, 1);
+    apIfNum = 2; staIfNum = 1;
     staBegun = staJoined = false;
     staAuto = true;
     scanState = -2;
@@ -191,7 +195,7 @@ void Device::stopped(esp_reset_reason_t why)
     uartTxCap = 0;
     uartRx.clear(); uartTx.clear(); uartFifo.clear(); uartTxItems.clear();
     uartTxUsed = 0;
-    for (auto& s : udp) { s.open = false; s.rx.clear(); }
+    for (auto& s : udp) { s.open = false; s.rx.clear(); s.boundIf.clear(); }
     for (auto& c : conns)
         if (!c->serverClosed) { c->serverClosed = true; c->resetByServer = true; c->closedMs = clockMs; c->tx.resize(c->delivered()); c->inFlight = 0; c->rx.clear(); }
     pending.clear();
@@ -609,7 +613,21 @@ int lwip_socket(int, int, int)
     cur->udp.back().open = true;
     return UDP_FD_BASE + (int)cur->udp.size() - 1;
 }
-int lwip_setsockopt(int s, int, int, const void*, socklen_t) { return udpOf(s) ? 0 : -1; }
+int lwip_setsockopt(int s, int level, int optname, const void* optval, socklen_t optlen)
+{
+    fake::UdpSocket* u = udpOf(s);
+    if (!u) { errno = EBADF; return -1; }
+    if (level == SOL_SOCKET && optname == SO_BINDTODEVICE)                 // as lwIP: an interface it has, or "" for none
+    {
+        if (cur->bindRefused) { errno = ENOPROTOOPT; return -1; }
+        if (!optval || optlen < sizeof(struct ifreq)) { errno = EINVAL; return -1; }
+        char n[IFNAMSIZ + 1] = "";
+        memcpy(n, ((const struct ifreq*)optval)->ifr_name, IFNAMSIZ);
+        if (n[0] && !cur->ifUp(n)) { errno = ENODEV; return -1; }
+        u->boundIf = n;
+    }
+    return 0;
+}
 int lwip_bind(int s, const struct sockaddr* name, socklen_t)
 {
     fake::UdpSocket* u = udpOf(s);
@@ -645,6 +663,7 @@ int lwip_sendto(int s, const void* data, size_t size, int, const struct sockaddr
     fake::UdpSocket* u = udpOf(s);
     if (!u) { errno = EBADF; return -1; }
     if (cur->udpJam || !cur->apOn) { cur->udpSendFails++; errno = ENOMEM; return -1; }
+    if (!u->boundIf.empty() && !cur->ifUp(u->boundIf)) { cur->udpSendFails++; errno = EHOSTUNREACH; return -1; }   // its interface is gone (lwIP's ERR_RTE)
     const struct sockaddr_in* a = (const struct sockaddr_in*)to;
     fake::Datagram d;
     d.ms = fake::clockMs;
@@ -662,6 +681,7 @@ int lwip_close(int s)
     if (!u) return -1;
     u->open = false;
     u->rx.clear();
+    u->boundIf.clear();
     return 0;
 }
 // send() with MSG_DONTWAIT on a browser's connection: what its send buffer takes now
@@ -1296,8 +1316,26 @@ esp_err_t esp_wifi_ap_get_sta_list(wifi_sta_list_t* sta)
     }
     return ESP_OK;
 }
-static int netifDummy;
-esp_netif_t* esp_netif_get_handle_from_ifkey(const char*) { return (esp_netif_t*)&netifDummy; }
+static int netifAp, netifSta;
+esp_netif_t* esp_netif_get_handle_from_ifkey(const char* k)
+{
+    if (k && !strcmp(k, "WIFI_AP_DEF")) return (esp_netif_t*)&netifAp;
+    if (k && !strcmp(k, "WIFI_STA_DEF")) return (esp_netif_t*)&netifSta;
+    return nullptr;
+}
+// As ESP-IDF: netif_index_to_name() of the interface's number. An access point not added to lwIP yet (not started) has
+// no number of its own, and lwIP gives the name of the interface at that number, or none (Device::apNameOther).
+esp_err_t esp_netif_get_netif_impl_name(esp_netif_t* n, char* name)
+{
+    if (n != (esp_netif_t*)&netifAp && n != (esp_netif_t*)&netifSta) return ESP_ERR_ESP_NETIF_IF_NOT_READY;
+    const bool ap = n == (esp_netif_t*)&netifAp;
+    std::string s = ap ? fake::cur->apIf() : fake::cur->staIf();
+    if (ap && fake::cur->apNameOther) { fake::cur->apNameOther--; s = fake::cur->staIf(); }
+    else if (ap ? !fake::cur->apOn : !(fake::cur->wifiMode & WIFI_STA)) return ESP_OK;     // (name left as it was)
+    strncpy(name, s.c_str(), IFNAMSIZ - 1);
+    name[IFNAMSIZ - 1] = 0;
+    return ESP_OK;
+}
 esp_err_t esp_netif_dhcps_get_clients_by_mac(esp_netif_t*, int num, esp_netif_pair_mac_ip_t* p)
 {
     for (int i = 0; i < num; i++)
