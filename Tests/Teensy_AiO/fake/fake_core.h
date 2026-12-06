@@ -536,6 +536,7 @@ struct Device
     bool     cableIn = true;            // a cable to the tractor's switch
     bool     ethBegun = false;
     uint8_t  ethMac[6] = {};            // the MAC the firmware started Ethernet with
+    uint32_t fuseMac0 = 0xE50C3F2Au, fuseMac1 = 0x04E9u;   // the MAC in the Teensy's fuses (PJRC's: 04:E9:E5:0C:3F:2A); 0, 0 = none
     IPAddress ip;
     std::map<uint16_t, std::deque<UdpPacket>> udpIn;    // per open port
     std::vector<UdpPacket> udpOut;
@@ -544,7 +545,7 @@ struct Device
     std::deque<TcpConn*> listenQueue;
     std::vector<std::unique_ptr<TcpConn>> conns;
     bool     mdnsOn = false;
-    std::string mdnsHost;
+    std::string mdnsHost, mdnsName;     // the host name (aio.local) and the name both services are announced under
 
     // the chip's temperature
     float    cpuTempC = 45;

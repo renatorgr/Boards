@@ -114,6 +114,37 @@ SCENARIO(User::WrongWiring, "keya-powered-late", "The Keya gets its power 10 s a
     reportRules(w);
 }
 
+// A Keya with no WAS: the program's A/D converter on "Differential" makes the motor's position the wheel angle, and the
+// WAS input is not read. Until the Keya's first heartbeat the module does not know it has a Keya and reads the open input.
+SCENARIO(User::WrongWiring, "keya-no-was-powered-late", "A Keya as the wheel angle (no WAS, 'Differential'), powered 10 s after the module", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;                    // nothing on the WAS plug: the open input reads out of range
+    w.aow.sc.singleWas = false;
+    w.keya.powered = false;
+    w.startUp();
+    const Json early = w.status();
+    note("keya-no-was", fmt("before the Keya answers: wasOut %g, wasBlock %g", early["steer"]["wasOut"].num(), early["steer"]["wasBlock"].num()));
+    w.keya.powered = true;
+    w.run(2000);
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.tractor.x = -0.5f;
+    steerFor(w, 8, 20000);
+    must("found-later", w.aio.logHas("Keya motor found"), "Finds the Keya when it starts later", w.aio.logLine("Keya"));
+    must("steers", w.keya.speedCmds > 100, "Steers with it", fmt("%u commands", w.keya.speedCmds));
+    const Json st = w.status();
+    must("no-was-fault", st["steer"]["wasOut"].num() == 0 && st["steer"]["wasBlock"].num() == 0 && st["steer"]["wasJump"].num() == 0,
+         "With the Keya as the wheel angle the page does not go on showing a WAS fault",
+         fmt("wasOut %g, wasBlock %g, wasJump %g", st["steer"]["wasOut"].num(), st["steer"]["wasBlock"].num(), st["steer"]["wasJump"].num()));
+    must("no-was-told", !told(w, mark, smark, "WAS"), "Nothing about a WAS is said when AgOpenWeb asks to steer", logSince(w, mark, 300) + " / " + lastScreen(w));
+    engage(w, false);
+    w.run(1500);
+    const std::string off = w.status()["steer"]["off"].str();
+    must("off-cause", off != "was" && off != "wasjump", "Autosteer turned off by the driver is not put down to the WAS", off);
+    w.ruleRightWay = false;
+    reportRules(w);
+}
+
 SCENARIO(User::WrongWiring, "tablet-other-subnet", "The tablet on 192.168.1.x, the module on 192.168.5: AgOpenWeb scans and sets the subnet", { Kit::PumaCytron })
 {
     World w(kit);

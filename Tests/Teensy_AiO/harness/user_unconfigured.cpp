@@ -81,6 +81,31 @@ SCENARIO(User::Unconfigured, "nothing-plugged", "Only the board and the network 
     reportRules(w);
 }
 
+SCENARIO(User::Unconfigured, "teensy-mac-fuses", "A Teensy with no MAC in its fuses, then the board gets another Teensy", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.aio.dev.fuseMac0 = w.aio.dev.fuseMac1 = 0;
+    w.startUp();
+    auto macText = [&w]
+    {
+        const uint8_t* m = w.aio.dev.ethMac;
+        return fmt("%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
+    };
+    must("fixed-mac", macText() == "00:00:56:00:00:78", "With no MAC in the fuses: the AiO firmware's fixed one", macText());
+    must("fixed-name", w.aio.dev.mdnsName == "AiO-0078" && w.status()["net"]["mdns"].str() == "AiO-0078",
+         "Its name on the network ends as its MAC does (AiO-0078), also on the Connections card", w.aio.dev.mdnsName);
+    tell("says-fixed", w.aio.logHas("no MAC in the Teensy's fuses"), "Says it uses the fixed MAC", w.aio.logLine("Ethernet: MAC"));
+    w.aio.powerOff();
+    w.aio.dev.fuseMac0 = 0xE51A7B9Cu;          // another Teensy on the same board
+    w.aio.dev.fuseMac1 = 0x04E9u;
+    w.aio.powerOn();
+    w.run(3000);
+    must("own-mac", macText() == "04:E9:E5:1A:7B:9C", "With another Teensy: that Teensy's own MAC", macText());
+    must("own-name", w.aio.dev.mdnsName == "AiO-7B9C" && w.status()["net"]["mdns"].str() == "AiO-7B9C",
+         "And a name that ends as that MAC does (AiO-7B9C)", w.aio.dev.mdnsName);
+    reportRules(w);
+}
+
 SCENARIO(User::Unconfigured, "cable-late", "The network cable goes in 20 s after power-on", { Kit::PumaCytron })
 {
     World w(kit);
@@ -127,6 +152,27 @@ SCENARIO(User::Unconfigured, "eeprom-damaged", "Stored steer settings damaged: t
     reportRules(w);
 }
 
+SCENARIO(User::Unconfigured, "eeprom-counts-zero", "Stored steer settings with counts per degree 0: the mark 2400 is right, the bytes after it read 0", { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    auto& e = w.aio.dev.eeprom;
+    e[0] = 0x60; e[1] = 0x09;                  // EEP_Ident 2400 (Autosteer.ino)
+    for (int i = 10; i < 60; i++) e[i] = 0;    // a zeroed area: the float counts per degree 0 (the angle is the WAS reading divided by it)
+    e[60] = 192; e[61] = 168; e[62] = 5;
+    w.aio.powerOn();
+    w.run(5000);
+    const Json st = w.status();
+    must("json", w.badStatus == 0, "The web page's status stays valid JSON", w.lastBadStatus);
+    must("defaults", st["steerCfg"]["counts"].num() == 30, "Counts per degree 0 is not used: a new board's 30 until the program sends its own",
+         fmt("counts %g", st["steerCfg"]["counts"].num()));
+    tell("says-damaged", told(w, 0, 0, "stored steer settings damaged"), "Says the stored steer settings were damaged", logSince(w, 0, 300));
+    w.aow.sendSettings();
+    w.run(8000);
+    must("recovers", w.status()["steerCfg"]["counts"].num() == w.aow.ss.counts, "AgOpenWeb's settings replace them");
+    w.ruleRightWay = false;
+    reportRules(w);
+}
+
 SCENARIO(User::Unconfigured, "eeprom-subnet-damaged", "Stored subnet damaged: the mark 2400 is right, the subnet reads 255.255.255", { Kit::PumaCytron })
 {
     World w(kit);
@@ -136,6 +182,6 @@ SCENARIO(User::Unconfigured, "eeprom-subnet-damaged", "Stored subnet damaged: th
     w.startUp();
     must("default-subnet", w.aio.dev.ip == IPAddress(192, 168, 5, 126), "Starts on 192.168.5 (reachable), not 255.255.255",
          w.aio.dev.ip.str());
-    tell("says-damaged", told(w, 0, 0, "damaged"), "Says the stored subnet was damaged", logSince(w, 0, 300));
+    tell("says-damaged", told(w, 0, 0, "stored subnet"), "Says the stored subnet was damaged", logSince(w, 0, 300));
     reportRules(w);
 }

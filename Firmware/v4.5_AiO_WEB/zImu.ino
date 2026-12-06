@@ -56,6 +56,7 @@ static uint32_t bnoRetryMs = 0;
 #define IMU_FREEZE_REPEAT  8000    // the message on the program's screen again this often while it stays frozen
 #define IMU_FREEZE_POLL    100     // the values are compared this often
 #define IMU_FRESH_MS       500     // packets must be arriving (a silent IMU is another fault: "no data")
+#define IMU_SPEED_FRESH_MS 1000    // the receiver's speed older than this (it went silent) is not "driving"
 bool     imuFrozen      = false;
 uint32_t imuFrozenCount = 0;
 static uint32_t frzPollMs = 0, frzSameMs = 0, frzMsgMs = 0;
@@ -253,8 +254,13 @@ static void imuFreezeCheck()
         }
         return;
     }
-    const bool rtk    = fixQuality[0] == '4' || fixQuality[0] == '5';
-    const bool moving = gpsSpeed > IMU_FREEZE_KMH || (rtk && lastSpeedKmh > IMU_FREEZE_KMH);
+    // A speed counts only while it still arrives: the program's (programKmh(), Autosteer.ino), and the receiver's with
+    // a position in the last second. The last speed of a program closed while driving stayed, and a parked tractor's
+    // IMU, its values steady, was called frozen (Teensy harness, imu-still-parked)
+    const bool rtk     = fixQuality[0] == '4' || fixQuality[0] == '5';
+    const bool aogKmh  = programKmh() > IMU_FREEZE_KMH;
+    const bool rxKmh   = rtk && ggaMs != 0 && now - ggaMs < IMU_SPEED_FRESH_MS && lastSpeedKmh > IMU_FREEZE_KMH;
+    const bool moving  = aogKmh || rxKmh;
     if (!moving) { frzSameMs = now; return; }                 // standing still the values may well stay the same
     if (!imuFrozen && now - frzSameMs >= IMU_FREEZE_MS)
     {
@@ -262,7 +268,7 @@ static void imuFreezeCheck()
         imuFrozenCount++;
         frzMsgMs = now - IMU_FREEZE_REPEAT;                     // the first message at once
         StatusLog.line("[status] IMU: %s FROZEN - roll %.2f and heading %.2f unchanged for %u s at %.1f km/h: check the IMU (power, cable, a restart); the roll sent to the program is stale",
-                       imuName(), r, y, (unsigned)(IMU_FREEZE_MS / 1000), gpsSpeed > IMU_FREEZE_KMH ? gpsSpeed : lastSpeedKmh);
+                       imuName(), r, y, (unsigned)(IMU_FREEZE_MS / 1000), aogKmh ? gpsSpeed : lastSpeedKmh);
     }
     if (imuFrozen && now - frzMsgMs >= IMU_FREEZE_REPEAT)
     {

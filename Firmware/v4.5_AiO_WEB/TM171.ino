@@ -683,7 +683,7 @@ void tm171CalibLoop()
         return;
     }
     if (watchdogTimer < WATCHDOG_THRESHOLD) { tm171CalibStop("autosteer engaged"); return; }
-    if (gpsSpeed > 1.0f)                    { tm171CalibStop("the tractor is moving"); return; }
+    if (programKmh() > 1.0f)                { tm171CalibStop("the tractor is moving"); return; }
     switch (tmCalibState)
     {
         case TMC_STARTING:

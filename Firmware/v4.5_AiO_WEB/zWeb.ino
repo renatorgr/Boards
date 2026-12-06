@@ -42,6 +42,7 @@
 #define WEB_BODY_MAX     1300    // the installation note: NOTE_MAX bytes (zSettings.h) and a margin
 #define WEB_TIMEOUT_MS   3000
 #define WEB_FIRST_BYTE_MS 500    // a connection with no request yet (browser "preconnect") is closed after this
+#define WEB_DRAIN_MAX_MS 60000   // a refused upload is read and dropped for this long at most (webDrainStep): the page waits meanwhile
 #define OTA_MAX_KMH      1.0f    // no firmware update above this speed
 // The page through the XIAO carries no firmware: the XIAO page has its own way for the Teensy's (zXiao.ino, PGN 145)
 #define WEB_USE_XIAO_PAGE "through the XIAO: install the firmware, or go back to the previous one, on the XIAO page (Firmware tab, AiO module)"
@@ -77,6 +78,7 @@ static struct
     uint32_t txMs;                // when the last piece went out (a browser that takes nothing for WEB_TIMEOUT_MS is given up)
     uint32_t drainLeft;           // a refused upload: bytes of its body still to read and drop before the answer (webDrainStep)
     uint32_t drainMs;             // when the last of them came (5 s without any: answered as it is)
+    uint32_t drainStartMs;        // when the refusal was decided (WEB_DRAIN_MAX_MS after it: answered as it is)
     int      drainCode;           // the answer then (otaRefuse)
     const char* drainWhy;
 } rq;
@@ -456,9 +458,9 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.bo("active", autosteerEngaged());
     j.bo("moving", tractorMoving());   // the page greys out what is refused then (firmware update, TM171 calibration)
     j.str("motor", isKeya ? "Keya" : steerConfig.IsDanfoss ? "Danfoss" : steerConfig.CytronDriver ? "Cytron" : "IBT2");
-    j.num("aogKmh", gpsSpeed, 1);
+    j.num("aogKmh", programKmh(), 1);  // 0 and "no line" once the program is silent (programKmh, Autosteer.ino)
     j.i("guidance", guidanceStatus);
-    j.i("line", lineDist);             // distance to the guidance line, the lightbar byte (Autosteer.ino)
+    j.i("line", gpsSpeedUpdateTimer < PROGRAM_KMH_FRESH_MS ? lineDist : 255);   // distance to the guidance line, the lightbar byte (Autosteer.ino)
     j.u("loopMs", loopTimeMs);        // AiO_WEB: the steering loop set, 25 ms (40 Hz) or 10 ms (100 Hz), and
     j.u("loopHz", steerLoopHz);       //   the loops per second measured (zSafety.ino)
     // zSafety.ino: the WAS reading and its check, the kickout sensor, why it last went off
@@ -907,7 +909,7 @@ static void otaRefuse(Client& c, int code, const char* why, uint32_t got)
     if (rq.contentLength <= 8000000 && got < rq.contentLength && c.connected())
     {
         rq.drainLeft = rq.contentLength - got;
-        rq.drainMs   = millis();
+        rq.drainMs   = rq.drainStartMs = millis();
         rq.drainCode = code;
         rq.drainWhy  = why;                                // a literal (zOTA.ino's errors too): still there later
         return;
@@ -930,7 +932,7 @@ static bool tractorMoving()
                           ((keyaWas || wasVoltsOk()) && (steerAngleActual < inputWAS[0] || steerAngleActual > inputWAS[WAS_MAP_N - 1]));
     const bool bench = cfg.simMode || angleOdd;
     const bool rtk = fixQuality[0] == '4' || fixQuality[0] == '5';
-    return !bench && ((rtk && lastSpeedKmh > OTA_MAX_KMH) || gpsSpeed > OTA_MAX_KMH);
+    return !bench && ((rtk && lastSpeedKmh > OTA_MAX_KMH) || programKmh() > OTA_MAX_KMH);   // the program's while it still arrives
 }
 
 // POST /api/imu act=calib (TM171 gyro calibration, RAM) / act=install (new install calibration, flash) /
@@ -1077,7 +1079,9 @@ static void webDone()
 }
 
 // A refused upload (otaRefuse): what has come of its body is read and dropped, never waiting for more; the answer
-// once it is all in, or 5 s after the last bytes, or never when the browser has gone
+// once it is all in, or 5 s after the last bytes, or never when the browser has gone. And WEB_DRAIN_MAX_MS after
+// the refusal at the latest: the page's other requests wait for this one (one request at a time), and a file
+// that trickles in, a few bytes every second, would hold the page for as long as it liked.
 static void webDrainStep()
 {
     Client& c = *rq.cl;
@@ -1091,7 +1095,8 @@ static void webDrainStep()
         rq.drainLeft = (uint32_t)r < rq.drainLeft ? rq.drainLeft - (uint32_t)r : 0;
         rq.drainMs   = millis();
     }
-    if (rq.drainLeft && c.connected() && millis() - rq.drainMs < 5000) return;   // more to come
+    if (rq.drainLeft && c.connected() && millis() - rq.drainMs < 5000 &&
+        millis() - rq.drainStartMs < WEB_DRAIN_MAX_MS) return;                    // more to come
     rq.drainLeft = 0;
     if (c.connected()) webSendError(c, rq.drainCode, rq.drainWhy);
     webFinish();
