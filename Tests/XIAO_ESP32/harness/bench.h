@@ -218,6 +218,7 @@ struct Program
     uint32_t got = 0, got253 = 0, gotNmea = 0, gotHello = 0, gotOther = 0;
     uint32_t gotMachine = 0;        // from the other modules (sprayer, seed drill) through the XIAO: PGN 237, 123
     uint32_t gotMachineDirect = 0;  // ... and heard straight from a module that sent to everyone
+    std::map<uint8_t, uint32_t> gotMachineOf;       // gotMachine, by the module that sent it (its address's last number)
     uint32_t worstMachineGapMs = 0; // the longest time without one through the XIAO, while machineWatch
     bool machineWatch = false;
     uint64_t lastMachineMs = 0;
@@ -240,6 +241,7 @@ struct Machine
     bool on = false;
     uint8_t ipLast = 123;           // <the XIAO's network>.<ipLast>
     uint32_t extraPerMs = 0;        // gone wrong: this many more datagrams every millisecond
+    bool official = false;          // the official Machine_UDP_v5: its PGN 237 carries the program's source byte 0x7F (a sign of life)
 
     // ---- what happened
     uint32_t got = 0, got239 = 0, gotHello = 0, gotSubnetOrScan = 0, gotSteer = 0;  // the program's datagrams that reached it through the XIAO

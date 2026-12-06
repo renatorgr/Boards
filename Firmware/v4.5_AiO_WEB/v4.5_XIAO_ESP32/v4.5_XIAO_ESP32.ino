@@ -77,6 +77,7 @@
 HardwareSerial&           TeensyPort = Serial1;
 TeensyLink<HardwareSerial> teensy(TeensyPort);
 static void linkPoll(uint32_t now);   // the link to the Teensy and the WiFi bridge (below): what loop() does all the time
+static void bridgeStaWatch(uint32_t now);
 
 // ---------------------------------------------------------------- the link task: it stands in for loop() (22 Nov 2026)
 // The core's web server reads a whole request before it returns. When a phone on a weak WiFi sends half of one, or
@@ -545,7 +546,9 @@ static void bridgeFromModules(uint32_t now)
         if (n <= 0) break;
         const uint32_t ip = from.sin_addr.s_addr;
         const uint8_t* p = (const uint8_t*)&ip;
-        if (n < 6 || b[0] != 0x80 || b[1] != 0x81 || b[2] == 0x7F) continue;   // AgOpenGPS packets only, and none of a program's
+        // AgOpenGPS packets only, and none of a program's (source 0x7F), but for PGN 237 from 0x7F: the official
+        // Machine_UDP_v5 module's own life sign (no program sends 237), which the Teensy's Machine tab reads
+        if (n < 6 || b[0] != 0x80 || b[1] != 0x81 || (b[2] == 0x7F && b[3] != 237)) continue;
         if (!onApNet(p) || p[3] < 2 || p[3] > 254) continue;                    // from our own network only, and not from us
         if (ip == bridge.progIp) continue;                            // the program is no module
         BridgeModule* m = bridgeModule(ip, now);
@@ -791,6 +794,29 @@ static void tpagePoll(uint32_t now)
     const uint32_t heap = ESP.getFreeHeap();
     if (heap < TPAGE_HEAP_LOW)
     {
+        // What is over is still let go (each one holds memory, and the one served holds the Teensy's session): a
+        // browser that went, a connection that asked nothing, a request nothing moved on for its time. Until 6 Dec
+        // 2026 they were kept for as long as the memory stayed low.
+        bool waiting = tpageServer.hasClient();                      // a browser not taken in yet waits too
+        for (int i = 0; i < TPAGE_CONNS; i++)
+        {
+            TPageConn& w = tpage.conn[i];
+            if (!w.used || i == tpage.cur) continue;
+            if (!w.c.connected() || (w.c.available() <= 0 && tpageAfter(now, w.ms, TPAGE_ASK_MS))) { w.c.stop(); w.used = false; }
+            else waiting = true;
+        }
+        if (tpage.cur >= 0)
+        {
+            const bool begun = tpage.open || tpage.ended;            // (before that the browser is still asking: TPAGE_ASK_MS)
+            const bool still = tpageAfter(now, begun ? tpage.moveMs : tpage.startMs, begun ? TPAGE_STILL_MS : TPAGE_ASK_MS);
+            if (!tpage.conn[tpage.cur].c.connected() || still)
+            {
+                if (tpage.open && !tpage.ended) tpage.broken++;
+                tpageFinish(true, now);
+            }
+            else waiting = true;
+        }
+        if (!waiting) { tpage.lowMs = 0; return; }                   // nobody waits for it: not a wait (nothing counted, nothing said)
         if (tpage.lowMs == 0)
         {
             tpage.lowMs = msStamp(now);
@@ -801,7 +827,7 @@ static void tpagePoll(uint32_t now)
                 logEvent("Module page (port 8080): waits, the XIAO is short of memory (%lu bytes free)", (unsigned long)heap);
             }
         }
-        return;                                                      // (a browser kept waiting 15 s is given up as before)
+        return;
     }
     tpage.lowMs = 0;
     // ---- new connections: a free place, or the oldest one that asked nothing gives way to it
@@ -1044,10 +1070,14 @@ static void memWatch(const char* where)
 // What loop() does all the time, and every wait for a browser too: the link to the Teensy, the bridge, the module's page
 static void linkPoll(uint32_t now)
 {
+    static uint32_t staWatchMs = 0;
     teensy.poll(now);
     bridgePoll(now);
     tpagePoll(now);
     memWatch(nullptr);
+    // twice a second, here and not in loop(): while the core's web server waited for a slow browser (seconds) the
+    // search for the other network went on under a program that had just taken the module
+    if ((int32_t)(now - staWatchMs) >= 500) { staWatchMs = now; bridgeStaWatch(now); }
 }
 
 // ---- the link task and the watchdog (the why is at the top, with the lock)
@@ -1107,7 +1137,7 @@ static void bridgeStart()
 }
 
 // While the program has the module the XIAO does not go looking for the other network (and starts again
-// BRIDGE_STA_BACK_MS after the program left). Called twice a second from loop().
+// BRIDGE_STA_BACK_MS after the program left). Called twice a second from linkPoll(), so with the link's lock held.
 static void bridgeStaWatch(uint32_t now)
 {
     if (!cfg.staOn || cfg.staSsid.length() == 0 || staSame) return;
@@ -1519,6 +1549,11 @@ static void apiState()
     j.obj("wifi");
     j.str("ap", cfg.apSsid.c_str());
     j.str("apIp", apIpText);                   // 192.168.4.1; with the WiFi bridge on, the module's numbers (22 Nov 2026)
+    {
+        char mn[16];                           // the module's numbers now (they can change after the page read the settings)
+        snprintf(mn, sizeof(mn), "%u.%u.%u", cfg.modNet[0], cfg.modNet[1], cfg.modNet[2]);
+        j.str("modNet", mn);
+    }
     j.i("apCl", WiFi.softAPgetStationNum());
     j.i("ch", WiFi.channel());
     j.str("host", cfg.host.c_str());
@@ -2218,8 +2253,19 @@ void loop()
     // "earlier time - stamp" reads four billion milliseconds: for that pass the program looked long gone, and the
     // search for the other network started again with the tablet steering.
     const uint32_t now = millis();
-    if (now - watchMs >= 500) { watchMs = now; wifiWatch(); bridgeStaWatch(now); modNetWatch(now); }
+    if (now - watchMs >= 500) { watchMs = now; wifiWatch(); modNetWatch(now); }
     if (now - infoMs >= LINK_INFO_MS || infoMs == 0) { infoMs = msStamp(now); sendInfo(); }
-    if (rebootAtMs && (int32_t)(now - rebootAtMs) >= 0) { delay(50); ESP.restart(); }
+    if (rebootAtMs && (int32_t)(now - rebootAtMs) >= 0)
+    {
+        // Looked at again here: a restart asked for with nobody steering (the module's numbers changed, a setting
+        // saved) comes a second or more later, and a tablet may have engaged autosteer meanwhile. The restart takes
+        // the WiFi away from it, so it waits until the steering is over.
+        static bool told = false;
+        if (cfg.bridge && bridgeSteering(now))
+        {
+            if (!told) { told = true; logEvent("Restart put off: a tablet steers through the WiFi bridge - the XIAO restarts when autosteer is off"); }
+        }
+        else { delay(50); ESP.restart(); }
+    }
     delay(1);                                                 // let the WiFi have the core
 }

@@ -270,7 +270,13 @@ void Program::receive(const fake::Datagram& d)
     if (!d.data.empty() && d.data[0] == '$') gotNmea++;
     else if (d.data.size() >= 6 && d.data[0] == 0x80 && d.data[1] == 0x81)
     {
-        if (d.data[2] == 0x7B && d.srcPort == 9999) { gotMachine++; lastMachineMs = fake::clockMs; }
+        if ((d.data[2] == 0x7B || (d.data[2] == 0x7F && d.data[3] == 237)) && d.srcPort == 9999)
+        {
+            gotMachine++;
+            lastMachineMs = fake::clockMs;
+            const size_t at = d.data[3] == 237 ? 5 + 6 : 5 + 2;     // the module's last number, where Machine puts it (237, 123)
+            if (d.data.size() > at) gotMachineOf[d.data[at]]++;
+        }
         else if (d.data[3] == 253) got253++;
         else if (d.data[3] == 126 || d.data[3] == 121) gotHello++;
         else gotOther++;
@@ -316,7 +322,7 @@ void Machine::step()
     }
     if (fake::clockMs % 200 != (uint64_t)ipLast % 200) return;
     seq++;
-    send(packet(237, { (uint8_t)seq, (uint8_t)(seq >> 8), 0, 0, 0, 1, ipLast, 0 }, 0x7B));
+    send(packet(237, { (uint8_t)seq, (uint8_t)(seq >> 8), 0, 0, 0, 1, ipLast, 0 }, official ? 0x7F : 0x7B));
 }
 
 void Machine::receive(const fake::Datagram& d, uint32_t delayMs)

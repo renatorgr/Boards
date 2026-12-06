@@ -373,7 +373,7 @@ SCENARIO(User::Careful, "careful-bridge-modules", "No router on the tractor: the
     JsonDoc st = w.state();
     must("known", st["bridge"]["mods"].a.size() == 2 && w.said("a module at 192.168.5.123 is on this network") && w.said("a module at 192.168.5.124 is on this network"),
          "With no program running yet the XIAO already knows both modules, from their own packets, and Messages say so", fmt("%u listed", (unsigned)st["bridge"]["mods"].a.size()));
-    must("room", w.dev.apMaxStations >= 6, "The XIAO's network lets in a tablet, two modules and phones (the core's own limit is 4 devices)", fmt("%d devices", w.dev.apMaxStations));
+    must("room", w.dev.apMaxStations >= 8, "The XIAO's network lets in 8 devices: a tablet, four modules and phones (the core's own limit is 4)", fmt("%d devices", w.dev.apMaxStations));
     must("quiet", sprayer.got == 0 && drill.got == 0 && w.tab.got == 0, "... and sends them nothing while no program runs", fmt("%u and %u datagrams", sprayer.got, drill.got));
     must("machine-tab", w.teensy.machFrom.count("192.168.5.123") && w.teensy.machFrom.count("192.168.5.124") && w.teensy.machIn >= 10 && w.teensy.machBad == 0,
          "The module's page (Machine tab) hears both modules through the XIAO too, with no program running", fmt("%u packets from %u modules", w.teensy.machIn, (unsigned)w.teensy.machFrom.size()));
@@ -415,6 +415,35 @@ SCENARIO(User::Careful, "careful-bridge-modules", "No router on the tractor: the
         const uint32_t a2 = sprayer.got;
         w.run(3000);
         must("program-closed", sprayer.got == a2 && w.state()["bridge"]["mods"].a.size() == 2, "The program is closed: the modules get nothing more, and stay listed", fmt("%u more", sprayer.got - a2));
+    }
+    rules(w);
+}
+
+SCENARIO(User::Careful, "careful-bridge-official-module", "The machine module on the XIAO's WiFi runs the official Machine_UDP_v5: its sign of life (PGN 237) carries the program's own source byte", oneKit())
+{
+    World w(kit);
+    w.bridgeSaved();
+    w.start();
+    Machine& mach = w.mod[0];               // 192.168.5.123
+    mach.official = true;
+    mach.on = true;
+    w.run(3000);
+    must("machine-tab", w.teensy.machFrom.count("192.168.5.123") && w.teensy.machIn >= 10 && w.teensy.machBad == 0,
+         "With no program running the module's page (Machine tab) hears it through the XIAO, from that sign of life alone", fmt("%u packets from %u modules", w.teensy.machIn, (unsigned)w.teensy.machFrom.size()));
+    must("known", w.state()["bridge"]["mods"].a.size() == 1 && w.said("a module at 192.168.5.123 is on this network"), "The XIAO knows the module and Messages say so", "");
+    if (beginSteer(w))
+    {
+        w.run(1000);
+        const uint32_t m0 = w.tab.gotMachineOf[mach.ipLast], a0 = mach.got239;
+        w.tab.lastMachineMs = fake::clockMs;
+        w.tab.machineWatch = true;
+        w.run(20000);
+        w.tab.machineWatch = false;
+        must("from-module", w.tab.gotMachineOf[mach.ipLast] - m0 >= 100 + 19 && w.tab.worstMachineGapMs <= 250,
+             "The tablet gets the module's sign of life five times a second through the XIAO, and its hello answers",
+             fmt("%u packets in 20 s, longest time without one %u ms", w.tab.gotMachineOf[mach.ipLast] - m0, w.tab.worstMachineGapMs));
+        must("to-module", mach.got239 - a0 >= 198, "The module gets the program's machine data", fmt("%u of 200", mach.got239 - a0));
+        endSteer(w);
     }
     rules(w);
 }
