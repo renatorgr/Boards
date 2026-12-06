@@ -231,8 +231,12 @@ bool wasJumpCheck(int16_t raw)
 {
     const uint32_t now = millis();
     const float cpd = wasCpd();
-    if (cfg.wasCheckOff || wasBadMs) { histCount = 0; candMs = 0; }   // the check off, or the voltage out of range (wasCheck's)
-    else
+    if (cfg.wasCheckOff || (wasBadMs && wasOut)) { histCount = 0; candMs = 0; }   // the check off, or a voltage fault (wasCheck's)
+    // Out of range for less than wasCheck's WAS_BAD_MS: this reading is not looked at, and the ones before it are kept.
+    // A plug coming out can pass the top of the range for a reading or two before the open input settles inside it:
+    // forgotten at the first of them, the readings before the plug moved were gone and the jump was never seen, so
+    // autosteer pushed after a made-up angle until the wheels "did not follow" (Teensy harness, was-unplugged-spike)
+    else if (!wasBadMs)
     {
         // the reading furthest from this one within WAS_JUMP_WIN_MS
         int16_t farRaw = raw;
@@ -289,6 +293,21 @@ bool wasJumpCheck(int16_t raw)
     }
     if (cfg.wasCheckOff) { wasJumpBlock = false; wasTestNeed = false; }
     return wasJumpBlock;
+}
+
+// Called by the steering loop (Autosteer.ino) instead of wasCheck() and wasJumpCheck() while a Keya is the wheel angle
+// (the program's A/D converter on Differential): the WAS input is not read then, so what the two checks found before is
+// let go. Until its first heartbeat the module does not know it has a Keya and reads the open input of a board with no
+// WAS: that fault, kept, no longer stopped autosteer, but the page, the program's screen at every engage and every
+// "Autosteer OFF" went on naming the WAS (Teensy harness, keya-no-was-powered-late).
+FLASHMEM void wasChecksIdle()
+{
+    if (wasOut || wasBlock || wasJumpBlock)
+        StatusLog.line("[status] WAS: not read any more, the Keya gives the wheel angle (A/D converter on Differential) - its fault is over");
+    wasOut = wasBlock = wasJumpBlock = false;
+    wasBadMs = wasGoodMs = 0;
+    histCount = 0;
+    candMs = 0;
 }
 
 // ---------------------------------------------------------------- the test push after a jump
@@ -880,11 +899,16 @@ void loopTick()
         if (d > loopWinMaxUs) loopWinMaxUs = d;
         stepAccount(us);                                    // the last part of the previous loop (the LEDs)
     }
-    else stepT0Us = us;
+    const uint32_t ms = millis();
+    if (!loopCount)
+    {
+        stepT0Us = us;
+        loopWinMs = ms;       // the first 5 s window starts with the first loop: counted from power-on, it held the
+        steerLoopN = 0;       // start-up too, and the page showed about half the steering loop's rate, as a warning
+    }
     loopLastUs = us;
     loopCount++;
     loopWinCount++;
-    const uint32_t ms = millis();
     cpuTempTick(ms);
     if (ms - loopWinMs >= 5000)
     {

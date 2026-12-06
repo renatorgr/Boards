@@ -140,8 +140,8 @@ void outputsInit()
     {
         Wire.beginTransmission(RELAY_CHIP[c]);
         Wire.write(relayLevel(false) == HIGH ? 0xFF : 0x00);
-        chipOk[c] = Wire.endTransmission() == 0;
-    }
+        Wire.endTransmission();                             // not kept in chipOk: a chip that does not answer from the
+    }                                                       // start is then said by the first relaysWrite()
 }
 #endif
 
@@ -194,11 +194,15 @@ void applyOutputs()
         if (top > secTop) secTop = top;
     }
 
-    const uint64_t req = (linkOk && masterOn) ? sectionsReq : 0;
+    // With a restart on its way (an update installed, Restart on the page, a setting that needs one) nothing is
+    // switched on any more: the program still asks, and in the half second before the restart the relays closed
+    // again after an update had opened them all.
+    const bool live = linkOk && !restartAtMs;
+    const uint64_t req = (live && masterOn) ? sectionsReq : 0;
     const bool other[6] = { false,                          // other[f - FN_OTHER]
-                            linkOk && isLower, linkOk && isRaise,
-                            linkOk && (tramline & 1), linkOk && (tramline & 2),
-                            linkOk && geoStop != 0 };
+                            live && isLower, live && isRaise,
+                            live && (tramline & 1), live && (tramline & 2),
+                            live && geoStop != 0 };
     uint32_t bits = 0;
     uint64_t open = 0;
     for (uint8_t i = 0; i < NUM_RELAYS; i++)

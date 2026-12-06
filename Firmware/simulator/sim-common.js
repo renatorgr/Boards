@@ -524,6 +524,10 @@ function Module(key) {
   const yaw = wrap360(tr.hdg - IMU_OFF + wob(t, 0.3, 0.2)), outH = aligned ? wrap360(tr.hdg + wob(t, 0.2, 0.25)) : yaw;
   const engaged = autosteerOn(t), sp = engaged ? tractor(t + 0.25, parked).steer : 0, was = tr.steer + wob(t, 0.08, 2.1);
   const sc = steerCfg(), host = t >= 6 ? hostName : "";
+  // the largest change of this pretend WAS within 0.15 s over the last 10 s, as the module's jump check keeps it (zSafety.ino)
+  const wasAt = x => tractor(x, parked).steer + wob(x, 0.08, 2.1);
+  let wasStep = 0;
+  for (let x = t; x > t - 10 && x >= 0.15; x -= 0.25) wasStep = Math.max(wasStep, Math.abs(wasAt(x) - wasAt(x - 0.15)));
   // an implement's GPS sends its one classic sentence per fix whatever the operating mode says (zStatus.ino outClassicNow)
   const classic = implNow() || cfg.outputMode === 1 || (cfg.outputMode === 2 && host === "AgOpenGPS"), gga = f.gga;
   const hdgStr = d.ok ? wrap360(tr.hdg + wob(t, 0.15, 0.6)).toFixed(4).padStart(9, "0") : "";
@@ -586,7 +590,7 @@ function Module(key) {
    line: engaged ? 127 + Math.round(Math.sin(t / 2) * 5) : 255,   // the lightbar byte: 127 on the line, 2 cm per step, 255 no line
    loopMs: cfg.steerLoop100 ? 10 : 25, loopHz: cfg.steerLoop100 ? 100 : 40,
    adc: true, wasRaw: wasRaw, wasV: r2(wasV, 2), wasOut: false, wasBlock: false, wasZero: false, wasCheck: !cfg.wasCheckOff,
-   wasJump: false, wasJumps: 0, wasJumpDeg: 0, wasTest: false, wasStep: r2(Math.abs(Math.cos(t / 3)) * 2.5, 1),   // jump check (zSafety.ino): the largest change in 0.15 s
+   wasJump: false, wasJumps: 0, wasJumpDeg: 0, wasTest: false, wasStep: r2(wasStep, 1),   // jump check (zSafety.ino): the largest change in 0.15 s
    sensor: sc.pressure ? "pressure" : sc.current ? "current" : "",
    // a Keya is its own current sensor: its smoothed current x 32 on the 0-255 scale (KEYA_AMPS_X, Autosteer.ino)
    sensorV: !kick ? 0 : keya ? Math.round(keyaAmps * 32) : Math.round(engaged ? 14 + 6 * Math.abs(Math.sin(t / 3)) : 2),
@@ -685,7 +689,9 @@ function Module(key) {
   const kind = opt.mach, sp = sprayer(t, tr, engaged), sec = h.nano ? sp.sec : sp.sec & 0xFFFF;   // ours: every section; the others 1-16
   const hellos = Math.floor(t - 5.5), used = sp.cmd | sec;
   for (let k = 31; k > machTop; k--) if ((used >> (k - 1)) & 1) { machTop = k; break; }
-  const p160 = h.nano && !!IMPL.nozzles, two = kind === "two";
+  // our sprayer module sends PGN 160 while a sensor is ticked on its page (this tab's session): with none, no 160 and no Sprayer card
+  const saved = peek(SPRAYER_KEY);
+  const p160 = h.nano && !!IMPL.nozzles && !(saved && saved.sensors === 0), two = kind === "two";
   const ip = st.net + ".123" + (two ? ", " + st.net + ".124" : "");
   const j = {ip: ip, here: true, ago: 0, pkts: hellos * (p160 ? 7 : 6) * (two ? 2 : 1), bad: 0, lastPgn: p160 ? 160 : 237, cmd: hex16(sp.cmd),
    helloAgo: 0, helloN: hellos * (two ? 2 : 1), helloNoCrc: kind === "aog", secAgo: 0, sec: hex16(sec), secN: machTop,
@@ -696,7 +702,6 @@ function Module(key) {
   // the target set on the sprayer page, whatever choices it was set with (the page's link carries only the tractor's, and its own bar
   // has others): 0 shows none, as the module then sends none; its own default before that page has saved a state; a state from before
   // Renato's red nozzles taken as the sprayer page takes it, and saved with the choices it has
-  const saved = peek(SPRAYER_KEY);
   if (saved && sprayerRedNozzles(saved)) save(SPRAYER_KEY, saved);
   const target = !saved || typeof saved.rate !== "number" ? IMPL.rate : saved.rate > 0 ? saved.rate : -1;
   return Object.assign(j, {sprayAgo: 0, sprayN: hellos, bar: r2(sp.bar, 2), lmin: r2(sp.lmin, 2), total: r2(sp.total, 1), main: sp.main,

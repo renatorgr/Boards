@@ -38,6 +38,8 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 6 Dec 2026 | Sourcery, old PRs: a receiver settings file over 8 kB asked through the XIAO held the loop for 3 s and came cut; now in pieces, one over 16 kB refused there ([Receiver check](#receiver-check-gps-tab)). Not compiled here. |
+| 5 Dec 2026 | Sourcery, old PRs: a WAS plug past 4.8 V is still a jump, none with a Keya as the angle ([WAS check](#was-check)); a closed program's speed dropped, counts 0 refused ([Steering](#steering)); notes off until read, a silent sprayer all orange ([tabs](#the-tabs)). Not compiled here. |
 | 2 Dec 2026 | Own Teensy MAC: two AiO boards on one switch ([Network stack](#network-stack)). [Implement mode](#implement-mode): defaults, Keya fault, GGA with no time told right. Press note 40/100 Hz ([WiFi bridge](#wifi-bridge)). [Soft start](#soft-start) per side. Not compiled here. |
 | 30 Nov 2026 | [Left / right balance](#left--right-balance) (PGN 251). AutoSteer press kept until read ([WiFi bridge](#wifi-bridge)). [Implement mode](#implement-mode): WORK input `W1` / `W0`; Messages without steering lines, no Keya wait. Not compiled here. |
 | 27 Nov 2026 | The TM171's quality (QoS, 0 to 5) on the IMU card and tab ([IMU](#imu-tm171-or-bno085)). [Implement mode](#implement-mode): a spare module as a seed drill's GPS, to UDP 9990, never steers; role kept through a power cut; no steering cards on its page. Not compiled here. |
@@ -166,7 +168,7 @@ After an update or *Go back* asked from the page, the page takes the module as r
 
 **Messages**: the last 60 `[status]` lines.
 
-**Settings**: the settings below, and **Notes about this installation**: a free-text box (wiring, calibration values, what was changed and when). It is saved in the Teensy, kept through firmware updates and put in the diagnostic report.
+**Settings**: the settings below, and **Notes about this installation**: a free-text box (wiring, calibration values, what was changed and when). It is saved in the Teensy, kept through firmware updates and put in the diagnostic report. The box and its Save button stay off until the page has read the notes from the module (open the tab again if it could not), so a page that read nothing cannot save an empty note over them.
 
 **IMU**: the IMU found. With a TM171: gyro calibration, new install calibration, set-up check with "Fix TM171 setup", and the TM171 settings (requires the TX5 wire).
 
@@ -183,7 +185,7 @@ After an update or *Go back* asked from the page, the page takes the module as r
 - The modules' side comes from their PGN 237 (the AiO v26 layout; our seed drill module adds sections 17-64), else the sprayer PGN 160 or the hello reply (1-16 only).
 - With several machine modules on the network (each its own IP, up to 4), their sections are shown together and the IP row lists them.
 - The official module reports its output levels, so with "Invert relay" on in the program its squares read reversed.
-- The Sprayer card (pressure, flow, total litres, main switch) appears once PGN 160 arrives.
+- The Sprayer card (pressure, flow, total litres, main switch) appears once PGN 160 arrives. With every machine module silent its last readings stay, all four in orange (before 5 Dec 2026 only the pressure was: the flow, the total and the main switch read as fresh).
 - Only to look at.
 
 **Firmware**:
@@ -196,6 +198,7 @@ After an update or *Go back* asked from the page, the page takes the module as r
 
 - The buttons that change the receiver or the TM171, and the firmware install, are greyed out.
 - The TM171 calibrations and the firmware install are also greyed out while the tractor is moving (not on a bench: simulator mode on, or no WAS).
+- "Moving" is the receiver's speed, or the program's while its steering packets still arrive: a program closed while driving left its last speed in the module, and a parked tractor stayed "moving" (and its still IMU "frozen") until a restart.
 
 ### Refreshing
 
@@ -303,7 +306,8 @@ Web page → Firmware → **Install from a file…** → choose the `.hex` → *
 
 **A refused update** (autosteer engaged after **Install** was pressed, the tractor moving, a file that fails a check) is answered once the browser has sent the whole file, so the page can say why.
 
-- Steering, GPS and the page go on meanwhile: the rest of the file is read and dropped a piece at a time.
+- Steering and GPS go on meanwhile: the rest of the file is read and dropped a piece at a time. The page's other requests wait until it is in.
+- It is answered sooner, and the page may then only say that the connection failed: a file over 8 MB at once, one that stops coming after 5 s, one still coming after 60 s.
 - Until 22 Nov 2026 the module read it in one go, and the steering loop stopped for the whole upload, with the outputs as they were.
 
 **The checks.** The module receives the whole file into free flash and checks it: checksums, size, Teensy 4.1, this firmware family `AiO-WEB-OTA-1`, reading back every sector.
@@ -464,6 +468,7 @@ Seen on the bench on 4 Nov 2026:
 - The ones that differ from the factory defaults are kept (up to 512; `CFG-SEC-*` left out).
 - They are downloaded as a u-center configuration file named after the model (`X20P.txt`): a comment line, then `CFG-VALGET - 06 8B …` lines of up to 64 key + value pairs. That is the form of the AOGConfigOMatic files that `zRxConfig.h` is made from.
 - Reading does not change the receiver, and is allowed with autosteer on.
+- Asked through the XIAO (port 8080), the file goes in pieces like the page, and one over 16 kB is refused there: read it on the network cable. Until 6 Dec 2026 a file over 8 kB that way held the Teensy's loop for 3 s and arrived cut.
 
 One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it.
 
@@ -532,6 +537,7 @@ At start-up the firmware looks for:
 
 - A message on the program's screen every 8 s, a warning at the top of the Status tab, `FROZEN` on the IMU card and a `[status]` line.
 - "IMU OK again" when the values move.
+- A speed counts only while it still arrives (a steering packet from the program, or a position from the receiver, in the last second): a parked tractor's IMU is not frozen.
 - Nothing is cut: the program decides what it does with the roll.
 - To test it: on a bench, with the program's simulator driving and the IMU lying still, the warning appears. Move the IMU and it clears.
 
@@ -720,6 +726,7 @@ The output follows the program's steer settings ("Motor driver" and the rest):
 **Stored settings**: the steer settings, the steer config and the subnet are kept in the EEPROM and checked at start-up.
 
 - A value the program cannot send gives that part a new board's defaults, saved, with a line in the Messages. (An erased or damaged EEPROM reads 0xFF: every setting on, counts per degree not a number, subnet 255.255.255.)
+- Counts per degree 0 is such a value: it would divide the WAS reading by zero. Stored, it gives the defaults; sent by a program, it is not taken, the counts stay as they were and the Messages say so once.
 - The program's next settings put its own back.
 - Until 22 Nov 2026 they were used as read: an IBT2 was then driven as a Cytron with the relay inverted, full lock, nobody asked.
 
@@ -811,6 +818,7 @@ The WAS voltage (single input) must stay between **0.2 and 4.8 V**. A broken wir
 - The reading would be a large angle to one side (−98° for −3.67 V).
 - The message, the Status page and the program's screen say to choose Single (AutoSteer, Hardware, A/D converter), or to wire the sensor's ground to pin 3 too.
 - A wire that floats mid-range is not seen by the voltage: see the next point.
+- A Keya with no WAS uses this setting for "no WAS" ([Steering](#steering)): once the Keya is heard the WAS input is not read, and a fault it gave before that (the open input, read until the Keya's first heartbeat when the motor gets its power after the module) is over.
 
 #### Plug out or broken wire inside the range
 
@@ -823,6 +831,7 @@ The WAS voltage (single input) must stay between **0.2 and 4.8 V**. A broken wir
   - on the program's screen `WAS jumped 29 deg: plug or wire? Autosteer blocked`
   - and the STEER LED red
 - One bad reading that comes back is not a jump.
+- A plug coming out can pass the top of the range for a reading or two before the open input settles inside it. Those readings are not looked at, and the ones before them are kept, so the jump is still seen (until 5 Dec 2026 they were forgotten, the jump was missed and autosteer pushed until *wheels that do not follow*: Teensy harness, 0.6 s; now 0.15 s).
 - The block ends 3 s after the last jump (with a steer switch, once it is off). The plug going back in is a jump too.
 - The plug may still be out then, so the next engage starts with a [test push](#test-push-after-a-jump).
 - A reading that drifts slowly is not seen. The Status line *WAS sensor* shows the fastest change within 0.15 s of the last 10-20 s, so a test shows how fast the reading moved.
@@ -855,7 +864,7 @@ The angle does not follow (plug still out, wire broken, no oil pressure):
 
 While a test is still needed, the STEER LED stays red, the Status line *WAS sensor* says `test push at the next engage`, and an alert on the Status tab explains it.
 
-**Wheels that do not follow**: autosteer pushes at 90 % of the Max Limit or more for 0.5 s, and the angle moves less than 1° towards the set point, or moves away. (0.8 s from the start of a push: a valve or motor takes up to 0.3 s to react.)
+**Wheels that do not follow**: autosteer pushes at 90 % of the Max Limit or more for 0.5 s, and the angle moves less than 1° towards the set point, or moves away. (0.8 s from the start of a push: a valve or motor takes up to 0.3 s to react.) With *Soft start* on, a push counts from when the rising output gets to 90 % of the Max Limit, so after engaging the cut-off comes up to nine tenths of the soft start later: under that the wheels may only creep, and judged there a slow valve would be taken for a WAS that does not answer.
 
 - Autosteer off: `Autosteer off: wheels did not follow (PWM 99): WAS plug?`, with a `[status]` line that gives the PWM and the angles.
 - A hand that holds the steering wheel against autosteer, or wheels against a stop, turn it off the same way.

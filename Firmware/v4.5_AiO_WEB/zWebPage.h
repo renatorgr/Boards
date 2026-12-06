@@ -98,7 +98,7 @@ button.danger{border:1px solid var(--bad);background:transparent;color:var(--bad
 button:disabled{opacity:.45;cursor:default}
 button.locked{opacity:.45;cursor:not-allowed}
 .card.dim{opacity:.55}
-input:disabled,select:disabled,label.opt:has(input:disabled){opacity:.5;cursor:default}
+input:disabled,select:disabled,textarea:disabled,label.opt:has(input:disabled){opacity:.5;cursor:default}
 input[type=text]{font:inherit;font-family:var(--mono);padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);flex:1;min-width:180px}
 .opt{display:flex;gap:10px;align-items:flex-start;padding:5px 0}
 .opt input{margin-top:4px}
@@ -288,8 +288,8 @@ p.chk{text-align:right;margin:4px 0 0}
 </form>
 <div class="card"><h2>Notes about this installation</h2>
  <p class="note">Wiring, calibration values, what was changed and when: whatever the next person at this module should know. Kept in the Teensy (EEPROM) through firmware updates, and put in the diagnostic report.</p>
- <textarea id="noteTxt" maxlength="1000" rows="6" spellcheck="false" placeholder="e.g. WAS: 3-wire sensor, Single input, zero 2550. Pressure sensor 0-100 bar on A10, reads 25 at rest. TM171 on Serial5, TX5 wire fitted 23 Oct."></textarea>
- <div class="row"><button class="act" type="button" id="noteSave">Save the notes</button><span id="noteMsg" class="note"></span></div>
+ <textarea id="noteTxt" maxlength="1000" rows="6" spellcheck="false" disabled placeholder="e.g. WAS: 3-wire sensor, Single input, zero 2550. Pressure sensor 0-100 bar on A10, reads 25 at rest. TM171 on Serial5, TX5 wire fitted 23 Oct."></textarea>
+ <div class="row"><button class="act" type="button" id="noteSave" disabled>Save the notes</button><span id="noteMsg" class="note"></span></div>
 </div>
 </section>
 
@@ -658,7 +658,7 @@ function render(s){
   set("scGot",sc.got252>=0?ago(sc.got252):"not yet (saved in the Teensy)");
   set("scKp",String(sc.kp));set("scHi",String(sc.hiPwm));set("scMin",String(sc.minPwm));set("scLow",String(sc.lowPwm));
   set("scCounts",fmt(sc.counts,0));set("scOff",String(sc.offset));set("scAck",fmt(sc.ackerman,0));
-  set("scWb",fmt(sc.wheelbase,2," m")+" · "+(sc.got247>=0?"from AgOpenWeb, "+ago(sc.got247):"firmware default (AgOpenWeb has not sent it)"));
+  set("scWb",fmt(sc.wheelbase,2," m")+" · "+(sc.got247>=0?"from AgOpenWeb, "+ago(sc.got247):"firmware default (not received: only AgOpenWeb sends it)"));
   set("scWas",(sc.invertWas?"inverted":"normal")+" · "+(sc.singleWas?"single input":"differential"));
   set("scMotor",st.motor+(sc.danfoss&&st.motor!=="Danfoss"?" · Danfoss":"")+(sc.motorDir?" · "+"direction reversed":""));
   set("scRelay",(sc.relayHigh?"high":"low"));
@@ -790,8 +790,8 @@ function renderMach(m){
  $("mSprayCard").classList.toggle("hidden",noSpray);
  if(noSpray)return;
  const old=m.sprayAgo>=5;
- set("mBar",fmt(m.bar,2," bar"),old?"warn":"");set("mFlow",fmt(m.lmin,2," L/min"));set("mTotal",fmt(m.total,1," L"));
- set("mMain",m.main?"on":"off",m.main?"ok":"");
+ set("mBar",fmt(m.bar,2," bar"),old?"warn":"");set("mFlow",fmt(m.lmin,2," L/min"),old?"warn":"");set("mTotal",fmt(m.total,1," L"),old?"warn":"");
+ set("mMain",m.main?"on":"off",old?"warn":m.main?"ok":"");
  // PGN 161 (ISOBUS process data) comes with the 160: the rate while moving with the widths known, the target when set, the alarm bits
  const pd=m.pdAgo!==undefined&&m.pdAgo>=0;
  if(!pd){set("mRate","–");set("mAlarms","no PGN 161 from this module");set("mSprayAgo",ago(m.sprayAgo)+" · "+m.sprayN,old?"warn":"");}
@@ -1338,11 +1338,15 @@ function sendHex(blob,force,p0){
 
 // ---- the installation note (Settings tab): plain text, GET / POST /api/note, kept in the Teensy's EEPROM. Loaded once (not
 // again at every visit of the tab: typed text would be lost) and after a save; the module counts bytes, the box characters.
+// The box and its button stay off until the module's note has been read (the tab opened again reads it again): left blank
+// by a read that failed, with Save on, a save put an empty note over the one kept.
 let noteLoaded=false,noteMax=1200;
 function noteBytes(s){return new TextEncoder().encode(s).length;}
 function noteCount(){const t=$("noteTxt"),m=$("noteMsg"),n=noteBytes(t.value);m.className="note"+(n>noteMax?" bad":"");
  m.textContent=t.value.length+" / 1000 characters"+(n>noteMax?" · too long for the module: "+n+" bytes of "+noteMax+" (an accented letter counts 2)":"");}
-async function loadNote(){try{const j=await getJ("/api/note");if(j.ok){$("noteTxt").value=j.note||"";if(j.max)noteMax=j.max;noteLoaded=true;noteCount();}}catch(e){}}
+async function loadNote(){const t=$("noteTxt"),m=$("noteMsg");
+ try{const j=await getJ("/api/note");if(j.ok){t.value=j.note||"";if(j.max)noteMax=j.max;noteLoaded=true;t.disabled=false;$("noteSave").disabled=false;noteCount();return;}}catch(e){}
+ m.className="note bad";m.textContent="The notes kept in the module could not be read: open this tab again to read them.";}
 $("noteTxt").addEventListener("input",noteCount);
 $("noteSave").addEventListener("click",async()=>{const t=$("noteTxt"),m=$("noteMsg");if(noteBytes(t.value)>noteMax){noteCount();return;}
  m.className="note";m.textContent="Saving…";

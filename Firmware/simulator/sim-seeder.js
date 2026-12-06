@@ -108,19 +108,19 @@ function seeder() {
 const top = () => X.secs || 64;
 const relayFn = i => X.first ? (X.first + i <= top() ? X.first + i : 0) : i < 8 && i + 1 <= top() ? i + 1 : 0;
 const hex = v => v.toString(16);                                    // sections as the module sends them (jsonHex)
-// the sections this module should drive that no relay follows (noRelaySections, up to 31 here): with the pin config, or
+// the sections this module should drive that no relay follows (noRelaySections, all 64 as the module's): with the pin config, or
 // with another seed drill module heard, the drill's and those asked for that neither this module's relays nor the other
 // module's follow; with the relays in a row and no other module, only those asked for past the drill (all, when relay 1
 // is past it)
 function noRelay(fn) {
- const mask = n => { let m = 0; for (let k = 1; k <= Math.min(31, n); k++) m |= 1 << (k - 1); return m; };
+ const mask = n => (1n << BigInt(Math.min(64, Math.max(0, n)))) - 1n;
  const drill = mask(X.secs), asked = mask(X.secTop);
- let mine = 0;
- fn.forEach(f => { if (f >= 1 && f <= 31) mine |= 1 << (f - 1); });
- const others = peers(fn).list.filter(q => q.kind === "seed drill"), theirs = others.reduce((s, q) => s | parseInt(q.secs, 16), 0);
- if (!X.first || others.length) return ((drill | asked) & ~mine & ~theirs) >>> 0;
- if (!X.secs) return 0;
- return (X.first > X.secs ? drill : asked & ~drill) >>> 0;
+ let mine = 0n;
+ fn.forEach(f => { if (f >= 1 && f <= 64) mine |= 1n << BigInt(f - 1); });
+ const others = peers(fn).list.filter(q => q.kind === "seed drill"), theirs = others.reduce((s, q) => s | BigInt("0x" + q.secs), 0n);
+ if (!X.first || others.length) return (drill | asked) & ~mine & ~theirs;
+ if (!X.secs) return 0n;
+ return X.first > X.secs ? drill : asked & ~drill;
 }
 
 const OTHER = "Seeder-91D0";                                     // the second seed drill module of the "Other modules" choice
@@ -161,24 +161,28 @@ const settings = () => ({apSsid: X.ap, staOn: X.staOn, staSsid: X.sta, staPassSe
 const number = (v, lo, hi) => /^\d{1,5}$/.test(String(v)) && +v >= lo && +v <= hi;   // argNumber
 
 const printable = (v, lo, hi) => typeof v === "string" && v.length >= lo && v.length <= hi && /^[\x20-\x7E]*$/.test(v);
-// "192.168.1" -> "192.168.1" with the numbers tidied, or "" when it is not three numbers 0-255 (parseSubnet)
+// "192.168.1" -> "192.168.1" with the numbers tidied, or "" when it is not three numbers 0-255 (parseSubnet) or starts
+// with 0, 127 or 224 and above (subnetUsable)
 function subnet(text) {
  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(text || "").trim());
  if (!m) return "";
  const n = m.slice(1).map(Number);
- return n.every(v => v <= 255) ? n.join(".") : "";
+ return n.every(v => v <= 255) && n[0] !== 0 && n[0] !== 127 && n[0] < 224 ? n.join(".") : "";
 }
+// a Wi-Fi network's name: 1 to 32 bytes, no control characters; letters with accents are taken (networkName)
+const networkName = v => typeof v === "string" && !/[\x00-\x1F\x7F]/.test(v) && (n => n >= 1 && n <= 32)(new TextEncoder().encode(v).length);
 function wifiPost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
  if (!printable(b.apSsid || "", 1, 32)) return S.err(400, "own network name: 1 to 32 characters");
  if (b.apPass && !printable(b.apPass, 8, 63)) return S.err(400, "own network password: 8 to 63 characters");
  const staOn = b.staOn === "1", staSsid = b.staSsid || "";
- if (staOn && !printable(staSsid, 1, 32)) return S.err(400, "tractor network name: 1 to 32 characters");
+ if (staOn && !networkName(staSsid)) return S.err(400, "tractor network name: 1 to 32 characters (a letter with an accent counts as 2)");
  if (b.staPass && !printable(b.staPass, 8, 63)) return S.err(400, "tractor network password: 8 to 63 characters");
  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,22}[A-Za-z0-9])?$/.test(b.host || "")) return S.err(400, "name: 1 to 24 letters, digits or -, no spaces");
  const net = subnet(b.subnet);
- if (!net) return S.err(400, "subnet: three numbers, like 192.168.1");
+ if (!net) return S.err(400, "subnet: three numbers, like 192.168.1 (the first 1 to 223, not 127)");
  if (b.ipLast !== undefined && !number(b.ipLast, 2, 254)) return S.err(400, "module IP last number: 2 to 254");
+ if (+b.ipLast === 126 || +b.ipLast === 130) return S.err(400, "module IP last number: 126 and 130 are the AiO boards' own");
  if (b.staPass || staSsid !== X.sta) X.staPassSet = !!b.staPass;   // a new network without a password: an open one
  Object.assign(X, {ap: b.apSsid, staOn: staOn, sta: staSsid, host: b.host, subnet: net, ipLast: b.ipLast === undefined ? X.ipLast : +b.ipLast});
  if (b.apPass) X.pass = b.apPass;

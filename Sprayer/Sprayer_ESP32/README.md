@@ -3,11 +3,11 @@
 Section control for an 8 m sprayer boom with 8 sections of 1 m:
 
 - driven by **AgOpenWeb** or **AgOpenGPS** over Wi-Fi
-- on an **ESP32 8-relay board**
+- on an **ESP32 8-relay board**, or a plain ESP32 with relay modules ([A separate ESP32 with relay modules](#a-separate-esp32-with-relay-modules))
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.40, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.41, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 6 Dec 2026 | **0.10.41**: fixes from Sourcery's reviews of older pull requests: relays at power on and before a restart, subnets and network names, long [no relay](#sections-with-no-relay) lists, the record of the last run, *Total back to 0* ([Notes](#notes)). |
 | 5 Dec 2026 | **0.10.28-36**: password and review fixes, *power dip or crash*, L/ha steady, alarm numbers, highest pressure ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.39**: [rate control](#rate-control), off as it comes. **0.10.40**: the flow test's saves ([Notes](#notes)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
 | 2 Dec 2026 | **0.10.24**: the modules tell each other they are there: a second module at the sprayer's IP (.123, as every module comes) is said on both pages and on the program's screen ([Other modules on the network](#other-modules-on-the-network)). |
@@ -48,6 +49,7 @@ ESP32_Relay_X8 board ──► 8 relays ──► 8 solenoid valves (NC), one pe
 ### On the network
 
 - The ESP32 is the standard AgOpenGPS **machine module**, IP `<subnet>.123` on the tractor's Wi-Fi network. That is 192.168.5.123 until the program, or the page, says otherwise.
+  - A subnet no module can be on (the first number 0, 127, or 224 and above) is refused on the page and not taken from the program; the page also refuses the last numbers 126 and 130, the AiO boards' own (0.10.41).
 - It speaks the same messages as the official `Machine_UDP_v5` module:
   - sections (PGN 239 / 229)
   - machine config (238: relay polarity, lift times)
@@ -65,6 +67,8 @@ The module works out:
 - the **alarms**: low or high pressure, flow outside the tolerance, flow with every section closed
 
 The target rate, nozzles, pressure limits and flow tolerance are set on the module's page (*Settings*). The section widths stay in AgOpenWeb.
+
+An alarm comes on once it has lasted 3 s. The flow is not checked for 3 s after the sections change (the valves moving, the flow meter catching up), so a flow alarm comes 5 to 6 s after a change. With the nozzle spacing or one nozzle's flow at 0 there is no *flow too low* or *too high* alarm.
 
 The pressure is set by hand. With a motorised regulating valve the module can set it, so the L/ha follows the target: see [Rate control](#rate-control) (0.10.39, off as it comes).
 
@@ -192,7 +196,7 @@ How to read it:
 - **dBm**: the tractor network's signal (0 when the module was on its own network only).
 - **task0, task1** (0.10.19, *a task stuck* only): the task each half of the chip was running when the watchdog fired. Also in the events (`before: the watchdog found core 0 (Wi-Fi) on 'wifi', core 1 (loop) on 'loopTask'`) and after *Last start* (*Wi-Fi core on wifi*).
   - The watchdog watches core 0 only, the half that runs the Wi-Fi. The module's own loop runs on core 1, so *at* names where the loop happened to be, not the cause; a small *+M* after the flow pulses shows the loop was still running.
-  - `task0` is the cause: *wifi* (the radio), *tiT* (the network: TCP/IP), *async_udp* (the DNS of its own network), *mdns* (its name on the network), *ipc0* (a flash write from the other half), *sys_evt* (Wi-Fi events).
+  - `task0` is the task found on core 0 when the watchdog fired, nearly always the one that held it: *wifi* (the radio), *tiT* (the network: TCP/IP), *async_udp* (the DNS of its own network), *mdns* (its name on the network), *ipc0* (a flash write from the other half), *sys_evt* (Wi-Fi events).
 - **relaysMs** (0.10.20): how many ms before the loop's last pass the relays last changed (`null`: not since the start). A few tens of ms points at the supply: the valve coils letting go, or the pump. Also in the events: `before: last relay change 30 ms, core 0 idle +0 ms (from the loop's last pass)`.
 - **core0Ms** (0.10.20): when core 0, the Wi-Fi half, was last idle, from the loop's last pass.
   - About 0: the whole chip stopped at once (the supply, a crash).
@@ -233,6 +237,8 @@ The module says so:
 - the page shows the sections in red (*Sections 7-8 have no relay*), with red dashes around them
 - the log has a line
 - the program's screen shows *Sprayer: sections 7-8 have no relay* (PGN 221): when it starts, when it changes, and every 60 s while the program asks for one of them
+  - The screen takes 60 characters. A text that does not fit goes without the place to put it right, then with fewer sections and *...* after the last whole one: *Sprayer: sections 2, 4, 6, 8, 10, 12, ... have no relay* (0.10.41). The page shows them all.
+- another tool with another number of sections (PGN 235) starts the count again: the sections of the tool before are not kept (0.10.41)
 
 The usual causes:
 
@@ -664,7 +670,7 @@ The same from the Serial Monitor: `wifi-reset`.
 | 238 | program → module | machine config: raise / lower time, lift enable, byte 8 bit 0 = outputs inverted. Saved |
 | 235 | program → module | section dimensions: widths of sections 1–16 in cm (uint16, bytes 5–36), number of sections (37). For the L/ha. Saved |
 | 236 | program → module | 24 output functions: 1–16 section, 17 lift lower, 18 lift raise, 19 tramline right, 20 tramline left, 21 geo stop. Saved |
-| 201 | program → module | subnet; the module restarts as `<subnet>.123` (or the last number set on the page). Saved |
+| 201 | program → module | subnet; the module restarts as `<subnet>.123` (or the last number set on the page). Saved. Not taken, with a line in the events: a subnet that starts with 0, 127 or 224 and above, and any subnet while the module is restarting |
 | 200 → 123 | hello / reply | reply carries the sections 1–16 really open (bytes 5–6) |
 | 202 → 203 | scan / reply | the module's IP |
 | 237 | module → program | every 200 ms, in the layout of the AgOpenGPS AiO v26 firmware: sections 1–16 open (5–6), lift (7: 0 off, 1 down, 2 up), tramline (8), geo stop (9), status (10: bit 0 = the program's PGN 239 still arrives) |
@@ -756,6 +762,22 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 
 ## Notes
 
+- **0.10.41**: from Sourcery's reviews of older pull requests, each point checked against today's program first.
+  - **Relays at power on.** The relay pins were driven before the saved settings were read. With the program's *relay active high* kept from before (a dev module whose relay boards close on HIGH), every relay stayed closed from power on until the Wi-Fi and the page had started. The settings are read first now.
+  - **Relays before a restart.** With a restart on its way (a program installed, *Restart module*, the network settings saved, a subnet from the program) no relay is switched on any more. An install opens every relay as it starts; the program's next message closed them again for the half second before the restart.
+  - **Subnet and IP** ([On the network](#on-the-network)). A subnet no module can be on is refused on the page and not taken from the program (PGN 201), with a line in the events: saved, the module started at an address nothing reaches. A subnet from the program is not taken either while the module is restarting with what the page just saved. The page refuses the last numbers 126 and 130.
+  - **Tractor network.** Its name may hold letters with accents and other alphabets (1 to 32 bytes): a name picked from *Search for networks* was refused. *Not joined* says *that network asks for a password*, or *that network takes no password, or another kind*, when the name was heard but its security does not fit what was typed (it said *no network of that name in range*).
+  - **[Sections with no relay](#sections-with-no-relay).** A long list ends in *...* after a whole number, on the screen and in the events: it was cut in the middle of a number, and the screen's text lost its end. Another number of sections from the program starts the highest section asked for again: the sections of the tool before stayed *no relay* until a restart.
+  - **What it was doing before** ([Why the module started](#why-the-module-started)). A restart within the module's first second no longer reads *heap min 0 kB*. The last relay change is noted where the relays are written: noted at the loop's next look, up to 50 ms later, a reset in between said *none*.
+  - **The litres applied.** *Total back to 0* first counts the flow pulses that came since the last second: they went into the new total a second later (*0.0 L* read *0.2 L* while spraying). The litres kept in flash are rounded into an unsigned number (the old rounding did not fit above 21 million litres).
+  - **The page.**
+    - The Network card's subnet and last number follow a value changed elsewhere (the program, another page) unless they were edited here: a page left open sent the old subnet back with its next Save.
+    - *Search for networks*, *Check now* and an install's two downloads give up after a time and say so (8 s, 20 s, 3 min). A connection that stopped answering left *searching…* or the busy state until the page was opened again.
+    - With the whole file sent and no answer from the module, the page says the module may be restarting with the new program. It said *The current firmware keeps running*, which it cannot know then.
+    - The first tab keeps what follows the `?` in the address.
+    - A number field holding only a dot is refused (it read as 0). The Spraying card says that a nozzle spacing of 0 means no flow alarm, and when a flow alarm comes after the sections change.
+  - Tested in `Tests/ESP32_Modules`: new scenarios *devkit-active-high-start*, *no-relay-closes-before-restart*, *subnet-from-program-no-network*, *wifi-password-left-out*, *wifi-name-with-accents*, *no-relay-list-too-long*, *fewer-sections-after-more*, *sprayer-restart-record-right-away*, *sprayer-total-reset-while-spraying*; *page-typos* types the new refusals; the *no relay* and Wi-Fi reason checks look at the events and at the screen (or the status) apart.
+  - Not yet tried on the sprayer.
 - **0.10.40**: from Sourcery's review of the flow meter test ([Calibrating the flow meter](#calibrating-the-flow-meter)).
   - *Use this value* wrote the list of tests first and the value in use after, and looked at neither write: a power cut between the two left a test listed as used with the old value in use. Now four checked writes in an order that never leaves that, and a refused write is told on the card.
   - A page left open since before a test still had the old pulses per litre in its field, and saving its *Sensors* card put that back. The card now sends the value only when the field was changed, and the field follows the value in use.

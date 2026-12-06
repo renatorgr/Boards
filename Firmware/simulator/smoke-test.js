@@ -236,7 +236,8 @@ async function teensy(browser, port, q, name) {
  if (!!link !== ours) fail.push(what + ": the link to the module's page " + (ours ? "is missing" : "shows without our module"));
  else if (ours && !(spr ? /^\.\.\/sprayer\//.test(link) : /^\.\.\/seeder\//.test(link))) fail.push(what + ": the module link goes to " + link);
  const p160 = ours && spr;   // only the sprayer has sensors: the seed drill's module sends no PGN 160
- if ((await pg.locator("#mSprayCard.hidden").count() === 0) !== p160) fail.push(what + ": the Sprayer (PGN 160) card " + (p160 ? "is missing" : "shows without PGN 160"));
+ if ((await pg.locator("#mSprayCard").count()) !== 1) fail.push(what + ": the Machine tab has no Sprayer (PGN 160) card");
+ else if ((await pg.locator("#mSprayCard.hidden").count() === 0) !== p160) fail.push(what + ": the Sprayer (PGN 160) card " + (p160 ? "is missing" : "shows without PGN 160"));
  if (p160) await expect(pg, what, "#mAlarms", /^none$/);   // its PGN 161 read too: the alarm bits
  if (p160) await expect(pg, what, "#mRate", / · target 240 L\/ha$/);   // and its target, the sprayer page's (Renato's red nozzles)
  if (p160) {
@@ -255,6 +256,13 @@ async function teensy(browser, port, q, name) {
   if (x.rate !== 240 || x.nzFl !== 1.6 || !x.redNozzles || x.opt !== "the sprayer page's other choices")
    fail.push(what + ": the sprayer state from before the red nozzles is saved as "
     + JSON.stringify({rate: x.rate, nzFl: x.nzFl, redNozzles: x.redNozzles, opt: x.opt}) + ", not as the sprayer page takes it, with its choices");
+  // no sensor ticked on the sprayer page: the module sends no PGN 160, so the card goes; ticked again, it is back
+  const sensors = n => pg.evaluate(n => { const S = window.AioSim, k = S.SPRAYER_KEY, x = S.load(k, () => ({})); x.sensors = n; S.save(k, x); }, n);
+  const card = shown => pg.waitForFunction(shown => document.querySelector("#mSprayCard").classList.contains("hidden") !== shown, shown, {timeout: 6000});
+  await sensors(0);
+  await card(false).catch(() => fail.push(what + ": the Sprayer card stays with no sensor ticked on the sprayer page"));
+  await sensors(3);
+  await card(true).catch(() => fail.push(what + ": the Sprayer card is not back with the sensors ticked again"));
  }
  return pg;
 }
@@ -453,6 +461,25 @@ async function teensy(browser, port, q, name) {
    await expect(pg, what, "#fwMsg", /Updated\. Running/);
    await expect(pg, what, "#prevFw", /^none kept yet/);    // used up by going back
   }
+  await pg.close();
+ }
+ // the installation notes: the box and its button stay off until the module's note has been read (left blank by a read that
+ // failed, with Save on, a save put an empty note over the one kept), and come on when the tab opened again reads it
+ {
+  const what = "Teensy page, the notes not read";
+  const pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?park=1", what);   // a page whose Settings tab was never opened
+  await pg.waitForTimeout(2500);
+  await pg.evaluate(() => { const f = window.fetch;
+   window.fetch = (u, o) => String(u).indexOf("/api/note") >= 0 && !window.noteAnswers ? Promise.reject(new Error("no answer")) : f(u, o); });
+  await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(600);
+  if (!(await pg.locator("#noteTxt").isDisabled()) || !(await pg.locator("#noteSave").isDisabled()))
+   fail.push(what + ": the notes can be typed or saved though the module's note was not read");
+  await expect(pg, what, "#noteMsg", /could not be read/);
+  await pg.evaluate(() => { window.noteAnswers = true; });
+  await pg.click('nav button[data-t="status"]'); await pg.waitForTimeout(200);
+  await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(600);
+  if ((await pg.locator("#noteTxt").isDisabled()) || (await pg.locator("#noteSave").isDisabled()))
+   fail.push(what + ": the notes stay off after the module's note was read");
   await pg.close();
  }
  // a newer build of the same version on GitHub: offered as new

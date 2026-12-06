@@ -15,7 +15,8 @@
 
 // Why autosteer went off (zSafety.ino). The first ones come from the module itself: they go to
 // the program's screen (PGN 221) and to the [status] messages. The last ones come from the
-// program, which knows them already: they are only shown on the web page.
+// program, which knows them already: they are shown on the web page, and SO_PROGRAM also writes
+// one [status] line (the module only sees the program's bit go to 0).
 enum SteerOff : uint8_t
 {
     SO_NONE = 0,
@@ -68,6 +69,7 @@ bool  wasCheck(int16_t raw);
 bool  wasBenchZero();
 bool  wasVoltsOk();
 bool  wasJumpCheck(int16_t raw);      // after wasCheck(): an angle change faster than wheels turn blocks autosteer
+void  wasChecksIdle();                // a Keya is the wheel angle: the WAS is not read, what the two checks found is let go
 bool  steerStuckCheck(bool on, int16_t pwm, float angle, float setPoint);   // after the PID: the wheels must answer
 bool  steerStuckBlocked();            // a steer switch left on after steerStuckCheck() turned autosteer off
 int16_t wasTestPush(int16_t pwm, float angle, float setPoint);   // the PID: after a WAS jump, the first push is a short test

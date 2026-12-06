@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 5 Dec 2026 | Sourcery on old PRs: `was-unplugged-spike`, `keya-no-was-powered-late`, `imu-still-parked`, `closed-while-driving`, `encoder-kickout`, `eeprom-counts-zero`, `teensy-mac-fuses`, `careful-first-seconds` ([The users](#the-users)). 80 scenarios, about 1450 checks. |
 | 2 Dec 2026 | `careful-implement-gps`: Restore defaults and a Keya's fault on an implement's GPS, no steering lines in its Messages; `careful-side-min-soft-start` ([The users](#the-users)). 72 scenarios, about 1300 checks. |
 | 30 Nov 2026 | `careful-side-balance`, `careful-side-min-to-move`: left / right balance. `wifi-bridge-engage-glued` (lost presses; fixed). `careful-implement-gps`: the WORK input, Messages with no steering lines ([The users](#the-users)). 71 scenarios, about 1300 checks. |
 | 27 Nov 2026 | Implement mode: `careful-implement-gps` (never steers, nothing to UDP 9999, its sentences to UDP 9990), `implement-on-tractor-module`, `power-cut-role-save` ([The users](#the-users)). 67 scenarios, about 1162 checks. |
@@ -176,6 +177,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
   - Far off, the PWM is never above the Max Limit.
 - `careful-side-min-soft-start`: the same valve with a 1 s soft start: the output rises from the left side's own Min To Move
   (2 Dec 2026, a Sourcery review: it rose from the setting's, 25 where the left side needs 35).
+- `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**
 
@@ -183,6 +185,8 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - `no-steer-settings`: AgOpenWeb never sent 252.
 - `no-ads1115`: GPS only, .120.
 - `nothing-plugged`, `cable-late`, `eeprom-damaged`, `eeprom-subnet-damaged`.
+- `eeprom-counts-zero`: counts per degree 0 kept in the EEPROM: the default is used and said, the angle is never a division by 0.
+- `teensy-mac-fuses`: a Teensy with no MAC in its fuses uses the fixed one and says so; another Teensy on the board gets its own MAC, and the name on the network ends as the MAC does.
 
 **Wrong settings**
 
@@ -198,15 +202,20 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - `gps-on-gps2-port`, `gps-wrong-baud`, `imu-other-baud`.
 - `was-not-connected`, `was-signal-to-ground`, `was-3wire-differential`.
 - `keya-can-unplugged`, `keya-powered-late`, `tablet-other-subnet`.
+- `keya-no-was-powered-late`: a Keya as the wheel angle (no WAS, Differential) powered 10 s after the module: found, it steers, and the fault the open WAS input gave until then is over (no WAS on the page, the program's screen or the "Autosteer OFF" lines).
 
 **Failures in the field**
 
 - The WAS: `was-unplugged-steering`, `was-wire-cut`.
+  - `was-unplugged-spike`: the plug passes 4.95 V for 50 ms before the open input settles at 3.93 V: the jump is still seen, autosteer off within 0.3 s (0.6 s before, by *wheels that do not follow*).
   - `was-unplugged-reengage`: the driver engages twice with the plug still out after the 3 s block (each time only a test push of 0.7 s, a few degrees), then once more with the speed below the module's minimum in the middle (the test pauses, 0.7 s of push in all), then puts the plug back: standing still no push, driving the wheels follow the test push and autosteer steers on.
 - The Keya: `keya-lost`, `keya-fault`, `keya-lost-was-back` (the Keya still silent when the WAS is back: the screen says the Keya).
 - The firmware and power: `firmware-hangs`, `firmware-crash`, `crash-outputs-off`, `power-dip`, `millis-wrap`.
   - `power-cut-role-save`: a module set as an implement's GPS, Tractor chosen on its page and the power gone while the role is written (after 1, half and all but one of its bytes): it starts as the implement's GPS each time, never as a second tractor GPS; a save not cut short is taken.
 - Driving: `too-fast`, `gps-lost`, `rtk-lost`, `imu-frozen`.
+  - `imu-still-parked`: the program closed at 8 km/h, the tractor parked, the IMU still: not "frozen"; frozen again once it drives.
+  - `closed-while-driving`: the same, on the page: not "moving", no old speed or line, a TM171 calibration is taken.
+  - `encoder-kickout`: a steering wheel encoder turned by hand, a pulse every 10 ms: one pulse counts every 25 ms whatever the steering loop does, and autosteer is off within 185 ms at a count of 5.
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.
 - The web page: `web-hammer`, `bad-requests`.
 - Updates: `update-while-steering`, `update-bad-files`, `update-and-back`.

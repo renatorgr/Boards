@@ -64,9 +64,11 @@ static void sendHardwareMessage(const char* text, uint8_t seconds, bool warning)
     screenSeq++;
 }
 
-// Sections as a short list, section 1 = bit 0: "7-8", "2, 9-12"
+// Sections as a short list, section 1 = bit 0: "7-8", "2, 9-12". A list that does not fit in size ends in "..." after
+// a whole item ("1-3, 7, ..."): it was cut wherever the room ended, in the middle of a number too.
 static void sectionList(uint64_t mask, char* out, size_t size)
 {
+    size_t n = 0;
     out[0] = '\0';
     for (uint8_t i = 0; i < 64; i++)
     {
@@ -74,9 +76,17 @@ static void sectionList(uint64_t mask, char* out, size_t size)
         uint8_t j = i;
         while (j < 63 && ((mask >> (j + 1)) & 1)) j++;
         char v[12];
-        if (j == i) snprintf(v, sizeof(v), "%s%u", out[0] ? ", " : "", (unsigned)(i + 1));
-        else        snprintf(v, sizeof(v), "%s%u-%u", out[0] ? ", " : "", (unsigned)(i + 1), (unsigned)(j + 1));
-        strlcat(out, v, size);
+        if (j == i) snprintf(v, sizeof(v), "%s%u", n ? ", " : "", (unsigned)(i + 1));
+        else        snprintf(v, sizeof(v), "%s%u-%u", n ? ", " : "", (unsigned)(i + 1), (unsigned)(j + 1));
+        const bool   last = j >= 63 || !(mask >> (j + 1));
+        const size_t len = strlen(v);
+        if (n + len + (last ? 0 : 5) >= size)               // no room for it and, when more follow, for ", ..."
+        {
+            strlcat(out, n ? ", ..." : "...", size);
+            return;
+        }
+        memcpy(out + n, v, len + 1);
+        n += len;
         i = j;
     }
 }
@@ -95,18 +105,30 @@ void noRelayTick()
     wasLink = linkOk;
     told = miss;
     noRelay = miss;
+    const char* what = one ? "section" : "sections";
+    const char* has = one ? "has" : "have";
     char list[48], text[61];
-    sectionList(miss, list, sizeof(list));
     if (changed)
     {
-        if (miss) logEvent("%s %s: no relay follows %s (%s)", one ? "section" : "sections", list, one ? "it" : "them", noRelayWhere());
+        sectionList(miss, list, 33);                        // an event line is 95 characters with its time
+        if (miss) logEvent("%s %s: no relay follows %s (%s)", what, list, one ? "it" : "them", noRelayWhere());
         else logEvent("every section has a relay again");
     }
     if (!linkOk) return;
     if (miss && (changed || back || ((sectionsReq & miss) && now - toldMs >= NO_RELAY_REPEAT_S * 1000UL)))
     {
-        snprintf(text, sizeof(text), "%s: %s %s %s no relay (%s)", SCREEN_NAME, one ? "section" : "sections", list,
-                 one ? "has" : "have", noRelayWhere());
+        // The screen takes 60 characters: all of it when it fits, else without the place to put it right, else with
+        // a shorter list too, so the text always says "no relay" and never ends in the middle of a number.
+        sectionList(miss, list, sizeof(list));
+        int len = snprintf(text, sizeof(text), "%s: %s %s %s no relay (%s)", SCREEN_NAME, what, list, has, noRelayWhere());
+        if (len > 60) len = snprintf(text, sizeof(text), "%s: %s %s %s no relay", SCREEN_NAME, what, list, has);
+        if (len > 60)
+        {
+            // the room the list has: 60 less the name, ": ", the two words, three spaces and "no relay"
+            const size_t room = 60 - (strlen(SCREEN_NAME) + strlen(what) + strlen(has) + 13);
+            sectionList(miss, list, room + 1);
+            snprintf(text, sizeof(text), "%s: %s %s %s no relay", SCREEN_NAME, what, list, has);
+        }
         sendHardwareMessage(text, 10, true);
         toldMs = now;
     }
@@ -233,9 +255,18 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
     case 201:                                               // subnet: save and restart with the new IP
         if (dataLength == 5 && d[5] == 201 && d[6] == 201)
         {
-            cfg.subnet[0] = d[7];
-            cfg.subnet[1] = d[8];
-            cfg.subnet[2] = d[9];
+            const uint8_t sub[3] = { d[7], d[8], d[9] };
+            if (!subnetUsable(sub))                         // the module would start at an address nothing reaches
+            {
+                logEvent("subnet from the program not taken: %u.%u.%u is no network to be on", d[7], d[8], d[9]);
+                break;
+            }
+            if (restartAtMs)                                // a restart is on its way with what was just saved
+            {
+                if (memcmp(sub, cfg.subnet, 3)) logEvent("subnet from the program not taken (%u.%u.%u): the module is restarting", d[7], d[8], d[9]);
+                break;
+            }
+            memcpy(cfg.subnet, sub, 3);
             settingsSave();
             logEvent("subnet from the program: %u.%u.%u, restarting", d[7], d[8], d[9]);
             restartAtMs = millis() + 300;

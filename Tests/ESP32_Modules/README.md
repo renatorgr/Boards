@@ -25,6 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 6 Dec 2026 | New ([users](#the-users)): relays at power on with *active high* kept, none closing before a restart, the restart record, the total set to 0, a silent relay chip, subnets that are no network, Wi-Fi password left out, long *no relay* lists. 74 in all. |
 | 5 Dec 2026 | More in `two-seeders-ip-fixed-first`, `sprayer-power-dip`. New ([users](#the-users)): the sprayer's rate, flow noise, calibration, pressure peak and its result, alarm numbers, 2 on the flow test, 6 on rate control; two seeders after an IP change. 64 in all. |
 | 4 Dec 2026 | `sprayer-and-seeder-same-ip`: the warning's end after the program was away, the other module named. `peer-port-busy`. `sprayer-power-dip`: the chip's reset code, a restart stuck 1 s ([The users](#the-users)). 47 scenarios. |
 | 2 Dec 2026 | The modules hear each other's "I am here" on UDP 8890, each socket on its own port ([How it works](#how-it-works)). `two-seeders-same-first`, `two-seeders-same-ip`: now a must. `sprayer-and-seeder-same-ip`. 45 scenarios ([The users](#the-users)). |
@@ -135,6 +136,11 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `sprayer-restart-says-before`: the watchdog restarts the module twice (once after a flood of flow pulses), then a power cut: the module names the watchdog and says what it was doing, and says nothing after a power on.
 - `sprayer-power-dip`: the sections closed 16 s before, a burst of 44 pulses on the flow wire, then the chip restarts and is stuck 1 s (the chip's code 9): the module says *power dip (restart stuck)*, the burst's time, and not *the web page*. Then the same after a crash (*crash*), after a restart asked for (*restart asked*), with the crash record of before kept (*power dip or crash*), with a damaged record (new once; a second one of the same size is new too; one a program before 0.10.35 kept by its size alone is not), after a restart asked for by the program before an update (`Device::rtcOlderLayout`, *restart asked*), and the crash handler stuck (code 16, *watchdog (other)*).
 - `sprayer-crash-record`: the chip resets 30 ms after the relays let go, then with the Wi-Fi half held, then with the loop held: the module says when the relays last changed and when core 0 was last idle. Then the crash records of a crash, of an older program and a damaged one: told once, kept through a restart and a power cut.
+- `devkit-active-high-start` (the dev module): relay boards that close on HIGH, and *relay active high* kept from the program before: with the program running and no section asked, no relay closes in any ms of a power cycle, a watchdog reset or *Restart module*, and the sections are followed before and after.
+- `sprayer-restart-record-right-away`: the watchdog restarts the module 0.3 s after a start (the record of before has the lowest free memory, not 0 kB), then in the very ms the relays close, with the program's message at five moments of the module's 50 ms round (`Aow::last239`): the record has the relays closed, and that it was just then.
+- `sprayer-total-reset-while-spraying`: *Total back to 0* pressed 0.9 s after the module last counted the flow: the total is 0 at once and 0.2 s on it has only the litres since the press.
+- `no-relay-closes-before-restart`: with every section asked for, the module's own `.bin` installed from the page, then *Restart module*: from the page's answer to the restart no relay closes again, and after each restart the relays follow the sections.
+- `kc868-relay-chip-silent-from-start` (the KC868-A32): powered on with one of its four relay chips not answering (`i2cPresent` of the pretend chip): the events say which relays; it answers again, the events say so and the relays follow the sections.
 
 **Module never set up**
 
@@ -148,6 +154,9 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `relay-active-high-ticked`.
 - `page-typos`: impossible values on the page.
 - `flash-garbage`, `long-lift-times`, `wrong-wifi-password`, `wrong-subnet-from-program`.
+- `subnet-from-program-no-network`: the program sends 127.0.0, 0.168.5 and 224.0.1 as the subnet (PGN 201): not taken, the events say so, the module goes on working; then the network settings saved on the page and another subnet from the program 100 ms later, before the restart: the page's save is what the module starts with, and the program's subnet is taken once it is up.
+- `wifi-password-left-out`: a tractor network with a password and none typed (the pretend chip's Wi-Fi reason 210): the page says the network asks for one, not *no network of that name*; joined once it is typed; then a password typed for an open network (211).
+- `wifi-name-with-accents`: a tractor network named *Trator São João*: saved, joined, and the sections work.
 - `sprayer-rate-valve-swapped`: the regulating valve wired the wrong way round and the direction test skipped: the control stops within seconds, below the maximum pressure, and says to swap the two; the stop is kept through a power cut; swapped on the page, it reaches the target. The wrong way round again at 5.6 bar, near the 6 bar maximum: it stops within two pulses over it.
 - `sprayer-rate-control-wrong-set-up`: automatic with no valve, the same relay twice, a relay the board has not, no target, no sensor to follow, relays of the boom (those sections are said to have no relay), and *relay active high* ticked (the valve's relays do not follow it).
 - `nozzle-flow-typo` (as on 20 Nov), `flow-meter-calibration-typo`, `first-section-past-drill`.
@@ -156,6 +165,8 @@ On GitHub the **Module harness** check runs it on every pull request that change
 **Wrong slots**
 
 - `two-relays-one-section`, `relay-on-missing-section`, `more-sections-than-relays`.
+- `no-relay-list-too-long`: 20 sections and a pin config that leaves twelve of them without a relay, in eight pieces: the page has them all, the events' line too, and every text on the screen is whole in its 60 characters, ends in *have no relay* and holds the list whole or whole numbers and *...*.
+- `fewer-sections-after-more` (the X8 board): a 12-section boom, then the 8-section tool loaded in the program: sections 9-12 are said to have no relay, then every section has one again, on the page, in the events and on the screen.
 - `two-seeders-right`, `two-seeders-same-first`, `two-seeders-same-ip`: two seed drill modules for one wide drill. They must list each other on their pages; a second one left at IP .123 or at "relay 1 = section 1" must be said on both pages and on the screen; set up right, nothing is said, not even when one is switched off.
 - `two-seeders-ip-fixed-first`: the second one left at both, then moved to .124: the first module must say its IP is its own again, then, within seconds, that its sections are still on the other one (the screen shows one message at a time).
 - `two-seeders-sections-after-ip`, `two-seeders-no-relay-after-ip`: two modules at the same IP, the warning 3 s on the screen when another message takes its place (the second module moved onto the first one's sections; or moved so that a section has no relay): the IP warning must come back once that message has had its 10 s, not a minute later.

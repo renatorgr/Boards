@@ -39,7 +39,10 @@ static const char* staWhy()
 {
     const uint8_t r = staReason;
     if (!cfg.staOn || staUp() || !r) return "";
-    if (r == WIFI_REASON_NO_AP_FOUND || (r >= 210 && r <= 212)) return "no network of that name in range";   // 210-212: IDF 5
+    if (r == WIFI_REASON_NO_AP_FOUND || r == 212) return "no network of that name in range";   // 212: IDF 5, too weak
+    // 210, 211 (IDF 5): the name was heard, but with another kind of security than what was typed asks for
+    if (r == 210 || r == 211)
+        return cfg.staPass.length() ? "that network takes no password, or another kind" : "that network asks for a password";
     if (r == WIFI_REASON_AUTH_FAIL || r == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || r == WIFI_REASON_HANDSHAKE_TIMEOUT)
         return "the password looks wrong";
     if (r == WIFI_REASON_BEACON_TIMEOUT) return "the signal was lost";
@@ -152,12 +155,14 @@ static bool argFloat(const char* name, float lo, float hi, float& out)
 {
     const String a = server.arg(name);
     if (a.length() < 1 || a.length() > 8) return false;
-    uint8_t dots = 0;
+    uint8_t dots = 0, digits = 0;
     for (size_t i = 0; i < a.length(); i++)
     {
         if (a[i] == '.') { if (++dots > 1) return false; }
         else if (a[i] < '0' || a[i] > '9') return false;
+        else digits++;
     }
+    if (!digits) return false;                              // "." alone read as 0
     out = a.toFloat();
     return out >= lo && out <= hi;
 }
@@ -363,6 +368,22 @@ static bool parseSubnet(const String& text, uint8_t out[3])
     return part == 3;
 }
 
+// A subnet a module can be on: not one that starts with 0, 127 (the device itself) or 224 and above (not for devices).
+// Saved, the module started at an address nothing reaches, and only its own network's page could put it right.
+static bool subnetUsable(const uint8_t s[3])
+{
+    return s[0] != 0 && s[0] != 127 && s[0] < 224;
+}
+
+// A Wi-Fi network's name as its router gives it: 1 to 32 bytes with no control characters. Letters with accents and
+// other alphabets (UTF-8) are taken as they are: a name picked from the list of networks heard was refused.
+static bool networkName(const String& s)
+{
+    if (s.length() < 1 || s.length() > 32) return false;
+    for (size_t i = 0; i < s.length(); i++) if ((uint8_t)s[i] < 0x20 || (uint8_t)s[i] == 0x7F) return false;
+    return true;
+}
+
 static void apiWifiPost()
 {
     if (!passwordOk()) return;
@@ -374,15 +395,21 @@ static void apiWifiPost()
     if (apPass.length()) s.apPass = apPass;
     s.staOn = server.arg("staOn") == "1";
     s.staSsid = server.arg("staSsid");
-    if (s.staOn && !printable(s.staSsid, 1, 32)) { sendError(400, "tractor network name: 1 to 32 characters"); return; }
+    if (s.staOn && !networkName(s.staSsid)) { sendError(400, "tractor network name: 1 to 32 characters (a letter with an accent counts as 2)"); return; }
     const String staPass = server.arg("staPass");
     if (staPass.length() && !printable(staPass, 8, 63)) { sendError(400, "tractor network password: 8 to 63 characters"); return; }
     if (staPass.length() || s.staSsid != cfg.staSsid) s.staPass = staPass;
     s.host = server.arg("host");
     if (!hostName(s.host)) { sendError(400, "name: 1 to 24 letters, digits or -, no spaces"); return; }
-    if (!parseSubnet(server.arg("subnet"), s.subnet)) { sendError(400, "subnet: three numbers, like 192.168.1"); return; }
+    if (!parseSubnet(server.arg("subnet"), s.subnet) || !subnetUsable(s.subnet))
+    {
+        sendError(400, "subnet: three numbers, like 192.168.1 (the first 1 to 223, not 127)");
+        return;
+    }
     long ipLast = cfg.ipLast;
     if (server.hasArg("ipLast") && !argNumber("ipLast", 2, 254, ipLast)) { sendError(400, "module IP last number: 2 to 254"); return; }
+    // .126 is the AiO steer module and .130 an AiO board on an implement: two devices at one address lose each other
+    if (ipLast == 126 || ipLast == 130) { sendError(400, "module IP last number: 126 and 130 are the AiO boards' own"); return; }
     s.ipLast = ipLast;
     cfg = s;
     settingsSave();
@@ -487,9 +514,7 @@ static void apiSprayPost()
 static void apiTotalPost()
 {
     if (!passwordOk()) return;
-    totalLitres = 0;
-    totalPulses = 0;
-    totalSave();                                            // or a restart would bring the old litres back
+    totalReset();
     logEvent("total set to 0 from the page");
     sendJson("{\"ok\":true}");
 }

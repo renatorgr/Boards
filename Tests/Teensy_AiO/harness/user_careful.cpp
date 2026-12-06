@@ -88,6 +88,23 @@ SCENARIO(User::Careful, "careful-restart-page", "Restarts the module from its we
     reportRules(w);
 }
 
+SCENARIO(User::Careful, "careful-first-seconds", "Opens the module's page in the first seconds after power-on: the steering loop's rate", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp(1000);
+    unsigned low = 9999, seen = 0;
+    for (int i = 0; i < 12; i++)               // the page asks every second
+    {
+        w.run(1000);
+        const unsigned hz = (unsigned)w.status()["steer"]["loopHz"].num();
+        if (hz) { seen++; if (hz < low) low = hz; }
+    }
+    must("rate-seen", seen > 0, "The Steering card gets the measured loop rate within 13 s of power-on");
+    must("rate-right", seen > 0 && low >= 38, "The first rate shown is the loop's own (40 a second), not one counted over the start-up too",
+         fmt("lowest %u a second", low));
+    reportRules(w);
+}
+
 SCENARIO(User::Careful, "careful-pages", "Opens every page of the module's web site while AgOpenWeb steers", { Kit::PumaCytron, Kit::Um982Keya })
 {
     World w(kit);
@@ -405,11 +422,12 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
     must("mdns", w.aio.dev.mdnsHost == "aio-implement", "Its page at aio-implement.local (the tractor's module stays aio.local)", w.aio.dev.mdnsHost);
     {
         const uint8_t* m = w.aio.dev.ethMac;
-        const uint32_t hi = HW_OCOTP_MAC1, lo = HW_OCOTP_MAC0;
-        const uint8_t own[6] = { (uint8_t)(hi >> 8), (uint8_t)hi, (uint8_t)(lo >> 24), (uint8_t)(lo >> 16), (uint8_t)(lo >> 8), (uint8_t)lo };
+        static const uint8_t own[6] = { 0x04, 0xE9, 0xE5, 0x0C, 0x3F, 0x2A };   // the pretend Teensy's fuses, as PJRC writes a MAC
         must("own-mac", memcmp(m, own, 6) == 0,
              "Its Ethernet MAC is its Teensy's own, not the 00:00:56:00:00:78 every AiO board had (two boards on one switch)",
              fmt("%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]));
+        must("mac-name", w.aio.dev.mdnsName == "AiO-3F2A" && st["net"]["mdns"].str() == "AiO-3F2A",
+             "Its name on the network ends as its MAC does (AiO-3F2A), also on the Connections card", w.aio.dev.mdnsName);
     }
     must("no-steer", w.engagedMs == engaged0, "Never steers, while AgOpenWeb asks to", fmt("%llu ms of outputs", (unsigned long long)(w.engagedMs - engaged0)));
     must("nothing-to-9999", w.netTo9999 == to9999 && w.aow.nmeaGga == gga,

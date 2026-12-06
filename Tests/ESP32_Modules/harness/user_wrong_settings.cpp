@@ -67,6 +67,13 @@ SCENARIO(User::WrongSettings, "page-typos", "types impossible values on the modu
     refused("/api/wifi", with(net, "ipLast", "1"), "module IP .1 (the router)");
     refused("/api/wifi", with(net, "ipLast", "255"), "module IP .255 (broadcast)");
     refused("/api/wifi", with(net, "staSsid", ""), "an empty tractor network name");
+    refused("/api/wifi", with(net, "staSsid", std::string(33, 'x')), "a tractor network name of 33 characters");
+    refused("/api/wifi", with(net, "staSsid", "Trac\ttor"), "a tractor network name with a tab in it");
+    refused("/api/wifi", with(net, "subnet", "0.168.5"), "a subnet that starts with 0");
+    refused("/api/wifi", with(net, "subnet", "127.0.0"), "subnet 127.0.0 (the device itself)");
+    refused("/api/wifi", with(net, "subnet", "224.0.1"), "a subnet from 224 up (not for devices)");
+    refused("/api/wifi", with(net, "ipLast", "126"), "module IP .126 (the AiO steer module)");
+    refused("/api/wifi", with(net, "ipLast", "130"), "module IP .130 (an AiO board on an implement)");
     refused("/api/wifi", with(net, "apSsid", std::string(33, 'x')), "an own-network name of 33 characters");
 
     Http r = m.http(HTTP_POST, "/api/wifi", with(net, "host", "my sprayer"));
@@ -80,6 +87,7 @@ SCENARIO(User::WrongSettings, "page-typos", "types impossible values on the modu
         refused("/api/spray", with(sprayArgs(), "rate", "abc"), "a target that is not a number");
         refused("/api/spray", with(sprayArgs(), "rate", "99999"), "a target of 99999 L/ha");
         refused("/api/spray", with(sprayArgs(), "rate", ""), "an empty target");
+        refused("/api/spray", with(sprayArgs(), "rate", "."), "a target of '.' alone");
         refused("/api/spray", with(sprayArgs(), "nzBar", "0"), "a chart pressure of 0 bar");
         refused("/api/spray", with(with(sprayArgs(), "pLow", "5"), "pHigh", "3"), "a minimum pressure above the maximum");
         refused("/api/spray", with(sprayArgs(), "fTol", "0"), "a flow tolerance of 0 %");
@@ -195,18 +203,114 @@ SCENARIO(User::WrongSettings, "wrong-wifi-password", "types the tractor Wi-Fi's 
     w.run(10000);
     must("stays-off", m.relays() == 0, "no relay closes (nothing reaches the module)", hex(m.relays()));
     Json s = m.status();
-    std::string said = pageLog(m) + s["wifi"]["why"].str();
-    must("says-wrong-password", contains(said, "password"), "the page and the log say the password looks wrong",
-         "why '" + s["wifi"]["why"].str() + "'; log: " + pageLog(m));
+    // the page's header (status "why") and the event log, each looked at on its own
+    must("says-wrong-password", contains(s["wifi"]["why"].str(), "the password looks wrong") && contains(pageLog(m), "not joined: the password looks wrong"),
+         "the page and the log both say the password looks wrong", "why '" + s["wifi"]["why"].str() + "'; log: " + pageLog(m));
     // the name wrong this time
     m.http(HTTP_POST, "/api/wifi", { { "pw", "agopengps" }, { "apSsid", m.dev.apSsid }, { "apPass", "" }, { "staOn", "1" },
                                      { "staSsid", "Tractr" }, { "staPass", "tractor123" }, { "host", "sprayer" }, { "subnet", "192.168.5" },
                                      { "ipLast", "123" } });
     w.run(10000);
     s = m.status();
-    said = pageLog(m) + s["wifi"]["why"].str();
-    must("says-not-found", contains(said, "no network of that name"), "the page and the log say no network of that name is in range",
+    must("says-not-found", contains(s["wifi"]["why"].str(), "no network of that name") && contains(pageLog(m), "not joined: no network of that name"),
+         "the page and the log both say no network of that name is in range", "why '" + s["wifi"]["why"].str() + "'; log: " + pageLog(m));
+}
+
+// The name is right and the password box is left empty (or filled for a network that has none): ESP-IDF 5 then says
+// "found, with another kind of security", which the module read as "no network of that name in range".
+SCENARIO(User::WrongSettings, "wifi-password-left-out", "leaves the tractor Wi-Fi's password empty; then types one for a network that has none", sprayerBoards())
+{
+    World w;
+    Module& m = w.add(board);
+    m.powerOn();
+    w.run(500);
+    joinTractorWifi(w, m, "");                              // the name picked from the list, no password typed
+    w.run(10000);
+    Json s = m.status();
+    must("says-password-needed", contains(s["wifi"]["why"].str(), "asks for a password") && contains(pageLog(m), "not joined: that network asks for a password"),
+         "the page and the log both say the network asks for a password (not that no such network is in range)",
          "why '" + s["wifi"]["why"].str() + "'; log: " + pageLog(m));
+    must("not-not-found", !contains(s["wifi"]["why"].str() + pageLog(m), "no network of that name"), "nothing says the network is not in range",
+         "why '" + s["wifi"]["why"].str() + "'; log: " + pageLog(m));
+    // the password typed: joined
+    joinTractorWifi(w, m, "tractor123");
+    w.run(3000);
+    s = m.status();
+    must("joins-with-password", m.dev.staUp() && s["wifi"]["why"].str().empty(), "with the password typed it joins, and the reason goes",
+         "why '" + s["wifi"]["why"].str() + "'");
+    // the router set to no password, the module still with the old one
+    fake::net.pass = "";
+    w.run(15000);
+    s = m.status();
+    must("says-no-password-taken", contains(s["wifi"]["why"].str(), "takes no password") && contains(pageLog(m), "takes no password"),
+         "the router changed to no password: the page and the log both say the network takes no password, or another kind",
+         "why '" + s["wifi"]["why"].str() + "'; log: " + pageLog(m));
+}
+
+// A Wi-Fi name with accents, as many routers and phones have: picked from the list of networks heard, it was refused
+// ("1 to 32 characters") because only plain ASCII was let through.
+SCENARIO(User::WrongSettings, "wifi-name-with-accents", "the tractor's Wi-Fi is called 'Trator São João' (accents)", sprayerBoards())
+{
+    World w;
+    fake::net.ssid = "Trator S\xC3\xA3o Jo\xC3\xA3o";
+    Module& m = w.add(board);
+    m.powerOn();
+    w.run(500);
+    joinTractorWifi(w, m);
+    w.aow.startup(false, { 1, 2, 3, 4, 5, 6, 7, 8 });
+    w.run(1000);
+    must("joined", m.dev.staUp() && m.dev.staSsid == fake::net.ssid, "the name is taken as it is and the module joins the network",
+         "trying '" + m.dev.staSsid + "'; log: " + pageLog(m));
+    std::string bad;
+    const int n = driveAndCompare(w, m, first(8), inARow(m.bi.relays, 1, 8), 3000, &bad);
+    must("works", n == 0, "and the relays follow the sections", bad);
+    statusAlwaysJson(m);
+}
+
+// The program's subnet message (PGN 201) with a subnet no device can be on, and one that comes while the module is
+// about to restart with what the page just saved: saved, the module started at an address nothing reaches.
+SCENARIO(User::WrongSettings, "subnet-from-program-no-network", "the program sends subnets no device can be on (127.0.0, 0.168.5, 224.0.1), then a subnet in the half second after the page saved the network settings", allBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    w.aow.startup();
+    w.run(500);
+    const uint32_t boots = m.boots;
+    w.aow.sendSubnet(127, 0, 0);
+    w.run(1500);
+    w.aow.sendSubnet(0, 168, 5);
+    w.run(1500);
+    w.aow.sendSubnet(224, 0, 1);
+    w.run(1500);
+    Json s = m.status();
+    const std::string log = pageLog(m);
+    must("not-taken", m.boots == boots && s["wifi"]["subnet"].str() == "192.168.5", "the module keeps its subnet and does not restart",
+         fmt("%u restarts, subnet %s", m.boots - boots, s["wifi"]["subnet"].str().c_str()));
+    must("not-taken-said", contains(log, "subnet from the program not taken: 127.0.0") && contains(log, "not taken: 0.168.5") && contains(log, "not taken: 224.0.1"),
+         "its log says each one was not taken", log);
+    std::string bad;
+    int n = driveAndCompare(w, m, first(8), inARow(m.bi.relays, 1, 8), 3000, &bad);
+    must("still-works", n == 0, "and it goes on working where it is", bad);
+
+    // the page saves the network settings (module IP .124): the restart is half a second away when the program's subnet comes
+    const Http r = m.http(HTTP_POST, "/api/wifi", { { "pw", "agopengps" }, { "apSsid", m.dev.apSsid }, { "apPass", "" }, { "staOn", m.bi.sprayer ? "1" : "0" },
+                                                    { "staSsid", m.bi.sprayer ? fake::net.ssid : "" }, { "staPass", m.bi.sprayer ? fake::net.pass : "" },
+                                                    { "host", m.bi.sprayer ? "sprayer" : "seeder" }, { "subnet", "192.168.5" }, { "ipLast", "124" } });
+    w.run(100);
+    w.aow.sendSubnet(192, 168, 1);
+    w.run(4000);
+    s = m.status();
+    must("page-save-kept", r.code == 200 && m.boots == boots + 1 && s["wifi"]["subnet"].str() == "192.168.5" && s["wifi"]["ipLast"].num() == 124,
+         "the module restarts once, with what the page saved (the program's subnet came while it was restarting: not taken)",
+         fmt("answer %d, %u restarts, now %s.%g", r.code, m.boots - boots, s["wifi"]["subnet"].str().c_str(), s["wifi"]["ipLast"].num()));
+    n = driveAndCompare(w, m, first(8), inARow(m.bi.relays, 1, 8), 3000, &bad);
+    must("works-at-124", n == 0, "and it works at its new address", bad);
+    // sent again once it is up, the program's subnet is taken as always
+    w.aow.sendSubnet(192, 168, 1);
+    w.run(4000);
+    s = m.status();
+    must("taken-when-up", s["wifi"]["subnet"].str() == "192.168.1" && s["wifi"]["ipLast"].num() == 124, "sent again once the module is up, the subnet is taken",
+         fmt("now %s.%g", s["wifi"]["subnet"].str().c_str(), s["wifi"]["ipLast"].num()));
 }
 
 SCENARIO(User::WrongSettings, "wrong-subnet-from-program", "changes the subnet in AgOpenWeb to 192.168.1 while the router stays on 192.168.5", allBoards())
