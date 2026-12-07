@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
 | 5 Dec 2026 | Sourcery on old PRs: `was-unplugged-spike`, `keya-no-was-powered-late`, `imu-still-parked`, `closed-while-driving`, `encoder-kickout`, `eeprom-counts-zero`, `teensy-mac-fuses`, `careful-first-seconds` ([The users](#the-users)). 80 scenarios, about 1450 checks. |
 | 2 Dec 2026 | `careful-implement-gps`: Restore defaults and a Keya's fault on an implement's GPS, no steering lines in its Messages; `careful-side-min-soft-start` ([The users](#the-users)). 72 scenarios, about 1300 checks. |
 | 30 Nov 2026 | `careful-side-balance`, `careful-side-min-to-move`: left / right balance. `wifi-bridge-engage-glued` (lost presses; fixed). `careful-implement-gps`: the WORK input, Messages with no steering lines ([The users](#the-users)). 71 scenarios, about 1300 checks. |
@@ -218,7 +219,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
   - `encoder-kickout`: a steering wheel encoder turned by hand, a pulse every 10 ms: one pulse counts every 25 ms whatever the steering loop does, and autosteer is off within 185 ms at a count of 5.
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.
 - The web page: `web-hammer`, `bad-requests`.
-- Updates: `update-while-steering`, `update-bad-files`, `update-and-back`.
+- Updates: `update-while-steering`, `update-bad-files`, `update-and-back` (with the program sending all along: its packets must not pile up at the module while the file comes in).
 - The WiFi bridge:
   - `wifi-bridge-xiao-stops`: the XIAO stops while it carries the steering, then comes back.
   - `wifi-bridge-tablet-leaves`: 100 steering packets a second, nothing on the cable meanwhile, then the tablet out of range.

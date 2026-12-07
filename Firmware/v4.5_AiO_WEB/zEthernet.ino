@@ -167,6 +167,24 @@ void netDelay(uint32_t ms)
   }
 }
 
+// While loop() is held for seconds by a firmware file coming in (apiOta, zWeb.ino), nothing reads the UDP ports, and
+// AgOpenWeb goes on sending (steering, hello, corrections) many times a second. Each waiting packet holds far more
+// of the stack's 96 KB heap than its few bytes, and with the heap full the file's own pieces are dropped (the
+// likely cause: on 7 Dec 2026 both boards gave up an update after 15 s with nothing arriving while AgOpenWeb was
+// open, and took it with AgOpenWeb closed). This reads what waits on the four ports and drops it (steering is off then, and a restart
+// follows the update). Returns how many packets it dropped.
+FLASHMEM uint32_t netDropUdp()      // not time-critical: in flash, not in RAM1 (CLAUDE.md, "RAM1 and the stack")
+{
+  uint32_t n = 0;
+#ifdef ARDUINO_TEENSY41
+  if (!Ethernet_running) return 0;              // parsePacket() blocks without Ethernet
+  EthernetUDP* const ports[] = { &Eth_udpAutoSteer, &Eth_udpNtrip, &Eth_udpModules, &Eth_udpPAOGI };
+  for (EthernetUDP* u : ports)
+    for (uint8_t k = 0; k < 32 && u->parsePacket() > 0; k++) n++;
+#endif
+  return n;
+}
+
 // ---------------------------------------------------------------- the module's subnet
 // The module's IP is <subnet>.126 (or .120 without autosteer), the subnet saved in the EEPROM (address 60,
 // with the steer settings; 192.168.5 from new). AgIO and AgOpenWeb change it with PGN 201 (Autosteer.ino);

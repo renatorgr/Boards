@@ -1011,13 +1011,15 @@ static void apiOta(Client& c, const uint8_t* pre, size_t preLen)
     StatusLog.line("[web] firmware update: receiving %lu bytes, steering off", (unsigned long)rq.contentLength);
     const char* err = otaBegin();
     if (!err) err = otaFeed(pre, preLen);
-    uint32_t got = preLen, last = millis();
+    uint32_t got = preLen, last = millis(), dropped = 0;
     static uint8_t buf[2048];
     loopStep = 20;                                         // for the watchdog report (zSafety.ino)
     while (!err && got < rq.contentLength)
     {
         wdtFeed();
         netPoll();                                         // the network stack (zNet.h): ACKs, window
+        dropped += netDropUdp();                           // what the program sends meanwhile: dropped, so the stack's
+                                                           // memory stays free for the file (zEthernet.ino)
         const int n = c.available();
         if (n > 0)
         {
@@ -1033,6 +1035,7 @@ static void apiOta(Client& c, const uint8_t* pre, size_t preLen)
         else if (millis() - last > 15000)     err = "upload stopped (timeout)";
         else                                  netDelay(1);
     }
+    if (dropped) StatusLog.line("[web] firmware update: %lu network packets dropped while the file came in", (unsigned long)dropped);
     uint32_t size = 0;
     if (!err) err = otaFinish(force, &size);
     if (err) { otaRefuse(c, 400, err, got); return; }

@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
 | 6 Dec 2026 | Sourcery, old PRs: a receiver settings file over 8 kB asked through the XIAO held the loop for 3 s and came cut; now in pieces, one over 16 kB refused there ([Receiver check](#receiver-check-gps-tab)). Not compiled here. |
 | 5 Dec 2026 | Sourcery, old PRs: a WAS plug past 4.8 V is still a jump, none with a Keya as the angle ([WAS check](#was-check)); a closed program's speed dropped, counts 0 refused ([Steering](#steering)); notes off until read, a silent sprayer all orange ([tabs](#the-tabs)). Not compiled here. |
 | 2 Dec 2026 | Own Teensy MAC: two AiO boards on one switch ([Network stack](#network-stack)). [Implement mode](#implement-mode): defaults, Keya fault, GGA with no time told right. Press note 40/100 Hz ([WiFi bridge](#wifi-bridge)). [Soft start](#soft-start) per side. Not compiled here. |
@@ -314,6 +315,10 @@ Web page → Firmware → **Install from a file…** → choose the `.hex` → *
 
 - Since 3 Nov 2026 the image carries only that name. A module still on a firmware from before 22 Oct 2026 (which looks for `AOG-UM982-TM171-WEB-OTA-1`) takes a build from 22 Oct to 2 Nov 2026 first, or this one over USB.
 - **If anything fails, the running firmware stays** and the page says why.
+
+**With the program open.** While the file comes in, the module drops what the program sends it (steering, hello, corrections, `netDropUdp` in `zEthernet.ino`), with one line in the messages: `[web] firmware update: N network packets dropped while the file came in`. Steering is off then, and a restart follows the update.
+
+- Until 7 Dec 2026 those packets waited in the network stack, each holding far more of its 96 KB memory than its few bytes. With AgOpenWeb open, the memory most likely filled up and the file's own pieces were dropped: both boards gave up with `upload stopped (timeout)` after 15 s with nothing arriving. With AgOpenWeb closed the same file went in.
 
 **The copy.** Then the new firmware is copied over the old one (a few seconds) and the Teensy restarts.
 

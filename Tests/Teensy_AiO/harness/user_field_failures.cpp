@@ -684,10 +684,23 @@ SCENARIO(User::FieldFailures, "update-and-back", "Updates with the repository's 
     if (hex.empty()) { note("update", "no .hex in the repository: not tried"); return; }
     w.startUp();
     Http h;
+    // the program goes on sending while the file comes in: those packets must not pile up at the module (on the real
+    // board they filled the network stack's memory and the file stopped coming, 7 Dec 2026, AgOpenWeb open)
+    size_t waitMax = 0;
+    w.watchers.push_back([&] {
+        auto& cs = w.aio.dev.conns;
+        if (cs.empty() || !cs.back()->fromModule.empty()) return;     // until the module answers the upload
+        size_t n = 0;
+        for (auto& q : w.aio.dev.udpIn) n += q.second.size();
+        waitMax = std::max(waitMax, n);
+    });
     w.upload(hex, h, "", 400);
+    w.watchers.pop_back();
     w.run(10000);
     note("update", fmt("HTTP %d %s, %u starts after %u ms", h.code, h.body.substr(0, 80).c_str(), w.aio.boots, h.ms));
     must("installed", w.aio.boots == 2, "The update installs and restarts", fmt("%u starts, HTTP %d %s", w.aio.boots, h.code, h.body.substr(0, 120).c_str()));
+    must("program-packets-dropped", waitMax <= 8, "The program's packets do not pile up while the file comes in",
+         fmt("up to %zu packets waiting; %s", waitMax, w.aio.logLine("packets dropped while the file came in").c_str()));
     must("prev-kept", w.aio.logHas("Previous firmware kept in the flash: v"), "Keeps the previous firmware (offered on the Firmware tab)", w.aio.logLine("Previous firmware"));
     const Http r = w.http("POST", "/api/revert", "");
     w.run(10000);
