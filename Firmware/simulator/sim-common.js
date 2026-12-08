@@ -243,7 +243,6 @@ const UBX_NAMES = Object.keys(UBX_V), UM_NAMES = Object.keys(UM_V);
 const FIELD = {lat: 38.5712345, lon: -7.9134567, alt: 212.43, len: 200, width: IMPL.width};
 const START = 15, PASS = 90, TURN = 12;     // s: moves off after power-on, one pass, one U-turn
 const RUNNING = 30;                         // s: a page opened the first time finds the module on for this long, the tractor on its way
-const SETUP = 1.7;                          // s: the firmware's setup() (the IMU search alone takes 1.5 s): no page answered before
 const V = FIELD.len / PASS, RT = FIELD.width / 2;
 function tractor(t, parked) {
  if (parked || t < START) return {x: 0, y: 0, hdg: 0, kmh: Math.abs(wob(t, 0.04, 0.9)), steer: wob(t, 0.15, 0.3), turn: 0, straight: false, moving: false, r: 0, k: 0, s: 0};
@@ -301,6 +300,9 @@ function Module(key) {
  const hostName = h.host;
  // the module's role (zSettings.h): an implement's GPS (README "Implement mode") is at .130 and never steers
  const implNow = () => st.roleNow === 1;
+ // the end of the firmware's setup() (its "Setup done" line): the IMU search, then 2 s listening for a Keya's heartbeat
+ // (over at the first one; an implement's GPS does not listen). Pages are answered from loop() only, so none before
+ const setupDone = () => implNow() ? 1.8 : keya ? 2.2 : 3.8;
  // a dual F9P's antennas: 121.4 cm apart on the tractor; on Renato's seed drill, its handrail's two top corners 2.44 m apart.
  // The handrail is the seed drill's: a module in the Implement role with the sprayer chosen keeps the tractor's spacing.
  const baseCm = () => implNow() && opt.impl === "seeder" ? 244.1 : 121.4;
@@ -355,7 +357,7 @@ function Module(key) {
   // an implement's GPS does not wait 2 s for a Keya's heartbeat: no motor to choose, and it is ready 2 s sooner
   if (!implNow() && !keya) L.push([3.7, "[boot] No Keya heartbeat: steering by the valve / motor driver set in the program (Cytron, IBT2, Danfoss); a Keya found later will be used"]);
   else if (!implNow()) L.push([2.1, "[status] Keya motor found on the CAN bus (heartbeat): steering by the Keya"]);
-  const done = implNow() ? 1.8 : 3.8;
+  const done = setupDone();
   L.push([done, "[boot] Setup done in " + done.toFixed(1) + " s"]);
   if (st.wdt) L.push([done, "[boot] Watchdog on: the Teensy restarts if the firmware stops for 2 s"]);
   // the implement's GPS hears the Keya in loop(), after the setup (the list is told in its order)
@@ -966,7 +968,7 @@ function Module(key) {
  function setSubnet(net) { line("[status] subnet " + st.net + " -> " + net + " from the XIAO: saved, restarting as " + net + ".126"); st.net = net; restart(4000); }
 
  return {
-  st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < SETUP,
+  st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < setupDone(),
   status: status, log: log, settingsJson: settingsJson, settingsPost: settingsPost, gps: gps, gpsPost: gpsPost, umPost: umPost, umGet: umGet,
   imuPost: imuPost, diag: diag, ota: ota, revert: revert, restart: restart, setSubnet: setSubnet, xiaoInfo: xiaoInfo,
   noteJson: noteJson, notePost: notePost,

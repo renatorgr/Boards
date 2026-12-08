@@ -439,7 +439,9 @@ async function teensy(browser, port, q, name) {
   for (const t0 = Date.now(); Date.now() - t0 < 14000;) {
    for (const [t, id, model, none] of [["gps", "gUm", "gModel", /^(not identified|asking…)$/], ["status", "dualCard", "rxModel", /^–$/]]) {
     await pg.click('nav button[data-t="' + t + '"]'); await pg.waitForTimeout(120);
-    const st = await pg.evaluate(([c, m]) => ({card: !document.getElementById(c).closest(".hidden"), model: document.getElementById(m).textContent.trim()}), [id, model]);
+    const st = await pg.evaluate(([c, m]) => { const e = document.getElementById(c), r = document.getElementById(m);   // none while the page reloads
+     return e && r ? {card: !e.closest(".hidden"), model: r.textContent.trim()} : null; }, [id, model]).catch(() => null);
+    if (!st) continue;
     const no = none.test(st.model); unknown = unknown || no;     // the card and the model's row come from the same answer of the module
     if (st.card) seen.push(id + (no ? " (not identified)" : ""));
    }
