@@ -643,6 +643,7 @@ FLASHMEM static void settingsJson(Json& j)
     j.i("currentKickX10ms", cfg.currentKickX10ms);
     j.i("steerLoop100", cfg.steerLoop100);
     j.i("role", roleSaved);                   // 0 tractor, 1 implement: saved in its own place, taken at the next start (zSettings.h)
+    j.i("ledMode", ledMode);                  // the board LEDs' meanings: 0 AiO 26, 1 old; its own place too, used at once (zLeds.ino)
     j.close();
     j.i("roleNow", roleNow);                  // ...and the one running now
     j.bo("saved", cfgFromEeprom);
@@ -671,7 +672,17 @@ static void apiSettingsPost(Client& c, const char* body)
         if (!parseIntStrict(v, n) || n < ROLE_TRACTOR || n > ROLE_IMPLEMENT) { webSendError(c, 400, "invalid value for role"); return; }
         role = (int)n;
     }
-    if (formValue(body, "defaults", v, sizeof(v)) && !strcmp(v, "1")) settingsDefaults(s);
+    const bool defaults = formValue(body, "defaults", v, sizeof(v)) && !strcmp(v, "1");
+    // the LEDs' meanings (zSettings.h): their own place too, but a page setting like the others, so "defaults" resets
+    // them (a ledMode sent with "defaults" is not looked at)
+    int leds = ledMode;
+    if (!defaults && formValue(body, "ledMode", v, sizeof(v)))
+    {
+        long n;
+        if (!parseIntStrict(v, n) || n < LED_MODE_V26 || n > LED_MODE_OLD) { webSendError(c, 400, "invalid value for ledMode"); return; }
+        leds = (int)n;
+    }
+    if (defaults) { settingsDefaults(s); leds = LED_MODE_V26; }
     else
     {
         struct Field { const char* name; long lo, hi; void* dst; bool isSigned; } fields[] = {
@@ -728,6 +739,12 @@ static void apiSettingsPost(Client& c, const char* body)
             StatusLog.line("[web] Module role: implement from the next start (GPS only: positions to UDP %u, nothing to the program, no steering, IP .130). Restart the module.", IMPLEMENT_PORT);
         else
             StatusLog.line("[web] Module role: tractor from the next start (steer module, positions to the program's UDP 9999, IP .126, or .120 without an ADS1115). Restart the module.");
+    }
+    if (leds != ledMode)
+    {
+        ledModeSave((uint8_t)leds);
+        StatusLog.line(ledMode == LED_MODE_OLD ? "[web] Board LEDs: the old meanings (AiO v4 firmware): no orange, GPS green = dual-antenna heading"
+                                               : "[web] Board LEDs: the AiO 26 meanings: orange = in between, GPS green = RTK fixed");
     }
     if (loopChanged) steerLoopApply();   // Autosteer.ino: the loop time, the ADS1115 rate, the kickout filters
     if (xiaoChanged) { gps2Begin(); xiaoSettingsChanged(); }   // AiO_WEB: Serial2 at the new speed (zDualF9P.ino)

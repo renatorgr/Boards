@@ -141,6 +141,7 @@ void settingsLoad()
     settingsApply(true);
     noteLoad();                       // the installation note, its own place in the EEPROM
     roleLoad();                       // tractor or implement, its own place too (zSettings.h)
+    ledModeLoad();                    // the LED meanings, their own place too (zSettings.h)
 }
 
 void settingsSave()
@@ -237,4 +238,29 @@ FLASHMEM void roleSave(uint8_t role)
     EEPROM.update(a + 4, (uint8_t)(role ^ next ^ 0xA5));
     EEPROM.update(a, (uint8_t)(ROLE_MAGIC & 0xFF));
     roleSaved = role;
+}
+
+// ---------------------------------------------------------------- the LED meanings (zSettings.h, README "LEDs")
+uint8_t ledMode = LED_MODE_V26;
+
+// A blank record, a damaged one or what another firmware wrote there: the AiO 26 meanings.
+FLASHMEM void ledModeLoad()
+{
+    uint8_t b[4];
+    for (uint8_t i = 0; i < 4; i++) b[i] = EEPROM.read(LEDMODE_EEPROM_ADDR + i);
+    const bool ok = (uint16_t)(b[0] | (b[1] << 8)) == LEDMODE_MAGIC && b[2] <= LED_MODE_OLD && b[3] == (uint8_t)(b[2] ^ 0xA5);
+    ledMode = ok ? b[2] : LED_MODE_V26;
+}
+
+// Only on a change. The first magic byte cleared first and written last, so a power cut in the middle leaves a record that
+// reads as the default (only the LEDs' meaning: nothing else depends on it).
+FLASHMEM void ledModeSave(uint8_t mode)
+{
+    if (mode > LED_MODE_OLD || mode == ledMode) return;   // (no record reads as the default: nothing to write for it)
+    EEPROM.update(LEDMODE_EEPROM_ADDR, 0);
+    EEPROM.update(LEDMODE_EEPROM_ADDR + 1, (uint8_t)(LEDMODE_MAGIC >> 8));
+    EEPROM.update(LEDMODE_EEPROM_ADDR + 2, mode);
+    EEPROM.update(LEDMODE_EEPROM_ADDR + 3, (uint8_t)(mode ^ 0xA5));
+    EEPROM.update(LEDMODE_EEPROM_ADDR, (uint8_t)(LEDMODE_MAGIC & 0xFF));
+    ledMode = mode;
 }

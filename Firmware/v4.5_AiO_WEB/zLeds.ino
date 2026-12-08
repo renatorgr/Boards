@@ -1,7 +1,8 @@
-/* zLeds.ino - the three LEDs on the front of the board, with the meanings of the AiO 26 firmware.
+/* zLeds.ino - the three LEDs on the front of the board, with the meanings of the AiO 26 firmware or the old ones.
    Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.
    Written 24 Oct 2026 by Claude (Anthropic) for renatorgr, after the LED_Status_Guide of
-   AgOpenGPS-Official/Firmware_Teensy_AiO_26 (GPL v3).
+   AgOpenGPS-Official/Firmware_Teensy_AiO_26 (GPL v3); the old meanings are those of the AiO v4 firmware this one
+   started from (README "Credits and licence").
    The in-between state (orange) is shown as red and green in turn: through the diffused light windows of a panel
    (Renato's RayCorp case) orange cannot be told from red.
    The history of changes is in the README changelog and in the git log.
@@ -29,9 +30,21 @@
 //            green   autosteer on
 //            flick   the steer button or switch was used: a short dark flick
 //
-// Before this file the LEDs were written from five places with other meanings (GPS: green = dual heading,
-// red = IMU heading, red blinking = IMU lost; PWR/ETH: red = no link, green = link). Now only ledsUpdate()
-// writes them, 20 times a second from loop(); the other files only report their state.
+// The old meanings (Settings tab "Board LEDs: Old", ledMode = LED_MODE_OLD, zSettings.h), as this firmware had them up
+// to 24 Oct 2026, from the AiO v4 firmware. No steady orange and no flicks:
+//
+//   PWR/ETH  red     no Ethernet link
+//            green   link (a program talking or not)
+//   GPS      off     no GGA from the receiver for 10 s
+//            green   dual-antenna heading (UM982 with two antennas, or the dual F9P: same HPR path) in the last epoch;
+//                    the red chip blinks over it with each GGA (orange and green in turn) while no IMU data arrives
+//            red     one antenna, the IMU (TM171) sending
+//            blinks red   one antenna and no IMU data (lost or not fitted): red on and off with each GGA
+//   STEER    off     no ADS1115 (GPS only)
+//            red     autosteer off
+//            green   autosteer on
+//
+// Only ledsUpdate() writes the LEDs, 20 times a second from loop(); the other files only report their state.
 // The Teensy's own LED (pin 13) still blinks with every GGA (zHandlers.ino).
 
 #define LED_OFF     0
@@ -68,6 +81,24 @@ static uint8_t ledShown(uint8_t colour, uint32_t now)
 // The steer button was pressed (Autosteer.ino, button mode): a dark flick on the STEER LED
 void ledSteerPressed() { ledSteerFlickMs = msStamp(millis()); }
 
+// The old meanings (see the top of this file)
+FLASHMEM static void ledsOld(uint32_t now)   // 20 times a second, and only when chosen: flash, not RAM1
+{
+    ledPair(Power_on_LED, Ethernet_Active_LED, Ethernet.linkStatus() == LinkON ? LED_GREEN : LED_RED);
+
+    uint8_t c;
+    if (gpsReadyTime == 0 || now - gpsReadyTime > LED_GGA_GONE_MS) c = LED_OFF;
+    else if (epochDual)                                          c = (epochTmOk || !blink) ? LED_GREEN : LED_ORANGE;   // both chips, as the old code
+    else if (epochTmOk)                                          c = LED_RED;
+    else                                                         c = blink ? LED_RED : LED_OFF;   // blink: each GGA (zHandlers.ino)
+    ledPair(GPSRED_LED, GPSGREEN_LED, c);
+
+    if (implementMode() || !Autosteer_running)   c = LED_OFF;   // no ADS1115, or an implement's GPS: no steering
+    else if (watchdogTimer < WATCHDOG_THRESHOLD) c = LED_GREEN;
+    else                                         c = LED_RED;
+    ledPair(AUTOSTEER_STANDBY_LED, AUTOSTEER_ACTIVE_LED, c);
+}
+
 // From loop(), every pass
 void ledsUpdate()
 {
@@ -77,6 +108,7 @@ void ledsUpdate()
     ledSteerSwPrev = steerSwitch;
     if (now - ledTickMs < LED_TICK_MS) return;
     ledTickMs = now;
+    if (ledMode == LED_MODE_OLD) { ledsOld(now); return; }
 
     // PWR/ETH
     uint8_t c;

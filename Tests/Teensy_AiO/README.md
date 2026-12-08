@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
 | 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
 | 5 Dec 2026 | Sourcery on old PRs: `was-unplugged-spike`, `keya-no-was-powered-late`, `imu-still-parked`, `closed-while-driving`, `encoder-kickout`, `eeprom-counts-zero`, `teensy-mac-fuses`, `careful-first-seconds` ([The users](#the-users)). 80 scenarios, about 1450 checks. |
 | 2 Dec 2026 | `careful-implement-gps`: Restore defaults and a Keya's fault on an implement's GPS, no steering lines in its Messages; `careful-side-min-soft-start` ([The users](#the-users)). 72 scenarios, about 1300 checks. |
@@ -178,6 +179,10 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
   - Far off, the PWM is never above the Max Limit.
 - `careful-side-min-soft-start`: the same valve with a 1 s soft start: the output rises from the left side's own Min To Move
   (2 Dec 2026, a Sourcery review: it rose from the setting's, 25 where the left side needs 35).
+- `careful-led-mode`: Settings, Board LEDs (the firmware README's "LEDs"); the LED pins looked at every 10 ms.
+  - A new module has the AiO 26 meanings: PWR/ETH green with AgOpenWeb talking, GPS green with RTK fixed, STEER red and green in turn (orange) while ready.
+  - The old ones, chosen on the page, apply at once: STEER steady red when off and green when steering, GPS green with two antennas or red with the IMU's heading, blinking red with neither, PWR/ETH green with AgOpenWeb closed.
+  - Kept in their own record at EEPROM 256 through a restart (a `[boot]` line says so); `ledMode=2` refused; Restore defaults puts the AiO 26 ones back.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**

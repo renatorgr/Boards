@@ -283,6 +283,9 @@ p.chk{text-align:right;margin:4px 0 0}
  <div class="opt"><span style="flex:1">Soft start<small>When autosteer engages, the valve or motor output rises over this time instead of jumping; on a big step or a change of direction, over half of it. Off: as before (default). Try 0.5 s in the field.</small></span><select name="softStartX10ms"><option value="0">off</option><option value="20">0.2 s</option><option value="30">0.3 s</option><option value="50">0.5 s</option><option value="75">0.75 s</option><option value="100">1 s</option></select></div>
  <div class="opt"><span style="flex:1">Kickout delay<small>Pressure or current sensor, a Keya's own current too (not its slip): autosteer switches off only when the reading stays above the limit this long, so a short peak does not stop it. Default 0.5 s; 0: at once.</small></span><select name="currentKickX10ms"><option value="0">0 (at once)</option><option value="25">0.25 s</option><option value="50">0.5 s</option><option value="100">1 s</option></select></div>
  <div class="opt"><span style="flex:1">Steering loop<small>How often the wheel angle is read and the valve or motor output updated. 100 Hz: as the AiO 26 firmware and AgOpenWeb's steering packets (the WAS read 250 times a second instead of 128); the gains stay the same. Try it once the tractor steers well at 40 Hz.</small></span><select name="steerLoop100"><option value="0">40 Hz</option><option value="1">100 Hz</option></select></div>
+</div>
+<div class="card"><h2>Board LEDs</h2>
+ <div class="opt"><span style="flex:1">What the three LEDs mean<small id="ledHelp"></small></span><select name="ledMode"><option value="0">AiO 26</option><option value="1">Old (AiO v4)</option></select></div>
 </div><div class="row"><button class="act" type="submit">Save</button><button class="sec" type="button" id="defaults">Restore defaults</button><span id="setMsg" class="note"></span></div>
 <p class="note">Saved in the Teensy (EEPROM) and applied at once, without a restart.<span class="noImpl"> The steering settings still come from AgOpenWeb / AgOpenGPS.</span></p>
 </form>
@@ -1222,7 +1225,13 @@ function fillSettings(s){
  f.tm171YawSign.value=String(s.tm171YawSign);f.xiaoOff.value=String(s.xiaoOff);
  f.wasCheckOn.checked=s.wasCheckOff!=1;f.wdtOn.checked=s.wdtOff!=1;f.simMode.checked=s.simMode==1;
  selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);lastSet=s;
+ selVal(f.ledMode,s.ledMode===undefined?0:s.ledMode);ledHelp();
 }
+/* the board LEDs (zLeds.ino): what each one means with the choice shown */
+const LED_HELP=["Default. PWR/ETH: red no network cable, orange nothing from the program, green the program talking. GPS: red no fix, orange a fix but not RTK fixed, green RTK fixed, a short dark flick every second while corrections arrive. STEER: red a fault (WAS, Keya), orange ready, green steering. Orange shows as red and green in turn.",
+ "As the AiO v4 firmware. PWR/ETH: red no network cable, green cable connected. GPS: green heading from two antennas (red blinking over it: no IMU), red one antenna with the IMU, blinking red no IMU. STEER: red autosteer off, green steering, off without the WAS board (ADS1115). No steady orange."];
+function ledHelp(){$("ledHelp").textContent=LED_HELP[$("fs").ledMode.value==="1"?1:0];}
+$("fs").ledMode.addEventListener("change",ledHelp);ledHelp();
 /* the role saved and the one running (zSettings.h): a change takes effect at the next start */
 function roleShow(j){const d=j.roleNow!==undefined&&j.settings.role!=j.roleNow;$("roleRow").classList.toggle("hidden",!d);
  if(d)$("roleMsg").textContent=(j.settings.role==1?"Implement":"Tractor")+" saved: it takes effect when the module restarts.";}
@@ -1253,6 +1262,8 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   if(f.role.value==="0"&&!await ask("Make this module a tractor's steer module again? After the restart its positions go to AgOpenWeb: never while it is on an implement on the tractor's network, or AgOpenWeb gets two GPS."))return;
   p.set("role",f.role.value);}
  for(const n of ["steerMinKmhX10","steerMaxKmh","softStartX10ms","currentKickX10ms","steerLoop100"])if(sent(f[n]))p.set(n,f[n].value);
+ // the LEDs only when chosen here (as the role): a page open since before another changed them keeps theirs
+ if(lastSet&&f.ledMode.value!==String(lastSet.ledMode===undefined?0:lastSet.ledMode))p.set("ledMode",f.ledMode.value);
  postSettings(p.toString());});
 $("roleRestart").addEventListener("click",async()=>{if(!await ask("Restart the Teensy now? GPS stops for a few seconds."))return;
  try{await getJ("/api/reboot",{method:"POST"});}catch(e){}$("roleMsg").textContent="Restarting…";});

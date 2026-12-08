@@ -107,6 +107,19 @@ void implementNoteProgram(const uint8_t* ip, bool hello);       // ...the progra
 void implementWorkPoll();                                      // ...the WORK input read, from loop(): a level is taken when steady
 bool implementWorkClosed();                                    // ...the level taken: closed to ground (sent as W1 / W0)
 
+// What the three board LEDs mean (README "LEDs", zLeds.ino): the AiO 26 meanings (LED_MODE_V26, the default) or the old ones
+// of the AiO v4 firmware this one started from (LED_MODE_OLD), chosen on the page's Settings tab and applied at once. In a
+// record of its own, as the role: a bigger settings block would be lost by a firmware that goes back to version 2.
+// [magic, 2 bytes][mode][mode ^ 0xA5]; a blank, damaged or half-written record (a power cut) reads as LED_MODE_V26. An older
+// firmware never reads it. "Restore defaults" sets it back to LED_MODE_V26.
+#define LEDMODE_EEPROM_ADDR 256
+#define LEDMODE_MAGIC       0x4C44      // "LD"
+#define LED_MODE_V26        0
+#define LED_MODE_OLD        1
+extern uint8_t ledMode;               // the LED meanings in use (zSettings.ino, ledModeLoad)
+void ledModeLoad();                   // from settingsLoad()
+void ledModeSave(uint8_t mode);       // the page (zWeb.ino): saved and used at once
+
 // AiO_WEB, 3 Nov 2026: a free-text note about this installation (wiring, calibration values, what was changed and when),
 // typed on the web page (Settings tab) and kept in the EEPROM away from the settings block:
 // [magic, 2 bytes][length, 2 bytes][the text]. Shown on the page and in the diagnostic report (/api/note, zWeb.ino).
