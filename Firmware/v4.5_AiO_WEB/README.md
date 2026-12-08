@@ -383,7 +383,7 @@ The page looks in the `Firmware` folder of **github.com/renatorgr/Boards** when 
 - **A newer one** shows on Status and on the Firmware tab. **Install from GitHub** downloads it in the browser and installs it like a chosen file.
 - **A green dot on the Firmware button** (the tab at the top) says a newer one is waiting, as on the sprayer and seed drill pages: it shows from any tab and goes once the new one runs.
 - The device the page is open on needs internet; the Teensy never goes to the internet.
-- **To publish a new build**: compile, and upload the `.hex` into the version folder over the old one.
+- **To publish a new build**: nothing by hand. After a merge that changed the firmware, GitHub compiles it and puts the `.hex` into the newest version folder over the old one (see [Compiling and first install](#compiling-and-first-install)); do not upload one yourself on top of it.
 - A new version number (v4.6) is a new folder `vX.Y_AiO_WEB` in `Firmware/`.
 
 ## GPS receiver

@@ -21,8 +21,8 @@ It provides:
 - Web page on the module (port 80): status, messages, settings, GPS receiver tools, Machine tab, OTA update
 - Links to companion modules: XIAO ESP32 on the GPS2 port, the machine module (sprayer or seed drill, IP .123)
 
-The owner, Renato, is a farmer and beginner programmer. He builds the `.hex` himself in the Arduino IDE and
-installs it over USB or from the web page. Explain changes to him simply.
+The owner, Renato, is a farmer and beginner programmer. GitHub builds the published `.hex` (below); he can still
+build one in the Arduino IDE for the bench, and installs over USB or from the web page. Explain changes to him simply.
 
 ## Build
 
@@ -412,7 +412,8 @@ The addresses must not move: settings must survive a firmware update.
   after the merge (the XIAO `.bin` files are still built and uploaded by hand); the build date in them makes it
   "new" for the pages (Common Gotchas, 8).
 - A new version number is a new folder: copy `v4.5_AiO_WEB` to `vX.Y_AiO_WEB`, rename the main `.ino` to the same
-  name, set `FW_VERSION`, build, put the `.hex` and the XIAO `.bin` files in it.
+  name, set `FW_VERSION`, put the XIAO `.bin` files in it. GitHub compiles the newest folder and puts its `.hex`
+  there after the merge; never put or replace a Teensy `.hex` by hand (it would clash with that commit).
 - Add a "Version X.Y" section to the README.
 - README `## Changelog`: one row per day, newest first, a summary of at most 240 visible characters, with links to
   the sections that hold the details; the details themselves go in those sections (a new section when none fits),
