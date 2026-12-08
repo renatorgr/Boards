@@ -187,7 +187,7 @@ p.chk{text-align:right;margin:4px 0 0}
    <dt>Max wheel angle</dt><dd id="scMaxDeg">–</dd><dt>Min steer speed</dt><dd id="scMinKmh">–</dd><dt>Left / right</dt><dd id="scSide">–</dd></dl>
   <p class="note">Max wheel angle and min steer speed are the program's own limits (AgOpenWeb sends them), shown only: the firmware cuts beyond ±50° and uses the speeds of its Settings.</p>
   </details></div>
- <div class="card" id="dualCard"><h2>Dual-antenna heading</h2>
+ <div class="card hidden" id="dualCard"><h2>Dual-antenna heading</h2>
   <div class="big" id="dualHdg">–</div>
   <dl style="margin-top:6px"><dt>Status</dt><dd id="dualState">–</dd><dt>Source</dt><dd id="dualSrc">–</dd><dt>Quality (QF)</dt><dd id="qf">–</dd><dt>Antenna roll</dt><dd id="antRoll">–</dd><dt>Antenna distance</dt><dd id="dualBase">–</dd>
    <dt id="f2T" class="hidden">Second F9P</dt><dd id="f2" class="hidden">–</dd><dt id="f2TempT" class="hidden">Its temperature</dt><dd id="f2Temp" class="hidden">–</dd><dt id="f2SetT" class="hidden">Setup</dt><dd id="f2Set" class="hidden">–</dd></dl>
@@ -380,7 +380,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <p class="note">Reads with CONFIG, MASK, UNILOGLIST and MODE. Writes only what changed, one command at a time, then SAVECONFIG (kept after a power off). «–»: the receiver did not give the value. Only with autosteer off.</p>
 </form>
 </div>
-<div id="gUm">
+<div id="gUm" class="hidden">
 <div class="card" style="margin-top:12px">
  <h2>Command for the UM982</h2>
  <div class="row"><input type="text" id="umCmd" placeholder="e.g. UNILOGLIST" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="act" id="umSend">Send</button></div>
@@ -568,7 +568,9 @@ function render(s){
  const d=s.dual,f2=d.f9p2||null;
  // AiO_WEB: the dual heading comes from the UM982 (HPR) or from a second F9P on the GPS2 port (RELPOSNED)
  const f9=d.src==="f9p"||(!d.src&&!!f2&&f2.on);
- $("dualCard").classList.toggle("hidden",!!g.single);   /* one antenna (F9P / X20P alone, UM980 / UM981, UM982 set to one): no card */
+ // one antenna (F9P / X20P alone, UM980 / UM981, UM982 set to one): no card. A receiver not identified yet (the first seconds
+ // after a start or a restart, before its VERSIONA / UBX-MON-VER answer) has none either, unless a second F9P or an HPR says two
+ $("dualCard").classList.toggle("hidden",!!g.single||!(g.rxKind||f9||d.hpr));
  set("dualHdg",d.ok?Number(d.heading).toFixed(2)+"°":"–",d.ok?"ok":"");
  if(d.ok)pill("dualState",d.qf===4?"OK (fixed)":"OK (float)","ok");
  else if(!d.hpr)pill("dualState",(f9?"no RELPOSNED":"no HPR"),"warn");
@@ -591,7 +593,7 @@ function render(s){
   set("f2",t,cls);
   const u=ckSetup(c2);set("f2Set",u[0],u[1]);}
  // the GPS receiver's own Setup row (its check's summary), once it is identified as a u-blox or a UM982
- const c1=g.ck&&(g.rxKind==="ublox"||g.rxKind==="um982")?g.ck:null;
+ const c1=g.ck&&g.rxKind?g.ck:null;   /* rxKind: "u-blox" or "Unicore" (zReceiver.ino rxKindName), "" not identified */
  for(const id of ["g1SetT","g1Set","g1Go"])$(id).classList.toggle("hidden",!c1);
  if(c1){const u=ckSetup(c1);set("g1Set",u[0],u[1]);}
  const t=s.tm;
@@ -687,7 +689,7 @@ function render(s){
  if(b&&/watchdog|crash/.test(b.why))al.push("The Teensy restarted after a firmware fault (see Firmware and Messages).");
  if(g.ckH==="junk")al.push("The GPS receiver is at the wrong baud rate (nothing valid at 460800 baud). See GPS, Receiver check.");
  if(g.ck2H==="junk")al.push("The second F9P is at the wrong baud rate (nothing valid at 460800 baud). See GPS, Second F9P check.");
- if(g.ck&&(g.rxKind==="ublox"||g.rxKind==="um982"))ckAlerts(g.ck,"The GPS receiver",al);
+ if(g.ck&&g.rxKind)ckAlerts(g.ck,"The GPS receiver",al);
  const f2a=s.dual&&s.dual.f9p2,c2a=s.dual&&s.dual.ck2;
  if(f2a&&f2a.on&&c2a){
   if(c2a.health==="none"&&s.up>20)al.push("Nothing arrives from the second F9P on the GPS2 port. Check its power and its wiring to Serial2 (Teensy pins 7 / 8). See GPS, Second F9P check.");
@@ -717,7 +719,8 @@ function render(s){
  $("sent").textContent=s.out.lines.length?s.out.lines.join("\n"):"–";
  const x=s.xiao;
  if(x){
-  const xs=x.port===2?["GPS2 port: second F9P",""]:x.port===1?["GPS2 port off",""]:!x.on?["bridge off",""]:x.det?["connected","ok"]:x.hellos?["no hello","bad"]:["not detected",""];
+  const xs=x.port===2?["GPS2 port: second F9P",""]:x.port===1?["GPS2 port off",""]:!x.on?["bridge off",""]:x.det?["connected","ok"]:x.hellos?["no hello","bad"]
+   :s.up<10?["waiting for its hello…",""]:["not detected",""];   /* the XIAO says hello every 2 s, and needs a few seconds to start after a power on */
   set("xState",xs[0],xs[1]);
   set("gps2Now",x.port===1?"ignored (off)":x.port===2?"a second F9P":x.det?"a XIAO ESP32":"nothing found yet");
   $("xiaoCard").classList.toggle("dim",x.port===2||x.port===1);   /* the port has the second F9P, or is off: the card is greyed */
@@ -868,7 +871,10 @@ const UBX_SEL=["rate","dyn"],UBX_CB=["hp","gga","vtg","gps","glo","gal","bds","q
  UBX_OTHER=["rmc","gsa","gsv","gll","gst","zda"];   /* sentences the Teensy does not use: not on the page, only named when the receiver sends them */
 let gpsJ=null,ubxShown=-1,ubxAsked=false,uLocal=null,uLocalAt=0;
 function uSay(t,c){uLocal=[t,c];uLocalAt=Date.now();set("uMsg",t,c);}   /* a message of this page, shown for 5 s */
-async function pollGps(){try{const j=await getJ("/api/gps");if(j.error)return;gpsJ=j;renderGps(j);}catch(e){}}
+// The GPS tab is asked by the loop, when the tab is shown and after a button: two questions can be on their way at once,
+// and an answer older than the one drawn is dropped (it may be from before a restart, the receiver not identified since)
+let gpsAsked=0,gpsDrawn=0;
+async function pollGps(){const n=++gpsAsked;try{const j=await getJ("/api/gps");if(j.error||n<gpsDrawn)return;gpsDrawn=n;gpsJ=j;renderGps(j);}catch(e){}}
 function ubxMsg(u){
  if(u.op==="read")return ["Reading from the receiver…",""];
  if(u.op==="write")return ["Writing to the receiver…",""];
@@ -906,7 +912,7 @@ function renderGps(j){
  $("gUbxOn").classList.toggle("hidden",!(j.id==="none"&&!j.hpr&&j.talks));
  $("fu").classList.toggle("hidden",k!=="ublox");
  $("fm").classList.toggle("hidden",k!=="um982");
- $("gUm").classList.toggle("hidden",k==="ublox");
+ $("gUm").classList.toggle("hidden",k!=="um982");   /* the UM982 console: a Unicore only, not while the receiver is not identified yet */
  renderCk(j);
  $("gIdent").disabled=ckBusy0(j);
  $("mHd").classList.toggle("hidden",k==="um982"&&!!((j.ck&&j.ck.umSingle)||(j.model&&j.model!=="UM982")));   /* one antenna: no heading setup */
