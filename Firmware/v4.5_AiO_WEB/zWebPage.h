@@ -871,7 +871,10 @@ const UBX_SEL=["rate","dyn"],UBX_CB=["hp","gga","vtg","gps","glo","gal","bds","q
  UBX_OTHER=["rmc","gsa","gsv","gll","gst","zda"];   /* sentences the Teensy does not use: not on the page, only named when the receiver sends them */
 let gpsJ=null,ubxShown=-1,ubxAsked=false,uLocal=null,uLocalAt=0;
 function uSay(t,c){uLocal=[t,c];uLocalAt=Date.now();set("uMsg",t,c);}   /* a message of this page, shown for 5 s */
-async function pollGps(){try{const j=await getJ("/api/gps");if(j.error)return;gpsJ=j;renderGps(j);}catch(e){}}
+// The GPS tab is asked by the loop, when the tab is shown and after a button: two questions can be on their way at once,
+// and an answer older than the one drawn is dropped (it may be from before a restart, the receiver not identified since)
+let gpsAsked=0,gpsDrawn=0;
+async function pollGps(){const n=++gpsAsked;try{const j=await getJ("/api/gps");if(j.error||n<gpsDrawn)return;gpsDrawn=n;gpsJ=j;renderGps(j);}catch(e){}}
 function ubxMsg(u){
  if(u.op==="read")return ["Reading from the receiver…",""];
  if(u.op==="write")return ["Writing to the receiver…",""];
