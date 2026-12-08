@@ -39,7 +39,7 @@ with gcc 15 has not been checked).
 **Claude's cloud sessions cannot compile this firmware**: pjrc.com, arduino.cc and the PlatformIO registry
 are blocked there. GitHub can: the "Teensy firmware" workflow compiles every pull request with Teensyduino 1.58
 and the IDE's settings (the "build" check), and after a merge to `main` that changed the sketch its "publish" job
-puts that `.hex` in this folder (`v4.5_AiO_WEB.ino.hex`), as GitHub Actions (on the "Safe" ruleset's bypass list).
+puts that `.hex` in this folder (`v4.5_AiO_WEB.ino.hex`), pushed with the repository secret `PUBLISH_TOKEN` (README).
 Read the code carefully and wait for the "build" check; never commit a `.hex` yourself.
 
 `Tests/Teensy_AiO/run.sh` does run there: it builds this firmware for the PC with a pretend Teensy core and plays

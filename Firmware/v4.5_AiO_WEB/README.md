@@ -93,6 +93,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 - A green tick on the pull request means it compiles; a red cross shows the error.
 - The `.hex` (named `v4.5_AiO_WEB.hex`) is under **Artifacts** on the run's page, for 30 days.
 - After a merge to `main` that changed the firmware, GitHub puts that `.hex` in this folder by itself (a "compiled by GitHub" commit), so nobody compiles and uploads it by hand. It is what "Install from GitHub" installs.
+  - It needs, once, the repository secret `PUBLISH_TOKEN`: a fine-grained token of the repository owner (GitHub → Settings → Developer settings → Fine-grained tokens; only this repository; Contents read and write), saved under the repository's Settings → Secrets and variables → Actions. Without it, or once it expires, the publish job goes red and says so.
 - It is a check, not a test: the bench test is still needed.
 
 **Already compiled:** `v4.5_AiO_WEB.ino.hex` (Teensyduino 1.58, the name the Arduino IDE gives). The IDE ignores it and the XIAO folders.
