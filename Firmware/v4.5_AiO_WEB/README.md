@@ -92,7 +92,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 - Every pull request and every change on `main` that touches the firmware is compiled by GitHub (Actions, "Teensy firmware"), with Teensyduino 1.58 and the same board settings.
 - A green tick on the pull request means it compiles; a red cross shows the error.
 - The `.hex` (named `v4.5_AiO_WEB.hex`) is under **Artifacts** on the run's page, for 30 days.
-- After a merge to `main` that changed the firmware, GitHub puts that `.hex` in this folder by itself (a "compiled by GitHub" commit), so nobody compiles and uploads it by hand. It is what "Install from GitHub" installs.
+- After a merge to `main` that changed the firmware or its build settings (this workflow), GitHub puts that `.hex` in this folder by itself (a "compiled by GitHub" commit), so nobody compiles and uploads it by hand. It is what "Install from GitHub" installs.
   - It needs, once, the secret `PUBLISH_TOKEN`: a fine-grained token of the repository owner (GitHub → Settings → Developer settings → Fine-grained tokens; only this repository; Contents read and write), saved in the repository's Settings → Environments → `publish` (Deployment branches: `main` only, so no pull request can read it) → Environment secrets. Without it, or once it expires, the publish job goes red and says so.
 - It is a check, not a test: the bench test is still needed.
 

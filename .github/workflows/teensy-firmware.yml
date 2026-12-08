@@ -3,11 +3,11 @@
 # Arduino IDE (arduino-cli + Teensyduino 1.58, the version the published .hex is built with), so a
 # compile error shows on the pull request before it is merged. The .hex is kept for download
 # (Actions run page, "Artifacts"), named as the web page's "Install from GitHub" looks for it.
-# After a merge to main that changed the firmware (or Run workflow on main), the "publish" job puts that .hex in
-# the firmware folder on main (v4.5_AiO_WEB.ino.hex, as the IDE names it), so nobody has to compile and upload it
-# by hand. It pushes with the secret PUBLISH_TOKEN (environment "publish", main only), a fine-grained token of the
-# owner (this repository only, Contents read and write): the "Safe" ruleset lets the admin through, and GitHub Actions
-# is not offered on this repository's bypass list. That push starts the simulator workflow (firmware.json).
+# After a merge to main that changed the firmware or this file (or Run workflow on main), the "publish" job puts
+# that .hex in the firmware folder on main (v4.5_AiO_WEB.ino.hex, as the IDE names it), so nobody has to compile and
+# upload it by hand. It pushes with the secret PUBLISH_TOKEN (environment "publish", main only), a fine-grained
+# token of the owner (this repository only, Contents read and write): the "Safe" ruleset lets the admin through, and
+# GitHub Actions is not offered on this repository's bypass list. That push starts the simulator (firmware.json).
 # Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING).
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -207,15 +207,17 @@ jobs:
           # the sketch: the files right in the folder and its src/ tree (the IDE does not compile the XIAO subfolders)
           code=(":(glob)$DIR/*.ino" ":(glob)$DIR/*.h" ":(glob)$DIR/*.hpp" ":(glob)$DIR/*.c" ":(glob)$DIR/*.cpp"
                 ":(glob)$DIR/*.S" ":(glob)$DIR/src/**")
+          # and how it is built (Teensyduino, board settings, time zone): a change there makes a different .hex too
+          inputs=("${code[@]}" .github/workflows/teensy-firmware.yml)
           # this build's commit must be on main (a failed test must stop here, never read as "nothing newer")
           git cat-file -e "$GITHUB_SHA^{commit}" && git merge-base --is-ancestor "$GITHUB_SHA" HEAD \
             || { echo "::error::${GITHUB_SHA::7} is not on main: nothing published"; exit 1; }
-          lastCode=$(git log -1 --format=%H HEAD -- "${code[@]}")
+          lastCode=$(git log -1 --format=%H HEAD -- "${inputs[@]}")
           lastHex=$(git log -1 --format=%H HEAD -- "$hexfile")
           test -n "$lastCode" || { echo "::error::no firmware code found in $DIR"; exit 1; }
           # main's .hex already came after its last code change (a run before this one, or one built by hand)
-          if [ "$FORCE" != "true" ] && [ -n "$lastHex" ] && git merge-base --is-ancestor "$lastCode" "$lastHex"; then
-            echo "main's .hex is newer than its last firmware change (${lastCode::7}): nothing to publish"; exit 0
+          if [ "$FORCE" != "true" ] && [ -s "$hexfile" ] && [ -n "$lastHex" ] && git merge-base --is-ancestor "$lastCode" "$lastHex"; then
+            echo "main's .hex is newer than its last firmware or build-settings change (${lastCode::7}): nothing to publish"; exit 0
           fi
           # main has newer code than this build: the run of that push (or a later one) publishes
           if ! git merge-base --is-ancestor "$lastCode" "$GITHUB_SHA"; then
@@ -239,7 +241,7 @@ jobs:
             [ "$i" = 3 ] && { echo "::error::could not push the .hex to main (has the PUBLISH_TOKEN secret expired, or lost Contents write?)"; exit 1; }
             # main moved meanwhile: newer code means a later run publishes; otherwise go on top of it
             git fetch -q origin main
-            if ! git merge-base --is-ancestor "$(git log -1 --format=%H origin/main -- "${code[@]}")" "$GITHUB_SHA"; then
+            if ! git merge-base --is-ancestor "$(git log -1 --format=%H origin/main -- "${inputs[@]}")" "$GITHUB_SHA"; then
               echo "main got newer firmware changes meanwhile: a later run publishes"; exit 0
             fi
             git rebase -q origin/main || { git rebase --abort
