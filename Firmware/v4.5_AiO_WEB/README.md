@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 8 Dec 2026 | After a merge GitHub puts the compiled `.hex` in this folder itself (Teensyduino 1.58, the IDE's settings): no compiling and uploading by hand ([Compiling and first install](#compiling-and-first-install)). |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
 | 6 Dec 2026 | Sourcery, old PRs: a receiver settings file over 8 kB asked through the XIAO held the loop for 3 s and came cut; now in pieces, one over 16 kB refused there ([Receiver check](#receiver-check-gps-tab)). Not compiled here. |
 | 5 Dec 2026 | Sourcery, old PRs: a WAS plug past 4.8 V is still a jump, none with a Keya as the angle ([WAS check](#was-check)); a closed program's speed dropped, counts 0 refused ([Steering](#steering)); notes off until read, a silent sprayer all orange ([tabs](#the-tabs)). Not compiled here. |
@@ -91,6 +92,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 - Every pull request and every change on `main` that touches the firmware is compiled by GitHub (Actions, "Teensy firmware"), with Teensyduino 1.58 and the same board settings.
 - A green tick on the pull request means it compiles; a red cross shows the error.
 - The `.hex` (named `v4.5_AiO_WEB.hex`) is under **Artifacts** on the run's page, for 30 days.
+- After a merge to `main` that changed the firmware, GitHub puts that `.hex` in this folder by itself (a "compiled by GitHub" commit), so nobody compiles and uploads it by hand. It is what "Install from GitHub" installs.
 - It is a check, not a test: the bench test is still needed.
 
 **Already compiled:** `v4.5_AiO_WEB.ino.hex` (Teensyduino 1.58, the name the Arduino IDE gives). The IDE ignores it and the XIAO folders.

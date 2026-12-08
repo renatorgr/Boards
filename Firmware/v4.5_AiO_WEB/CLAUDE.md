@@ -37,8 +37,10 @@ with gcc 15 has not been checked).
   `arduino-cli compile --fqbn teensy:avr:teensy41:usb=serial,speed=600,opt=o2std --export-binaries Firmware/v4.5_AiO_WEB`
 
 **Claude's cloud sessions cannot compile this firmware**: pjrc.com, arduino.cc and the PlatformIO registry
-are blocked there. Read the code carefully, say in the pull request that it was not compiled, and Renato
-compiles it before merging. Do not commit a `.hex` built from code he has not compiled.
+are blocked there. GitHub can: the "Teensy firmware" workflow compiles every pull request with Teensyduino 1.58
+and the IDE's settings (the "build" check), and after a merge to `main` that changed the sketch its "publish" job
+puts that `.hex` in this folder (`v4.5_AiO_WEB.ino.hex`), as GitHub Actions (on the "Safe" ruleset's bypass list).
+Read the code carefully and wait for the "build" check; never commit a `.hex` yourself.
 
 `Tests/Teensy_AiO/run.sh` does run there: it builds this firmware for the PC with a pretend Teensy core and plays
 five kinds of user against it on a pretend tractor (the "Teensy harness" check; its README). Run it after a change.
@@ -74,7 +76,7 @@ Firmware/
 ├── v4.5_AiO_WEB/                 # this firmware (folder name = main .ino name = FW_NAME)
 │   ├── v4.5_AiO_WEB.ino          # globals, setup(), loop()
 │   ├── *.ino / *.h / *.cpp / *.c # the modules below (flat: the Arduino IDE needs them here or in src/)
-│   ├── v4.5_AiO_WEB.ino.hex      # compiled firmware (Teensyduino 1.58), uploaded by Renato
+│   ├── v4.5_AiO_WEB.ino.hex      # compiled firmware (Teensyduino 1.58), put here by GitHub after each merge
 │   ├── README.md                 # user documentation
 │   ├── CLAUDE.md                 # this file
 │   ├── COPYING                   # GPL v3
@@ -406,8 +408,9 @@ The addresses must not move: settings must survive a firmware update.
 ## Version and Publishing
 
 - Version in `zVersion.h` (`FW_VERSION`). The XIAO program (`xVersion.h`) must have the same number.
-- A new build of the same version needs nothing by hand: Renato compiles and uploads the `.hex` (and the XIAO
-  `.bin` files) over the old ones; the build date in them makes it "new" for the pages (Common Gotchas, 8).
+- A new build of the same version needs nothing by hand for the Teensy: GitHub puts the `.hex` over the old one
+  after the merge (the XIAO `.bin` files are still built and uploaded by hand); the build date in them makes it
+  "new" for the pages (Common Gotchas, 8).
 - A new version number is a new folder: copy `v4.5_AiO_WEB` to `vX.Y_AiO_WEB`, rename the main `.ino` to the same
   name, set `FW_VERSION`, build, put the `.hex` and the XIAO `.bin` files in it.
 - Add a "Version X.Y" section to the README.
