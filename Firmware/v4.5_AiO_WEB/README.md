@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 8 Dec 2026 | After a merge GitHub puts the compiled `.hex` here itself ([Compiling and first install](#compiling-and-first-install)). Settings, Board LEDs: the AiO 26 meanings (default) or the old AiO v4 ones, applied at once ([LEDs](#leds)). |
+| 8 Dec 2026 | GitHub puts the compiled `.hex` here after a merge ([Compiling and first install](#compiling-and-first-install)). Board LEDs: AiO 26 or old AiO v4 meanings ([LEDs](#leds)). After a restart with an X20P, no UM982 card until the receiver is known ([The tabs](#the-tabs)); GNSS Setup row back. |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
 | 6 Dec 2026 | Sourcery, old PRs: a receiver settings file over 8 kB asked through the XIAO held the loop for 3 s and came cut; now in pieces, one over 16 kB refused there ([Receiver check](#receiver-check-gps-tab)). Not compiled here. |
 | 5 Dec 2026 | Sourcery, old PRs: a WAS plug past 4.8 V is still a jump, none with a Keya as the angle ([WAS check](#was-check)); a closed program's speed dropped, counts 0 refused ([Steering](#steering)); notes off until read, a silent sprayer all orange ([tabs](#the-tabs)). Not compiled here. |
@@ -165,7 +165,7 @@ After an update or *Go back* asked from the page, the page takes the module as r
 - Warnings at the top: WAS blocking autosteer, WAS check off, simulator mode on, no ADS1115, restarted after a fault, receiver at the wrong baud rate, IMU frozen, Teensy hot.
 - GNSS.
 - Steering, with the distance to the guidance line the program sends. Folded under it, the steering settings received from the program: its maximum wheel angle and minimum steering speed are shown only, the firmware keeps its own limits.
-- Dual heading (not with one antenna), IMU.
+- Dual heading (not with one antenna, nor while the receiver is not identified yet after a start, unless a second F9P or an HPR is there), IMU.
 - Connections: network, the sentences sent to the program, what the receiver sends.
 - Corrections, the XIAO.
 - The temperatures the parts report, each on its card: the u-blox receivers, the TM171, the XIAO (the Teensy's is on the Firmware tab).
@@ -176,7 +176,7 @@ After an update or *Go back* asked from the page, the page takes the module as r
 
 **IMU**: the IMU found. With a TM171: gyro calibration, new install calibration, set-up check with "Fix TM171 setup", and the TM171 settings (requires the TX5 wire).
 
-**GPS**: the receiver (model, firmware), the receiver check, the u-blox or UM982 settings, and a UM982 console (a command and its replies for 5 s; `FRESET`, `UNLOG` and baud rate changes ask first).
+**GPS**: the receiver (model, firmware), the receiver check, the u-blox or UM982 settings, and a UM982 console (a command and its replies for 5 s; `FRESET`, `UNLOG` and baud rate changes ask first). The UM982 settings and console show only once the receiver is identified as a Unicore: not with a u-blox, and not in the first seconds after a start, before the receiver has answered.
 
 **Machine**: shown only once a machine module (IP .123) has been heard on UDP 9999: the official Machine_UDP_v5, the sprayer module, the seed drill module, or anything that talks like them.
 
@@ -1272,7 +1272,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
   - pins 10 / 11 = GND
 - **AiO v4.5 Standard:** header P8 (pin 1 = RX2 ← D6, pin 2 = TX2 → D7), 3.3 V and GND from another header.
 - Web page: Settings → GPS2 port: automatic (the default): the XIAO is found by its hello.
-- The XIAO card on Status says:
+- The XIAO card on Status says "waiting for its hello…" for the first 10 s after a start (it says hello every 2 s), then "not detected" if none came, and:
   - when the XIAO runs another program version than this firmware (update it on the XIAO's page, or over USB-C)
   - when no hello ever came, that a new XIAO has to be programmed first (`v4.5_XIAO_ESP32C3_USB.bin` / `S3_USB.bin`, see `v4.5_XIAO_ESP32_bin/README.md`), with a link to the files
 - Powered from the board's 3.3 V: **a USB cable to the XIAO must not carry 5 V** while it is on the board. Program it off the board, or over WiFi from its own page.

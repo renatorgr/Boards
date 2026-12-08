@@ -427,6 +427,33 @@ async function teensy(browser, port, q, name) {
   const pg = await teensy(browser, port, q, name);
   await pg.close();
  }
+ // a restart with an X20P (Renato, 8 Dec 2026): until the receiver is identified again (its UBX-MON-VER answer), the GPS tab
+ // showed the UM982 command card and Status the dual-antenna heading card. Unknown receiver: neither shows; a UM982: both, once known
+ for (const [q, um] of [["?gps=x20p", false], ["?gps=um982", true]]) {
+  const what = "Teensy page " + q + ", restarted";
+  const pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/" + q, what);
+  await answerAsk(pg);
+  await pg.waitForTimeout(1500);
+  await pg.click('nav button[data-t="firmware"]'); await pg.click("#reboot");
+  let unknown = false, seen = [];
+  for (const t0 = Date.now(); Date.now() - t0 < 14000;) {
+   for (const [t, id, model, none] of [["gps", "gUm", "gModel", /^(not identified|asking…)$/], ["status", "dualCard", "rxModel", /^–$/]]) {
+    await pg.click('nav button[data-t="' + t + '"]'); await pg.waitForTimeout(120);
+    const st = await pg.evaluate(([c, m]) => { const e = document.getElementById(c), r = document.getElementById(m);   // none while the page reloads
+     return e && r ? {card: !e.closest(".hidden"), model: r.textContent.trim()} : null; }, [id, model]).catch(() => null);
+    if (!st) continue;
+    const no = none.test(st.model); unknown = unknown || no;     // the card and the model's row come from the same answer of the module
+    if (st.card) seen.push(id + (no ? " (not identified)" : ""));
+   }
+  }
+  if (!unknown) fail.push(what + ": the receiver was never seen not identified after the restart");
+  if (!um && seen.length) fail.push(what + ": a UM982 card showed with an X20P: " + [...new Set(seen)].join(", "));
+  if (um && seen.includes("gUm (not identified)")) fail.push(what + ": the UM982 command card showed before the receiver was identified");   // the dual card may: an HPR says two antennas
+  if (um && !(await pg.locator("#dualCard").isVisible())) fail.push(what + ": the dual-antenna heading card is missing with the UM982 identified");
+  await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(300);
+  if (um && !(await pg.locator("#gUm").isVisible())) fail.push(what + ": the UM982 command card is missing with the UM982 identified");
+  await pg.close();
+ }
  // the firmware's own .hex, if the version folder has one (the Arduino IDE's export, vX.Y_AiO_WEB.ino.hex)
  const hex = fs.readdirSync(path.join(__dirname, "..")).filter(d => /^v[\d.]+_AiO_WEB$/.test(d)).sort().map(d => path.join(__dirname, "..", d))
   .map(d => fs.readdirSync(d).filter(f => f.endsWith(".hex")).map(f => path.join(d, f))).flat().pop();

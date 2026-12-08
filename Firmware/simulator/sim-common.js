@@ -300,6 +300,9 @@ function Module(key) {
  const hostName = h.host;
  // the module's role (zSettings.h): an implement's GPS (README "Implement mode") is at .130 and never steers
  const implNow = () => st.roleNow === 1;
+ // the end of the firmware's setup() (its "Setup done" line): the IMU search, then 2 s listening for a Keya's heartbeat
+ // (over at the first one; an implement's GPS does not listen). Pages are answered from loop() only, so none before
+ const setupDone = () => implNow() ? 1.8 : keya ? 2.2 : 3.8;
  // a dual F9P's antennas: 121.4 cm apart on the tractor; on Renato's seed drill, its handrail's two top corners 2.44 m apart.
  // The handrail is the seed drill's: a module in the Implement role with the sprayer chosen keeps the tractor's spacing.
  const baseCm = () => implNow() && opt.impl === "seeder" ? 244.1 : 121.4;
@@ -355,7 +358,7 @@ function Module(key) {
   // an implement's GPS does not wait 2 s for a Keya's heartbeat: no motor to choose, and it is ready 2 s sooner
   if (!implNow() && !keya) L.push([3.7, "[boot] No Keya heartbeat: steering by the valve / motor driver set in the program (Cytron, IBT2, Danfoss); a Keya found later will be used"]);
   else if (!implNow()) L.push([2.1, "[status] Keya motor found on the CAN bus (heartbeat): steering by the Keya"]);
-  const done = implNow() ? 1.8 : 3.8;
+  const done = setupDone();
   L.push([done, "[boot] Setup done in " + done.toFixed(1) + " s"]);
   if (st.wdt) L.push([done, "[boot] Watchdog on: the Teensy restarts if the firmware stops for 2 s"]);
   // the implement's GPS hears the Keya in loop(), after the setup (the list is told in its order)
@@ -552,9 +555,9 @@ function Module(key) {
   j.gnss.model = t >= 4.5 ? rx.model : "";
   Object.assign(j.gnss, rxTemp(0, t));   // its temperature (UBX-MON-SYS)
   if (full) {
-   j.gnss.rxKind = t >= 4.5 ? rx.kind : ""; j.gnss.rxFw = t >= 4.5 ? rx.fw : "";
+   j.gnss.rxKind = t >= 4.5 ? rx.maker : ""; j.gnss.rxFw = t >= 4.5 ? rx.fw : "";   // as zReceiver.ino's rxKindName(): "u-blox", "Unicore"
    j.gnss.ckH = ckHealth(0); j.gnss.ck2H = ckHealth(1);
-   j.gnss.single = !dualRx(); j.gnss.ck = ckStatus(0, t);
+   j.gnss.single = t >= 4.5 && !dualRx(); j.gnss.ck = ckStatus(0, t);   // rxSingleAntenna(): a receiver not identified yet is taken as two
   }
   j.gnss.crcErr = 0;
   j.dual = {hpr: d.hpr, ok: d.ok, qf: d.ok ? d.qf : 0, lastQf: d.qf, heading: hdgStr, why: d.ok ? 0 : d.hpr ? (d.why || 3) : 1, antRoll: d.hpr ? r2(roll + wob(t, 0.1, 0.7), 2) : 0};
@@ -970,7 +973,7 @@ function Module(key) {
  function setSubnet(net) { line("[status] subnet " + st.net + " -> " + net + " from the XIAO: saved, restarting as " + net + ".126"); st.net = net; restart(4000); }
 
  return {
-  st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < 0,
+  st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < setupDone(),
   status: status, log: log, settingsJson: settingsJson, settingsPost: settingsPost, gps: gps, gpsPost: gpsPost, umPost: umPost, umGet: umGet,
   imuPost: imuPost, diag: diag, ota: ota, revert: revert, restart: restart, setSubnet: setSubnet, xiaoInfo: xiaoInfo,
   noteJson: noteJson, notePost: notePost,
