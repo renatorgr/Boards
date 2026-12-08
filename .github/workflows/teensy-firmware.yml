@@ -3,6 +3,11 @@
 # Arduino IDE (arduino-cli + Teensyduino 1.58, the version the published .hex is built with), so a
 # compile error shows on the pull request before it is merged. The .hex is kept for download
 # (Actions run page, "Artifacts"), named as the web page's "Install from GitHub" looks for it.
+# After a merge to main that changed the firmware or this file (or Run workflow on main), the "publish" job puts
+# that .hex in the firmware folder on main (v4.5_AiO_WEB.ino.hex, as the IDE names it), so nobody has to compile and
+# upload it by hand. It pushes with the secret PUBLISH_TOKEN (environment "publish", main only), a fine-grained
+# token of the owner (this repository only, Contents read and write): the "Safe" ruleset lets the admin through, and
+# GitHub Actions is not offered on this repository's bypass list. That push starts the simulator (firmware.json).
 # Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING).
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -29,6 +34,11 @@ on:
       - '!Firmware/simulator/**'
       - '.github/workflows/teensy-firmware.yml'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Publish the .hex on main even if main already has one built from its current code'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,10 +49,15 @@ env:
   ARDUINO_CLI: '1.6.0'   # the Arduino CLI release the build installs (the newest on 12 Nov 2026)
   # Tools menu as in the README: Teensy 4.1, USB type Serial, CPU 450 MHz, Optimize "Faster"
   FQBN: teensy:avr:teensy41:usb=serial,speed=450,opt=o2std,keys=en-us   # 450 MHz since 4 Nov 2026: cooler, the loop has time to spare
+  TZ: Europe/Lisbon      # __DATE__ __TIME__ in the build (the pages' "newer on GitHub") as on Renato's PC
 
 jobs:
   build:
     runs-on: ubuntu-26.04
+    outputs:
+      dir: ${{ steps.fw.outputs.dir }}
+      name: ${{ steps.fw.outputs.name }}
+      artifact: ${{ steps.fw.outputs.name }}-${{ steps.fw.outputs.sha }}
     defaults:
       run:
         shell: bash   # -eo pipefail: a failed compile is not hidden by tee
@@ -103,8 +118,12 @@ jobs:
           strings "build/$name.ino.elf" | grep -qF "$marker" || { echo "::error::OTA marker $marker not in the firmware"; exit 1; }
           strings "build/$name.ino.elf" | grep -qF fw_teensy41 || { echo "::error::fw_teensy41 not in the firmware"; exit 1; }
           # diagnostics switched on are fine on the bench, not in a published build
-          if grep -nE '^#define +(FUSION_DEBUG|RAW_NMEA_DEBUG|SEND_TO_USB) +1' "$dir/zHandlers.ino"; then
-            echo "::warning::a diagnostic switch is 1 in zHandlers.ino (set it to 0 before publishing)"
+          # every file the sketch compiles (the folder and its src/ tree; not the XIAO subfolders), as the publish job
+          mapfile -d '' src < <(git ls-files -z -- ":(glob)$dir/*.ino" ":(glob)$dir/*.h" ":(glob)$dir/*.hpp" ":(glob)$dir/*.c" \
+                                  ":(glob)$dir/*.cpp" ":(glob)$dir/*.S" ":(glob)$dir/src/**")
+          if grep -hE '^[[:space:]]*#[[:space:]]*define[[:space:]]+(FUSION_DEBUG|RAW_NMEA_DEBUG|SEND_TO_USB)([[:space:]]|$)' /dev/null "${src[@]}" \
+             | grep -vE 'define[[:space:]]+[A-Z_]+[[:space:]]+0([[:space:]]|/|$)'; then
+            echo "::warning::a diagnostic switch is not 0 (set it to 0: the publish job refuses such a build)"
           fi
           # RAM1 (512 KB) holds the code that runs from RAM, counted in 32 KB blocks, and the variables; what is left is
           # the stack. One block more of code takes 32 KB from the stack (4 Nov 2026: 46 KB -> 10 KB free): too little
@@ -136,3 +155,100 @@ jobs:
           path: ${{ steps.fw.outputs.name }}.hex
           if-no-files-found: error
           retention-days: 30
+
+  # After a merge: the .hex built above goes into the firmware folder on main, where the module's web page ("Install
+  # from GitHub") and the green dot on its Firmware tab look for it (through firmware.json, made by the simulator).
+  publish:
+    needs: build
+    # after a merge, or by hand (Actions > Teensy firmware > Run workflow, on main)
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10   # a stalled run must not hold the slot below for hours
+    permissions:
+      contents: read    # the .hex commit is pushed with PUBLISH_TOKEN (see the top), not with this job's token
+    # PUBLISH_TOKEN is a secret of this environment, which only main may use (Settings > Environments > publish >
+    # Deployment branches: main), so no workflow of a pull request can read it
+    environment: publish
+    # one at a time. GitHub keeps only the newest waiting run; that is enough, because every run publishes whatever
+    # main's newest firmware code needs, not only what its own push changed (see below)
+    concurrency:
+      group: teensy-publish
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the publish token
+        env:
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+        run: |
+          [ -n "$PUBLISH_TOKEN" ] || { echo "::error::the secret PUBLISH_TOKEN of the environment "publish" is missing (firmware README, Compiling and first install): nothing published"; exit 1; }
+
+      # pinned to the commits of those releases: this job may write to main (change a pin only after reading the release)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.PUBLISH_TOKEN }}   # git push below uses it: a push with it passes "Safe" and starts workflows
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: hex
+
+      - name: Put the .hex in the firmware folder
+        id: put
+        env:
+          DIR: ${{ needs.build.outputs.dir }}
+          NAME: ${{ needs.build.outputs.name }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          hexfile="$DIR/$NAME.ino.hex"
+          # the sketch: the files right in the folder and its src/ tree (the IDE does not compile the XIAO subfolders)
+          code=(":(glob)$DIR/*.ino" ":(glob)$DIR/*.h" ":(glob)$DIR/*.hpp" ":(glob)$DIR/*.c" ":(glob)$DIR/*.cpp"
+                ":(glob)$DIR/*.S" ":(glob)$DIR/src/**")
+          # and how it is built (Teensyduino, board settings, time zone): a change there makes a different .hex too
+          inputs=("${code[@]}" .github/workflows/teensy-firmware.yml)
+          # this build's commit must be on main (a failed test must stop here, never read as "nothing newer")
+          git cat-file -e "$GITHUB_SHA^{commit}" && git merge-base --is-ancestor "$GITHUB_SHA" HEAD \
+            || { echo "::error::${GITHUB_SHA::7} is not on main: nothing published"; exit 1; }
+          lastCode=$(git log -1 --format=%H HEAD -- "${inputs[@]}")
+          lastHex=$(git log -1 --format=%H HEAD -- "$hexfile")
+          test -n "$lastCode" || { echo "::error::no firmware code found in $DIR"; exit 1; }
+          # main's .hex already came after its last code change (a run before this one, or one built by hand)
+          if [ "$FORCE" != "true" ] && [ -s "$hexfile" ] && [ -n "$lastHex" ] && git merge-base --is-ancestor "$lastCode" "$lastHex"; then
+            echo "main's .hex is newer than its last firmware or build-settings change (${lastCode::7}): nothing to publish"; exit 0
+          fi
+          # main has newer code than this build: the run of that push (or a later one) publishes
+          if ! git merge-base --is-ancestor "$lastCode" "$GITHUB_SHA"; then
+            echo "main has firmware changes newer than ${GITHUB_SHA::7}: a later run publishes"; exit 0
+          fi
+          # a diagnostic switch on (anything but 0) is fine on the bench, never in the published file
+          mapfile -d '' src < <(git ls-files -z -- "${code[@]}")
+          if grep -hE '^[[:space:]]*#[[:space:]]*define[[:space:]]+(FUSION_DEBUG|RAW_NMEA_DEBUG|SEND_TO_USB)([[:space:]]|$)' /dev/null "${src[@]}" \
+             | grep -vE 'define[[:space:]]+[A-Z_]+[[:space:]]+0([[:space:]]|/|$)'; then
+            echo "::error::a diagnostic switch is not 0: the .hex is not published"; exit 1
+          fi
+          cp "hex/$NAME.hex" "$hexfile"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$hexfile"
+          git diff --cached --quiet && { echo "main already has this very .hex: nothing to publish"; exit 0; }
+          git commit -q -m "$NAME: .hex compiled by GitHub for ${GITHUB_SHA::7}" \
+                     -m "Teensyduino ${{ env.TEENSYDUINO }}, $FQBN, run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          for i in 1 2 3; do
+            git push -q origin HEAD:main && break
+            [ "$i" = 3 ] && { echo "::error::could not push the .hex to main (has the PUBLISH_TOKEN secret expired, or lost Contents write?)"; exit 1; }
+            # main moved meanwhile: newer code means a later run publishes; otherwise go on top of it
+            git fetch -q origin main
+            if ! git merge-base --is-ancestor "$(git log -1 --format=%H origin/main -- "${inputs[@]}")" "$GITHUB_SHA"; then
+              echo "main got newer firmware changes meanwhile: a later run publishes"; exit 0
+            fi
+            git rebase -q origin/main || { git rebase --abort
+              echo "::error::main got another .hex meanwhile (uploaded by hand?): nothing published. Check which one is right, then Run workflow with force"; exit 1; }
+          done
+          {
+            echo "### Published"
+            echo
+            echo "\`$hexfile\` on main, built from ${GITHUB_SHA::7}. The simulator workflow now updates firmware.json."
+          } >> "$GITHUB_STEP_SUMMARY"
