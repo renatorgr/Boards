@@ -110,6 +110,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 8 Dec 2026 | The pretend Teensy answers no page during its setup (1.7 s) and names the receiver as the firmware does. Checked: after a restart with an X20P, no UM982 card before the receiver is known ([Action](#the-github-action)). |
 | 5 Dec 2026 | Sourcery: the Machine tab shows the sprayer's target, no Sprayer card with no sensor ticked; the implement keeps 121.4 cm ([implement](#choosing-the-set-up)). Checks: password, flow test, rate, notes ([Action](#the-github-action)). **Set up AgOpenWeb** 1.15: Max Steer Angle ([machines](#renatos-machines)). |
 | 4 Dec 2026 | Check of the pages' password in a web card: not the default, another tab, a late refusal, a lost Save answer, a second card ([Action](#the-github-action)). [Other modules](#choosing-the-set-up): the log follows changes, no-relay as the module. |
 | 3 Dec 2026 | Renato's real numbers ([implement](#choosing-the-set-up)): the seed drill sows 3 m, the sprayer's red nozzles give 1.6 L/min (240 L/ha), a drill GPS's dual F9P 2.44 m apart. **Set up AgOpenWeb** 1.14: drill pivot 1.7 m. |
@@ -157,6 +158,7 @@ The Action `.github/workflows/simulator.yml`:
   - in a web card, the module pages' own-network password: the pretend module's is changed first, so a box that offered the default by itself fails; another tab of the same browser must not have it; a refusal that comes after a newer one was typed keeps the newer; a Save whose answer is lost offers none; one typed in another card of the page is offered, also by a box already open (not over one typed in it); a wrong one typed over the kept one in the install box leaves the kept one
   - on the Teensy page, the notes: on a page whose read of them fails the box and Save stay off with "could not be read", and come on once the read answers
   - on the Teensy page's Machine tab, the Sprayer card is there, shows with our sprayer module, goes with no sensor ticked on the sprayer page (no PGN 160) and comes back
+  - on the Teensy page, a restart with an X20P and with a UM982: until the receiver is identified again, neither the UM982 console (GPS tab) nor, with the X20P, the dual heading card (Status) shows; with the UM982 both are back once it is known
 - publishes the result on GitHub Pages when the change reaches `main`
 
 A pull request only builds and checks. The simulator shows the merged firmware.

@@ -243,6 +243,7 @@ const UBX_NAMES = Object.keys(UBX_V), UM_NAMES = Object.keys(UM_V);
 const FIELD = {lat: 38.5712345, lon: -7.9134567, alt: 212.43, len: 200, width: IMPL.width};
 const START = 15, PASS = 90, TURN = 12;     // s: moves off after power-on, one pass, one U-turn
 const RUNNING = 30;                         // s: a page opened the first time finds the module on for this long, the tractor on its way
+const SETUP = 1.7;                          // s: the firmware's setup() (the IMU search alone takes 1.5 s): no page answered before
 const V = FIELD.len / PASS, RT = FIELD.width / 2;
 function tractor(t, parked) {
  if (parked || t < START) return {x: 0, y: 0, hdg: 0, kmh: Math.abs(wob(t, 0.04, 0.9)), steer: wob(t, 0.15, 0.3), turn: 0, straight: false, moving: false, r: 0, k: 0, s: 0};
@@ -551,9 +552,9 @@ function Module(key) {
   j.gnss.model = t >= 4.5 ? rx.model : "";
   Object.assign(j.gnss, rxTemp(0, t));   // its temperature (UBX-MON-SYS)
   if (full) {
-   j.gnss.rxKind = t >= 4.5 ? rx.kind : ""; j.gnss.rxFw = t >= 4.5 ? rx.fw : "";
+   j.gnss.rxKind = t >= 4.5 ? rx.maker : ""; j.gnss.rxFw = t >= 4.5 ? rx.fw : "";   // as zReceiver.ino's rxKindName(): "u-blox", "Unicore"
    j.gnss.ckH = ckHealth(0); j.gnss.ck2H = ckHealth(1);
-   j.gnss.single = !dualRx(); j.gnss.ck = ckStatus(0, t);
+   j.gnss.single = t >= 4.5 && !dualRx(); j.gnss.ck = ckStatus(0, t);   // rxSingleAntenna(): a receiver not identified yet is taken as two
   }
   j.gnss.crcErr = 0;
   j.dual = {hpr: d.hpr, ok: d.ok, qf: d.ok ? d.qf : 0, lastQf: d.qf, heading: hdgStr, why: d.ok ? 0 : d.hpr ? (d.why || 3) : 1, antRoll: d.hpr ? r2(roll + wob(t, 0.1, 0.7), 2) : 0};
@@ -965,7 +966,7 @@ function Module(key) {
  function setSubnet(net) { line("[status] subnet " + st.net + " -> " + net + " from the XIAO: saved, restarting as " + net + ".126"); st.net = net; restart(4000); }
 
  return {
-  st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < 0,
+  st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < SETUP,
   status: status, log: log, settingsJson: settingsJson, settingsPost: settingsPost, gps: gps, gpsPost: gpsPost, umPost: umPost, umGet: umGet,
   imuPost: imuPost, diag: diag, ota: ota, revert: revert, restart: restart, setSubnet: setSubnet, xiaoInfo: xiaoInfo,
   noteJson: noteJson, notePost: notePost,
