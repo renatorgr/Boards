@@ -34,7 +34,7 @@ with gcc 15 has not been checked).
 - No extra libraries to install: NativeEthernet, FNET, FlexCAN_T4, Wire, EEPROM come with Teensyduino; the
   BNO085 library, ADS1115-Lite, the NMEA parser and FlasherX are copies inside this folder.
 - Command line equivalent (Teensy core from `https://www.pjrc.com/teensy/package_teensy_index.json`):
-  `arduino-cli compile --fqbn teensy:avr:teensy41:usb=serial,speed=600,opt=o2std --export-binaries Firmware/v4.5_AiO_WEB`
+  `arduino-cli compile --fqbn teensy:avr:teensy41:usb=serial,speed=450,opt=o2std,keys=en-us --export-binaries Firmware/v4.5_AiO_WEB`
 
 **Claude's cloud sessions cannot compile this firmware**: pjrc.com, arduino.cc and the PlatformIO registry
 are blocked there. GitHub can: the "Teensy firmware" workflow compiles every pull request with Teensyduino 1.58
