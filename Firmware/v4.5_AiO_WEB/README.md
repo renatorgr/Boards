@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 8 Dec 2026 | Settings, Board LEDs: the AiO 26 meanings (default) or the old ones of the AiO v4 firmware (no steady orange, GPS green = heading from two antennas), applied at once ([LEDs](#leds)). Not compiled here. |
+| 8 Dec 2026 | After a merge GitHub puts the compiled `.hex` here itself ([Compiling and first install](#compiling-and-first-install)). Settings, Board LEDs: the AiO 26 meanings (default) or the old AiO v4 ones, applied at once ([LEDs](#leds)). |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
 | 6 Dec 2026 | Sourcery, old PRs: a receiver settings file over 8 kB asked through the XIAO held the loop for 3 s and came cut; now in pieces, one over 16 kB refused there ([Receiver check](#receiver-check-gps-tab)). Not compiled here. |
 | 5 Dec 2026 | Sourcery, old PRs: a WAS plug past 4.8 V is still a jump, none with a Keya as the angle ([WAS check](#was-check)); a closed program's speed dropped, counts 0 refused ([Steering](#steering)); notes off until read, a silent sprayer all orange ([tabs](#the-tabs)). Not compiled here. |
@@ -92,6 +92,8 @@ One row per day, in short; the details are in the sections of this file (the lin
 - Every pull request and every change on `main` that touches the firmware is compiled by GitHub (Actions, "Teensy firmware"), with Teensyduino 1.58 and the same board settings.
 - A green tick on the pull request means it compiles; a red cross shows the error.
 - The `.hex` (named `v4.5_AiO_WEB.hex`) is under **Artifacts** on the run's page, for 30 days.
+- After a merge to `main` that changed the firmware or its build settings (this workflow), GitHub puts that `.hex` in this folder by itself (a "compiled by GitHub" commit), so nobody compiles and uploads it by hand. It is what "Install from GitHub" installs.
+  - It needs, once, the secret `PUBLISH_TOKEN`: a fine-grained token of the repository owner (GitHub → Settings → Developer settings → Fine-grained tokens; only this repository; Contents read and write), saved in the repository's Settings → Environments → `publish` (Deployment branches: `main` only, so no pull request can read it) → Environment secrets. Without it, or once it expires, the publish job goes red and says so.
 - It is a check, not a test: the bench test is still needed.
 
 **Already compiled:** `v4.5_AiO_WEB.ino.hex` (Teensyduino 1.58, the name the Arduino IDE gives). The IDE ignores it and the XIAO folders.
@@ -383,7 +385,7 @@ The page looks in the `Firmware` folder of **github.com/renatorgr/Boards** when 
 - **A newer one** shows on Status and on the Firmware tab. **Install from GitHub** downloads it in the browser and installs it like a chosen file.
 - **A green dot on the Firmware button** (the tab at the top) says a newer one is waiting, as on the sprayer and seed drill pages: it shows from any tab and goes once the new one runs.
 - The device the page is open on needs internet; the Teensy never goes to the internet.
-- **To publish a new build**: compile, and upload the `.hex` into the version folder over the old one.
+- **To publish a new build**: nothing by hand. After a merge that changed the firmware, GitHub compiles it and puts the `.hex` into the newest version folder over the old one (see [Compiling and first install](#compiling-and-first-install)); do not upload one yourself on top of it.
 - A new version number (v4.6) is a new folder `vX.Y_AiO_WEB` in `Firmware/`.
 
 ## GPS receiver

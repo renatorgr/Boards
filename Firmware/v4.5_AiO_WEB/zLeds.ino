@@ -82,7 +82,7 @@ static uint8_t ledShown(uint8_t colour, uint32_t now)
 void ledSteerPressed() { ledSteerFlickMs = msStamp(millis()); }
 
 // The old meanings (see the top of this file)
-static void ledsOld(uint32_t now)
+FLASHMEM static void ledsOld(uint32_t now)   // 20 times a second, and only when chosen: flash, not RAM1
 {
     ledPair(Power_on_LED, Ethernet_Active_LED, Ethernet.linkStatus() == LinkON ? LED_GREEN : LED_RED);
 

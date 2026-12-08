@@ -21,8 +21,8 @@ It provides:
 - Web page on the module (port 80): status, messages, settings, GPS receiver tools, Machine tab, OTA update
 - Links to companion modules: XIAO ESP32 on the GPS2 port, the machine module (sprayer or seed drill, IP .123)
 
-The owner, Renato, is a farmer and beginner programmer. He builds the `.hex` himself in the Arduino IDE and
-installs it over USB or from the web page. Explain changes to him simply.
+The owner, Renato, is a farmer and beginner programmer. GitHub builds the published `.hex` (below); he can still
+build one in the Arduino IDE for the bench, and installs over USB or from the web page. Explain changes to him simply.
 
 ## Build
 
@@ -34,11 +34,14 @@ with gcc 15 has not been checked).
 - No extra libraries to install: NativeEthernet, FNET, FlexCAN_T4, Wire, EEPROM come with Teensyduino; the
   BNO085 library, ADS1115-Lite, the NMEA parser and FlasherX are copies inside this folder.
 - Command line equivalent (Teensy core from `https://www.pjrc.com/teensy/package_teensy_index.json`):
-  `arduino-cli compile --fqbn teensy:avr:teensy41:usb=serial,speed=600,opt=o2std --export-binaries Firmware/v4.5_AiO_WEB`
+  `arduino-cli compile --fqbn teensy:avr:teensy41:usb=serial,speed=450,opt=o2std,keys=en-us --export-binaries Firmware/v4.5_AiO_WEB`
 
 **Claude's cloud sessions cannot compile this firmware**: pjrc.com, arduino.cc and the PlatformIO registry
-are blocked there. Read the code carefully, say in the pull request that it was not compiled, and Renato
-compiles it before merging. Do not commit a `.hex` built from code he has not compiled.
+are blocked there. GitHub can: the "Teensy firmware" workflow compiles every pull request with Teensyduino 1.58
+and the IDE's settings (the "build" check), and after a merge to `main` that changed the sketch or its build
+settings, its "publish" job puts that `.hex` in this folder (`v4.5_AiO_WEB.ino.hex`), pushed with the secret
+`PUBLISH_TOKEN` of the environment `publish` (README).
+Read the code carefully and wait for the "build" check; never commit a `.hex` yourself.
 
 `Tests/Teensy_AiO/run.sh` does run there: it builds this firmware for the PC with a pretend Teensy core and plays
 five kinds of user against it on a pretend tractor (the "Teensy harness" check; its README). Run it after a change.
@@ -74,7 +77,7 @@ Firmware/
 ├── v4.5_AiO_WEB/                 # this firmware (folder name = main .ino name = FW_NAME)
 │   ├── v4.5_AiO_WEB.ino          # globals, setup(), loop()
 │   ├── *.ino / *.h / *.cpp / *.c # the modules below (flat: the Arduino IDE needs them here or in src/)
-│   ├── v4.5_AiO_WEB.ino.hex      # compiled firmware (Teensyduino 1.58), uploaded by Renato
+│   ├── v4.5_AiO_WEB.ino.hex      # compiled firmware (Teensyduino 1.58), put here by GitHub after each merge
 │   ├── README.md                 # user documentation
 │   ├── CLAUDE.md                 # this file
 │   ├── COPYING                   # GPL v3
@@ -407,10 +410,12 @@ The addresses must not move: settings must survive a firmware update.
 ## Version and Publishing
 
 - Version in `zVersion.h` (`FW_VERSION`). The XIAO program (`xVersion.h`) must have the same number.
-- A new build of the same version needs nothing by hand: Renato compiles and uploads the `.hex` (and the XIAO
-  `.bin` files) over the old ones; the build date in them makes it "new" for the pages (Common Gotchas, 8).
+- A new build of the same version needs nothing by hand for the Teensy: GitHub puts the `.hex` over the old one
+  after the merge (the XIAO `.bin` files are still built and uploaded by hand); the build date in them makes it
+  "new" for the pages (Common Gotchas, 8).
 - A new version number is a new folder: copy `v4.5_AiO_WEB` to `vX.Y_AiO_WEB`, rename the main `.ino` to the same
-  name, set `FW_VERSION`, build, put the `.hex` and the XIAO `.bin` files in it.
+  name, set `FW_VERSION`, put the XIAO `.bin` files in it. GitHub compiles the newest folder and puts its `.hex`
+  there after the merge; never put or replace a Teensy `.hex` by hand (it would clash with that commit).
 - Add a "Version X.Y" section to the README.
 - README `## Changelog`: one row per day, newest first, a summary of at most 240 visible characters, with links to
   the sections that hold the details; the details themselves go in those sections (a new section when none fits),

@@ -30,7 +30,9 @@ text to paste into GitHub as a raw markdown code block.
   pointing to the README changelog and the git log for the history, and the GPL v3 / SPDX line. No dated change lines in
   headers (they grew to 30 lines): the day's README changelog row and the commit message say what changed.
 - The Teensy firmware **cannot be compiled in Claude's cloud sessions** (pjrc.com, arduino.cc and the PlatformIO
-  registry are blocked). Say so in the pull request; Renato compiles before merging. The ESP32 programs
+  registry are blocked). GitHub compiles it on every pull request (the "build" check, Teensyduino 1.58, the IDE's
+  settings): wait for it green. After the merge GitHub puts the `.hex` on `main` itself (the "publish" job of
+  `teensy-firmware.yml`); nobody uploads it by hand. The ESP32 programs
   (`Seeder/Seeder_ESP32`, `Sprayer/Sprayer_ESP32`) can: arduino-cli with the esp32 core fetched from GitHub.
 - Do not rename `Firmware/vX.Y_AiO_WEB/` folders or the files in them: the module's web page and the XIAO
   page find new versions on GitHub by those names (see the firmware `CLAUDE.md`, "Common Gotchas").
