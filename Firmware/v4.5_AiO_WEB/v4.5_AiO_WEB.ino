@@ -244,6 +244,7 @@ void setup()
                        (unsigned)cfg.softStartX10ms * 10, (unsigned)cfg.currentKickX10ms * 10, cfg.steerLoop100 ? 100u : 40u);
         if (cfg.wasCheckOff) StatusLog.line("[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer");
     }
+    if (ledMode == LED_MODE_OLD) StatusLog.line("[boot] Board LEDs: the old meanings (AiO v4 firmware), chosen on the Settings tab");
     if (cfg.simMode && implementMode())
         StatusLog.line("[boot] Simulator mode is on, but not used: an implement's GPS sends its positions to UDP %u", IMPLEMENT_PORT);
     else if (cfg.simMode) StatusLog.line("[boot] Simulator mode ON (for the program's simulator only): GPS data is not sent to the program");

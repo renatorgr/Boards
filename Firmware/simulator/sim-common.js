@@ -270,7 +270,7 @@ function Module(key) {
  const fresh = () => ({
   t0: Date.now() - RUNNING * 1000, boot: "power", bootN: 1, net: "192.168.5", role: 0, roleNow: 0,
   cfg: {outputMode: 2, classicNoDual: 0, hprAcceptFloat: 1, epochWaitMs: 60, tm171SwapRollPitch: 0, tm171YawSign: 0, xiaoOff: h.gps2,
-   wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0},
+   wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0},
   wdt: true, saved: true, fwOver: null, prev: null, fwSize: 688128,
   log: [], logNext: 1, tlAt: -1,
   simSince: -1, heldBase: 0,
@@ -343,6 +343,7 @@ function Module(key) {
   else L.push([0.4, "[boot] Settings from the EEPROM: output " + out + ", GPS2 port " + gps2]);
   if (!implNow()) L.push([0.4, "[boot] Steering: minimum " + (cfg.steerMinKmhX10 / 10).toFixed(1) + " km/h, maximum " + cfg.steerMaxKmh + " km/h, soft start " + cfg.softStartX10ms * 10 + " ms (0 = off), current kickout delay " + cfg.currentKickX10ms * 10 + " ms, loop " + (cfg.steerLoop100 ? 100 : 40) + " Hz"]);
   if (cfg.wasCheckOff && !implNow()) L.push([0.4, "[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer"]);
+  if (cfg.ledMode) L.push([0.4, "[boot] Board LEDs: the old meanings (AiO v4 firmware), chosen on the Settings tab"]);
   if (cfg.simMode) L.push([0.4, implNow() ? "[boot] Simulator mode is on, but not used: an implement's GPS sends its positions to UDP 9990"
    : "[boot] Simulator mode ON (for the program's simulator only): GPS data is not sent to the program"]);
   L.push([0.9, implNow() ? "[boot] Implement mode: no steering, nothing sent to the program; positions to UDP 9990, module IP " + st.net + ".130 (README \"Implement mode\")"
@@ -830,9 +831,10 @@ function Module(key) {
  // ---- /api/settings (zWeb.ino apiSettingsGet / apiSettingsPost)
  const FIELDS = [["outputMode", 0, 2], ["classicNoDual", 0, 1], ["hprAcceptFloat", 0, 1], ["epochWaitMs", 20, 100], ["tm171SwapRollPitch", 0, 1],
   ["tm171YawSign", -1, 1], ["xiaoOff", 0, 1], ["wasCheckOff", 0, 1], ["wdtOff", 0, 1], ["umSingle", 0, 1], ["simMode", 0, 1],
-  ["steerMinKmhX10", 1, 30], ["steerMaxKmh", 5, 40], ["softStartX10ms", 0, 100], ["currentKickX10ms", 0, 200], ["steerLoop100", 0, 1]];
+  ["steerMinKmhX10", 1, 30], ["steerMaxKmh", 5, 40], ["softStartX10ms", 0, 100], ["currentKickX10ms", 0, 200], ["steerLoop100", 0, 1],
+  ["ledMode", 0, 1]];   // the board LEDs' meanings: their own place in the EEPROM, but reset by "defaults" (zWeb.ino apiSettingsPost)
  const DEFAULTS = {outputMode: 2, classicNoDual: 0, hprAcceptFloat: 1, epochWaitMs: 60, tm171SwapRollPitch: 0, tm171YawSign: 0, xiaoOff: 0,
-  wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0};
+  wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0};
  const settingsJson = () => ({ok: true, settings: Object.assign({}, cfg, {role: st.role || 0}), roleNow: st.roleNow || 0, saved: st.saved, wdt: st.wdt});
  function settingsPost(b) {
   const s = b.defaults === "1" ? Object.assign({}, DEFAULTS) : Object.assign({}, cfg);
@@ -871,6 +873,9 @@ function Module(key) {
   if (cfg.simMode !== was.simMode && !implNow()) line(cfg.simMode ? "[web] Simulator mode ON (for the program's simulator only): the GPS is not sent to the program" : "[web] Simulator mode off: the GPS goes to the program again");
   if (!implNow() && ["steerMinKmhX10", "steerMaxKmh", "softStartX10ms", "currentKickX10ms", "steerLoop100"].some(n => cfg[n] !== was[n]))
    line("[web] Steering: minimum " + (cfg.steerMinKmhX10 / 10).toFixed(1) + " km/h, maximum " + cfg.steerMaxKmh + " km/h, soft start " + cfg.softStartX10ms * 10 + " ms (0 = off), kickout delay " + cfg.currentKickX10ms * 10 + " ms, loop " + (cfg.steerLoop100 ? 100 : 40) + " Hz");
+  if ((cfg.ledMode || 0) !== (was.ledMode || 0))
+   line(cfg.ledMode ? "[web] Board LEDs: the old meanings (AiO v4 firmware): no orange, GPS green = dual-antenna heading"
+    : "[web] Board LEDs: the AiO 26 meanings: orange = in between, GPS green = RTK fixed");
   return ok(settingsJson());
  }
 

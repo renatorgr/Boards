@@ -129,8 +129,8 @@ The files are flat, but they group into modules like the AiO 26 `lib/aio_*` fold
 | `zWebJson.h` | Small JSON writer |
 | `zOTA.ino`, `FlashTxx.c` / `.h` | Firmware update from the web page and from the XIAO link (FlasherX, `otaBegin` / `otaFeed` / `otaFinish` / `otaInstall`); the previous firmware kept at 2-4 MB (`otaPrevSave` inside `otaInstall`, `otaRevertInstall`, `otaSetup` validates the copy at boot) |
 | `zStatus.ino`, `zStatusLog.h` | `[status]` messages, which program talks to the module (PGN 200 hello) |
-| `zLeds.ino` | The three two-colour LEDs on the board, with the AiO 26 meanings (link / program, fix quality + RTCM flick, steering state + button flick) |
-| `zSettings.ino` / `.h` | Web page settings block in the EEPROM (address 200); the installation note (address 1024, `cfgNote`, `noteLoad` / `noteSave`); the module's role (address 240, `roleNow` / `roleSaved`, `implementMode()`) |
+| `zLeds.ino` | The three two-colour LEDs on the board: the AiO 26 meanings (link / program, fix quality + RTCM flick, steering state + button flick) or, with `ledMode` = `LED_MODE_OLD`, the old AiO v4 ones (link, dual / IMU heading, steering on / off; `ledsOld`) |
+| `zSettings.ino` / `.h` | Web page settings block in the EEPROM (address 200); the installation note (address 1024, `cfgNote`, `noteLoad` / `noteSave`); the module's role (address 240, `roleNow` / `roleSaved`, `implementMode()`); the LEDs' meanings (address 256, `ledMode`, `ledModeLoad` / `ledModeSave`) |
 | `zImplement.ino` | Implement mode (README "Implement mode"): the module as a GPS on an implement, its sentences to UDP 9990 (`implementSend`, from `sendLine`), the program's computer heard (`implementNoteProgram`), the WORK input read on every pass of `loop()` and taken when steady for 30 ms (`implementWorkPoll`), sent as the sentence's last field `W1` / `W0` (`implementWorkClosed`, from `sendClassic`), the page's `impl` object |
 
 ### Companion modules
@@ -293,6 +293,7 @@ there; the Action only checks that the pages open without errors. Its README say
 | 60 | `networkAddress` (first three IP numbers) | PGN 201 |
 | 200 | `WebSettings cfg` (magic 0x5A17, version 2, checksum) | web page |
 | 240 | the module's role: magic 0x524C ("RL"), role (0 tractor, 1 implement), role ^ 0xA5; anything else reads as tractor (`roleLoad`, zSettings.ino). Not reset by the page's defaults; read once at start-up | web page (`role` in `/api/settings`) |
+| 256 | the board LEDs' meanings: magic 0x4C44 ("LD"), mode (0 AiO 26, 1 old AiO v4), mode ^ 0xA5; anything else reads as AiO 26 (`ledModeLoad`, zSettings.ino). Reset by the page's defaults; used at once | web page (`ledMode` in `/api/settings`) |
 | 1024 | the installation note: magic 0x4E54, length (2 bytes), up to 1200 bytes of text (`cfgNote`, zSettings.ino) | web page (`/api/note`) |
 
 The addresses must not move: settings must survive a firmware update.

@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 8 Dec 2026 | Settings, Board LEDs: the AiO 26 meanings (default) or the old ones of the AiO v4 firmware (no orange, GPS green = heading from two antennas), applied at once ([LEDs](#leds)). Not compiled here. |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
 | 6 Dec 2026 | Sourcery, old PRs: a receiver settings file over 8 kB asked through the XIAO held the loop for 3 s and came cut; now in pieces, one over 16 kB refused there ([Receiver check](#receiver-check-gps-tab)). Not compiled here. |
 | 5 Dec 2026 | Sourcery, old PRs: a WAS plug past 4.8 V is still a jump, none with a Keya as the angle ([WAS check](#was-check)); a closed program's speed dropped, counts 0 refused ([Steering](#steering)); notes off until read, a silent sprayer all orange ([tabs](#the-tabs)). Not compiled here. |
@@ -233,6 +234,7 @@ Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer setting
 | Kickout delay (Steering) | 0.5 s | 0 (at once), 0.25, 0.5 or 1 s; see [below](#kickout-delay) |
 | Steering loop (Steering) | 40 Hz | 40 or 100 Hz; see [below](#steering-loop) |
 | Module role | Tractor | Tractor or Implement (a GPS on an implement); its own place in the EEPROM (240, 248), not changed by Restore defaults, taken at the next start; see [Implement mode](#implement-mode) |
+| Board LEDs | AiO 26 | AiO 26 or Old (AiO v4): what the three LEDs mean; its own place in the EEPROM (256), applied at once; see [LEDs](#leds) |
 
 #### Operating mode and simulator
 
@@ -1188,7 +1190,20 @@ On the USB serial monitor and the Messages tab:
 
 ## LEDs
 
-The three two-colour LEDs on the board follow the AiO 26 firmware's LED guide, as far as red and green allow.
+The three two-colour LEDs on the board have two sets of meanings, chosen on the Settings tab ("Board LEDs"):
+
+- **AiO 26** (the default): the AiO 26 firmware's LED guide, [below](#aio-26-meanings).
+- **Old (AiO v4)**: what they meant in the AiO v4 firmware this one started from, as this firmware had them until 24 Oct 2026, [below](#old-meanings-aio-v4).
+
+The choice is applied at once, without a restart.
+
+- It has its own place in the EEPROM (address 256), so a firmware that goes back to an older one forgets it: the older one has only the AiO 26 meanings.
+- Restore defaults sets it back to AiO 26.
+- The old ones show a `[boot]` line in Messages, so a report says which meanings the LEDs had.
+
+### AiO 26 meanings
+
+The AiO 26 firmware's LED guide, as far as red and green allow.
 
 - Both on = orange. The AiO 26 blue pulse is a short dark flick here.
 - Orange is hard to tell from red through the diffused light window of an enclosure panel. So the in-between (orange) state is shown as red and green in turn, changing twice a second (`LED_MID_MS` in `zLeds.ino`; 0 gives steady orange).
@@ -1202,6 +1217,20 @@ The three two-colour LEDs on the board follow the AiO 26 firmware's LED guide, a
 
 - The GPS LED is off when no GGA has arrived for 10 s.
 - The Teensy's own LED (pin 13) blinks with every GGA.
+
+### Old meanings (AiO v4)
+
+No orange and no flicks. The GPS LED says where the heading comes from, not how good the fix is.
+
+| LED | Off | Red | Blinking red | Green |
+|---|---|---|---|---|
+| PWR/ETH | | no Ethernet link | | Ethernet link (a program talking or not) |
+| GPS | no GGA for 10 s | one antenna, heading from the IMU | one antenna and no IMU (lost or not fitted): on and off with each GGA | heading from two antennas (UM982, or the dual F9P) |
+| STEER | no ADS1115 (WAS): GPS only | autosteer off | | autosteer on |
+
+- A WAS or Keya fault does not show on its own: autosteer is off, so STEER is red, as when it is simply off. The page and the message on the program's screen say why.
+- An implement's GPS ([Implement mode](#implement-mode)) never steers: STEER is off, in both sets of meanings.
+- The Teensy's own LED (pin 13) blinks with every GGA, as with the AiO 26 meanings.
 
 ## Files
 
