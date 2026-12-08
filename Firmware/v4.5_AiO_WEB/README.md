@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 8 Dec 2026 | Settings, Board LEDs: the AiO 26 meanings (default) or the old ones of the AiO v4 firmware (no orange, GPS green = heading from two antennas), applied at once ([LEDs](#leds)). Not compiled here. |
+| 8 Dec 2026 | Settings, Board LEDs: the AiO 26 meanings (default) or the old ones of the AiO v4 firmware (no steady orange, GPS green = heading from two antennas), applied at once ([LEDs](#leds)). Not compiled here. |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
 | 6 Dec 2026 | Sourcery, old PRs: a receiver settings file over 8 kB asked through the XIAO held the loop for 3 s and came cut; now in pieces, one over 16 kB refused there ([Receiver check](#receiver-check-gps-tab)). Not compiled here. |
 | 5 Dec 2026 | Sourcery, old PRs: a WAS plug past 4.8 V is still a jump, none with a Keya as the angle ([WAS check](#was-check)); a closed program's speed dropped, counts 0 refused ([Steering](#steering)); notes off until read, a silent sprayer all orange ([tabs](#the-tabs)). Not compiled here. |
@@ -1220,12 +1220,12 @@ The AiO 26 firmware's LED guide, as far as red and green allow.
 
 ### Old meanings (AiO v4)
 
-No orange and no flicks. The GPS LED says where the heading comes from, not how good the fix is.
+No steady orange and no flicks. The GPS LED says where the heading comes from, not how good the fix is.
 
 | LED | Off | Red | Blinking red | Green |
 |---|---|---|---|---|
 | PWR/ETH | | no Ethernet link | | Ethernet link (a program talking or not) |
-| GPS | no GGA for 10 s | one antenna, heading from the IMU | one antenna and no IMU (lost or not fitted): on and off with each GGA | heading from two antennas (UM982, or the dual F9P) |
+| GPS | no GGA for 10 s | one antenna, the IMU (TM171) sending | one antenna and no IMU (lost or not fitted): on and off with each GGA | heading from two antennas (UM982, or the dual F9P); with no IMU the red blinks over it (orange and green in turn) |
 | STEER | no ADS1115 (WAS): GPS only | autosteer off | | autosteer on |
 
 - A WAS or Keya fault does not show on its own: autosteer is off, so STEER is red, as when it is simply off. The page and the message on the program's screen say why.

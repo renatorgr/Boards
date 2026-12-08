@@ -672,15 +672,17 @@ static void apiSettingsPost(Client& c, const char* body)
         if (!parseIntStrict(v, n) || n < ROLE_TRACTOR || n > ROLE_IMPLEMENT) { webSendError(c, 400, "invalid value for role"); return; }
         role = (int)n;
     }
-    // the LEDs' meanings (zSettings.h): their own place too, but a page setting like the others, so "defaults" resets them
+    const bool defaults = formValue(body, "defaults", v, sizeof(v)) && !strcmp(v, "1");
+    // the LEDs' meanings (zSettings.h): their own place too, but a page setting like the others, so "defaults" resets
+    // them (a ledMode sent with "defaults" is not looked at)
     int leds = ledMode;
-    if (formValue(body, "ledMode", v, sizeof(v)))
+    if (!defaults && formValue(body, "ledMode", v, sizeof(v)))
     {
         long n;
         if (!parseIntStrict(v, n) || n < LED_MODE_V26 || n > LED_MODE_OLD) { webSendError(c, 400, "invalid value for ledMode"); return; }
         leds = (int)n;
     }
-    if (formValue(body, "defaults", v, sizeof(v)) && !strcmp(v, "1")) { settingsDefaults(s); leds = LED_MODE_V26; }
+    if (defaults) { settingsDefaults(s); leds = LED_MODE_V26; }
     else
     {
         struct Field { const char* name; long lo, hi; void* dst; bool isSigned; } fields[] = {

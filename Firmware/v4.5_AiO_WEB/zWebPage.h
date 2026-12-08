@@ -1223,7 +1223,7 @@ function fillSettings(s){
 }
 /* the board LEDs (zLeds.ino): what each one means with the choice shown */
 const LED_HELP=["Default. PWR/ETH: red no network cable, orange nothing from the program, green the program talking. GPS: red no fix, orange a fix but not RTK fixed, green RTK fixed, a short dark flick every second while corrections arrive. STEER: red a fault (WAS, Keya), orange ready, green steering. Orange shows as red and green in turn.",
- "As the AiO v4 firmware. PWR/ETH: red no network cable, green cable connected. GPS: green heading from two antennas, red heading from the IMU, blinking red no IMU. STEER: red autosteer off, green steering, off without the WAS board (ADS1115). No orange."];
+ "As the AiO v4 firmware. PWR/ETH: red no network cable, green cable connected. GPS: green heading from two antennas (red blinking over it: no IMU), red one antenna with the IMU, blinking red no IMU. STEER: red autosteer off, green steering, off without the WAS board (ADS1115). No steady orange."];
 function ledHelp(){$("ledHelp").textContent=LED_HELP[$("fs").ledMode.value==="1"?1:0];}
 $("fs").ledMode.addEventListener("change",ledHelp);ledHelp();
 /* the role saved and the one running (zSettings.h): a change takes effect at the next start */
@@ -1256,7 +1256,8 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   if(f.role.value==="0"&&!await ask("Make this module a tractor's steer module again? After the restart its positions go to AgOpenWeb: never while it is on an implement on the tractor's network, or AgOpenWeb gets two GPS."))return;
   p.set("role",f.role.value);}
  for(const n of ["steerMinKmhX10","steerMaxKmh","softStartX10ms","currentKickX10ms","steerLoop100"])if(sent(f[n]))p.set(n,f[n].value);
- p.set("ledMode",f.ledMode.value);
+ // the LEDs only when chosen here (as the role): a page open since before another changed them keeps theirs
+ if(lastSet&&f.ledMode.value!==String(lastSet.ledMode===undefined?0:lastSet.ledMode))p.set("ledMode",f.ledMode.value);
  postSettings(p.toString());});
 $("roleRestart").addEventListener("click",async()=>{if(!await ask("Restart the Teensy now? GPS stops for a few seconds."))return;
  try{await getJ("/api/reboot",{method:"POST"});}catch(e){}$("roleMsg").textContent="Restarting…";});

@@ -803,8 +803,10 @@ SCENARIO(User::Careful, "careful-led-mode",
     const uint8_t* e = w.aio.dev.eeprom.data();
     must("eeprom-256", e[256] == 0x44 && e[257] == 0x4C && e[258] == 1 && e[259] == (1 ^ 0xA5),
          "Saved in its own record at EEPROM 256 (magic, mode, check)", fmt("%02X %02X %02X %02X", e[256], e[257], e[258], e[259]));
-    w.run(300);
-    tell("says-old", w.aio.logHas("[web] Board LEDs: the old meanings", mark), "Its Messages say the LEDs now have the old meanings",
+    w.run(60);                                     // one LED tick (50 ms, zLeds.ino) and a little
+    steer = ledSeen(w, LED_STEER, 600);            // AiO 26 orange would show green within 500 ms
+    must("old-at-once", steer == SEEN_RED, "Old: within one LED tick of Save, STEER is the old steady red", seenText(LED_STEER, steer));
+    must("says-old", w.aio.logHas("[web] Board LEDs: the old meanings", mark), "Its Messages say the LEDs now have the old meanings",
          w.aio.logLine("Board LEDs", mark));
     pwr = ledSeen(w, LED_PWR, 1500);
     gps = ledSeen(w, LED_GPS, 1500);
@@ -833,6 +835,18 @@ SCENARIO(User::Careful, "careful-led-mode",
     w.imu.on = true;
     w.run(3000);
 
+    // two antennas and no IMU: green, with the red blinking over it with each GGA (both chips on, as the old code)
+    if (dual)
+    {
+        w.imu.on = false;
+        w.run(3000);
+        gps = ledSeen(w, LED_GPS, 1500);
+        must("old-gps-dual-no-imu", gps == (SEEN_GREEN | SEEN_BOTH), "Old: GPS green with red blinking over it, two antennas and no IMU",
+             seenText(LED_GPS, gps));
+        w.imu.on = true;
+        w.run(3000);
+    }
+
     // AgOpenWeb closed: the old PWR/ETH says only the cable (AiO 26: orange)
     w.aow.on = false;
     w.run(6000);
@@ -848,7 +862,7 @@ SCENARIO(User::Careful, "careful-led-mode",
     w.run(8000);
     h = w.http("GET", "/api/settings");
     must("kept", w.aio.boots == 2 && h.json["settings"]["ledMode"].num() == 1, "Kept through a restart", fmt("%u starts, ledMode %g", w.aio.boots, h.json["settings"]["ledMode"].num()));
-    tell("says-at-start", w.aio.logHas("[boot] Board LEDs: the old meanings", bootMark), "Its Messages say at start-up that the LEDs have the old meanings",
+    must("says-at-start", w.aio.logHas("[boot] Board LEDs: the old meanings", bootMark), "Its Messages say at start-up that the LEDs have the old meanings",
          w.aio.logLine("Board LEDs", bootMark));
     steer = ledSeen(w, LED_STEER, 1500);
     must("kept-leds", steer == SEEN_RED, "After the restart STEER is still the old steady red with autosteer off", seenText(LED_STEER, steer));
@@ -859,9 +873,9 @@ SCENARIO(User::Careful, "careful-led-mode",
     must("bad-value", h.code == 400 && after.json["settings"]["ledMode"].num() == 1, "ledMode 2 is refused, the old meanings stay",
          fmt("HTTP %d, ledMode %g", h.code, after.json["settings"]["ledMode"].num()));
 
-    // Restore defaults: the AiO 26 meanings again
-    h = w.http("POST", "/api/settings", "defaults=1");
-    must("defaults-v26", h.code == 200 && h.json["settings"]["ledMode"].num() == 0, "Restore defaults puts the AiO 26 meanings back",
+    // Restore defaults: the AiO 26 meanings again (a wrong ledMode sent with it is not looked at)
+    h = w.http("POST", "/api/settings", "defaults=1&ledMode=9");
+    must("defaults-v26", h.code == 200 && h.json["settings"]["ledMode"].num() == 0, "Restore defaults puts the AiO 26 meanings back, whatever ledMode comes with it",
          fmt("HTTP %d %s", h.code, h.body.substr(0, 120).c_str()));
     steer = ledSeen(w, LED_STEER, 1500);
     must("defaults-leds", (steer & SEEN_RED) && (steer & SEEN_GREEN), "... and STEER is orange (red and green in turn) at once", seenText(LED_STEER, steer));

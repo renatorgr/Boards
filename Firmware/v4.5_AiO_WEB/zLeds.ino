@@ -31,14 +31,15 @@
 //            flick   the steer button or switch was used: a short dark flick
 //
 // The old meanings (Settings tab "Board LEDs: Old", ledMode = LED_MODE_OLD, zSettings.h), as this firmware had them up
-// to 24 Oct 2026, from the AiO v4 firmware. No orange and no flicks:
+// to 24 Oct 2026, from the AiO v4 firmware. No steady orange and no flicks:
 //
 //   PWR/ETH  red     no Ethernet link
 //            green   link (a program talking or not)
 //   GPS      off     no GGA from the receiver for 10 s
-//            green   dual-antenna heading (UM982 with two antennas, or the dual F9P) in the last epoch
-//            red     one antenna, the heading from the IMU
-//            blinks red   one antenna and no IMU (lost or not fitted): red on and off with each GGA
+//            green   dual-antenna heading (UM982 with two antennas, or the dual F9P: same HPR path) in the last epoch;
+//                    the red chip blinks over it with each GGA (orange and green in turn) while no IMU data arrives
+//            red     one antenna, the IMU (TM171) sending
+//            blinks red   one antenna and no IMU data (lost or not fitted): red on and off with each GGA
 //   STEER    off     no ADS1115 (GPS only)
 //            red     autosteer off
 //            green   autosteer on
@@ -87,7 +88,7 @@ static void ledsOld(uint32_t now)
 
     uint8_t c;
     if (gpsReadyTime == 0 || now - gpsReadyTime > LED_GGA_GONE_MS) c = LED_OFF;
-    else if (epochDual)                                          c = LED_GREEN;
+    else if (epochDual)                                          c = (epochTmOk || !blink) ? LED_GREEN : LED_ORANGE;   // both chips, as the old code
     else if (epochTmOk)                                          c = LED_RED;
     else                                                         c = blink ? LED_RED : LED_OFF;   // blink: each GGA (zHandlers.ino)
     ledPair(GPSRED_LED, GPSGREEN_LED, c);
