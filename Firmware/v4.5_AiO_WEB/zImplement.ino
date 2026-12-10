@@ -6,7 +6,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later
 */
 // README "Implement mode". A second AiO on the implement, on the tractor's network, measures where the implement really
-// goes (its antenna, its roll) for a logger on the tablet, while the program steers with the tractor's module only. So
+// goes (its antenna, its roll) for renatorgr/AgOpenWeb's Implement GPS (or a logger) on the tablet, while the program steers with the tractor's module only. So
 // this module must never look like a second tractor GPS or steer module to the program:
 //  - its positions go to UDP 9990 (IMPLEMENT_PORT), never to the program's 9999: sendLine (zHandlers.ino);
 //  - nothing else goes to the program: progSend and SendUdp (Autosteer.ino), the XIAO's frames (zXiao.ino);

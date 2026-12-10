@@ -84,7 +84,7 @@ extern bool        settingsAutoSetNow; // this start switched older settings to 
 void settingsSave();             // zSettings.ino
 
 // The module's role (README "Implement mode"), in an EEPROM block of its own: a steer module on the tractor (ROLE_TRACTOR,
-// the default) or a GPS on an implement (ROLE_IMPLEMENT: its positions to UDP 9990 for a logger, nothing to the program, no
+// the default) or a GPS on an implement (ROLE_IMPLEMENT: its positions to UDP 9990 for renatorgr/AgOpenWeb's Implement GPS, nothing to the program's 9999, no
 // steering, IP .130; zImplement.ino). Kept apart from the settings block, which has no room left: a version 3 block would
 // be lost by a firmware that goes back to version 2 (the page's "Go back"), and this way "Restore defaults" or a damaged
 // settings block never turns an implement's module into a second tractor GPS. Two records, written in turn, each

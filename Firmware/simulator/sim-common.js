@@ -349,7 +349,7 @@ function Module(key) {
   if (cfg.ledMode) L.push([0.4, "[boot] Board LEDs: the old meanings (AiO v4 firmware), chosen on the Settings tab"]);
   if (cfg.simMode) L.push([0.4, implNow() ? "[boot] Simulator mode is on, but not used: an implement's GPS sends its positions to UDP 9990"
    : "[boot] Simulator mode ON (for the program's simulator only): GPS data is not sent to the program"]);
-  L.push([0.9, implNow() ? "[boot] Implement mode: no steering, nothing sent to the program; positions to UDP 9990, module IP " + st.net + ".130 (README \"Implement mode\")"
+  L.push([0.9, implNow() ? "[boot] Implement mode: no steering, nothing sent to the program's 9999; positions to UDP 9990, module IP " + st.net + ".130 (README \"Implement mode\")"
    : "[boot] Autosteer: ADS1115 (WAS) found, waiting for the program"]);
   L.push([1.1, implNow() ? "[boot] Ethernet: UDP ports 5120 positions out (to 9990), 2233 NTRIP in, 8888 the program's hello and subnet in, 9999 machine module in"
    : "[boot] Ethernet: UDP ports 5120 GNSS out, 2233 NTRIP in, 8888 steering in / out, 9999 machine module in"]);
@@ -857,7 +857,7 @@ function Module(key) {
   if (role !== (st.role || 0)) {
    st.role = role;
    line(role === (st.roleNow || 0) ? "[web] Module role: back to " + (role ? "implement" : "tractor") + ", as running now"
-    : role ? "[web] Module role: implement from the next start (GPS only: positions to UDP 9990, nothing to the program, no steering, IP .130). Restart the module."
+    : role ? "[web] Module role: implement from the next start (GPS only: positions to UDP 9990, nothing to the program's 9999, no steering, IP .130). Restart the module."
     : "[web] Module role: tractor from the next start (steer module, positions to the program's UDP 9999, IP .126, or .120 without an ADS1115). Restart the module.");
   }
   if (s.simMode !== was.simMode) {
