@@ -379,7 +379,7 @@ void autosteerSetup()
 	}
 	else if (implementMode())
 	{
-		StatusLog.line("[boot] Implement mode: no steering%s, nothing sent to the program; positions to UDP %u, module IP %u.%u.%u.130 (README \"Implement mode\")",
+		StatusLog.line("[boot] Implement mode: no steering%s, nothing sent to the program's 9999; positions to UDP %u, module IP %u.%u.%u.130 (README \"Implement mode\")",
 		               adsFound ? "" : " (and no ADS1115)", IMPLEMENT_PORT, networkAddress.ipOne, networkAddress.ipTwo, networkAddress.ipThree);
 		return;
 	}
