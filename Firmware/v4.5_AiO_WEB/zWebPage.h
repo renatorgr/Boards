@@ -252,7 +252,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <section id="t-settings" class="hidden">
 <form id="fs">
 <div class="card"><h2>Module role</h2>
- <div class="opt"><span style="flex:1">This module is on<small>Tractor: the steer module and the tractor's GPS, as always. Implement: a GPS on an implement (a trailed seed drill) to measure where it really goes: its positions go to UDP 9990 for a logger, never to AgOpenWeb; it answers no hello and never steers; IP .130, http://aio-implement.local/. Takes effect after a restart. Never choose Implement on the tractor's own module.</small></span><select name="role"><option value="0">Tractor</option><option value="1">Implement</option></select></div>
+ <div class="opt"><span style="flex:1">This module is on<small>Tractor: the steer module and the tractor's GPS, as always. Implement: a GPS on an implement (a trailed seed drill) to measure where it really goes: its positions go to UDP 9990, where renatorgr/AgOpenWeb reads them (Network IO &gt; Implement GPS), never to the program's 9999 as the tractor's GPS; it answers no hello and never steers; IP .130, http://aio-implement.local/. Takes effect after a restart. Never choose Implement on the tractor's own module.</small></span><select name="role"><option value="0">Tractor</option><option value="1">Implement</option></select></div>
  <div class="row hidden" id="roleRow"><span class="note warn" id="roleMsg"></span><button class="sec" type="button" id="roleRestart">Restart now</button></div>
 </div>
 <div class="card noImpl"><h2>Operating mode</h2>
@@ -554,7 +554,7 @@ function render(s){
  {const im=s.impl||{},n=$("implNote");let t="";
   document.body.classList.toggle("impl",!!im.on);   /* .noImpl: no steering cards, no program sentences */
   if(im.on){$("hdr").textContent+=" · implement";
-   t="Implement mode: this module is a GPS on an implement. Its positions go to UDP "+im.port+(im.to?" at "+im.to:"")+", "+im.rate+" a second ("+im.sent+" so far), never to AgOpenWeb; it answers no hello and never steers.";
+   t="Implement mode: this module is a GPS on an implement. Its positions go to UDP "+im.port+(im.to?" at "+im.to:"")+", "+im.rate+" a second ("+im.sent+" so far), where renatorgr/AgOpenWeb reads them (Network IO > Implement GPS), never as the tractor's GPS (9999); it answers no hello and never steers.";
    if(im.work!==undefined)t+=" WORK input (AmpSeal pin 9): "+(im.work?"closed to ground, sent as W1":"open, sent as W0")+" at the end of each position; changed "+im.workCh+(im.workCh===1?" time":" times")+" since start-up.";
    if(!im.next)t+=" Tractor saved: it takes effect when the module restarts.";}
   else if(im.next)t="Implement mode saved: it takes effect when the module restarts. Until then this is the tractor's steer module.";
@@ -1258,7 +1258,7 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   p.set("simMode",f.simMode.checked?"1":"0");}
  // the role only when chosen here (against what the page last read): a page open since before another changed it keeps theirs
  if(lastSet&&lastSet.role!==undefined&&f.role.value!==String(lastSet.role)){
-  if(f.role.value==="1"&&!await ask("Make this module an implement's GPS? After the restart it never steers and sends nothing to AgOpenWeb. Never on the tractor's own module."))return;
+  if(f.role.value==="1"&&!await ask("Make this module an implement's GPS? After the restart it never steers, and its positions go to UDP 9990 (Network IO > Implement GPS in renatorgr/AgOpenWeb), never to the program as the tractor's GPS. Never on the tractor's own module."))return;
   if(f.role.value==="0"&&!await ask("Make this module a tractor's steer module again? After the restart its positions go to AgOpenWeb: never while it is on an implement on the tractor's network, or AgOpenWeb gets two GPS."))return;
   p.set("role",f.role.value);}
  for(const n of ["steerMinKmhX10","steerMaxKmh","softStartX10ms","currentKickX10ms","steerLoop100"])if(sent(f[n]))p.set(n,f[n].value);

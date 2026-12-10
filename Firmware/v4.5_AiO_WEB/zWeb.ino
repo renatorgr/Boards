@@ -736,7 +736,7 @@ static void apiSettingsPost(Client& c, const char* body)
         if (role == roleNow)
             StatusLog.line("[web] Module role: back to %s, as running now", role == ROLE_IMPLEMENT ? "implement" : "tractor");
         else if (role == ROLE_IMPLEMENT)
-            StatusLog.line("[web] Module role: implement from the next start (GPS only: positions to UDP %u, nothing to the program, no steering, IP .130). Restart the module.", IMPLEMENT_PORT);
+            StatusLog.line("[web] Module role: implement from the next start (GPS only: positions to UDP %u, nothing to the program's 9999, no steering, IP .130). Restart the module.", IMPLEMENT_PORT);
         else
             StatusLog.line("[web] Module role: tractor from the next start (steer module, positions to the program's UDP 9999, IP .126, or .120 without an ADS1115). Restart the module.");
     }

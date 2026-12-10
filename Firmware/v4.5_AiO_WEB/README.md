@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 10 Dec 2026 | [Implement mode](#implement-mode): the page and its question say renatorgr/AgOpenWeb reads the positions (Network IO > Implement GPS), not "for a logger, never to AgOpenWeb"; its Messages say nothing goes to the program's 9999. |
 | 8 Dec 2026 | GitHub puts the compiled `.hex` here after a merge ([Compiling and first install](#compiling-and-first-install)). Board LEDs: AiO 26 or old AiO v4 meanings ([LEDs](#leds)). After a restart with an X20P, no UM982 card until the receiver is known ([The tabs](#the-tabs)); GNSS Setup row back. |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
 | 6 Dec 2026 | Sourcery, old PRs: a receiver settings file over 8 kB asked through the XIAO held the loop for 3 s and came cut; now in pieces, one over 16 kB refused there ([Receiver check](#receiver-check-gps-tab)). Not compiled here. |
@@ -1068,7 +1069,8 @@ AgOpenWeb and AgIO both send a hello (PGN 200) once a second. They differ in the
 
 A spare AiO board on an implement (a trailed seed drill), on the tractor's network, to measure where the implement really
 goes while the program steers with the tractor's module. On the Settings tab choose **Module role: Implement**, Save, then
-restart the module (the page asks first and shows **Restart now**).
+restart the module (the page asks first and shows **Restart now**). renatorgr/AgOpenWeb reads its positions in
+**Network IO > Implement GPS** (UDP 9990); the official AgOpenWeb and AgOpenGPS do not read that port.
 
 As an implement's GPS the module:
 
