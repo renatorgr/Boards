@@ -212,6 +212,8 @@ async function teensy(browser, port, q, name) {
  await expect(pg, what, "#ghVer", /^[\d.]+(, built .+)? installed$/);
  if (await pg.locator('nav button[data-t="firmware"].new').count()) fail.push(what + ": the Firmware tab is marked new with nothing newer");
  await expect(pg, what, "#hdr", /_AiO_WEB · 192\.168\.5\.126/);
+ await expect(pg, what, "#ttl", /^Teensy · Tractor$/);   // the role in the title, and in the tab with the module's name
+ if (!/^Teensy · Tractor · AiO-[0-9A-F]{4}$/.test(await pg.title())) fail.push(what + ": the tab's title should be «Teensy · Tractor · AiO-xxxx», not «" + await pg.title() + "»");
  await expect(pg, what, "#simBar", /SIMULATOR/);
  if (!(await pg.locator("#dot.on, #dot.warn").count())) fail.push(what + ": the page is not connected to the pretend module");   // orange: no program talking yet
  await shot(pg, name + "-status");
@@ -1242,7 +1244,10 @@ async function teensy(browser, port, q, name) {
   await pg.click("#roleRestart");
   try { await pg.waitForFunction(() => document.body.classList.contains("impl"), null, {timeout: 15000}); }
   catch (e) { fail.push(what + ": the page does not know it is an implement's GPS after the restart"); }
-  await expect(pg, what, "#hdr", /192\.168\.5\.130 · implement$/);
+  await expect(pg, what, "#hdr", /192\.168\.5\.130$/);
+  await expect(pg, what, "#ttl", /^Teensy · Implement$/);
+  if (!/^Teensy · Implement · AiO-[0-9A-F]{4}$/.test(await pg.title())) fail.push(what + ": the tab's title should be «Teensy · Implement · AiO-xxxx», not «" + await pg.title() + "»");
+  if (!/inset/.test(await pg.evaluate(() => getComputedStyle(document.querySelector("header")).boxShadow))) fail.push(what + ": no orange band along the top of an implement's page");
   c = await shown();
   for (const n of ["operating mode", "autosteer safety", "steering"]) if (has(c, n)) fail.push(what + ": the «" + n + "» card still shows in Settings");
   if (!has(c, "watchdog") || !(await pg.locator("input[name=wdtOn]").isVisible())) fail.push(what + ": the watchdog is not in Settings");

@@ -114,6 +114,7 @@ progress{width:100%;height:14px}
 .hidden{display:none!important}
 /* implement mode (README "Implement mode"): the cards and options of steering and of the program's sentences are not shown */
 .impl .noImpl{display:none!important}
+.impl header{box-shadow:inset 0 4px 0 var(--warn)}   /* an implement's GPS: an orange band, so it is not taken for the tractor's module */
 .onlyImpl{display:none}.impl .onlyImpl{display:inline}
 .alert{background:color-mix(in srgb,var(--bad) 18%,transparent);border:1px solid var(--bad);border-radius:12px;padding:9px 12px;margin:0 0 12px;white-space:pre-line;font-weight:600}
 .info{background:color-mix(in srgb,var(--acc) 16%,transparent);border:1px solid var(--acc);border-radius:12px;padding:9px 12px;margin:0 0 12px;font-weight:600}
@@ -152,7 +153,7 @@ p.chk{text-align:right;margin:4px 0 0}
 </head>
 <body>
 <div id="top">
-<header><span class="dot" id="dot" title="No answer from the module"></span><h1>Teensy 4.1 Settings</h1><span class="sub" id="hdr">connecting…</span><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
+<header><span class="dot" id="dot" title="No answer from the module"></span><h1 id="ttl">Teensy 4.1 Settings</h1><span class="sub" id="hdr">connecting…</span><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
 <nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="firmware">Firmware</button></nav>
 </div>
 <main>
@@ -554,7 +555,10 @@ function render(s){
  /* implement mode (README "Implement mode"): a GPS on an implement, never a steer module */
  {const im=s.impl||{},n=$("implNote");let t="";
   document.body.classList.toggle("impl",!!im.on);   /* .noImpl: no steering cards, no program sentences */
-  if(im.on){$("hdr").textContent+=" · implement";
+  /* the role in the title and the browser tab, with the module's name: two boards open side by side, or a phone (no .sub line) */
+  const role=im.on?"Implement":"Tractor";$("ttl").textContent="Teensy · "+role;
+  document.title="Teensy · "+role+(s.net&&s.net.mdns?" · "+s.net.mdns:"");
+  if(im.on){
    t="Implement mode: this module is a GPS on an implement. Its positions go to UDP "+im.port+(im.to?" at "+im.to:"")+", "+im.rate+" a second ("+im.sent+" so far), where renatorgr/AgOpenWeb reads them (Network IO > Implement GPS), never as the tractor's GPS (9999); it answers no hello and never steers.";
    if(im.work!==undefined)t+=" WORK input (AmpSeal pin 9): "+(im.work?"closed to ground, sent as W1":"open, sent as W0")+" at the end of each position; changed "+im.workCh+(im.workCh===1?" time":" times")+" since start-up.";
    if(!im.next)t+=" Tractor saved: it takes effect when the module restarts.";}
