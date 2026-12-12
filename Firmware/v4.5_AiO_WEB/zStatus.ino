@@ -12,8 +12,9 @@
 //   - Ethernet cable / link and the module's IP address
 //   - AgOpenWeb or AgOpenGPS talking to the module (first packet, and silence); which one,
 //     from its hello, and the automatic output mode that follows it
-//   - RTCM corrections arriving from AgOpenWeb (NTRIP); and from the radio (XBee), with
-//     bad checksums and bytes that are not RTCM 3 (zRtcm.h)
+//   - RTCM corrections arriving from AgOpenWeb (NTRIP) or from a tractor's module (its radio's, shared
+//     on the network); and from the radio (XBee), with bad checksums and bytes that are not RTCM 3
+//     (zRtcm.h); both at once; the radio's shared on the network (zUdpNtrip.ino)
 //   - GPS: first position, fix quality changes, no GGA / VTG from the receiver
 //   - Dual antenna heading (UM982 HPR) available or lost; single-antenna receiver (no HPR)
 //     Without dual heading: WHY (UM982 HPR QF 0 / HPR not arriving with its GGA / empty
@@ -46,8 +47,38 @@ static const char* simHeldTag() { return cfg.simMode && !implementMode() ? " (no
 static uint32_t aogLastMs  = 0;     // last UDP packet from AgOpenWeb (port 8888)
 static uint8_t  aogIp[4]   = {0, 0, 0, 0};
 // the corrections, counted as RTCM 3 messages (zRtcm.h): from the program (NTRIP, UDP 2233)
-// and from the radio (XBee LR on Serial3)
-RtcmCounter ntripRtcm, radioRtcm;
+// and from the radio (XBee LR on Serial3); and the radio's this module shared on the network (zUdpNtrip.ino)
+RtcmCounter ntripRtcm, radioRtcm, shareRtcm;
+// where the last corrections from the network came from: the program (on the cable, or on the XIAO's WiFi through the
+// XIAO) or a tractor's module sharing its radio's. Set only by a datagram that held a whole good RTCM message, so junk
+// sent to UDP 2233 does not take the name (zUdpNtrip.ino, zXiao.ino)
+uint8_t ntripFromIp[4]  = { 0, 0, 0, 0 };
+bool    ntripFromModule = false, ntripFromXiao = false;
+// the radio's messages not shared: held back (NTRIP arriving too), not taken by the network stack, the last one not taken
+// (zUdpNtrip.ino)
+uint32_t shareHeld = 0, shareFailed = 0, shareFailedMs = 0;
+// the last whole good message from the radio, as the framer cut it (zUdpNtrip.ino, any role): the counter above follows
+// the length of a damaged message and may miss the good ones behind it, the framer looks again
+uint32_t radioGoodMs = 0;
+
+// Whole RTCM messages from the network (NTRIP) in the last 5 s: the radio's are then not shared, the receivers would get
+// two bases (zUdpNtrip.ino). Datagrams to UDP 2233 that hold no RTCM message do not count.
+uint32_t ntripWholeMs = 0;            // the last datagram that held a whole good message by itself (rtcmWholeIn, zRtcm.h)
+bool statusNtripMessages(uint32_t now)
+{
+    return (ntripRtcm.lastGoodMs != 0 && now - ntripRtcm.lastGoodMs < STATUS_SILENCE_MS) ||
+           (ntripWholeMs != 0 && now - ntripWholeMs < STATUS_SILENCE_MS);
+}
+// Whole RTCM messages from the radio in the last 5 s: noise on the radio (no good message) is no second base
+bool statusRadioMessages(uint32_t now) { return radioGoodMs != 0 && now - radioGoodMs < STATUS_SILENCE_MS; }
+// A radio message the network stack did not take in the last 5 s (the page warns only then; the count stays)
+bool statusShareFailing(uint32_t now) { return shareFailedMs != 0 && now - shareFailedMs < STATUS_SILENCE_MS; }
+void statusNoteRtcmFrom(const uint8_t* ip, bool byModule, bool viaXiao)
+{
+    memcpy(ntripFromIp, ip, 4);
+    ntripFromModule = byModule;
+    ntripFromXiao   = viaXiao;
+}
 
 // Called from ReceiveUdp() for every packet from AgOpenWeb
 void statusNoteAogPacket(IPAddress ip)
@@ -59,7 +90,11 @@ void statusNoteAogPacket(IPAddress ip)
 // Called from udpNtrip() for every piece of a correction packet
 void statusNoteRtcm(const uint8_t* d, uint16_t len)
 {
-    ntripRtcm.feed(d, len, millis());
+    const uint32_t now = millis();
+    const uint32_t good0 = ntripRtcm.good;
+    ntripRtcm.feed(d, len, now);
+    // the counter missed it only if it found none here (still inside a false start): look then, not on every piece
+    if (ntripRtcm.good == good0 && rtcmWholeIn(d, len)) ntripWholeMs = msStamp(now);
 }
 
 // called from loop() with the bytes from the radio (they go on to the receiver)
@@ -347,7 +382,7 @@ FLASHMEM static void statusNoDualWhy(bool force, const char* meanwhile)   // mea
 // Called from loop()
 void statusUpdate()
 {
-    static StableState link, aog, rtcm, radio, ggaSeen, vtgSeen, fix, dual, tm171, both;
+    static StableState link, aog, rtcm, radio, ggaSeen, vtgSeen, fix, dual, tm171, both, twoSources, shared;
     static bool firstPosition = true;
     static bool everGga = false;
     const uint32_t now = millis();
@@ -399,16 +434,49 @@ void statusUpdate()
 
     // ---- RTCM corrections from the program (NTRIP) and from the radio
     const int rtcmOn = ntripRtcm.arriving(now, STATUS_SILENCE_MS) ? 1 : 0;
-    if (rtcm.update(rtcmOn))
+    // the sender named in the line; a new sender while they go on arriving is said too, once in 5 s at most
+    static uint8_t  saidIp[4] = { 0, 0, 0, 0 };
+    static bool     saidModule = false, saidXiao = false;
+    static uint32_t saidMs = 0;
+    const bool newSender = memcmp(saidIp, ntripFromIp, 4) != 0 || saidModule != ntripFromModule || saidXiao != ntripFromXiao;
+    const bool rtcmChanged = rtcm.update(rtcmOn), arrivingNow = rtcmChanged && rtcmOn;
+    if (arrivingNow || (rtcmOn && newSender && ntripFromIp[0] != 0 && (saidMs == 0 || now - saidMs >= STATUS_SILENCE_MS)))
     {
-        if (rtcmOn) StatusLog.line("[status] RTCM corrections arriving from %s (NTRIP)", hostName(hostNow));
-        else if (ntripRtcm.lastMs != 0) StatusLog.println("[status] RTCM corrections (NTRIP) stopped 5 s ago");
+        const char* how = arrivingNow ? "arriving" : "now coming";
+        if (ntripFromModule)
+            StatusLog.line("[status] RTCM corrections %s from the tractor's module at %u.%u.%u.%u (its radio's, shared on the network)",
+                           how, ntripFromIp[0], ntripFromIp[1], ntripFromIp[2], ntripFromIp[3]);
+        else if (arrivingNow && ntripFromIp[0] == 0) StatusLog.line("[status] RTCM corrections arriving from %s (NTRIP)", hostName(hostNow));
+        else StatusLog.line("[status] RTCM corrections %s from %s (NTRIP) at %u.%u.%u.%u%s", how, hostName(hostNow),
+                            ntripFromIp[0], ntripFromIp[1], ntripFromIp[2], ntripFromIp[3], ntripFromXiao ? ", on the XIAO's WiFi" : "");
+        memcpy(saidIp, ntripFromIp, 4);
+        saidModule = ntripFromModule;
+        saidXiao   = ntripFromXiao;
+        saidMs     = msStamp(now);
     }
+    else if (rtcmChanged && !rtcmOn && ntripRtcm.lastMs != 0) StatusLog.println("[status] RTCM corrections (NTRIP) stopped 5 s ago");
     const int radioOn = radioRtcm.arriving(now, STATUS_SILENCE_MS) ? 1 : 0;
     if (radio.update(radioOn))
     {
         if (radioOn) StatusLog.println("[status] Radio (XBee): RTCM corrections arriving");
         else if (radioRtcm.lastMs != 0) StatusLog.println("[status] Radio (XBee): corrections stopped 5 s ago");
+    }
+    // both at once: the receiver gets two bases (or one base twice); the radio's are not shared then (zUdpNtrip.ino)
+    const int two = statusNtripMessages(now) && statusRadioMessages(now) ? 1 : 0;
+    if (twoSources.update(two))
+    {
+        if (two) StatusLog.line("[status] Corrections from the radio AND from the network (UDP 2233) at once: the receiver gets two bases - "
+                                "switch NTRIP off in AgOpenWeb while the radio base works%s",
+                                implementMode() ? "" : " (meanwhile the radio's are not shared on the network)");
+        else StatusLog.println("[status] Corrections from one source again");
+    }
+    // the radio's shared on the network for an implement's GPS (zUdpNtrip.ino)
+    const int shareOn = shareRtcm.arriving(now, STATUS_SILENCE_MS) ? 1 : 0;
+    if (shared.update(shareOn))
+    {
+        if (shareOn) StatusLog.line("[status] Radio (XBee): corrections shared on the network for an implement's GPS (UDP %u to %u.%u.%u.255)",
+                                    AOGNtripPort, Eth_myip[0], Eth_myip[1], Eth_myip[2]);
+        else if (shareRtcm.lastMs != 0) StatusLog.println("[status] Radio (XBee): corrections no longer shared on the network");
     }
 
     // ---- GGA from the receiver
@@ -574,6 +642,17 @@ void statusUpdate()
         static bool ntripBad = false, ntripJunk = false, radioBad = false, radioJunk = false;
         statusRtcmWindow(ntripRtcm, "NTRIP", ntripBad, ntripJunk);
         statusRtcmWindow(radioRtcm, "Radio (XBee)", radioBad, radioJunk);
+        shareRtcm.window(STATUS_SILENCE_MS / 1000);       // only its rate: what is shared has a good checksum
+        static uint32_t shareFailedAt = 0;
+        static bool     shareFailing  = false;
+        if (shareFailed != shareFailedAt && !shareFailing)
+            StatusLog.line("[status] Radio (XBee): %lu messages not put on the network in the last 5 s (the network stack did not take them)",
+                           (unsigned long)(shareFailed - shareFailedAt));
+        else if (shareFailed == shareFailedAt && shareFailing && shareRtcm.newGood > 0)
+            StatusLog.println("[status] Radio (XBee): messages put on the network again");
+        if (shareFailed != shareFailedAt) shareFailing = true;
+        else if (shareRtcm.newGood > 0) shareFailing = false;
+        shareFailedAt = shareFailed;
 
         const uint32_t crcNew = nmeaCrcErrors - crcAtWindow;
         crcAtWindow = nmeaCrcErrors;

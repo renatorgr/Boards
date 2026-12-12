@@ -381,7 +381,8 @@ function Module(key) {
    (classic ? "classic sentences ($PAOGI with the UM982, $PANDA with F9P / X20P)" : "standard sentences ($GNGGA $GNVTG $GNTHS $INHPR) from now on")
    : "[status] Program: " + hostName + " (hello from " + st.net + ".10), output mode " + (cfg.outputMode === 1 ? "AgOpenGPS (classic)" : "AgOpenWeb (standard)") + " (set on the web page)"]);
   L.push([6.3, "[status] " + hostName + " connected, IP " + st.net + ".10"]);
-  L.push([7.5, "[status] RTCM corrections arriving from " + hostName + " (NTRIP)"]);
+  L.push([7.5, implNow() ? "[status] RTCM corrections arriving from the tractor's module at " + st.net + ".126 (its radio's, shared on the network)"
+   : "[status] RTCM corrections arriving from " + hostName + " (NTRIP) at " + st.net + ".10"]);
   L.push([9.0, "[status] GPS: RTK float (fix 5, 25 satellites, correction age 1.0 s)"]);
   L.push([9.5, "[status] GPS: the receiver sends (last 5 s): " + rxTypes()]);
   if (hasImu) L.push([10.0, "[status] " + h.imu + ": data OK (roll, and heading without dual antenna)"]);
@@ -548,7 +549,10 @@ function Module(key) {
   j.net = {link: true, mdns: "AiO-3F2A", aog: t >= 6, aogIp: t >= 6 ? st.net + ".10" : "0.0.0.0", aogWifi: false, host: host, hostBoth: false, helloAgo: t >= 6 ? 0 : -1,
    rtcm: rtcm, rtcmKB: r2(rtcmT * 1.31, 1), rtcmBps: rtcm ? Math.round(1310 + wob(t, 60, 0.2)) : 0, rtcmOk: Math.floor(rtcmT * 4.6), rtcmBad: t > 60 ? 1 : 0,
    rtcmTypes: rtcm ? (um ? "1006 1008 1033 1075 1085 1095 1125 1230" : "1005 1074 1084 1094 1124 1230") : "",
-   radio: false, radioKB: 0, radioBps: 0, radioOk: 0, radioBad: 0, radioTypes: ""};
+   radio: false, radioKB: 0, radioBps: 0, radioOk: 0, radioBad: 0, radioTypes: "",
+   // where the corrections come from: the program, or for an implement's GPS the tractor's module (its radio's, zUdpNtrip.ino)
+   rtcmFrom: rtcm ? st.net + (implNow() ? ".126" : ".10") : "", rtcmByModule: rtcm && implNow(), rtcmViaXiao: false,
+   share: "", shareOk: 0, shareKB: 0, shareBps: 0, shareHeld: 0, shareFailed: 0, shareFailing: false};
   j.gnss = {gga: gga, fix: gga ? f.q : -1, fixName: gga ? ["no fix", "GPS", "DGPS", "other", "RTK fixed", "RTK float"][f.q] : "no data", sats: gga ? f.sats : "", hdop: gga ? f.hdop : "",
    age: gga ? f.age : "", lat: gga ? r2(lat, 7) : null, lon: gga ? r2(lon, 7) : null, alt: gga ? alt.toFixed(2) : "", kmh: gga ? r2(tr.kmh, 2) : 0, speedSrc: gga ? "VTG" : "-"};
   if (full) j.gnss.rx = t >= 5 ? rxTypes() : "";

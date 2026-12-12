@@ -342,6 +342,12 @@ public:
     struct ImplHeard { uint64_t ms; IPAddress dst; std::string line; };
     std::vector<ImplHeard> to9990;
     uint32_t netTo9990 = 0;
+    // what the module put on the cable for UDP 2233: a tractor's module shares its radio's corrections there for an
+    // implement's GPS (firmware README "Radio corrections for an implement's GPS")
+    std::vector<fake::UdpPacket> to2233;
+    // the XBee radio on Serial3 (115200 baud): bytes on their way to the module (a base's corrections), at the baud rate
+    std::deque<uint8_t> radioWire;
+    double   radioCredit = 0;
     bool     cableIn = true;            // the module's network cable
     bool     tabletOnNet = true;
 

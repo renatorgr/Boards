@@ -828,6 +828,11 @@ void World::tickNetwork(uint64_t ms)
             if (to9990.size() > 20000) to9990.erase(to9990.begin(), to9990.begin() + 10000);
             to9990.push_back({ ms, p.dst, std::string(p.data.begin(), p.data.end()) });
         }
+        if (p.dstPort == 2233)
+        {
+            if (to2233.size() > 20000) to2233.erase(to2233.begin(), to2233.begin() + 10000);
+            to2233.push_back(p);
+        }
         if (!cableIn || !tabletOnNet || !a.on || !reaches(p.dst, a.ip) || p.dstPort != 9999) continue;
         programHears(a, p.data, p.srcPort, ms);
     }
@@ -1092,6 +1097,13 @@ void World::tick(uint64_t ms)
     d.inputLevel[PIN_WORK] = sw.workClosed ? LOW : HIGH;
     d.inputLevel[PIN_REMOTE] = sw.remoteClosed ? LOW : HIGH;
     if (sw.steerClosed != lastSteerClosed_) { lastSteerClosed_ = sw.steerClosed; if (!sw.steerClosed) switchOpenedMs = ms; }
+    // the XBee radio (Serial3, 115200 baud: 11.52 bytes a millisecond); lost while the module is off or not listening at 115200
+    if (radioWire.empty() || !aio.on() || d.serial[3].baud != 115200) radioCredit = 0;
+    else
+    {
+        radioCredit += 11.52;
+        while (radioCredit >= 1 && !radioWire.empty()) { d.serial[3].put(radioWire.front()); radioWire.pop_front(); radioCredit -= 1; }
+    }
     tickNetwork(ms);
     tickRules(ms);
     for (auto& w : watchers) w();

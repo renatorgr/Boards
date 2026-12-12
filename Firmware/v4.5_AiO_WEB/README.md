@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 12 Dec 2026 | [Settings](#settings) tab: the Module role card moved down, just before Board LEDs (the order of the settings table), so the cards used every day come first. |
+| 12 Dec 2026 | The tractor's module shares its radio's RTCM on the network (UDP 2233) for the implement's GPS, not while NTRIP arrives too ([radio corrections](#radio-corrections-for-an-implements-gps)). [Settings](#settings): Module role card just before Board LEDs. |
 | 10 Dec 2026 | [Implement mode](#implement-mode): the page and its question say renatorgr/AgOpenWeb reads the positions (Network IO > Implement GPS), not "for a logger, never to AgOpenWeb"; its Messages say nothing goes to the program's 9999. |
 | 8 Dec 2026 | GitHub puts the compiled `.hex` here after a merge ([Compiling and first install](#compiling-and-first-install)). Board LEDs: AiO 26 or old AiO v4 meanings ([LEDs](#leds)). After a restart with an X20P, no UM982 card until the receiver is known ([The tabs](#the-tabs)); GNSS Setup row back. |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
@@ -1026,6 +1026,8 @@ The Firmware tab shows the longest pass. The diagnostic report has the passes pe
 - **Keya**: CAN3.
 - **Correction radio**: Serial3 RX, 115200 (XBee on the Micro, radio header on the Standard), passed to the receiver.
   - The RTCM messages from the radio and from NTRIP (UDP 2233) are counted: good, bad checksum, types.
+  - The tractor's module also shares the radio's on the network for an implement's GPS
+    ([Radio corrections for an implement's GPS](#radio-corrections-for-an-implements-gps)).
 
 ## Output to the program (UDP 9999)
 
@@ -1115,7 +1117,9 @@ role only when it is changed there, so a page left open from before another chan
 The page has no password, as every setting on it (anyone on the tractor's network can open it).
 
 **Corrections.** AgOpenWeb sends the RTK corrections (UDP 2233) to the address its GPS comes from. For the implement's
-receiver to get them too, switch on **Network IO > Broadcast corrections** in AgOpenWeb (to the subnet's .255).
+receiver to get them too, switch on **Network IO > Broadcast corrections** in AgOpenWeb (to the subnet's .255). With a
+radio base on the tractor's XBee instead, the tractor's module shares them
+([Radio corrections for an implement's GPS](#radio-corrections-for-an-implements-gps)).
 
 **A dual F9P on the implement.** The two antennas across the implement, at the same height, about 3 m apart. Looking
 forward, the first F9P's antenna (GPS port, the position) on the **right**, the second F9P's (GPS2 port) on the **left**:
@@ -1139,6 +1143,59 @@ of the Status tab shows the input and how many times it changed since start-up, 
 metal in front of the sensor on the bench and watch it. The first change also goes to the Messages. What the input means
 (closed = in work, or the other way round) is the program's setting, not the module's. In the Tractor role nothing
 changes: the work switch goes to the program in PGN 253 and the sentences have no such field.
+
+### Radio corrections for an implement's GPS
+
+With your own RTK base and an XBee radio (no mobile network in the field), the radio is on the **tractor's** module. The
+implement's module takes corrections only from the network (UDP 2233), so the tractor's module also puts the radio's on
+the network: each whole RTCM message from the radio, as it came, one per datagram, to everyone on the subnet (x.x.x.255),
+UDP 2233, from its own port 2233. The implement's module passes them to its receiver as it does AgOpenWeb's NTRIP. No
+setting, no fourth radio on the implement. Nothing changes for the tractor's own receiver: it gets everything from the
+radio, as before.
+
+- Only **whole messages with a good checksum** (and at least a message number) go on the network: bytes that are not
+  RTCM 3 and messages damaged on a weak radio link are not passed on. After a damaged message the module looks again from the next message start it holds, so
+  one lost byte costs that message only. A damaged byte that looks like the start of a long message does not hold back
+  the good messages behind it: two of them, back to back or with some noise between, go on at once (one alone waits until that length is in, or
+  until the radio talks again after 2 s of silence, since it could be bytes inside a real long message, which then goes
+  on whole). A message the network stack takes only in
+  part is not sent; such messages are counted (*not sent* on the page, a line in the Messages).
+- **Not while RTCM messages from the network arrive too** (AgOpenWeb's NTRIP left on): the receivers would get two bases.
+  Datagrams to UDP 2233 with no RTCM message in them do not count, nor noise on the radio with no good message; a good
+  message behind a damaged start in the same datagram does count.
+  The tractor's module then holds the radio's back, its Messages say *Corrections from the radio AND from the network
+  (UDP 2233) at once: the receiver gets two bases - switch NTRIP off in AgOpenWeb while the radio base works*, and its
+  page shows a warning. Switch **NTRIP active** off in AgOpenWeb (Network IO > NTRIP Settings) while the radio base works;
+  5 s after the last NTRIP datagram the radio's are shared again.
+- An implement's module shares nothing, even with a radio of its own.
+- The module's own datagrams, if the network gives them back, are dropped: never twice to its receiver, never counted
+  as NTRIP.
+- The implement's module knows the tractor's module by its port 2233 and its address (.126 or .120, a module's, never
+  the program's): such corrections never make it send its positions to the tractor's module as if it were the program.
+
+On the page, card **RTCM corrections**:
+
+- the tractor's module: **Shared on the network**: *yes*, the messages and B/s; *no: NTRIP arrives too (two bases)*;
+  or *stopped* with the count; *not sent (network)* with its count, in orange only while one was not taken in the last 5 s;
+- the implement's module: the first row reads **Radio, via the tractor's module**, and **From** gives its address (with
+  AgOpenWeb's NTRIP: *NTRIP (program)* and the program's address, *on the XIAO's WiFi* through the XIAO). Only a whole
+  good RTCM message names the sender, the one whose datagram held its start, even when the message comes in two
+  datagrams (junk sent to UDP 2233 does not), and only while its messages arrive.
+
+The Messages: *Radio (XBee): corrections shared on the network for an implement's GPS (UDP 2233 to x.x.x.255)* on the
+tractor's module, *RTCM corrections arriving from the tractor's module at x.x.x.126 (its radio's, shared on the
+network)* on the implement's; *RTCM corrections now coming from ...* when the sender changes while they go on arriving
+(once in 5 s at most).
+
+Install this firmware on the implement's module first, then on the tractor's: for the **From** row, its Messages, and so
+that the tractor's module never decides where its positions go. An older implement firmware passes the corrections on
+as well, and while the program runs its positions still go to the program's computer (the program's hello, once a
+second, decides that over corrections); with no program running it would send them to the tractor's module instead
+of to everyone, where no program listens either.
+
+The radio link: whatever comes in on the tractor's radio with a good checksum goes to its own receiver, as before,
+and now to the implement's too. Anyone with a radio on the same channel could send corrections; the XBee SX radios can
+encrypt their link (AES: EE on and the same KY key on every radio, in Digi's XCTU), so they take nothing else. The base itself (an X20P sending RTCM 3 at 1 Hz on its radio port) is set up outside this firmware.
 
 > **Never run the implement's module as Tractor on the tractor's network.** Its positions would go to the program's
 > UDP 9999 and the program would get two GPS. Set the role to Implement on the bench, before its cable goes into the

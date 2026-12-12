@@ -421,7 +421,8 @@ void loop()
     udpNtrip();
 
     // Forward RTK radio (XBee LR) corrections to the receiver: everything that has arrived, at once (was
-    // one byte per loop), counted for the web page and the [status] messages (zStatus.ino)
+    // one byte per loop), counted for the web page and the [status] messages (zStatus.ino), and shared on the
+    // network for an implement's GPS (zUdpNtrip.ino)
     loopAt(5);
     {
         int n = SerialRTK.available();
@@ -432,6 +433,7 @@ void loop()
             for (int k = 0; k < n; k++) rb[k] = (uint8_t)SerialRTK.read();
             if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(rb, n);
             statusNoteRadio(rb, (uint16_t)n);
+            rtcmShareRadio(rb, (uint16_t)n);
         }
     }
 
