@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 12 Dec 2026 | [Settings](#settings) tab: the Module role card moved down, just before Board LEDs (the order of the settings table), so the cards used every day come first. |
 | 10 Dec 2026 | [Implement mode](#implement-mode): the page and its question say renatorgr/AgOpenWeb reads the positions (Network IO > Implement GPS), not "for a logger, never to AgOpenWeb"; its Messages say nothing goes to the program's 9999. |
 | 8 Dec 2026 | GitHub puts the compiled `.hex` here after a merge ([Compiling and first install](#compiling-and-first-install)). Board LEDs: AiO 26 or old AiO v4 meanings ([LEDs](#leds)). After a restart with an X20P, no UM982 card until the receiver is known ([The tabs](#the-tabs)); GNSS Setup row back. |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
