@@ -216,10 +216,21 @@ async function teensy(browser, port, q, name) {
  const tab = "Simulator · Teensy · Tractor · " + await pg.evaluate(async () => (await (await fetch("/api/status")).json()).net.mdns);   // the module's own name
  if (!/ · AiO-[0-9A-F]{4}$/.test(tab) || await pg.title() !== tab) fail.push(what + ": the tab's title should be «" + tab + "», not «" + await pg.title() + "»");
  if (await pg.evaluate(() => getComputedStyle(document.querySelector("header")).boxShadow) !== "none") fail.push(what + ": a tractor's page has the implement's orange band");
- if (!q) {   // before the module first answers (the page as served): "connecting…", never a role it does not know yet
-  const html = fs.readFileSync(path.join(site, "teensy", "index.html"), "utf8");
-  if (!html.includes("<title>Simulator · Teensy · connecting…</title>") || !html.includes('<h1 id="ttl">Teensy · connecting…</h1>'))
-   fail.push(what + ": the page as served should read «Teensy · connecting…» in its title and its tab");
+ if (!q) {   // before the module first answers: "connecting…" in the title and the tab, never a role it does not know yet
+  const w = what + ", before the module answers", p2 = await page(browser, "about:blank", w);
+  await p2.addInitScript(() => {   // /api/status held until the test lets it go: the pretend module's fetch hook is wrapped as the page sets it
+   let f = window.fetch, go; const held = new Promise(r => { go = r; }); window.statusGo = go;
+   Object.defineProperty(window, "fetch", {configurable: true, get: () => f,
+    set: v => { f = async (u, o) => { if (String((u && u.url) || u).includes("/api/status")) await held; return v(u, o); }; }});
+  });
+  await p2.goto("http://127.0.0.1:" + port + "/Boards/teensy/");
+  await p2.waitForTimeout(1500);
+  const b = await p2.evaluate(() => ({tab: document.title, ttl: $("ttl").textContent, hdr: $("hdr").textContent}));
+  if (b.tab !== "Simulator · Teensy · connecting…" || b.ttl !== "Teensy · connecting…" || b.hdr !== "")
+   fail.push(w + ": the tab, the title and the grey line should read «Simulator · Teensy · connecting…», «Teensy · connecting…» and nothing, not " + JSON.stringify(b));
+  await p2.evaluate(() => window.statusGo());
+  await expectSoon(p2, w, "#ttl", /^Teensy · Tractor$/);   // and the role once it answers
+  await p2.close();
  }
  await expect(pg, what, "#simBar", /SIMULATOR/);
  if (!(await pg.locator("#dot.on, #dot.warn").count())) fail.push(what + ": the page is not connected to the pretend module");   // orange: no program talking yet
