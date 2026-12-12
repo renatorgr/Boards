@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 12 Dec 2026 | The tractor's module shares its radio's RTCM on the network (UDP 2233) for the implement's GPS, not while NTRIP arrives too ([radio corrections](#radio-corrections-for-an-implements-gps)). [Settings](#settings): Module role card just before Board LEDs. |
+| 12 Dec 2026 | The tractor's module shares its radio's RTCM on the network (UDP 2233) for the implement's GPS, not while NTRIP arrives too ([radio corrections](#radio-corrections-for-an-implements-gps)). [Settings](#settings): Module role card just before Board LEDs. Title: Tractor or Implement ([Web page](#web-page)). |
 | 10 Dec 2026 | [Implement mode](#implement-mode): the page and its question say renatorgr/AgOpenWeb reads the positions (Network IO > Implement GPS), not "for a logger, never to AgOpenWeb"; its Messages say nothing goes to the program's 9999. |
 | 8 Dec 2026 | GitHub puts the compiled `.hex` here after a merge ([Compiling and first install](#compiling-and-first-install)). Board LEDs: AiO 26 or old AiO v4 meanings ([LEDs](#leds)). After a restart with an X20P, no UM982 card until the receiver is known ([The tabs](#the-tabs)); GNSS Setup row back. |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
@@ -113,6 +113,13 @@ Open `http://<module IP>/`:
 In AgOpenWeb's web cards, ⚙ › **Search the network** lists the page within a second, next to the XIAO's, the sprayer's and the seed drill's. It is listed under the module's name on the network: **AiO** and four digits of the Teensy's own id (e.g. `AiO-3F2A`, shown on the Connections card).
 
 There is no password: anyone on the module's network can open it.
+
+**The page's title** says which board it is: **Teensy · Tractor** or **Teensy · Implement** (the [Module role](#settings)),
+and the browser's tab adds the module's name on the network (`Teensy · Tractor · AiO-3F2A`). An implement's GPS also has
+an orange band along the top of its page. With the tractor's module and the seed drill's GPS open side by side, or on a
+phone (which hides the grey line with the version and the IP), the board is told at a glance. Until the module first
+answers, the title and the tab read *Teensy · connecting…* (the role is only known from the module); if it goes silent
+later they keep its role. Until 12 Dec 2026 both read *Teensy 4.1 Settings*, and only the grey line ended in "· implement".
 
 ### Another network
 
@@ -1090,8 +1097,9 @@ As an implement's GPS the module:
 - **never steers**, whatever the program asks (no outputs, the STEER LED off);
 - still takes the program's subnet (PGN 201);
 - reads its own **WORK input** and sends it at the end of each position (*The WORK input* below);
-- is at **x.x.x.130**, its page at `http://aio-implement.local/`. The page header ends in **· implement** and a note at the
-  top of the Status tab says where the positions go;
+- is at **x.x.x.130**, its page at `http://aio-implement.local/`. The page's title is **Teensy · Implement**, with an
+  orange band along the top (*The page's title* in [Web page](#web-page)), and a note at the top of the Status tab says
+  where the positions go;
 - shows on its page only what an implement's GPS uses. Not shown: the **Steering** card on Status, and on Settings the
   **Operating mode** and **Steering** cards and the WAS check (the *Autosteer safety* card is then called **Watchdog**,
   the one setting of it that still works). No warning about the WAS, the ADS1115 or the Simulator setting. What is not

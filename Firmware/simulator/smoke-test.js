@@ -212,6 +212,26 @@ async function teensy(browser, port, q, name) {
  await expect(pg, what, "#ghVer", /^[\d.]+(, built .+)? installed$/);
  if (await pg.locator('nav button[data-t="firmware"].new').count()) fail.push(what + ": the Firmware tab is marked new with nothing newer");
  await expect(pg, what, "#hdr", /_AiO_WEB · 192\.168\.5\.126/);
+ await expect(pg, what, "#ttl", /^Teensy · Tractor$/);   // the role in the title, and in the tab with the module's name
+ const tab = "Simulator · Teensy · Tractor · " + await pg.evaluate(async () => (await (await fetch("/api/status")).json()).net.mdns);   // the module's own name
+ if (!/ · AiO-[0-9A-F]{4}$/.test(tab) || await pg.title() !== tab) fail.push(what + ": the tab's title should be «" + tab + "», not «" + await pg.title() + "»");
+ if (await pg.evaluate(() => getComputedStyle(document.querySelector("header")).boxShadow) !== "none") fail.push(what + ": a tractor's page has the implement's orange band");
+ if (!q) {   // before the module first answers: "connecting…" in the title and the tab, never a role it does not know yet
+  const w = what + ", before the module answers", p2 = await page(browser, "about:blank", w);
+  await p2.addInitScript(() => {   // /api/status held until the test lets it go: the pretend module's fetch hook is wrapped as the page sets it
+   let f = window.fetch, go; const held = new Promise(r => { go = r; }); window.statusGo = go;
+   Object.defineProperty(window, "fetch", {configurable: true, get: () => f,
+    set: v => { f = async (u, o) => { if (String((u && u.url) || u).includes("/api/status")) await held; return v(u, o); }; }});
+  });
+  await p2.goto("http://127.0.0.1:" + port + "/Boards/teensy/");
+  await p2.waitForTimeout(1500);
+  const b = await p2.evaluate(() => ({tab: document.title, ttl: $("ttl").textContent, hdr: $("hdr").textContent}));
+  if (b.tab !== "Simulator · Teensy · connecting…" || b.ttl !== "Teensy · connecting…" || b.hdr !== "")
+   fail.push(w + ": the tab, the title and the grey line should read «Simulator · Teensy · connecting…», «Teensy · connecting…» and nothing, not " + JSON.stringify(b));
+  await p2.evaluate(() => window.statusGo());
+  await expectSoon(p2, w, "#ttl", /^Teensy · Tractor$/);   // and the role once it answers
+  await p2.close();
+ }
  await expect(pg, what, "#simBar", /SIMULATOR/);
  if (!(await pg.locator("#dot.on, #dot.warn").count())) fail.push(what + ": the page is not connected to the pretend module");   // orange: no program talking yet
  await shot(pg, name + "-status");
@@ -1242,7 +1262,16 @@ async function teensy(browser, port, q, name) {
   await pg.click("#roleRestart");
   try { await pg.waitForFunction(() => document.body.classList.contains("impl"), null, {timeout: 15000}); }
   catch (e) { fail.push(what + ": the page does not know it is an implement's GPS after the restart"); }
-  await expect(pg, what, "#hdr", /192\.168\.5\.130 · implement$/);
+  await expect(pg, what, "#hdr", /192\.168\.5\.130$/);
+  await expect(pg, what, "#ttl", /^Teensy · Implement$/);
+  const tab = "Simulator · Teensy · Implement · " + await pg.evaluate(async () => (await (await fetch("/api/status")).json()).net.mdns);
+  if (!/ · AiO-[0-9A-F]{4}$/.test(tab) || await pg.title() !== tab) fail.push(what + ": the tab's title should be «" + tab + "», not «" + await pg.title() + "»");
+  {  // the band: inset along the top, 4 px, in the page's orange (--warn, as the browser resolves it)
+   const band = await pg.evaluate(() => { const p = document.createElement("i"); p.style.color = "var(--warn)"; document.body.appendChild(p);
+    const warn = getComputedStyle(p).color; p.remove(); return {shadow: getComputedStyle(document.querySelector("header")).boxShadow, warn}; });
+   if (!/inset/.test(band.shadow) || !band.shadow.includes(band.warn) || !/\b0px 4px 0px\b/.test(band.shadow))
+    fail.push(what + ": no orange band along the top of an implement's page (" + band.shadow + ", orange " + band.warn + ")");
+  }
   c = await shown();
   for (const n of ["operating mode", "autosteer safety", "steering"]) if (has(c, n)) fail.push(what + ": the «" + n + "» card still shows in Settings");
   if (!has(c, "watchdog") || !(await pg.locator("input[name=wdtOn]").isVisible())) fail.push(what + ": the watchdog is not in Settings");
