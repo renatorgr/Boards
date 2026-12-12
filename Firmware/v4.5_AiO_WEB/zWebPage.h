@@ -31,7 +31,7 @@ const char WEB_PAGE[] PROGMEM = R"WEBPAGE(<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>Teensy 4.1 Settings</title>
+<title>Teensy · connecting…</title>
 <style>
 /* dark (as before); light when the device asks for it, or chosen with the header button (data-theme) */
 :root{color-scheme:dark;--bg:#121511;--card:#1b1f1a;--ink:#e7ebe3;--mute:#9aa395;--line:#2e352b;--ok:#66bb6a;--warn:#ffb74d;--bad:#ef5350;--acc:#8cc068;--accInk:#10140f;--soft:#232a21;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -153,7 +153,7 @@ p.chk{text-align:right;margin:4px 0 0}
 </head>
 <body>
 <div id="top">
-<header><span class="dot" id="dot" title="No answer from the module"></span><h1 id="ttl">Teensy 4.1 Settings</h1><span class="sub" id="hdr">connecting…</span><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
+<header><span class="dot" id="dot" title="No answer from the module"></span><h1 id="ttl">Teensy · connecting…</h1><span class="sub" id="hdr"></span><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
 <nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="firmware">Firmware</button></nav>
 </div>
 <main>
@@ -455,6 +455,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+const TITLE_PRE=document.title.slice(0,Math.max(0,document.title.indexOf("Teensy")));   /* what the served title has before "Teensy" (the simulator's "Simulator · "), kept in the tab */
 // ---- the page's own question box, instead of the browser's confirm() and prompt(): inside an AgOpenWeb web card the frame has
 // no allow-modals, so those return false / null without showing anything (AgOpenWeb Docs/ADD_ON_CARDS.md). ask(text) answers
 // true for OK and false for Cancel; askText(text) the text typed, or null for Cancel. A new question closes the one still open.
@@ -555,9 +556,10 @@ function render(s){
  /* implement mode (README "Implement mode"): a GPS on an implement, never a steer module */
  {const im=s.impl||{},n=$("implNote");let t="";
   document.body.classList.toggle("impl",!!im.on);   /* .noImpl: no steering cards, no program sentences */
-  /* the role in the title and the browser tab, with the module's name: two boards open side by side, or a phone (no .sub line) */
+  /* the role in the title and the browser tab, with the module's name: two boards open side by side, or a phone (no .sub line);
+     "connecting…" in both until the module first answers (the role is only known from it), then its last role while it is silent */
   const role=im.on?"Implement":"Tractor";$("ttl").textContent="Teensy · "+role;
-  document.title="Teensy · "+role+(s.net&&s.net.mdns?" · "+s.net.mdns:"");
+  document.title=TITLE_PRE+"Teensy · "+role+(s.net&&s.net.mdns?" · "+s.net.mdns:"");
   if(im.on){
    t="Implement mode: this module is a GPS on an implement. Its positions go to UDP "+im.port+(im.to?" at "+im.to:"")+", "+im.rate+" a second ("+im.sent+" so far), where renatorgr/AgOpenWeb reads them (Network IO > Implement GPS), never as the tractor's GPS (9999); it answers no hello and never steers.";
    if(im.work!==undefined)t+=" WORK input (AmpSeal pin 9): "+(im.work?"closed to ground, sent as W1":"open, sent as W0")+" at the end of each position; changed "+im.workCh+(im.workCh===1?" time":" times")+" since start-up.";

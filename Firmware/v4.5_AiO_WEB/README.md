@@ -117,8 +117,9 @@ There is no password: anyone on the module's network can open it.
 **The page's title** says which board it is: **Teensy · Tractor** or **Teensy · Implement** (the [Module role](#settings)),
 and the browser's tab adds the module's name on the network (`Teensy · Tractor · AiO-3F2A`). An implement's GPS also has
 an orange band along the top of its page. With the tractor's module and the seed drill's GPS open side by side, or on a
-phone (which hides the grey line with the version and the IP), the board is told at a glance. Until 12 Dec 2026 both
-read *Teensy 4.1 Settings*, and only the grey line ended in "· implement".
+phone (which hides the grey line with the version and the IP), the board is told at a glance. Until the module first
+answers, the title and the tab read *Teensy · connecting…* (the role is only known from the module); if it goes silent
+later they keep its role. Until 12 Dec 2026 both read *Teensy 4.1 Settings*, and only the grey line ended in "· implement".
 
 ### Another network
 
