@@ -177,7 +177,7 @@ SCENARIO(User::Careful, "careful-wifi-bridge", "A tablet with no network cable: 
     for (int k = 0; k < 3; k++) { w.tab.send(rtcmMsg(1005, 19, 600 + k), 2233, IPAddress(192, 168, 4, 1)); w.run(200); }
     const Http hx = w.httpXiao("GET", "/api/status");     // its page through the XIAO: the tablet has no network cable
     const Json sx = hx.json;
-    must("rtcm-from-xiao", sx["net"]["rtcmViaXiao"].num() == 1 && sx["net"]["rtcmByModule"].num() == 0 && !sx["net"]["rtcmFrom"].str().empty(),
+    must("rtcm-from-xiao", sx["net"]["rtcmViaXiao"].num() == 1 && sx["net"]["rtcmByModule"].num() == 0 && sx["net"]["rtcmFrom"].str() == w.tab.ip.str(),
          "The page names the program on the XIAO's WiFi as the sender of the corrections",
          fmt("from \"%s\", on the XIAO's WiFi %g", sx["net"]["rtcmFrom"].str().c_str(), sx["net"]["rtcmViaXiao"].num()));
 
@@ -1064,13 +1064,16 @@ SCENARIO(User::Careful, "careful-radio-shared", "A radio base's corrections arri
     std::copy(inner.begin(), inner.end(), outer.begin() + 3 + 30);
     rtcmSeal(outer);
     const std::vector<uint8_t> after = rtcmMsg(1230, 8, 77);
+    std::vector<uint8_t> empty = { 0xD3, 0x00, 0x00, 0, 0, 0 };     // a good checksum on no message at all
+    rtcmSeal(empty);
     const size_t nestAt = w.to2233.size();
     w.radioWire.insert(w.radioWire.end(), outer.begin(), outer.end());
+    for (int k = 0; k < 20; k++) w.radioWire.insert(w.radioWire.end(), empty.begin(), empty.end());
     w.radioWire.insert(w.radioWire.end(), after.begin(), after.end());
     w.run(500);
     const size_t nn = w.to2233.size() - nestAt;
     must("long-message-whole", nn == 2 && w.to2233[nestAt].data == outer && w.to2233[nestAt + 1].data == after,
-         "A good message whose bytes inside look like a short message goes on whole (not those bytes in its place)",
+         "A good message whose bytes inside look like a short message goes on whole (not those bytes in its place); frames with no message number are not shared",
          fmt("%zu datagrams: %s", nn, nn ? (w.to2233[nestAt].data == outer ? "the long message first" : w.to2233[nestAt].data == inner ? "the bytes inside it first" : "something else first") : "none"));
 
     // noise on the radio (no good message) while NTRIP arrives: no second base
@@ -1168,8 +1171,14 @@ SCENARIO(User::Careful, "careful-radio-to-implement", "The seed drill's GPS (Mod
     tell("says-new-sender", w.aio.logHas("now coming from", senderMark) && w.aio.logHas("192.168.5.10", senderMark) && sj["net"]["rtcmByModule"].num() == 0,
          "When the program's NTRIP takes over while corrections go on arriving, the Messages say the new sender",
          w.aio.logLine("now coming from", senderMark));
-    // a radio on the implement's own module: an implement's GPS puts nothing on the network but its positions
+    // no messages for 6 s while junk still comes: no sender named
+    junkOn = true;
     w.run(6000);
+    junkOn = false;
+    sj = w.status();
+    must("no-stale-sender", sj["net"]["rtcmFrom"].str().empty(), "With no RTCM message for 5 s the page names no sender, even while junk still arrives",
+         fmt("from \"%s\"", sj["net"]["rtcmFrom"].str().c_str()));
+    // a radio on the implement's own module: an implement's GPS puts nothing on the network but its positions
     const size_t out0 = w.to2233.size();
     for (uint32_t i = 0; i < 3; i++)
     {

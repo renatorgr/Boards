@@ -1153,8 +1153,8 @@ UDP 2233, from its own port 2233. The implement's module passes them to its rece
 setting, no fourth radio on the implement. Nothing changes for the tractor's own receiver: it gets everything from the
 radio, as before.
 
-- Only **whole messages with a good checksum** go on the network: bytes that are not RTCM 3 and messages damaged on a weak
-  radio link are not passed on. After a damaged message the module looks again from the next message start it holds, so
+- Only **whole messages with a good checksum** (and at least a message number) go on the network: bytes that are not
+  RTCM 3 and messages damaged on a weak radio link are not passed on. After a damaged message the module looks again from the next message start it holds, so
   one lost byte costs that message only. A damaged byte that looks like the start of a long message does not hold back
   the good messages behind it: two of them back to back go on at once (one alone waits until that length is in, since
   it could be bytes inside a real long message, which then goes on whole). A message the network stack takes only in
@@ -1177,7 +1177,8 @@ On the page, card **RTCM corrections**:
   or *stopped* with the count; *not sent (network)* with its count, in orange only while one was not taken in the last 5 s;
 - the implement's module: the first row reads **Radio, via the tractor's module**, and **From** gives its address (with
   AgOpenWeb's NTRIP: *NTRIP (program)* and the program's address, *on the XIAO's WiFi* through the XIAO). Only a
-  datagram with a whole good RTCM message in it names the sender: junk sent to UDP 2233 does not.
+  datagram with a whole good RTCM message in it names the sender (junk sent to UDP 2233 does not), and only while its
+  messages arrive.
 
 The Messages: *Radio (XBee): corrections shared on the network for an implement's GPS (UDP 2233 to x.x.x.255)* on the
 tractor's module, *RTCM corrections arriving from the tractor's module at x.x.x.126 (its radio's, shared on the
@@ -1188,7 +1189,11 @@ Install this firmware on the implement's module first, then on the tractor's: fo
 that the tractor's module never decides where its positions go. An older implement firmware passes the corrections on
 as well, and while the program runs its positions still go to the program's computer (the program's hello, once a
 second, decides that over corrections); with no program running it would send them to the tractor's module instead
-of to everyone, where no program listens either. The base itself (an X20P sending RTCM 3 at 1 Hz on its radio port) is set up outside this firmware.
+of to everyone, where no program listens either.
+
+The radio link: whatever comes in on the tractor's radio with a good checksum goes to its own receiver, as before,
+and now to the implement's too. Anyone with a radio on the same channel could send corrections; the XBee SX radios can
+encrypt their link (AES: EE on and the same KY key on every radio, in Digi's XCTU), so they take nothing else. The base itself (an X20P sending RTCM 3 at 1 Hz on its radio port) is set up outside this firmware.
 
 > **Never run the implement's module as Tractor on the tractor's network.** Its positions would go to the program's
 > UDP 9999 and the program would get two GPS. Set the role to Implement on the bench, before its cable goes into the

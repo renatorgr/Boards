@@ -85,7 +85,8 @@ struct RtcmCounter
                 rx = (rx << 8) | b;
                 if (++pos >= 3)
                 {
-                    if (rx == crc) { good++; lastGoodMs = now; syncing = false; noteType(type, now); }
+                    // a message has at least its 12-bit number: a good checksum on fewer bytes is no message
+                    if (rx == crc && len >= 2) { good++; lastGoodMs = now; syncing = false; noteType(type, now); }
                     else if (!syncing) bad++;
                     st = 0;
                 }
@@ -144,6 +145,7 @@ struct RtcmCounter
 // start with a long length: while it waits for that length, two whole messages with a good checksum back to back behind
 // it show the start was false, and they go on at once (later), so the messages behind it are not held back.
 #define RTCM_FRAME_MAX  (3 + 1023 + 3)    // preamble and length, the longest message, the CRC
+#define RTCM_FRAME_MIN  (3 + 2 + 3)       // ... the shortest: its 12-bit message number
 
 struct RtcmFramer
 {
@@ -177,6 +179,7 @@ private:
             if (n >= 2 && (buf[1] & 0xFC)) { skip(); continue; } // the 6 reserved bits must be 0: not a message
             if (n < 3) return;
             const uint16_t whole = wholeAt(0);
+            if (whole < RTCM_FRAME_MIN) { bad++; skip(); continue; }   // shorter than a message number: not a message
             if (n < whole) { later(onFrame); return; }
             if (!crcOk(0, whole)) { bad++; skip(); continue; }
             good++;
@@ -197,7 +200,7 @@ private:
         if (pendEnd != 0 && pendEnd + 6 <= n && buf[pendEnd] == 0xD3 && !(buf[pendEnd + 1] & 0xFC))
         {
             const uint16_t k = pendEnd, whole = wholeAt(k);
-            if (k + whole == n && crcOk(k, whole))
+            if (whole >= RTCM_FRAME_MIN && k + whole == n && crcOk(k, whole))
             {
                 bad++;                                           // the false start
                 good += 2;
@@ -211,7 +214,7 @@ private:
         {
             if (buf[k] != 0xD3 || (buf[k + 1] & 0xFC)) continue;
             const uint16_t whole = wholeAt(k);
-            if (k + whole != n || !crcOk(k, whole)) continue;
+            if (whole < RTCM_FRAME_MIN || k + whole != n || !crcOk(k, whole)) continue;
             pendAt = k; pendEnd = n;
             return;
         }

@@ -17,13 +17,14 @@ static bool ntripFromAModule(const uint8_t* ip, uint16_t port)
     return port == AOGNtripPort && ip[0] == Eth_myip[0] && ip[1] == Eth_myip[1] && ip[2] == Eth_myip[2] && (ip[3] == 126 || ip[3] == 120);
 }
 
-void udpNtrip()
+// One datagram from UDP 2233, if one is there (true then): from loop(), and before each radio message is shared (below)
+bool udpNtrip()
 {
 #ifdef ARDUINO_TEENSY41
   // When ethernet is not running, return directly. parsePacket() will block when we don't
   if (!Ethernet_running)
   {
-    return;
+    return false;
   }
 
   unsigned int packetLength = Eth_udpNtrip.parsePacket();
@@ -54,8 +55,10 @@ void udpNtrip()
     }
     // the sender is named only for a datagram that held a whole good RTCM message: junk sent to 2233 does not take the name
     if (!own && ntripRtcm.good != good0) statusNoteRtcmFrom(ip, byModule, false);
+    return true;
   }
  #endif
+  return false;
 }
 
 // ---------------------------------------------------------------- the radio's corrections shared on the network
@@ -70,8 +73,9 @@ void udpNtrip()
 //    Messages and the page say so (zStatus.ino, zWeb.ino): NTRIP off in AgOpenWeb while the radio base works. Datagrams
 //    to 2233 with no RTCM message in them do not hold it back (statusNtripMessages).
 // Counted in shareRtcm, shareHeld, shareFailed (zStatus.ino): messages, bytes, bytes per second; held back; not sent.
-// (An NTRIP datagram that comes in between udpNtrip() and this, in the same pass of loop(), is read in the next pass:
-// at most one radio message goes out after NTRIP has started.)
+// Datagrams waiting on UDP 2233 are read just before each message is shared, so NTRIP that has come in holds it back.
+// (The implement's module hears the program's NTRIP itself at the same moment: when NTRIP starts, a radio message just
+// before it can still reach the implement, and the two-bases line in the Messages says so.)
 static RtcmFramer radioFramer;
 
 FLASHMEM static void rtcmShareFrame(const uint8_t* m, uint16_t len)   // (1 to 2 kB a second: from flash, CLAUDE.md "RAM1 and the stack")
@@ -80,7 +84,8 @@ FLASHMEM static void rtcmShareFrame(const uint8_t* m, uint16_t len)   // (1 to 2
     radioGoodMs = msStamp(now);          // a good message from the radio, in any role: the two-bases warning (zStatus.ino)
 #ifdef ARDUINO_TEENSY41
     if (implementMode() || !Ethernet_running) return;   // an implement's GPS shares nothing
-    if (statusNtripMessages(now)) { shareHeld++; return; }
+    for (int i = 0; i < 4 && udpNtrip(); i++) { }        // NTRIP that has come in, read first (at most 4 datagrams)
+    if (statusNtripMessages(millis())) { shareHeld++; return; }
     // A message the stack takes only in part is not sent: half a message would make the implement's receiver take the
     // start of the next one into it and lose that one too. Nothing of it is left behind: NativeEthernet's beginPacket()
     // starts every datagram afresh (its write offset back to 0), so the next message goes out whole.
