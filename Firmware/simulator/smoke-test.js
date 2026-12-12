@@ -214,6 +214,7 @@ async function teensy(browser, port, q, name) {
  await expect(pg, what, "#hdr", /_AiO_WEB · 192\.168\.5\.126/);
  await expect(pg, what, "#ttl", /^Teensy · Tractor$/);   // the role in the title, and in the tab with the module's name
  if (!/^Simulator · Teensy · Tractor · AiO-[0-9A-F]{4}$/.test(await pg.title())) fail.push(what + ": the tab's title should be «Simulator · Teensy · Tractor · AiO-xxxx», not «" + await pg.title() + "»");
+ if (await pg.evaluate(() => getComputedStyle(document.querySelector("header")).boxShadow) !== "none") fail.push(what + ": a tractor's page has the implement's orange band");
  if (!q) {   // before the module first answers (the page as served): "connecting…", never a role it does not know yet
   const html = fs.readFileSync(path.join(site, "teensy", "index.html"), "utf8");
   if (!html.includes("<title>Simulator · Teensy · connecting…</title>") || !html.includes('<h1 id="ttl">Teensy · connecting…</h1>'))
@@ -1252,7 +1253,12 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#hdr", /192\.168\.5\.130$/);
   await expect(pg, what, "#ttl", /^Teensy · Implement$/);
   if (!/^Simulator · Teensy · Implement · AiO-[0-9A-F]{4}$/.test(await pg.title())) fail.push(what + ": the tab's title should be «Simulator · Teensy · Implement · AiO-xxxx», not «" + await pg.title() + "»");
-  if (!/inset/.test(await pg.evaluate(() => getComputedStyle(document.querySelector("header")).boxShadow))) fail.push(what + ": no orange band along the top of an implement's page");
+  {  // the band: inset along the top, 4 px, in the page's orange (--warn, as the browser resolves it)
+   const band = await pg.evaluate(() => { const p = document.createElement("i"); p.style.color = "var(--warn)"; document.body.appendChild(p);
+    const warn = getComputedStyle(p).color; p.remove(); return {shadow: getComputedStyle(document.querySelector("header")).boxShadow, warn}; });
+   if (!/inset/.test(band.shadow) || !band.shadow.includes(band.warn) || !/\b0px 4px 0px\b/.test(band.shadow))
+    fail.push(what + ": no orange band along the top of an implement's page (" + band.shadow + ", orange " + band.warn + ")");
+  }
   c = await shown();
   for (const n of ["operating mode", "autosteer safety", "steering"]) if (has(c, n)) fail.push(what + ": the «" + n + "» card still shows in Settings");
   if (!has(c, "watchdog") || !(await pg.locator("input[name=wdtOn]").isVisible())) fail.push(what + ": the watchdog is not in Settings");
