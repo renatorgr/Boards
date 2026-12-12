@@ -708,7 +708,7 @@ function render(s){
  pill("link",n.link?"connected":"unplugged",n.link?"ok":"bad");
  const hn=n.host==="AgOpenWeb"||n.host==="AgOpenGPS"?n.host:"";
  pill("aog",!n.aog?"no communication":n.hostBoth?"two programs":hn?hn+" · "+"talking":"talking",!n.aog||n.hostBoth?"warn":"ok");set("aogIp",n.aog?n.aogIp+(n.aogWifi?" · "+"on the XIAO's WiFi":""):"–");set("mdns",n.mdns||"–");
- const viaMod=!!(n.rtcmByModule&&n.rtcmKB>0);set("rtcmT",viaMod?"Radio, via the tractor's module":"NTRIP (program)");
+ const viaMod=!!n.rtcmByModule;set("rtcmT",viaMod?"Radio, via the tractor's module":"NTRIP (program)");
  set("rtcmFrom",!n.rtcmFrom?"–":viaMod?"the tractor's module "+n.rtcmFrom+" (its radio's)":"the program "+n.rtcmFrom+(n.rtcmViaXiao?" (on the XIAO's WiFi)":""));
  pill("rtcm",(n.rtcm?"arriving":"stopped"),n.rtcm?"ok":"warn");set("rtcmKB",n.rtcmKB.toFixed(0)+" kB"+(n.rtcm?" · "+n.rtcmBps+" B/s":""));
  set("rtcmMsg",n.rtcmOk+" · "+n.rtcmBad+" "+"with errors",n.rtcmBad?"warn":"");set("rtcmTypes",n.rtcmTypes||"–");

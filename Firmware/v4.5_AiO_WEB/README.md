@@ -1156,8 +1156,9 @@ radio, as before.
 - Only **whole messages with a good checksum** (and at least a message number) go on the network: bytes that are not
   RTCM 3 and messages damaged on a weak radio link are not passed on. After a damaged message the module looks again from the next message start it holds, so
   one lost byte costs that message only. A damaged byte that looks like the start of a long message does not hold back
-  the good messages behind it: two of them back to back go on at once (one alone waits until that length is in, since
-  it could be bytes inside a real long message, which then goes on whole). A message the network stack takes only in
+  the good messages behind it: two of them back to back go on at once (one alone waits until that length is in, or
+  until the radio talks again after 2 s of silence, since it could be bytes inside a real long message, which then goes
+  on whole). A message the network stack takes only in
   part is not sent; such messages are counted (*not sent* on the page, a line in the Messages).
 - **Not while RTCM messages from the network arrive too** (AgOpenWeb's NTRIP left on): the receivers would get two bases.
   Datagrams to UDP 2233 with no RTCM message in them do not count, nor noise on the radio with no good message.

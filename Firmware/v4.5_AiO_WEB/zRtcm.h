@@ -134,6 +134,8 @@ struct RtcmCounter
     }
 
     bool arriving(uint32_t now, uint32_t silenceMs) const { return lastMs != 0 && now - lastMs < silenceMs; }
+    // in the middle of a message: the next good one to end may have begun in bytes from someone else (zUdpNtrip.ino)
+    bool midMessage() const { return st != 0; }
 };
 
 
@@ -160,7 +162,16 @@ struct RtcmFramer
     void feed(const uint8_t* d, uint32_t len, uint32_t now, F onFrame)
     {
         if (len == 0) return;
-        if (lastMs == 0 || now - lastMs > RTCM_GAP_MS) { n = 0; pendEnd = 0; }   // after a gap the next bytes may start in mid-message
+        if (lastMs == 0 || now - lastMs > RTCM_GAP_MS)       // after a gap the next bytes may start in mid-message
+        {
+            if (pendEnd != 0)                                    // a good message held behind a start the gap cut off
+            {
+                bad++;
+                good++;
+                onFrame((const uint8_t*)(buf + pendAt), (uint16_t)(pendEnd - pendAt));
+            }
+            n = 0; pendEnd = 0;
+        }
         lastMs = now;
         for (uint32_t i = 0; i < len; i++)
         {

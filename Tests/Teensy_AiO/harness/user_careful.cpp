@@ -1076,6 +1076,21 @@ SCENARIO(User::Careful, "careful-radio-shared", "A radio base's corrections arri
          "A good message whose bytes inside look like a short message goes on whole (not those bytes in its place); frames with no message number are not shared",
          fmt("%zu datagrams: %s", nn, nn ? (w.to2233[nestAt].data == outer ? "the long message first" : w.to2233[nestAt].data == inner ? "the bytes inside it first" : "something else first") : "none"));
 
+    // a false start with a long length, one good message behind it, then the radio silent for 3 s: that message is not
+    // lost (it goes on when the radio talks again, the false start dropped)
+    const uint8_t falseStart[] = { 0xD3, 0x01, 0xF4 };
+    const std::vector<uint8_t> lone = rtcmMsg(1230, 8, 88), next = rtcmMsg(1005, 19, 89);
+    const size_t gapAt = w.to2233.size();
+    w.radioWire.insert(w.radioWire.end(), falseStart, falseStart + 3);
+    w.radioWire.insert(w.radioWire.end(), lone.begin(), lone.end());
+    w.run(3000);
+    w.radioWire.insert(w.radioWire.end(), next.begin(), next.end());
+    w.run(500);
+    const size_t gn = w.to2233.size() - gapAt;
+    must("held-not-lost", gn == 2 && w.to2233[gapAt].data == lone && w.to2233[gapAt + 1].data == next,
+         "A good message held behind a false start is not lost when the radio goes silent: it goes on when the radio talks again",
+         fmt("%zu datagrams", gn));
+
     // noise on the radio (no good message) while NTRIP arrives: no second base
     w.run(5500);                               // 5 s after the last good message from the radio
     const std::vector<uint8_t> noise(90, 0x55);

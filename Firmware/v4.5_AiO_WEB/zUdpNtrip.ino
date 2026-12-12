@@ -39,7 +39,9 @@ bool udpNtrip()
     const bool byModule = !own && ntripFromAModule(ip, Eth_udpNtrip.remotePort());
     // an implement's GPS sends its positions to the program's computer (zImplement.ino): not to a tractor's module
     if (!own && implementMode() && !byModule) implementNoteProgram(ip, false);
-    const uint32_t good0 = ntripRtcm.good;
+    // a good message counts for this sender only if it began here: one that ends here but began in an earlier datagram
+    // (the counter was in mid-message) may have begun in someone else's
+    const uint32_t good0 = ntripRtcm.good + (ntripRtcm.midMessage() ? 1 : 0);
     // Read the datagram in pieces of at most the buffer size, so a datagram larger than
     // Eth_NTRIP_packetBuffer (512) is forwarded whole and never written past the buffer.
     // (AgOpenWeb sends 256-byte datagrams; other senders may send more.)
@@ -54,7 +56,7 @@ bool udpNtrip()
       statusNoteRtcm((const uint8_t*)Eth_NTRIP_packetBuffer, (uint16_t)n);   // [status] messages, web page (zStatus.ino)
     }
     // the sender is named only for a datagram that held a whole good RTCM message: junk sent to 2233 does not take the name
-    if (!own && ntripRtcm.good != good0) statusNoteRtcmFrom(ip, byModule, false);
+    if (!own && ntripRtcm.good > good0) statusNoteRtcmFrom(ip, byModule, false);
     return true;
   }
  #endif
@@ -84,7 +86,8 @@ FLASHMEM static void rtcmShareFrame(const uint8_t* m, uint16_t len)   // (1 to 2
     radioGoodMs = msStamp(now);          // a good message from the radio, in any role: the two-bases warning (zStatus.ino)
 #ifdef ARDUINO_TEENSY41
     if (implementMode() || !Ethernet_running) return;   // an implement's GPS shares nothing
-    for (int i = 0; i < 4 && udpNtrip(); i++) { }        // NTRIP that has come in, read first (at most 4 datagrams)
+    for (int i = 0; i < 32 && udpNtrip(); i++) { }       // all that has come in on 2233, read first (32 at most: a flood
+                                                         // must not hold loop())
     if (statusNtripMessages(millis())) { shareHeld++; return; }
     // A message the stack takes only in part is not sent: half a message would make the implement's receiver take the
     // start of the next one into it and lose that one too. Nothing of it is left behind: NativeEthernet's beginPacket()

@@ -382,9 +382,10 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
         // where the last corrections from the network came from: the program (on the cable or on the XIAO's WiFi) or a
         // tractor's module (its radio's), zUdpNtrip.ino, zXiao.ino
         snprintf(t, sizeof(t), "%u.%u.%u.%u", ntripFromIp[0], ntripFromIp[1], ntripFromIp[2], ntripFromIp[3]);
-        j.str("rtcmFrom", ntripFromIp[0] && statusNtripMessages(now) ? t : "");   // only while its messages arrive
-        j.bo("rtcmByModule", ntripFromModule);
-        j.bo("rtcmViaXiao", ntripFromXiao);
+        const bool fromNow = ntripFromIp[0] && statusNtripMessages(now);   // only while its messages arrive
+        j.str("rtcmFrom", fromNow ? t : "");
+        j.bo("rtcmByModule", fromNow && ntripFromModule);
+        j.bo("rtcmViaXiao", fromNow && ntripFromXiao);
         // the radio's shared on the network for an implement's GPS (zUdpNtrip.ino): "on", "held" (corrections from the
         // network arriving too: two bases), "impl" (an implement's GPS shares nothing), "" (nothing from the radio)
         const bool radioOn = radioRtcm.arriving(now, STATUS_SILENCE_MS), shareOn = shareRtcm.arriving(now, STATUS_SILENCE_MS);

@@ -198,7 +198,8 @@ on the same network would hear it.
   - AgOpenWeb's NTRIP on as well: nothing shared, the page says "held", the Messages say switch NTRIP off; shared again
     5 s after NTRIP stops.
   - A good long message holding bytes that look like a whole good short message goes on whole, not those bytes; frames
-    with no message number are not shared; noise on the radio (no good message) with NTRIP on is no second base.
+    with no message number are not shared; one good message behind a false start is not lost when the radio goes silent;
+    noise on the radio (no good message) with NTRIP on is no second base.
 - `careful-radio-to-implement`: the seed drill's module (implement) gets those datagrams from the tractor's module
   (.126, port 2233): they reach its receiver, the page and Messages say they come from the tractor's module, its positions
   still go to everyone with no program heard (never to .126), junk sent to 2233 by someone else does not take the
