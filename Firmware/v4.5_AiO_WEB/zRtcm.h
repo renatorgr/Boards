@@ -140,7 +140,9 @@ struct RtcmCounter
 // tractor's module shares on the network for an implement's GPS (zUdpNtrip.ino, rtcmShareRadio). One message per
 // datagram, so a datagram lost on the way loses whole messages, never half of two; bytes that are not RTCM 3 and
 // messages with a bad checksum (a weak radio signal) are not passed on. After a bad message it looks again from the
-// next D3 in what it holds, so a byte lost on the radio costs that message only.
+// next D3 in what it holds, so a byte lost on the radio costs that message only. A damaged byte can also make a false
+// start with a long length: while it waits for that length, a whole message with a good checksum that ends behind it is
+// taken at once and the false start dropped (later), so the messages behind it are not held back.
 #define RTCM_FRAME_MAX  (3 + 1023 + 3)    // preamble and length, the longest message, the CRC
 
 struct RtcmFramer
@@ -173,16 +175,38 @@ private:
         {
             if (n >= 2 && (buf[1] & 0xFC)) { skip(); continue; } // the 6 reserved bits must be 0: not a message
             if (n < 3) return;
-            const uint16_t whole = (uint16_t)(6 + (((uint16_t)(buf[1] & 0x03) << 8) | buf[2]));
-            if (n < whole) return;
-            uint32_t c = 0;
-            for (uint16_t i = 0; i < whole - 3; i++) c = RtcmCounter::crc24(c, buf[i]);
-            const uint32_t rx = ((uint32_t)buf[whole - 3] << 16) | ((uint32_t)buf[whole - 2] << 8) | buf[whole - 1];
-            if (c != rx) { bad++; skip(); continue; }
+            const uint16_t whole = wholeAt(0);
+            if (n < whole) { later(onFrame); return; }
+            if (!crcOk(0, whole)) { bad++; skip(); continue; }
             good++;
             onFrame((const uint8_t*)buf, whole);
             drop(whole);                                         // (nothing is left after it: bytes come one at a time)
         }
+    }
+    // The start at buf[0] is still waiting for its length: a whole message with a good checksum that ends with the byte
+    // just taken, from a later D3, means that start was false (it would hold that message inside it)
+    template <typename F>
+    void later(F onFrame)
+    {
+        for (uint16_t k = 1; k + 6 <= n; k++)
+        {
+            if (buf[k] != 0xD3 || (buf[k + 1] & 0xFC)) continue;
+            const uint16_t whole = wholeAt(k);
+            if (k + whole != n || !crcOk(k, whole)) continue;
+            bad++;                                               // the false start
+            good++;
+            onFrame((const uint8_t*)(buf + k), whole);
+            n = 0;
+            return;
+        }
+    }
+    uint16_t wholeAt(uint16_t k) const { return (uint16_t)(6 + (((uint16_t)(buf[k + 1] & 0x03) << 8) | buf[k + 2])); }
+    bool crcOk(uint16_t k, uint16_t whole) const
+    {
+        uint32_t c = 0;
+        for (uint16_t i = 0; i < whole - 3; i++) c = RtcmCounter::crc24(c, buf[k + i]);
+        const uint8_t* e = buf + k + whole - 3;
+        return c == (((uint32_t)e[0] << 16) | ((uint32_t)e[1] << 8) | e[2]);
     }
     // what is held does not start a message: from the next preamble after the first byte, or nothing
     void skip()

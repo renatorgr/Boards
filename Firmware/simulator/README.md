@@ -110,7 +110,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 12 Dec 2026 | The RTCM card's new rows: where the corrections come from (a pretend implement's GPS: the tractor's module, its radio's) and the radio's shared on the network ([implement](#choosing-the-set-up)). |
+| 12 Dec 2026 | The RTCM card's new From row: the program, or for a pretend implement's GPS the tractor's module (its radio's). The pretend tractor has no radio, so Shared on the network shows a dash ([implement](#choosing-the-set-up)). |
 | 8 Dec 2026 | The pretend Teensy answers no page until its setup is done (3.8 s; 2.2 with a Keya) and names the receiver as the firmware does. Checked: after a restart with an X20P, no UM982 card before the receiver is known ([Action](#the-github-action)). |
 | 5 Dec 2026 | Sourcery: the Machine tab shows the sprayer's target, no Sprayer card with no sensor ticked; the implement keeps 121.4 cm ([implement](#choosing-the-set-up)). Checks: password, flow test, rate, notes ([Action](#the-github-action)). **Set up AgOpenWeb** 1.15: Max Steer Angle ([machines](#renatos-machines)). |
 | 4 Dec 2026 | Check of the pages' password in a web card: not the default, another tab, a late refusal, a lost Save answer, a second card ([Action](#the-github-action)). [Other modules](#choosing-the-set-up): the log follows changes, no-relay as the module. |

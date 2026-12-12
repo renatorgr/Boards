@@ -386,7 +386,9 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
         // the radio's shared on the network for an implement's GPS (zUdpNtrip.ino): "on", "held" (corrections from the
         // network arriving too: two bases), "impl" (an implement's GPS shares nothing), "" (nothing from the radio)
         const bool radioOn = radioRtcm.arriving(now, STATUS_SILENCE_MS), shareOn = shareRtcm.arriving(now, STATUS_SILENCE_MS);
-        j.str("share", implementMode() ? (radioOn ? "impl" : "") : shareOn ? "on" : radioOn && ntripRtcm.arriving(now, STATUS_SILENCE_MS) ? "held" : "");
+        const bool two = radioOn && statusNtripMessages(now);     // RTCM messages from the radio and from the network at once
+        j.str("share", implementMode() ? (radioOn ? "impl" : "") : two ? "held" : shareOn ? "on" : "");
+        j.bo("twoSources", two);
         j.u("shareOk", shareRtcm.good);
         j.num("shareKB", shareRtcm.bytes / 1024.0, 1);
         j.u("shareBps", shareOn ? shareRtcm.bps : 0);

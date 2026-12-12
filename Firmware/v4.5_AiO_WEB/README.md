@@ -1155,8 +1155,11 @@ radio, as before.
 
 - Only **whole messages with a good checksum** go on the network: bytes that are not RTCM 3 and messages damaged on a weak
   radio link are not passed on. After a damaged message the module looks again from the next message start it holds, so
-  one lost byte costs that message only.
-- **Not while corrections from the network arrive too** (AgOpenWeb's NTRIP left on): the receivers would get two bases.
+  one lost byte costs that message only; a damaged byte that looks like the start of a long message does not hold back
+  the good messages behind it. A message the network stack takes only in part is not sent; such messages are counted
+  (*not sent* on the page, a line in the Messages).
+- **Not while RTCM messages from the network arrive too** (AgOpenWeb's NTRIP left on): the receivers would get two bases.
+  Datagrams to UDP 2233 with no RTCM message in them do not count.
   The tractor's module then holds the radio's back, its Messages say *Corrections from the radio AND from the network
   (UDP 2233) at once: the receiver gets two bases - switch NTRIP off in AgOpenWeb while the radio base works*, and its
   page shows a warning. Switch **NTRIP active** off in AgOpenWeb (Network IO > NTRIP Settings) while the radio base works;

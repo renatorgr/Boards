@@ -189,10 +189,12 @@ on the same network would hear it.
   - The old ones, chosen on the page, apply at once: STEER steady red when off and green when steering, GPS green with two antennas or red with the IMU's heading, blinking red with neither, PWR/ETH green with AgOpenWeb closed.
   - Kept in their own record at EEPROM 256 through a restart (a `[boot]` line says so); `ledMode=2` refused; Restore defaults puts the AiO 26 ones back.
 - `careful-radio-shared`: a radio base on the tractor's XBee, a second of messages every second (1005, MSM4 of four
-  constellations, 1230), with bytes that are not RTCM and one message damaged on the radio.
+  constellations, 1230), with bytes that are not RTCM, one message damaged on the radio and a false start with a long
+  length behind it.
   - Every whole message also goes on the network, once and as it came, one datagram each, to x.x.x.255:2233 from port
     2233; the damaged one does not; its own receiver still gets everything; the page counts them, the Messages say so.
-  - Its own datagrams given back by the network: dropped, not counted as NTRIP, no "two bases".
+  - Its own datagrams given back by the network: dropped, not counted as NTRIP, no "two bases". Datagrams to 2233 with
+    no RTCM in them: the sharing goes on.
   - AgOpenWeb's NTRIP on as well: nothing shared, the page says "held", the Messages say switch NTRIP off; shared again
     5 s after NTRIP stops.
 - `careful-radio-to-implement`: the seed drill's module (implement) gets those datagrams from the tractor's module

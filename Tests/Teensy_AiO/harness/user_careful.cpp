@@ -911,8 +911,9 @@ static std::vector<uint8_t> rtcmMsg(uint16_t type, uint16_t len, uint32_t seed)
 }
 
 // One second of a base station: 1005, MSM4 of four constellations and 1230 (about 600 bytes). With faults: bytes that are
-// not RTCM before them, a D3 with wrong reserved bits, and a message damaged on the radio (a byte changed) that holds
-// what looks like the start of a short message
+// not RTCM before them, a D3 with wrong reserved bits, a message damaged on the radio (a byte changed) that holds what
+// looks like the start of a short message, and after it a false start with a long length (500 bytes, more than the rest
+// of the second): the messages behind it must not wait for the next second
 struct BaseSecond { std::vector<uint8_t> bytes; std::vector<std::vector<uint8_t>> good; std::vector<uint8_t> damaged; };
 static BaseSecond baseSecond(uint32_t n, bool faults)
 {
@@ -931,6 +932,8 @@ static BaseSecond baseSecond(uint32_t n, bool faults)
             b.damaged[40] = 0xD3; b.damaged[41] = 0x00; b.damaged[42] = 0x05;    // a "message" of 5 bytes inside it
             b.damaged[60] ^= 0x10;                                               // and a byte changed on the radio
             b.bytes.insert(b.bytes.end(), b.damaged.begin(), b.damaged.end());
+            const uint8_t falseStart[] = { 0xD3, 0x01, 0xF4 };
+            b.bytes.insert(b.bytes.end(), falseStart, falseStart + 3);
         }
     }
     return b;
@@ -998,6 +1001,19 @@ SCENARIO(User::Careful, "careful-radio-shared", "A radio base's corrections arri
     must("own-no-two-bases", !w.aio.logHas("two bases", echoMark) && st["net"]["share"].str() == "on", "... and do not stop the sharing as a second source",
          w.aio.logLine("two bases", echoMark));
 
+    // something else on the network sends to UDP 2233 datagrams with no RTCM message in them: the sharing goes on
+    const std::vector<uint8_t> junk = { 'h', 'e', 'l', 'l', 'o', 0x00, 0x7E };
+    bool junkOn = true;
+    w.watchers.push_back([&] { if (junkOn && w.now() % 200 == 0) w.aow.send(junk, 2233); });
+    const size_t junkAt = w.to2233.size();
+    w.run(4000);
+    junkOn = false;
+    st = w.status();
+    must("junk-not-ntrip", w.to2233.size() >= junkAt + 18 && st["net"]["share"].str() == "on" && st["net"]["twoSources"].num() == 0,
+         "Datagrams to UDP 2233 with no RTCM message in them do not stop the sharing (only NTRIP's messages do)",
+         fmt("%zu shared in 4 s; share \"%s\"", w.to2233.size() - junkAt, st["net"]["share"].str().c_str()));
+    w.run(5500);                               // that sender gone for 5 s
+
     // AgOpenWeb's NTRIP left on as well: the receivers would get two bases. Not shared then, and said
     const std::vector<uint8_t> ntrip = rtcmMsg(1005, 19, 999);
     bool ntripOn = true;
@@ -1007,7 +1023,7 @@ SCENARIO(User::Careful, "careful-radio-shared", "A radio base's corrections arri
     const size_t at = w.to2233.size();
     w.run(3000);
     st = w.status();
-    must("held-with-ntrip", w.to2233.size() == at && st["net"]["share"].str() == "held",
+    must("held-with-ntrip", w.to2233.size() == at && st["net"]["share"].str() == "held" && st["net"]["twoSources"].num() == 1,
          "While NTRIP from the program arrives too, the radio's are not shared (the seed drill's receiver would get two bases), and the page says so",
          fmt("%zu shared in 3 s; share \"%s\"", w.to2233.size() - at, st["net"]["share"].str().c_str()));
     tell("says-two-bases", w.aio.logHas("two bases", heldMark) && w.aio.logHas("switch NTRIP off", heldMark),

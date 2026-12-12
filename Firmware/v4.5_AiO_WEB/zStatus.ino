@@ -52,6 +52,12 @@ RtcmCounter ntripRtcm, radioRtcm, shareRtcm;
 // where the last corrections on UDP 2233 came from: the program, or a tractor's module sharing its radio's (zUdpNtrip.ino)
 uint8_t ntripFromIp[4]  = { 0, 0, 0, 0 };
 bool    ntripFromModule = false;
+// the radio's messages not shared: held back (NTRIP arriving too), not taken by the network stack (zUdpNtrip.ino)
+uint32_t shareHeld = 0, shareFailed = 0;
+
+// Whole RTCM messages from the network (NTRIP) in the last 5 s: the radio's are then not shared, the receivers would get
+// two bases (zUdpNtrip.ino). Datagrams to UDP 2233 that hold no RTCM message do not count.
+bool statusNtripMessages(uint32_t now) { return ntripRtcm.lastGoodMs != 0 && now - ntripRtcm.lastGoodMs < STATUS_SILENCE_MS; }
 
 // Called from ReceiveUdp() for every packet from AgOpenWeb
 void statusNoteAogPacket(IPAddress ip)
@@ -418,7 +424,7 @@ void statusUpdate()
         else if (radioRtcm.lastMs != 0) StatusLog.println("[status] Radio (XBee): corrections stopped 5 s ago");
     }
     // both at once: the receiver gets two bases (or one base twice); the radio's are not shared then (zUdpNtrip.ino)
-    const int two = rtcmOn && radioOn ? 1 : 0;
+    const int two = statusNtripMessages(now) && radioOn ? 1 : 0;
     if (twoSources.update(two))
     {
         if (two) StatusLog.line("[status] Corrections from the radio AND from the network (UDP 2233) at once: the receiver gets two bases - "
@@ -599,6 +605,16 @@ void statusUpdate()
         statusRtcmWindow(ntripRtcm, "NTRIP", ntripBad, ntripJunk);
         statusRtcmWindow(radioRtcm, "Radio (XBee)", radioBad, radioJunk);
         shareRtcm.window(STATUS_SILENCE_MS / 1000);       // only its rate: what is shared has a good checksum
+        static uint32_t shareFailedAt = 0;
+        static bool     shareFailing  = false;
+        if (shareFailed != shareFailedAt && !shareFailing)
+            StatusLog.line("[status] Radio (XBee): %lu messages not put on the network in the last 5 s (the network stack did not take them)",
+                           (unsigned long)(shareFailed - shareFailedAt));
+        else if (shareFailed == shareFailedAt && shareFailing && shareRtcm.newGood > 0)
+            StatusLog.println("[status] Radio (XBee): messages put on the network again");
+        if (shareFailed != shareFailedAt) shareFailing = true;
+        else if (shareRtcm.newGood > 0) shareFailing = false;
+        shareFailedAt = shareFailed;
 
         const uint32_t crcNew = nmeaCrcErrors - crcAtWindow;
         crcAtWindow = nmeaCrcErrors;

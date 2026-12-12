@@ -11,10 +11,10 @@
 
 // Where the last corrections on UDP 2233 came from (ntripFromIp, ntripFromModule in zStatus.ino; the page, the Messages):
 // the program, or a tractor's module that shares its radio's (below). A tractor's module sends them from its port 2233
-// and is .126 or .120 (zEthernet.ino): the program never uses those addresses, which are the modules' own.
+// and is .126 or .120 of this module's subnet (zEthernet.ino): the program never uses those addresses, the modules' own.
 static bool ntripFromAModule(const uint8_t* ip, uint16_t port)
 {
-    return port == AOGNtripPort && (ip[3] == 126 || ip[3] == 120);
+    return port == AOGNtripPort && ip[0] == Eth_myip[0] && ip[1] == Eth_myip[1] && ip[2] == Eth_myip[2] && (ip[3] == 126 || ip[3] == 120);
 }
 
 void udpNtrip()
@@ -68,21 +68,22 @@ void udpNtrip()
 // receiver as it does the program's (udpNtrip above), with any firmware. They are not for the program, which does not
 // listen on 2233: so not through progSend (CLAUDE.md, Common Gotchas 16). Not shared:
 //  - by an implement's GPS (it sends nothing but its positions);
-//  - while corrections from the network (the program's NTRIP) arrive too: the receivers would get two bases. The
-//    Messages and the page say so (zStatus.ino, zWeb.ino): NTRIP off in AgOpenWeb while the radio base works.
-// Counted in shareRtcm (zStatus.ino): messages, bytes, bytes per second.
+//  - while RTCM messages from the network (the program's NTRIP) arrive too: the receivers would get two bases. The
+//    Messages and the page say so (zStatus.ino, zWeb.ino): NTRIP off in AgOpenWeb while the radio base works. Datagrams
+//    to 2233 with no RTCM message in them do not hold it back (statusNtripMessages).
+// Counted in shareRtcm, shareHeld, shareFailed (zStatus.ino): messages, bytes, bytes per second; held back; not sent.
+// (An NTRIP datagram that comes in between udpNtrip() and this, in the same pass of loop(), is read in the next pass:
+// at most one radio message goes out after NTRIP has started.)
 static RtcmFramer radioFramer;
-static uint32_t   shareHeld   = 0;        // messages not shared: corrections from the network arriving too
-static uint32_t   shareFailed = 0;        // ... not taken by the network stack
 
 FLASHMEM static void rtcmShareFrame(const uint8_t* m, uint16_t len)   // (1 to 2 kB a second: from flash, CLAUDE.md "RAM1 and the stack")
 {
 #ifdef ARDUINO_TEENSY41
     const uint32_t now = millis();
-    if (ntripRtcm.arriving(now, STATUS_SILENCE_MS)) { shareHeld++; return; }
-    const bool begun = Eth_udpNtrip.beginPacket(Eth_ipDestination, AOGNtripPort) == 1;
-    if (begun) Eth_udpNtrip.write(m, len);
-    if (!begun || Eth_udpNtrip.endPacket() != 1) { shareFailed++; return; }
+    if (statusNtripMessages(now)) { shareHeld++; return; }
+    // a message the stack takes only in part is not sent (half a message is no use; the next beginPacket starts afresh)
+    const bool whole = Eth_udpNtrip.beginPacket(Eth_ipDestination, AOGNtripPort) == 1 && Eth_udpNtrip.write(m, len) == len;
+    if (!whole || Eth_udpNtrip.endPacket() != 1) { shareFailed++; return; }
     shareRtcm.feed(m, len, now);
 #endif
 }
