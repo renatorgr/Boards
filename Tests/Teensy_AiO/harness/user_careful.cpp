@@ -1035,9 +1035,16 @@ SCENARIO(User::Careful, "careful-radio-shared", "A radio base's corrections arri
     w.run(5500);                               // that sender gone for 5 s
 
     // AgOpenWeb's NTRIP left on as well: the receivers would get two bases. Not shared then, and said
+    // (its first datagram starts with a false start with a long length: the good messages behind it still count)
     const std::vector<uint8_t> ntrip = rtcmMsg(1005, 19, 999);
-    bool ntripOn = true;
-    w.watchers.push_back([&] { if (ntripOn && w.now() % 200 == 0) w.aow.send(ntrip, 2233); });
+    std::vector<uint8_t> ntripFirst = { 0xD3, 0x01, 0xF4 };
+    ntripFirst.insert(ntripFirst.end(), ntrip.begin(), ntrip.end());
+    bool ntripOn = true, ntripFirstSent = false;
+    w.watchers.push_back([&] {
+        if (!ntripOn || w.now() % 200 != 0) return;
+        w.aow.send(ntripFirstSent ? ntrip : ntripFirst, 2233);
+        ntripFirstSent = true;
+    });
     const size_t heldMark = w.aio.logMark();
     w.run(2500);
     const size_t at = w.to2233.size();
@@ -1090,6 +1097,19 @@ SCENARIO(User::Careful, "careful-radio-shared", "A radio base's corrections arri
     must("held-not-lost", gn == 2 && w.to2233[gapAt].data == lone && w.to2233[gapAt + 1].data == next,
          "A good message held behind a false start is not lost when the radio goes silent: it goes on when the radio talks again",
          fmt("%zu datagrams", gn));
+
+    // a false start, a good message, some noise, another good message: both go on at once (no wait for the length)
+    const std::vector<uint8_t> m1 = rtcmMsg(1074, 60, 90), m2 = rtcmMsg(1084, 50, 91), bits = { 0x55, 0x00, 0x7E, 0x55 };
+    const size_t twoAt = w.to2233.size();
+    w.radioWire.insert(w.radioWire.end(), falseStart, falseStart + 3);
+    w.radioWire.insert(w.radioWire.end(), m1.begin(), m1.end());
+    w.radioWire.insert(w.radioWire.end(), bits.begin(), bits.end());
+    w.radioWire.insert(w.radioWire.end(), m2.begin(), m2.end());
+    w.run(300);
+    const size_t tn = w.to2233.size() - twoAt;
+    must("two-behind-false-start", tn == 2 && w.to2233[twoAt].data == m1 && w.to2233[twoAt + 1].data == m2,
+         "Two good messages behind a false start, with noise between them, go on at once and in order",
+         fmt("%zu datagrams in 300 ms", tn));
 
     // noise on the radio (no good message) while NTRIP arrives: no second base
     w.run(5500);                               // 5 s after the last good message from the radio
@@ -1178,7 +1198,12 @@ SCENARIO(User::Careful, "careful-radio-to-implement", "The seed drill's GPS (Mod
     tractorShares = false;
     bool progNtrip = true;
     uint32_t pn = 0;
-    w.watchers.push_back([&] { if (progNtrip && w.now() % 200 == 0) inject(IPAddress(192, 168, 5, 10), 50000, rtcmMsg(1005, 19, 500 + pn++)); });
+    w.watchers.push_back([&] {                 // each message split in two datagrams (none holds a whole message)
+        if (!progNtrip || w.now() % 200 != 0) return;
+        const std::vector<uint8_t> m = rtcmMsg(1074, 150, 500 + pn++);
+        inject(IPAddress(192, 168, 5, 10), 50000, std::vector<uint8_t>(m.begin(), m.begin() + 80));
+        inject(IPAddress(192, 168, 5, 10), 50000, std::vector<uint8_t>(m.begin() + 80, m.end()));
+    });
     const size_t senderMark = w.aio.logMark();
     w.run(7000);
     progNtrip = false;

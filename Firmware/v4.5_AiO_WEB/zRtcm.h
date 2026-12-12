@@ -39,6 +39,9 @@ struct RtcmCounter
     bool     syncing = true;                     // looking for the first whole message: a bad one is not counted
     uint16_t len = 0, pos = 0, type = 0;
     uint32_t crc = 0, rx = 0;
+    // who sent it (zUdpNtrip.ino, zXiao.ino): the caller sets srcNow before each piece; the message takes the sender of
+    // the piece its preamble came in, and the last good one keeps it (an address and a kind byte)
+    uint8_t  srcNow[5] = {0}, srcStart[5] = {0}, srcGood[5] = {0};
 
     static uint32_t crc24(uint32_t c, uint8_t b)
     {
@@ -61,10 +64,10 @@ struct RtcmCounter
         switch (st)
         {
             case 0:                                   // preamble
-                if (b == 0xD3) { crc = crc24(0, b); st = 1; }
+                if (b == 0xD3) { crc = crc24(0, b); st = 1; memcpy(srcStart, srcNow, sizeof(srcStart)); }
                 break;
             case 1:                                   // 6 reserved bits (0) + length bits 9-8
-                if (b & 0xFC) { st = 0; if (b == 0xD3) { crc = crc24(0, b); st = 1; } break; }
+                if (b & 0xFC) { st = 0; if (b == 0xD3) { crc = crc24(0, b); st = 1; memcpy(srcStart, srcNow, sizeof(srcStart)); } break; }
                 len = (uint16_t)(b & 0x03) << 8;
                 crc = crc24(crc, b);
                 st  = 2;
@@ -86,7 +89,11 @@ struct RtcmCounter
                 if (++pos >= 3)
                 {
                     // a message has at least its 12-bit number: a good checksum on fewer bytes is no message
-                    if (rx == crc && len >= 2) { good++; lastGoodMs = now; syncing = false; noteType(type, now); }
+                    if (rx == crc && len >= 2)
+                    {
+                        good++; lastGoodMs = now; syncing = false; noteType(type, now);
+                        memcpy(srcGood, srcStart, sizeof(srcGood));
+                    }
                     else if (!syncing) bad++;
                     st = 0;
                 }
@@ -134,10 +141,26 @@ struct RtcmCounter
     }
 
     bool arriving(uint32_t now, uint32_t silenceMs) const { return lastMs != 0 && now - lastMs < silenceMs; }
-    // in the middle of a message: the next good one to end may have begun in bytes from someone else (zUdpNtrip.ino)
-    bool midMessage() const { return st != 0; }
 };
 
+
+// A whole RTCM 3 message with a good checksum (and a message number) inside these bytes alone, wherever it starts: for
+// the network's corrections (statusNtripMessages, zStatus.ino), where the counter above may still be inside a false
+// start with a long length when good messages come behind it
+static bool rtcmWholeIn(const uint8_t* d, uint32_t n)
+{
+    for (uint32_t k = 0; k + 8 <= n; k++)
+    {
+        if (d[k] != 0xD3 || (d[k + 1] & 0xFC)) continue;
+        const uint32_t len = ((uint32_t)(d[k + 1] & 0x03) << 8) | d[k + 2];
+        if (len < 2 || k + 3 + len + 3 > n) continue;
+        uint32_t c = 0;
+        for (uint32_t i = 0; i < 3 + len; i++) c = RtcmCounter::crc24(c, d[k + i]);
+        const uint8_t* e = d + k + 3 + len;
+        if (c == (((uint32_t)e[0] << 16) | ((uint32_t)e[1] << 8) | e[2])) return true;
+    }
+    return false;
+}
 
 // Cuts a stream of correction bytes into whole RTCM 3 messages with a good CRC-24Q: the radio's corrections that the
 // tractor's module shares on the network for an implement's GPS (zUdpNtrip.ino, rtcmShareRadio). One message per
@@ -201,8 +224,8 @@ private:
     // The start at buf[0] is still waiting for its length. A whole message with a good checksum that ends with the byte
     // just taken, from a later D3, is either a real message behind a false start, or bytes inside a real long message that
     // happen to look like one (its checksum right by chance: 1 in 16 million). So it is held (pendAt, pendEnd), not
-    // handed on: when a second one follows it with no byte between them, the start at 0 was false and both go on at once
-    // (two checksums right by chance: 1 in 2^48). Else the start at 0 decides once its length is in (check): a good
+    // handed on: when a second one follows it (right behind it, or after some noise), the start at 0 was false and both
+    // go on at once (two checksums right by chance: 1 in 2^48). Else the start at 0 decides once its length is in (check): a good
     // checksum, it goes on whole and what was held was inside it; a bad one, it is dropped and the messages behind it are
     // found again from the next D3.
     template <typename F>
@@ -226,7 +249,16 @@ private:
             if (buf[k] != 0xD3 || (buf[k + 1] & 0xFC)) continue;
             const uint16_t whole = wholeAt(k);
             if (whole < RTCM_FRAME_MIN || k + whole != n || !crcOk(k, whole)) continue;
-            pendAt = k; pendEnd = n;
+            if (pendEnd != 0 && k >= pendEnd)                    // a second one after the held one (noise between them)
+            {
+                bad++;                                           // the false start
+                good += 2;
+                onFrame((const uint8_t*)(buf + pendAt), (uint16_t)(pendEnd - pendAt));
+                onFrame((const uint8_t*)(buf + k), whole);
+                n = 0; pendEnd = 0;
+                return;
+            }
+            pendAt = k; pendEnd = n;                             // the first, or one that holds the held one inside it
             return;
         }
     }

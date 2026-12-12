@@ -63,7 +63,12 @@ uint32_t radioGoodMs = 0;
 
 // Whole RTCM messages from the network (NTRIP) in the last 5 s: the radio's are then not shared, the receivers would get
 // two bases (zUdpNtrip.ino). Datagrams to UDP 2233 that hold no RTCM message do not count.
-bool statusNtripMessages(uint32_t now) { return ntripRtcm.lastGoodMs != 0 && now - ntripRtcm.lastGoodMs < STATUS_SILENCE_MS; }
+uint32_t ntripWholeMs = 0;            // the last datagram that held a whole good message by itself (rtcmWholeIn, zRtcm.h)
+bool statusNtripMessages(uint32_t now)
+{
+    return (ntripRtcm.lastGoodMs != 0 && now - ntripRtcm.lastGoodMs < STATUS_SILENCE_MS) ||
+           (ntripWholeMs != 0 && now - ntripWholeMs < STATUS_SILENCE_MS);
+}
 // Whole RTCM messages from the radio in the last 5 s: noise on the radio (no good message) is no second base
 bool statusRadioMessages(uint32_t now) { return radioGoodMs != 0 && now - radioGoodMs < STATUS_SILENCE_MS; }
 // A radio message the network stack did not take in the last 5 s (the page warns only then; the count stays)
@@ -85,7 +90,11 @@ void statusNoteAogPacket(IPAddress ip)
 // Called from udpNtrip() for every piece of a correction packet
 void statusNoteRtcm(const uint8_t* d, uint16_t len)
 {
-    ntripRtcm.feed(d, len, millis());
+    const uint32_t now = millis();
+    const uint32_t good0 = ntripRtcm.good;
+    ntripRtcm.feed(d, len, now);
+    // the counter missed it only if it found none here (still inside a false start): look then, not on every piece
+    if (ntripRtcm.good == good0 && rtcmWholeIn(d, len)) ntripWholeMs = msStamp(now);
 }
 
 // called from loop() with the bytes from the radio (they go on to the receiver)

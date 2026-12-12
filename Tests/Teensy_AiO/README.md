@@ -199,11 +199,13 @@ on the same network would hear it.
     5 s after NTRIP stops.
   - A good long message holding bytes that look like a whole good short message goes on whole, not those bytes; frames
     with no message number are not shared; one good message behind a false start is not lost when the radio goes silent;
-    noise on the radio (no good message) with NTRIP on is no second base.
+    two good ones behind a false start, with a few bytes of noise between them, go on at once; noise on the radio (no
+    good message) with NTRIP on is no second base; NTRIP whose first datagram starts with a false start still holds the
+    sharing.
 - `careful-radio-to-implement`: the seed drill's module (implement) gets those datagrams from the tractor's module
   (.126, port 2233): they reach its receiver, the page and Messages say they come from the tractor's module, its positions
   still go to everyone with no program heard (never to .126), junk sent to 2233 by someone else does not take the
-  sender's name, the program's NTRIP taking over with no gap is said in the Messages, no sender is named 5 s after the
+  sender's name, the program's NTRIP (each message in two datagrams) taking over with no gap is said in the Messages, no sender is named 5 s after the
   last message, and a radio on its own module is not shared.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
