@@ -709,14 +709,14 @@ function render(s){
  const hn=n.host==="AgOpenWeb"||n.host==="AgOpenGPS"?n.host:"";
  pill("aog",!n.aog?"no communication":n.hostBoth?"two programs":hn?hn+" · "+"talking":"talking",!n.aog||n.hostBoth?"warn":"ok");set("aogIp",n.aog?n.aogIp+(n.aogWifi?" · "+"on the XIAO's WiFi":""):"–");set("mdns",n.mdns||"–");
  const viaMod=!!(n.rtcmByModule&&n.rtcmKB>0);set("rtcmT",viaMod?"Radio, via the tractor's module":"NTRIP (program)");
- set("rtcmFrom",!n.rtcmFrom?"–":viaMod?"the tractor's module "+n.rtcmFrom+" (its radio's)":"the program "+n.rtcmFrom);
+ set("rtcmFrom",!n.rtcmFrom?"–":viaMod?"the tractor's module "+n.rtcmFrom+" (its radio's)":"the program "+n.rtcmFrom+(n.rtcmViaXiao?" (on the XIAO's WiFi)":""));
  pill("rtcm",(n.rtcm?"arriving":"stopped"),n.rtcm?"ok":"warn");set("rtcmKB",n.rtcmKB.toFixed(0)+" kB"+(n.rtcm?" · "+n.rtcmBps+" B/s":""));
  set("rtcmMsg",n.rtcmOk+" · "+n.rtcmBad+" "+"with errors",n.rtcmBad?"warn":"");set("rtcmTypes",n.rtcmTypes||"–");
  pill("radio",(n.radio?"arriving":n.radioKB>0?"stopped":"nothing received"),n.radio?"ok":n.radioKB>0?"warn":"");
  set("radioKB",n.radioKB.toFixed(0)+" kB"+(n.radio?" · "+n.radioBps+" B/s":""));
  set("radioMsg",n.radioOk+" · "+n.radioBad+" "+"with errors",n.radioBad?"warn":"");set("radioTypes",n.radioTypes||"–");
  set("share",(n.share==="on"?"yes · "+n.shareOk+" messages · "+n.shareBps+" B/s":n.share==="held"?"no: NTRIP arrives too (two bases)":n.shareOk>0?"stopped · "+n.shareOk+" messages":"–")
-  +(n.shareFailed>0?" · "+n.shareFailed+" not sent (network)":""),n.share==="held"||n.shareFailed>0?"warn":n.share==="on"?"ok":"");
+  +(n.shareFailed>0?" · "+n.shareFailed+" not sent (network)":""),n.share==="held"||n.shareFailing?"warn":n.share==="on"?"ok":"");
  set("up",dur(s.up));
  $("rx").textContent=g.rx?g.rx.split(", ").join("\n"):"–";
  const cl=s.out.mode==="classic";

@@ -11,6 +11,8 @@
 using namespace bench;
 using namespace chk;
 
+static std::vector<uint8_t> rtcmMsg(uint16_t type, uint16_t len, uint32_t seed);   // (below: the radio scenarios)
+
 SCENARIO(User::Careful, "careful-day", "Starts, AgOpenWeb engages autosteer and follows a line for 40 s, then disengages", allKits())
 {
     World w(kit);
@@ -172,6 +174,12 @@ SCENARIO(User::Careful, "careful-wifi-bridge", "A tablet with no network cable: 
     }
     must("rtcm", w.rx.fromModule.find(mark) != std::string::npos, "The program's corrections reach the receiver through the XIAO",
          fmt("%u bytes handed to the module", w.xiao.rtcmToModule));
+    for (int k = 0; k < 3; k++) { w.tab.send(rtcmMsg(1005, 19, 600 + k), 2233, IPAddress(192, 168, 4, 1)); w.run(200); }
+    const Http hx = w.httpXiao("GET", "/api/status");     // its page through the XIAO: the tablet has no network cable
+    const Json sx = hx.json;
+    must("rtcm-from-xiao", sx["net"]["rtcmViaXiao"].num() == 1 && sx["net"]["rtcmByModule"].num() == 0 && !sx["net"]["rtcmFrom"].str().empty(),
+         "The page names the program on the XIAO's WiFi as the sender of the corrections",
+         fmt("from \"%s\", on the XIAO's WiFi %g", sx["net"]["rtcmFrom"].str().c_str(), sx["net"]["rtcmViaXiao"].num()));
 
     engageWifi(w, false);
     w.expectOff("the program disengaged", 200);
@@ -909,6 +917,18 @@ static std::vector<uint8_t> rtcmMsg(uint16_t type, uint16_t len, uint32_t seed)
     m.push_back((uint8_t)c);
     return m;
 }
+// The CRC-24Q again after a scenario changed bytes of a message
+static void rtcmSeal(std::vector<uint8_t>& m)
+{
+    uint32_t c = 0;
+    for (size_t i = 0; i + 3 < m.size(); i++)
+    {
+        c ^= (uint32_t)m[i] << 16;
+        for (int k = 0; k < 8; k++) { c <<= 1; if (c & 0x1000000u) c ^= 0x1864CFBu; }
+    }
+    c &= 0xFFFFFFu;
+    m[m.size() - 3] = (uint8_t)(c >> 16); m[m.size() - 2] = (uint8_t)(c >> 8); m[m.size() - 1] = (uint8_t)c;
+}
 
 // One second of a base station: 1005, MSM4 of four constellations and 1230 (about 600 bytes). With faults: bytes that are
 // not RTCM before them, a D3 with wrong reserved bits, a message damaged on the radio (a byte changed) that holds what
@@ -1025,7 +1045,8 @@ SCENARIO(User::Careful, "careful-radio-shared", "A radio base's corrections arri
     st = w.status();
     must("held-with-ntrip", w.to2233.size() == at && st["net"]["share"].str() == "held" && st["net"]["twoSources"].num() == 1,
          "While NTRIP from the program arrives too, the radio's are not shared (the seed drill's receiver would get two bases), and the page says so",
-         fmt("%zu shared in 3 s; share \"%s\"", w.to2233.size() - at, st["net"]["share"].str().c_str()));
+         fmt("%zu shared in 3 s; share \"%s\"; radio %g ok %g bad %g; ntrip ok %g", w.to2233.size() - at, st["net"]["share"].str().c_str(),
+             st["net"]["radio"].num(), st["net"]["radioOk"].num(), st["net"]["radioBad"].num(), st["net"]["rtcmOk"].num()));
     tell("says-two-bases", w.aio.logHas("two bases", heldMark) && w.aio.logHas("switch NTRIP off", heldMark),
          "Its Messages say: corrections from the radio and from the network at once, switch NTRIP off in AgOpenWeb", w.aio.logLine("two bases", heldMark));
     ntripOn = false;
@@ -1034,6 +1055,38 @@ SCENARIO(User::Careful, "careful-radio-shared", "A radio base's corrections arri
     must("shared-again", w.to2233.size() >= at + 6 && st["net"]["share"].str() == "on", "Shared again once NTRIP has stopped for 5 s",
          fmt("%zu shared since; share \"%s\"", w.to2233.size() - at, st["net"]["share"].str().c_str()));
     radioOn = false;
+    w.run(1000);
+
+    // a good long message that holds, in its payload, bytes that look like a whole good short message: the long one goes
+    // on whole, and those bytes never alone
+    std::vector<uint8_t> outer = rtcmMsg(1077, 120, 4321);
+    const std::vector<uint8_t> inner = rtcmMsg(1005, 19, 1234);
+    std::copy(inner.begin(), inner.end(), outer.begin() + 3 + 30);
+    rtcmSeal(outer);
+    const std::vector<uint8_t> after = rtcmMsg(1230, 8, 77);
+    const size_t nestAt = w.to2233.size();
+    w.radioWire.insert(w.radioWire.end(), outer.begin(), outer.end());
+    w.radioWire.insert(w.radioWire.end(), after.begin(), after.end());
+    w.run(500);
+    const size_t nn = w.to2233.size() - nestAt;
+    must("long-message-whole", nn == 2 && w.to2233[nestAt].data == outer && w.to2233[nestAt + 1].data == after,
+         "A good message whose bytes inside look like a short message goes on whole (not those bytes in its place)",
+         fmt("%zu datagrams: %s", nn, nn ? (w.to2233[nestAt].data == outer ? "the long message first" : w.to2233[nestAt].data == inner ? "the bytes inside it first" : "something else first") : "none"));
+
+    // noise on the radio (no good message) while NTRIP arrives: no second base
+    w.run(5500);                               // 5 s after the last good message from the radio
+    const std::vector<uint8_t> noise(90, 0x55);
+    bool noiseOn = true;
+    ntripOn = true;
+    w.watchers.push_back([&] { if (noiseOn && w.now() % 200 == 0) w.radioWire.insert(w.radioWire.end(), noise.begin(), noise.end()); });
+    const size_t noiseMark = w.aio.logMark();
+    w.run(4000);
+    st = w.status();
+    must("noise-no-two-bases", st["net"]["twoSources"].num() == 0 && st["net"]["share"].str() != "held" && !w.aio.logHas("two bases", noiseMark),
+         "Noise on the radio with no good message, while NTRIP arrives, is no second base: no warning",
+         fmt("twoSources %g, share \"%s\"; %s", st["net"]["twoSources"].num(), st["net"]["share"].str().c_str(), w.aio.logLine("two bases", noiseMark).c_str()));
+    noiseOn = false;
+    ntripOn = false;
     w.run(1000);
     reportRules(w);
 }
@@ -1087,8 +1140,35 @@ SCENARIO(User::Careful, "careful-radio-to-implement", "The seed drill's GPS (Mod
     must("positions-not-to-tractor", s.n >= 15 && s.lastDst == IPAddress(192, 168, 5, 255),
          "Its positions still go to everyone (no program heard), never to the tractor's module as if it were the program",
          fmt("%zu in 2 s, the last to %s", s.n, s.lastDst.str().c_str()));
-    // a radio on the implement's own module: an implement's GPS puts nothing on the network but its positions
+    // something else sends datagrams with no RTCM message to UDP 2233: the sender named stays the tractor's module
+    auto inject = [&](IPAddress src, uint16_t port, const std::vector<uint8_t>& data) {
+        auto it = w.aio.dev.udpIn.find(2233);
+        fake::UdpPacket p;
+        p.us = fake::clockUs; p.src = src; p.srcPort = port; p.dst = IPAddress(192, 168, 5, 255); p.dstPort = 2233; p.data = data;
+        if (it != w.aio.dev.udpIn.end() && it->second.size() < 64) it->second.push_back(p);
+    };
+    const std::vector<uint8_t> junk = { 'h', 'e', 'l', 'l', 'o', 0x00, 0x7E };
+    bool junkOn = true;
+    w.watchers.push_back([&] { if (junkOn && w.now() % 250 == 0) inject(IPAddress(192, 168, 5, 77), 5000, junk); });
+    w.run(3000);
+    junkOn = false;
+    Json sj = w.status();
+    must("junk-keeps-sender", sj["net"]["rtcmFrom"].str() == "192.168.5.126" && sj["net"]["rtcmByModule"].num() == 1,
+         "Datagrams to UDP 2233 with no RTCM message in them do not take the name of the sender of the corrections",
+         fmt("from %s, by a module %g", sj["net"]["rtcmFrom"].str().c_str(), sj["net"]["rtcmByModule"].num()));
+    // the tractor's module stops and the program's NTRIP comes at once (no 5 s gap): the Messages say the new sender
     tractorShares = false;
+    bool progNtrip = true;
+    uint32_t pn = 0;
+    w.watchers.push_back([&] { if (progNtrip && w.now() % 200 == 0) inject(IPAddress(192, 168, 5, 10), 50000, rtcmMsg(1005, 19, 500 + pn++)); });
+    const size_t senderMark = w.aio.logMark();
+    w.run(7000);
+    progNtrip = false;
+    sj = w.status();
+    tell("says-new-sender", w.aio.logHas("now coming from", senderMark) && w.aio.logHas("192.168.5.10", senderMark) && sj["net"]["rtcmByModule"].num() == 0,
+         "When the program's NTRIP takes over while corrections go on arriving, the Messages say the new sender",
+         w.aio.logLine("now coming from", senderMark));
+    // a radio on the implement's own module: an implement's GPS puts nothing on the network but its positions
     w.run(6000);
     const size_t out0 = w.to2233.size();
     for (uint32_t i = 0; i < 3; i++)

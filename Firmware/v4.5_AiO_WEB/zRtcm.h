@@ -141,8 +141,8 @@ struct RtcmCounter
 // datagram, so a datagram lost on the way loses whole messages, never half of two; bytes that are not RTCM 3 and
 // messages with a bad checksum (a weak radio signal) are not passed on. After a bad message it looks again from the
 // next D3 in what it holds, so a byte lost on the radio costs that message only. A damaged byte can also make a false
-// start with a long length: while it waits for that length, a whole message with a good checksum that ends behind it is
-// taken at once and the false start dropped (later), so the messages behind it are not held back.
+// start with a long length: while it waits for that length, two whole messages with a good checksum back to back behind
+// it show the start was false, and they go on at once (later), so the messages behind it are not held back.
 #define RTCM_FRAME_MAX  (3 + 1023 + 3)    // preamble and length, the longest message, the CRC
 
 struct RtcmFramer
@@ -151,13 +151,14 @@ struct RtcmFramer
     uint16_t n = 0;                      // bytes held
     uint32_t lastMs = 0;                 // last byte (0 = none yet)
     uint32_t good = 0, bad = 0;          // whole messages handed on; messages dropped (bad checksum)
+    uint16_t pendAt = 0, pendEnd = 0;    // a whole good message held inside a start that waits for its length (later; 0 = none)
 
     // The bytes as they came; onFrame(message, length) for every whole message with a good checksum
     template <typename F>
     void feed(const uint8_t* d, uint32_t len, uint32_t now, F onFrame)
     {
         if (len == 0) return;
-        if (lastMs == 0 || now - lastMs > RTCM_GAP_MS) n = 0;   // after a gap the next bytes may start in mid-message
+        if (lastMs == 0 || now - lastMs > RTCM_GAP_MS) { n = 0; pendEnd = 0; }   // after a gap the next bytes may start in mid-message
         lastMs = now;
         for (uint32_t i = 0; i < len; i++)
         {
@@ -183,20 +184,35 @@ private:
             drop(whole);                                         // (nothing is left after it: bytes come one at a time)
         }
     }
-    // The start at buf[0] is still waiting for its length: a whole message with a good checksum that ends with the byte
-    // just taken, from a later D3, means that start was false (it would hold that message inside it)
+    // The start at buf[0] is still waiting for its length. A whole message with a good checksum that ends with the byte
+    // just taken, from a later D3, is either a real message behind a false start, or bytes inside a real long message that
+    // happen to look like one (its checksum right by chance: 1 in 16 million). So it is held (pendAt, pendEnd), not
+    // handed on: when a second one follows it with no byte between them, the start at 0 was false and both go on at once
+    // (two checksums right by chance: 1 in 2^48). Else the start at 0 decides once its length is in (check): a good
+    // checksum, it goes on whole and what was held was inside it; a bad one, it is dropped and the messages behind it are
+    // found again from the next D3.
     template <typename F>
     void later(F onFrame)
     {
+        if (pendEnd != 0 && pendEnd + 6 <= n && buf[pendEnd] == 0xD3 && !(buf[pendEnd + 1] & 0xFC))
+        {
+            const uint16_t k = pendEnd, whole = wholeAt(k);
+            if (k + whole == n && crcOk(k, whole))
+            {
+                bad++;                                           // the false start
+                good += 2;
+                onFrame((const uint8_t*)(buf + pendAt), (uint16_t)(pendEnd - pendAt));
+                onFrame((const uint8_t*)(buf + k), whole);
+                n = 0; pendEnd = 0;
+                return;
+            }
+        }
         for (uint16_t k = 1; k + 6 <= n; k++)
         {
             if (buf[k] != 0xD3 || (buf[k + 1] & 0xFC)) continue;
             const uint16_t whole = wholeAt(k);
             if (k + whole != n || !crcOk(k, whole)) continue;
-            bad++;                                               // the false start
-            good++;
-            onFrame((const uint8_t*)(buf + k), whole);
-            n = 0;
+            pendAt = k; pendEnd = n;
             return;
         }
     }
@@ -217,6 +233,7 @@ private:
     }
     void drop(uint16_t k)
     {
+        pendEnd = 0;                                             // (what was held moves, or goes)
         if (k >= n) { n = 0; return; }
         memmove(buf, buf + k, n - k);
         n = (uint16_t)(n - k);

@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1540 checks. |
+| 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
 | 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
 | 5 Dec 2026 | Sourcery on old PRs: `was-unplugged-spike`, `keya-no-was-powered-late`, `imu-still-parked`, `closed-while-driving`, `encoder-kickout`, `eeprom-counts-zero`, `teensy-mac-fuses`, `careful-first-seconds` ([The users](#the-users)). 80 scenarios, about 1450 checks. |
@@ -161,7 +161,7 @@ on the same network would hear it.
 - `careful-silent-program`: the tablet freezes.
 - `careful-restart-page`.
 - `careful-pages`: every page while steering.
-- `careful-wifi-bridge`: no network cable; the tablet on the XIAO's WiFi steers 40 s through the XIAO, GPS at 10 Hz, corrections to the receiver.
+- `careful-wifi-bridge`: no network cable; the tablet on the XIAO's WiFi steers 40 s through the XIAO, GPS at 10 Hz, corrections to the receiver (the page names their sender, on the XIAO's WiFi).
 - `careful-wifi-bridge-cable-first`: a second tablet on the WiFi while the cable's steers.
   - It is not answered, even through a XIAO that keeps no rules.
   - It gets the module 3 s after the cable's goes silent.
@@ -197,9 +197,13 @@ on the same network would hear it.
     no RTCM in them: the sharing goes on.
   - AgOpenWeb's NTRIP on as well: nothing shared, the page says "held", the Messages say switch NTRIP off; shared again
     5 s after NTRIP stops.
+  - A good long message holding bytes that look like a whole good short message goes on whole, not those bytes; noise
+    on the radio (no good message) with NTRIP on is no second base.
 - `careful-radio-to-implement`: the seed drill's module (implement) gets those datagrams from the tractor's module
   (.126, port 2233): they reach its receiver, the page and Messages say they come from the tractor's module, its positions
-  still go to everyone with no program heard (never to .126), and a radio on its own module is not shared.
+  still go to everyone with no program heard (never to .126), junk sent to 2233 by someone else does not take the
+  sender's name, the program's NTRIP taking over with no gap is said in the Messages, and a radio on its own module is
+  not shared.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**

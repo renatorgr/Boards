@@ -1155,11 +1155,12 @@ radio, as before.
 
 - Only **whole messages with a good checksum** go on the network: bytes that are not RTCM 3 and messages damaged on a weak
   radio link are not passed on. After a damaged message the module looks again from the next message start it holds, so
-  one lost byte costs that message only; a damaged byte that looks like the start of a long message does not hold back
-  the good messages behind it. A message the network stack takes only in part is not sent; such messages are counted
-  (*not sent* on the page, a line in the Messages).
+  one lost byte costs that message only. A damaged byte that looks like the start of a long message does not hold back
+  the good messages behind it: two of them back to back go on at once (one alone waits until that length is in, since
+  it could be bytes inside a real long message, which then goes on whole). A message the network stack takes only in
+  part is not sent; such messages are counted (*not sent* on the page, a line in the Messages).
 - **Not while RTCM messages from the network arrive too** (AgOpenWeb's NTRIP left on): the receivers would get two bases.
-  Datagrams to UDP 2233 with no RTCM message in them do not count.
+  Datagrams to UDP 2233 with no RTCM message in them do not count, nor noise on the radio with no good message.
   The tractor's module then holds the radio's back, its Messages say *Corrections from the radio AND from the network
   (UDP 2233) at once: the receiver gets two bases - switch NTRIP off in AgOpenWeb while the radio base works*, and its
   page shows a warning. Switch **NTRIP active** off in AgOpenWeb (Network IO > NTRIP Settings) while the radio base works;
@@ -1173,16 +1174,21 @@ radio, as before.
 On the page, card **RTCM corrections**:
 
 - the tractor's module: **Shared on the network**: *yes*, the messages and B/s; *no: NTRIP arrives too (two bases)*;
-  or *stopped* with the count;
+  or *stopped* with the count; *not sent (network)* with its count, in orange only while one was not taken in the last 5 s;
 - the implement's module: the first row reads **Radio, via the tractor's module**, and **From** gives its address (with
-  AgOpenWeb's NTRIP: *NTRIP (program)* and the program's address).
+  AgOpenWeb's NTRIP: *NTRIP (program)* and the program's address, *on the XIAO's WiFi* through the XIAO). Only a
+  datagram with a whole good RTCM message in it names the sender: junk sent to UDP 2233 does not.
 
 The Messages: *Radio (XBee): corrections shared on the network for an implement's GPS (UDP 2233 to x.x.x.255)* on the
 tractor's module, *RTCM corrections arriving from the tractor's module at x.x.x.126 (its radio's, shared on the
-network)* on the implement's.
+network)* on the implement's; *RTCM corrections now coming from ...* when the sender changes while they go on arriving
+(once in 5 s at most).
 
-Install this firmware on the implement's module too: for the **From** row, its Messages, and so that the tractor's
-module never decides where its positions go. An older firmware passes the corrections on as well. The base itself (an X20P sending RTCM 3 at 1 Hz on its radio port) is set up outside this firmware.
+Install this firmware on the implement's module first, then on the tractor's: for the **From** row, its Messages, and so
+that the tractor's module never decides where its positions go. An older implement firmware passes the corrections on
+as well, and while the program runs its positions still go to the program's computer (the program's hello, once a
+second, decides that over corrections); with no program running it would send them to the tractor's module instead
+of to everyone, where no program listens either. The base itself (an X20P sending RTCM 3 at 1 Hz on its radio port) is set up outside this firmware.
 
 > **Never run the implement's module as Tractor on the tractor's network.** Its positions would go to the program's
 > UDP 9999 and the program would get two GPS. Set the role to Implement on the bench, before its cable goes into the

@@ -49,15 +49,31 @@ static uint8_t  aogIp[4]   = {0, 0, 0, 0};
 // the corrections, counted as RTCM 3 messages (zRtcm.h): from the program (NTRIP, UDP 2233)
 // and from the radio (XBee LR on Serial3); and the radio's this module shared on the network (zUdpNtrip.ino)
 RtcmCounter ntripRtcm, radioRtcm, shareRtcm;
-// where the last corrections on UDP 2233 came from: the program, or a tractor's module sharing its radio's (zUdpNtrip.ino)
+// where the last corrections from the network came from: the program (on the cable, or on the XIAO's WiFi through the
+// XIAO) or a tractor's module sharing its radio's. Set only by a datagram that held a whole good RTCM message, so junk
+// sent to UDP 2233 does not take the name (zUdpNtrip.ino, zXiao.ino)
 uint8_t ntripFromIp[4]  = { 0, 0, 0, 0 };
-bool    ntripFromModule = false;
-// the radio's messages not shared: held back (NTRIP arriving too), not taken by the network stack (zUdpNtrip.ino)
-uint32_t shareHeld = 0, shareFailed = 0;
+bool    ntripFromModule = false, ntripFromXiao = false;
+// the radio's messages not shared: held back (NTRIP arriving too), not taken by the network stack, the last one not taken
+// (zUdpNtrip.ino)
+uint32_t shareHeld = 0, shareFailed = 0, shareFailedMs = 0;
+// the last whole good message from the radio, as the framer cut it (zUdpNtrip.ino, any role): the counter above follows
+// the length of a damaged message and may miss the good ones behind it, the framer looks again
+uint32_t radioGoodMs = 0;
 
 // Whole RTCM messages from the network (NTRIP) in the last 5 s: the radio's are then not shared, the receivers would get
 // two bases (zUdpNtrip.ino). Datagrams to UDP 2233 that hold no RTCM message do not count.
 bool statusNtripMessages(uint32_t now) { return ntripRtcm.lastGoodMs != 0 && now - ntripRtcm.lastGoodMs < STATUS_SILENCE_MS; }
+// Whole RTCM messages from the radio in the last 5 s: noise on the radio (no good message) is no second base
+bool statusRadioMessages(uint32_t now) { return radioGoodMs != 0 && now - radioGoodMs < STATUS_SILENCE_MS; }
+// A radio message the network stack did not take in the last 5 s (the page warns only then; the count stays)
+bool statusShareFailing(uint32_t now) { return shareFailedMs != 0 && now - shareFailedMs < STATUS_SILENCE_MS; }
+void statusNoteRtcmFrom(const uint8_t* ip, bool byModule, bool viaXiao)
+{
+    memcpy(ntripFromIp, ip, 4);
+    ntripFromModule = byModule;
+    ntripFromXiao   = viaXiao;
+}
 
 // Called from ReceiveUdp() for every packet from AgOpenWeb
 void statusNoteAogPacket(IPAddress ip)
@@ -409,14 +425,27 @@ void statusUpdate()
 
     // ---- RTCM corrections from the program (NTRIP) and from the radio
     const int rtcmOn = ntripRtcm.arriving(now, STATUS_SILENCE_MS) ? 1 : 0;
-    if (rtcm.update(rtcmOn))
+    // the sender named in the line; a new sender while they go on arriving is said too, once in 5 s at most
+    static uint8_t  saidIp[4] = { 0, 0, 0, 0 };
+    static bool     saidModule = false, saidXiao = false;
+    static uint32_t saidMs = 0;
+    const bool newSender = memcmp(saidIp, ntripFromIp, 4) != 0 || saidModule != ntripFromModule || saidXiao != ntripFromXiao;
+    const bool rtcmChanged = rtcm.update(rtcmOn), arrivingNow = rtcmChanged && rtcmOn;
+    if (arrivingNow || (rtcmOn && newSender && ntripFromIp[0] != 0 && (saidMs == 0 || now - saidMs >= STATUS_SILENCE_MS)))
     {
-        if (rtcmOn && ntripFromModule)
-            StatusLog.line("[status] RTCM corrections arriving from the tractor's module at %u.%u.%u.%u (its radio's, shared on the network)",
-                           ntripFromIp[0], ntripFromIp[1], ntripFromIp[2], ntripFromIp[3]);
-        else if (rtcmOn) StatusLog.line("[status] RTCM corrections arriving from %s (NTRIP)", hostName(hostNow));
-        else if (ntripRtcm.lastMs != 0) StatusLog.println("[status] RTCM corrections (NTRIP) stopped 5 s ago");
+        const char* how = arrivingNow ? "arriving" : "now coming";
+        if (ntripFromModule)
+            StatusLog.line("[status] RTCM corrections %s from the tractor's module at %u.%u.%u.%u (its radio's, shared on the network)",
+                           how, ntripFromIp[0], ntripFromIp[1], ntripFromIp[2], ntripFromIp[3]);
+        else if (arrivingNow && ntripFromIp[0] == 0) StatusLog.line("[status] RTCM corrections arriving from %s (NTRIP)", hostName(hostNow));
+        else StatusLog.line("[status] RTCM corrections %s from %s (NTRIP) at %u.%u.%u.%u%s", how, hostName(hostNow),
+                            ntripFromIp[0], ntripFromIp[1], ntripFromIp[2], ntripFromIp[3], ntripFromXiao ? ", on the XIAO's WiFi" : "");
+        memcpy(saidIp, ntripFromIp, 4);
+        saidModule = ntripFromModule;
+        saidXiao   = ntripFromXiao;
+        saidMs     = msStamp(now);
     }
+    else if (rtcmChanged && !rtcmOn && ntripRtcm.lastMs != 0) StatusLog.println("[status] RTCM corrections (NTRIP) stopped 5 s ago");
     const int radioOn = radioRtcm.arriving(now, STATUS_SILENCE_MS) ? 1 : 0;
     if (radio.update(radioOn))
     {
@@ -424,7 +453,7 @@ void statusUpdate()
         else if (radioRtcm.lastMs != 0) StatusLog.println("[status] Radio (XBee): corrections stopped 5 s ago");
     }
     // both at once: the receiver gets two bases (or one base twice); the radio's are not shared then (zUdpNtrip.ino)
-    const int two = statusNtripMessages(now) && radioOn ? 1 : 0;
+    const int two = statusNtripMessages(now) && statusRadioMessages(now) ? 1 : 0;
     if (twoSources.update(two))
     {
         if (two) StatusLog.line("[status] Corrections from the radio AND from the network (UDP 2233) at once: the receiver gets two bases - "

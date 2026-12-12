@@ -523,7 +523,9 @@ static void xiaoTakeRtcm(const uint8_t* d, uint8_t n)
 {
     if (n == 0 || brState != BRIDGE_WIFI || xfw.active) return;
     if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(d, n);       // (not while the receiver check searches its baud rate)
+    const uint32_t good0 = ntripRtcm.good;
     statusNoteRtcm(d, n);
+    if (ntripRtcm.good != good0) statusNoteRtcmFrom(brIp, false, true);   // the page's From: the program on the XIAO's WiFi
     xiao.rtcmIn += n;
 }
 
