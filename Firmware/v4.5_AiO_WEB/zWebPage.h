@@ -209,9 +209,10 @@ p.chk{text-align:right;margin:4px 0 0}
   <p class="note"><span class="noImpl">Sent to the program:</span><span class="onlyImpl">Sent to UDP 9990:</span></p><div class="box mono" id="sent">–</div>
   <p class="note">The receiver sends (last 5 s):</p><div class="box mono" id="rx">–</div></div>
  <div class="card"><h2>RTCM corrections</h2>
-  <dl><dt>NTRIP (program)</dt><dd id="rtcm" class="nw">–</dd><dt>Received</dt><dd id="rtcmKB" class="nw">–</dd><dt>RTCM messages</dt><dd id="rtcmMsg">–</dd><dt>Types</dt><dd id="rtcmTypes">–</dd>
-   <dt>Radio (XBee)</dt><dd id="radio" class="nw">–</dd><dt>Received</dt><dd id="radioKB" class="nw">–</dd><dt>RTCM messages</dt><dd id="radioMsg">–</dd><dt>Types</dt><dd id="radioTypes">–</dd></dl>
-  <p class="note">Messages with errors: bytes lost or changed on the way (weak radio signal, wrong port speed).</p></div>
+  <dl><dt id="rtcmT">NTRIP (program)</dt><dd id="rtcm" class="nw">–</dd><dt>From</dt><dd id="rtcmFrom" class="nw">–</dd><dt>Received</dt><dd id="rtcmKB" class="nw">–</dd><dt>RTCM messages</dt><dd id="rtcmMsg">–</dd><dt>Types</dt><dd id="rtcmTypes">–</dd>
+   <dt>Radio (XBee)</dt><dd id="radio" class="nw">–</dd><dt>Received</dt><dd id="radioKB" class="nw">–</dd><dt>RTCM messages</dt><dd id="radioMsg">–</dd><dt>Types</dt><dd id="radioTypes">–</dd>
+   <dt class="noImpl">Shared on the network</dt><dd id="share" class="noImpl">–</dd></dl>
+  <p class="note">Messages with errors: bytes lost or changed on the way (weak radio signal, wrong port speed).<span class="noImpl"> The radio's messages are also sent on the network (UDP 2233), for an implement's GPS on the same cable (a seed drill's module): not while NTRIP arrives too.</span></p></div>
  <div class="card" id="xiaoCard"><h2>XIAO ESP32 (Serial2)</h2>
   <div class="big" id="xState">–</div>
   <dl style="margin-top:6px"><dt>Last hello</dt><dd id="xHello" class="nw">–</dd>
@@ -686,6 +687,7 @@ function render(s){
  if(!impl&&st.adc&&!st.wasBlock&&!st.wasJump&&st.wasTest)al.push("The WAS angle jumped "+fmt(st.wasJumpDeg,0,"°")+" and has not been checked since: the next engage starts with a short, gentle test push, and autosteer steers on only if the wheel angle follows it (else it goes off again, and the next engage tests again). Check the WAS plug first.");
  if(!impl&&st.keyaBlock)al.push(st.keyaLost?"Autosteer blocked: the Keya motor does not answer on the CAN bus. Check the CAN cable, its plug and the motor's power.":"Keya answers again: turn the steer switch off and on to engage autosteer.");
  if(s.tm&&s.tm.frozen)al.push("IMU frozen: its roll and heading have not changed for 3 s while driving. Check the IMU (power, cable; restart the module). The roll sent to the program is stale."+(s.tm.frozenN>1?" ("+s.tm.frozenN+"× since start-up)":""));
+ if(s.net&&s.net.rtcm&&s.net.radio)al.push("Corrections from the radio AND from the network (NTRIP) at once: the receiver gets two bases. Switch NTRIP off in AgOpenWeb while the radio base works.");
  if(s.cpuHot)al.push("The Teensy is at "+Math.round(s.cpuTemp)+" °C: hot. Check the module's box (sun, no air). The chip restarts itself at about 95 °C.");
  if(!st.wasCheck&&!impl)al.push("WAS check off (bench): a broken WAS wire does not switch autosteer off.");
  if(s.out.sim&&!impl)al.push("Simulator mode on (for tests only): the GPS is not sent to the program. Switch it off in Settings before going to the field.");
@@ -706,11 +708,15 @@ function render(s){
  pill("link",n.link?"connected":"unplugged",n.link?"ok":"bad");
  const hn=n.host==="AgOpenWeb"||n.host==="AgOpenGPS"?n.host:"";
  pill("aog",!n.aog?"no communication":n.hostBoth?"two programs":hn?hn+" · "+"talking":"talking",!n.aog||n.hostBoth?"warn":"ok");set("aogIp",n.aog?n.aogIp+(n.aogWifi?" · "+"on the XIAO's WiFi":""):"–");set("mdns",n.mdns||"–");
+ const viaMod=!!(n.rtcmByModule&&n.rtcmKB>0);set("rtcmT",viaMod?"Radio, via the tractor's module":"NTRIP (program)");
+ set("rtcmFrom",!n.rtcmFrom?"–":viaMod?"the tractor's module "+n.rtcmFrom+" (its radio's)":"the program "+n.rtcmFrom);
  pill("rtcm",(n.rtcm?"arriving":"stopped"),n.rtcm?"ok":"warn");set("rtcmKB",n.rtcmKB.toFixed(0)+" kB"+(n.rtcm?" · "+n.rtcmBps+" B/s":""));
  set("rtcmMsg",n.rtcmOk+" · "+n.rtcmBad+" "+"with errors",n.rtcmBad?"warn":"");set("rtcmTypes",n.rtcmTypes||"–");
  pill("radio",(n.radio?"arriving":n.radioKB>0?"stopped":"nothing received"),n.radio?"ok":n.radioKB>0?"warn":"");
  set("radioKB",n.radioKB.toFixed(0)+" kB"+(n.radio?" · "+n.radioBps+" B/s":""));
  set("radioMsg",n.radioOk+" · "+n.radioBad+" "+"with errors",n.radioBad?"warn":"");set("radioTypes",n.radioTypes||"–");
+ set("share",n.share==="on"?"yes · "+n.shareOk+" messages · "+n.shareBps+" B/s":n.share==="held"?"no: NTRIP arrives too (two bases)":n.shareOk>0?"stopped · "+n.shareOk+" messages":"–",
+  n.share==="held"?"warn":n.share==="on"?"ok":"");
  set("up",dur(s.up));
  $("rx").textContent=g.rx?g.rx.split(", ").join("\n"):"–";
  const cl=s.out.mode==="classic";

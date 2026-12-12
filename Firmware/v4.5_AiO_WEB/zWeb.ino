@@ -379,6 +379,19 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
         j.u("radioBad", radioRtcm.bad);
         radioRtcm.typesText(t, sizeof(t), now);
         j.str("radioTypes", t);
+        // where the last corrections on UDP 2233 came from: the program or a tractor's module (its radio's), zUdpNtrip.ino
+        snprintf(t, sizeof(t), "%u.%u.%u.%u", ntripFromIp[0], ntripFromIp[1], ntripFromIp[2], ntripFromIp[3]);
+        j.str("rtcmFrom", ntripFromIp[0] ? t : "");
+        j.bo("rtcmByModule", ntripFromModule);
+        // the radio's shared on the network for an implement's GPS (zUdpNtrip.ino): "on", "held" (corrections from the
+        // network arriving too: two bases), "impl" (an implement's GPS shares nothing), "" (nothing from the radio)
+        const bool radioOn = radioRtcm.arriving(now, STATUS_SILENCE_MS), shareOn = shareRtcm.arriving(now, STATUS_SILENCE_MS);
+        j.str("share", implementMode() ? (radioOn ? "impl" : "") : shareOn ? "on" : radioOn && ntripRtcm.arriving(now, STATUS_SILENCE_MS) ? "held" : "");
+        j.u("shareOk", shareRtcm.good);
+        j.num("shareKB", shareRtcm.bytes / 1024.0, 1);
+        j.u("shareBps", shareOn ? shareRtcm.bps : 0);
+        j.u("shareHeld", shareHeld);
+        j.u("shareFailed", shareFailed);
     }
     j.close();
 

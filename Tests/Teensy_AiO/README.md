@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1540 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
 | 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
 | 5 Dec 2026 | Sourcery on old PRs: `was-unplugged-spike`, `keya-no-was-powered-late`, `imu-still-parked`, `closed-while-driving`, `encoder-kickout`, `eeprom-counts-zero`, `teensy-mac-fuses`, `careful-first-seconds` ([The users](#the-users)). 80 scenarios, about 1450 checks. |
@@ -126,6 +127,10 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - It reads the NMEA and checks each checksum, and keeps the PGN 221 texts (its screen).
 - At 100 packets a second it holds the unchanged ones back for 30 ms after its AutoSteer button changed, as AgOpenWeb does (the firmware reads the change every 25 ms).
 
+**The XBee radio** on Serial3, at 115200 baud (only in the scenarios that use one): a base's corrections, RTCM 3 messages
+the scenario builds with their checksum. What the module puts on the cable for UDP 2233 is kept, as a seed drill's module
+on the same network would hear it.
+
 **The XIAO** on the GPS2 port (only in the scenarios that fit one).
 
 - Its hello every 2 s and its WiFi bridge, with a second AgOpenWeb on **a tablet on the XIAO's own WiFi** (192.168.4.2, no network cable).
@@ -183,6 +188,16 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
   - A new module has the AiO 26 meanings: PWR/ETH green with AgOpenWeb talking, GPS green with RTK fixed, STEER red and green in turn (orange) while ready.
   - The old ones, chosen on the page, apply at once: STEER steady red when off and green when steering, GPS green with two antennas or red with the IMU's heading, blinking red with neither, PWR/ETH green with AgOpenWeb closed.
   - Kept in their own record at EEPROM 256 through a restart (a `[boot]` line says so); `ledMode=2` refused; Restore defaults puts the AiO 26 ones back.
+- `careful-radio-shared`: a radio base on the tractor's XBee, a second of messages every second (1005, MSM4 of four
+  constellations, 1230), with bytes that are not RTCM and one message damaged on the radio.
+  - Every whole message also goes on the network, once and as it came, one datagram each, to x.x.x.255:2233 from port
+    2233; the damaged one does not; its own receiver still gets everything; the page counts them, the Messages say so.
+  - Its own datagrams given back by the network: dropped, not counted as NTRIP, no "two bases".
+  - AgOpenWeb's NTRIP on as well: nothing shared, the page says "held", the Messages say switch NTRIP off; shared again
+    5 s after NTRIP stops.
+- `careful-radio-to-implement`: the seed drill's module (implement) gets those datagrams from the tractor's module
+  (.126, port 2233): they reach its receiver, the page and Messages say they come from the tractor's module, its positions
+  still go to everyone with no program heard (never to .126), and a radio on its own module is not shared.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**

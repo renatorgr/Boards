@@ -881,3 +881,207 @@ SCENARIO(User::Careful, "careful-led-mode",
     must("defaults-leds", (steer & SEEN_RED) && (steer & SEEN_GREEN), "... and STEER is orange (red and green in turn) at once", seenText(LED_STEER, steer));
     reportRules(w);
 }
+
+// ---------------------------------------------------------------- a radio base's corrections shared on the network
+// (firmware README "Radio corrections for an implement's GPS")
+// An RTCM 3 message: D3, the length, the payload (its first 12 bits the type), the CRC-24Q. The payload has no D3 byte, so
+// what the module finds after a damaged message is what the scenario put there.
+static std::vector<uint8_t> rtcmMsg(uint16_t type, uint16_t len, uint32_t seed)
+{
+    std::vector<uint8_t> m = { 0xD3, (uint8_t)(len >> 8), (uint8_t)len };
+    for (uint16_t i = 0; i < len; i++)
+    {
+        seed = seed * 1103515245u + 12345u;
+        const uint8_t b = (uint8_t)(seed >> 16);
+        m.push_back(b == 0xD3 ? 0xD2 : b);
+    }
+    m[3] = (uint8_t)(type >> 4);
+    m[4] = (uint8_t)((type << 4) | (m[4] & 0x0F));
+    uint32_t c = 0;
+    for (uint8_t b : m)
+    {
+        c ^= (uint32_t)b << 16;
+        for (int k = 0; k < 8; k++) { c <<= 1; if (c & 0x1000000u) c ^= 0x1864CFBu; }
+    }
+    c &= 0xFFFFFFu;
+    m.push_back((uint8_t)(c >> 16));
+    m.push_back((uint8_t)(c >> 8));
+    m.push_back((uint8_t)c);
+    return m;
+}
+
+// One second of a base station: 1005, MSM4 of four constellations and 1230 (about 600 bytes). With faults: bytes that are
+// not RTCM before them, a D3 with wrong reserved bits, and a message damaged on the radio (a byte changed) that holds
+// what looks like the start of a short message
+struct BaseSecond { std::vector<uint8_t> bytes; std::vector<std::vector<uint8_t>> good; std::vector<uint8_t> damaged; };
+static BaseSecond baseSecond(uint32_t n, bool faults)
+{
+    static const uint16_t types[] = { 1005, 1074, 1084, 1094, 1124, 1230 };
+    static const uint16_t lens[]  = { 19, 150, 120, 140, 130, 8 };
+    BaseSecond b;
+    if (faults) b.bytes = { 0x00, 0x7E, 0xD3, 0x55, 0x12 };
+    for (int i = 0; i < 6; i++)
+    {
+        const std::vector<uint8_t> m = rtcmMsg(types[i], lens[i], n * 31 + (uint32_t)i);
+        b.good.push_back(m);
+        b.bytes.insert(b.bytes.end(), m.begin(), m.end());
+        if (faults && i == 2)
+        {
+            b.damaged = rtcmMsg(1077, 80, n * 31 + 17);
+            b.damaged[40] = 0xD3; b.damaged[41] = 0x00; b.damaged[42] = 0x05;    // a "message" of 5 bytes inside it
+            b.damaged[60] ^= 0x10;                                               // and a byte changed on the radio
+            b.bytes.insert(b.bytes.end(), b.damaged.begin(), b.damaged.end());
+        }
+    }
+    return b;
+}
+
+SCENARIO(User::Careful, "careful-radio-shared", "A radio base's corrections arrive on the tractor module's XBee: they also go on the network for the seed drill's GPS, but not while NTRIP arrives too",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.startUp();
+    std::vector<std::vector<uint8_t>> sent, damaged;   // the good messages the radio brought; the damaged ones
+    uint32_t radioBytes = 0, burst = 0;
+    bool radioOn = true;
+    w.watchers.push_back([&] {
+        if (!radioOn || w.now() % 1000 != 0) return;
+        const BaseSecond b = baseSecond(burst++, true);
+        sent.insert(sent.end(), b.good.begin(), b.good.end());
+        damaged.push_back(b.damaged);
+        radioBytes += (uint32_t)b.bytes.size();
+        w.radioWire.insert(w.radioWire.end(), b.bytes.begin(), b.bytes.end());
+    });
+    const size_t mark = w.aio.logMark();
+    const uint32_t rx0 = w.rx.bytesFromModule;
+    w.run(10500);
+    size_t same = 0, toAll = 0;
+    bool damagedOut = false;
+    for (size_t i = 0; i < w.to2233.size(); i++)
+    {
+        const fake::UdpPacket& p = w.to2233[i];
+        if (i < sent.size() && p.data == sent[i]) same++;
+        if (p.dst == IPAddress(192, 168, 5, 255) && p.srcPort == 2233) toAll++;
+        for (const auto& d : damaged) if (p.data == d) damagedOut = true;
+    }
+    const size_t n = w.to2233.size();
+    must("shared", n == sent.size() && same == n, "Every whole message from the radio also goes on the network, once and as it came, one per datagram",
+         fmt("%zu datagrams for %zu messages, %zu the same", n, sent.size(), same));
+    must("to-everyone-2233", n > 0 && toAll == n, "... to everyone on the subnet, UDP 2233, from its own port 2233 (an implement's GPS takes them as it takes NTRIP)",
+         n ? fmt("the first to %s:%u from port %u", w.to2233[0].dst.str().c_str(), w.to2233[0].dstPort, w.to2233[0].srcPort) : std::string("none"));
+    must("damaged-not-shared", !damagedOut && n == same, "A message damaged on the radio (bad checksum) and bytes that are not RTCM are not passed on");
+    must("receiver-gets-radio", w.rx.bytesFromModule - rx0 >= radioBytes, "Its own receiver still gets everything from the radio, as before",
+         fmt("%u bytes to the receiver, %u from the radio", w.rx.bytesFromModule - rx0, radioBytes));
+    Json st = w.status();
+    must("page-shared", st["net"]["share"].str() == "on" && st["net"]["shareOk"].num() == (double)n, "The page says they are shared, with the count",
+         fmt("share \"%s\", %g messages", st["net"]["share"].str().c_str(), st["net"]["shareOk"].num()));
+    tell("says-shared", w.aio.logHas("corrections shared on the network for an implement's GPS", mark), "Its Messages say the radio's corrections are shared on the network",
+         w.aio.logLine("shared on the network", mark));
+
+    // the network gives the module its own datagrams back: never a second time to its receiver, nor counted as NTRIP
+    size_t back = w.to2233.size();
+    bool echo = true;
+    w.watchers.push_back([&] {
+        if (!echo) return;
+        auto it = w.aio.dev.udpIn.find(2233);
+        for (; back < w.to2233.size(); back++)
+            if (it != w.aio.dev.udpIn.end() && it->second.size() < 64) it->second.push_back(w.to2233[back]);
+    });
+    const size_t echoMark = w.aio.logMark();
+    const uint32_t echoRx0 = w.rx.bytesFromModule, echoRadio0 = radioBytes;
+    w.run(3000);
+    echo = false;
+    st = w.status();
+    must("own-not-taken", st["net"]["rtcmOk"].num() == 0 && st["net"]["rtcm"].num() == 0 && w.rx.bytesFromModule - echoRx0 < (radioBytes - echoRadio0) + 400,
+         "Its own datagrams given back by the network are dropped: not counted as NTRIP, not written to the receiver twice",
+         fmt("NTRIP messages %g; %u bytes to the receiver for %u from the radio", st["net"]["rtcmOk"].num(), w.rx.bytesFromModule - echoRx0, radioBytes - echoRadio0));
+    must("own-no-two-bases", !w.aio.logHas("two bases", echoMark) && st["net"]["share"].str() == "on", "... and do not stop the sharing as a second source",
+         w.aio.logLine("two bases", echoMark));
+
+    // AgOpenWeb's NTRIP left on as well: the receivers would get two bases. Not shared then, and said
+    const std::vector<uint8_t> ntrip = rtcmMsg(1005, 19, 999);
+    bool ntripOn = true;
+    w.watchers.push_back([&] { if (ntripOn && w.now() % 200 == 0) w.aow.send(ntrip, 2233); });
+    const size_t heldMark = w.aio.logMark();
+    w.run(2500);
+    const size_t at = w.to2233.size();
+    w.run(3000);
+    st = w.status();
+    must("held-with-ntrip", w.to2233.size() == at && st["net"]["share"].str() == "held",
+         "While NTRIP from the program arrives too, the radio's are not shared (the seed drill's receiver would get two bases), and the page says so",
+         fmt("%zu shared in 3 s; share \"%s\"", w.to2233.size() - at, st["net"]["share"].str().c_str()));
+    tell("says-two-bases", w.aio.logHas("two bases", heldMark) && w.aio.logHas("switch NTRIP off", heldMark),
+         "Its Messages say: corrections from the radio and from the network at once, switch NTRIP off in AgOpenWeb", w.aio.logLine("two bases", heldMark));
+    ntripOn = false;
+    w.run(7000);
+    st = w.status();
+    must("shared-again", w.to2233.size() >= at + 6 && st["net"]["share"].str() == "on", "Shared again once NTRIP has stopped for 5 s",
+         fmt("%zu shared since; share \"%s\"", w.to2233.size() - at, st["net"]["share"].str().c_str()));
+    radioOn = false;
+    w.run(1000);
+    reportRules(w);
+}
+
+SCENARIO(User::Careful, "careful-radio-to-implement", "The seed drill's GPS (Module role: Implement) gets the radio corrections the tractor's module shares: to its receiver, and its positions never go to the tractor's module",
+         { Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.startUp();
+    w.http("POST", "/api/settings", "role=1");
+    w.http("POST", "/api/reboot", "");
+    w.runUntil([&] { return w.aio.boots == 2; }, 6000);
+    w.run(4000);
+    must("implement", w.status()["impl"]["on"].num() == 1, "Runs as an implement's GPS after the restart");
+    w.aow.on = false;                          // AgOpenWeb closed (its NTRIP off): no program heard after 5 s
+    w.run(6000);
+    // the tractor's module (192.168.5.126) shares its radio's: each message a datagram from its port 2233 to everyone
+    std::vector<uint8_t> last;
+    uint32_t bytes = 0, k = 0;
+    bool tractorShares = true;
+    w.watchers.push_back([&] {
+        if (!tractorShares || w.now() % 1000 != 0) return;
+        const BaseSecond b = baseSecond(k++, false);
+        auto it = w.aio.dev.udpIn.find(2233);
+        for (const auto& m : b.good)
+        {
+            fake::UdpPacket p;
+            p.us = fake::clockUs;
+            p.src = IPAddress(192, 168, 5, 126);
+            p.srcPort = 2233;
+            p.dst = IPAddress(192, 168, 5, 255);
+            p.dstPort = 2233;
+            p.data = m;
+            if (it != w.aio.dev.udpIn.end() && it->second.size() < 64) it->second.push_back(p);
+            bytes += (uint32_t)m.size();
+            last = m;
+        }
+    });
+    const size_t mark = w.aio.logMark();
+    const uint32_t rx0 = w.rx.bytesFromModule;
+    w.run(6000);
+    const Json st = w.status();
+    must("to-receiver", bytes > 0 && w.rx.bytesFromModule - rx0 >= bytes && w.rx.fromModule.find(std::string(last.begin(), last.end())) != std::string::npos,
+         "The tractor module's radio corrections reach its receiver", fmt("%u bytes to the receiver, %u shared", w.rx.bytesFromModule - rx0, bytes));
+    must("page-from-tractor", st["net"]["rtcm"].num() == 1 && st["net"]["rtcmByModule"].num() == 1 && st["net"]["rtcmFrom"].str() == "192.168.5.126",
+         "The page says they come from the tractor's module (its radio's), not from the program",
+         fmt("arriving %g, by a module %g, from %s", st["net"]["rtcm"].num(), st["net"]["rtcmByModule"].num(), st["net"]["rtcmFrom"].str().c_str()));
+    tell("says-from-tractor", w.aio.logHas("from the tractor's module at 192.168.5.126", mark), "Its Messages say where the corrections come from",
+         w.aio.logLine("RTCM corrections arriving", mark));
+    const ImplSeen s = implSince(w, w.now() - 2000, "$PANDA,");
+    must("positions-not-to-tractor", s.n >= 15 && s.lastDst == IPAddress(192, 168, 5, 255),
+         "Its positions still go to everyone (no program heard), never to the tractor's module as if it were the program",
+         fmt("%zu in 2 s, the last to %s", s.n, s.lastDst.str().c_str()));
+    // a radio on the implement's own module: an implement's GPS puts nothing on the network but its positions
+    tractorShares = false;
+    w.run(6000);
+    const size_t out0 = w.to2233.size();
+    for (uint32_t i = 0; i < 3; i++)
+    {
+        const BaseSecond b = baseSecond(100 + i, false);
+        w.radioWire.insert(w.radioWire.end(), b.bytes.begin(), b.bytes.end());
+    }
+    w.run(2000);
+    must("implement-shares-nothing", w.to2233.size() == out0, "Corrections on its own radio are not put on the network",
+         fmt("%zu datagrams to UDP 2233", w.to2233.size() - out0));
+    reportRules(w);
+}

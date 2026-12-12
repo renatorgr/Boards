@@ -1,13 +1,22 @@
-/* zUdpNtrip.ino - RTCM corrections from the program (UDP 2233) to the receiver.
+/* zUdpNtrip.ino - RTCM corrections on the network (UDP 2233): the program's to the receiver; the radio's shared for an
+   implement's GPS.
    Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.
    From the AgOpenGPS AiO v4 Teensy firmware (AgOpenGPS project), as in chriskinal's AOG_Teensy_UM982
    and Balázs Gunics' fork of the AgOpenGPS boards (github.com/gunicsba/agopengps_boards, firmware V4.1).
-   Changes 2026 by Claude (Anthropic) for renatorgr: datagrams read in pieces of the buffer size, [status] count;
-   the RTCM messages counted (zRtcm.h, zStatus.ino); not written while the receiver check searches or
-   changes the receiver's baud rate (zRxCheck.ino).
+   Changes 2026 by Claude (Anthropic) for renatorgr.
+   The history of changes is in the README changelog and in the git log.
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
 */
+
+// Where the last corrections on UDP 2233 came from (ntripFromIp, ntripFromModule in zStatus.ino; the page, the Messages):
+// the program, or a tractor's module that shares its radio's (below). A tractor's module sends them from its port 2233
+// and is .126 or .120 (zEthernet.ino): the program never uses those addresses, which are the modules' own.
+static bool ntripFromAModule(const uint8_t* ip, uint16_t port)
+{
+    return port == AOGNtripPort && (ip[3] == 126 || ip[3] == 120);
+}
+
 void udpNtrip()
 {
 #ifdef ARDUINO_TEENSY41
@@ -21,11 +30,18 @@ void udpNtrip()
 
   if (packetLength > 0)
   {
-    if (implementMode())                        // an implement's GPS sends its positions to that computer (zImplement.ino)
+    const IPAddress from = Eth_udpNtrip.remoteIP();
+    const uint8_t ip[4] = { from[0], from[1], from[2], from[3] };
+    // this module's own radio corrections shared on the network (below), if the network gives them back: read and dropped,
+    // or its receiver would get each message twice
+    const bool own = memcmp(ip, Eth_myip, 4) == 0;
+    const bool byModule = !own && ntripFromAModule(ip, Eth_udpNtrip.remotePort());
+    if (!own)
     {
-      const IPAddress from = Eth_udpNtrip.remoteIP();
-      const uint8_t ip[4] = { from[0], from[1], from[2], from[3] };
-      implementNoteProgram(ip, false);
+      // an implement's GPS sends its positions to the program's computer (zImplement.ino): not to a tractor's module
+      if (implementMode() && !byModule) implementNoteProgram(ip, false);
+      memcpy(ntripFromIp, ip, 4);
+      ntripFromModule = byModule;
     }
     // Read the datagram in pieces of at most the buffer size, so a datagram larger than
     // Eth_NTRIP_packetBuffer (512) is forwarded whole and never written past the buffer.
@@ -35,10 +51,45 @@ void udpNtrip()
     {
       const int n = Eth_udpNtrip.read(Eth_NTRIP_packetBuffer, sizeof(Eth_NTRIP_packetBuffer));
       if (n <= 0) break;
+      total += n;
+      if (own) continue;
       if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(Eth_NTRIP_packetBuffer, n);   // (not while the receiver check searches its baud rate)
       statusNoteRtcm((const uint8_t*)Eth_NTRIP_packetBuffer, (uint16_t)n);   // [status] messages, web page (zStatus.ino)
-      total += n;
     }
   }
  #endif
+}
+
+// ---------------------------------------------------------------- the radio's corrections shared on the network
+// README "Radio corrections for an implement's GPS". The XBee radio is on the tractor's module; an implement's GPS on the
+// same network cable (implement mode, zImplement.ino) takes corrections only from UDP 2233, as the program's NTRIP. So
+// the tractor's module sends every whole RTCM message from its radio (RtcmFramer, zRtcm.h: only messages with a good
+// checksum) to everyone on its subnet, UDP 2233, from its own port 2233. The implement's module passes them to its
+// receiver as it does the program's (udpNtrip above), with any firmware. They are not for the program, which does not
+// listen on 2233: so not through progSend (CLAUDE.md, Common Gotchas 16). Not shared:
+//  - by an implement's GPS (it sends nothing but its positions);
+//  - while corrections from the network (the program's NTRIP) arrive too: the receivers would get two bases. The
+//    Messages and the page say so (zStatus.ino, zWeb.ino): NTRIP off in AgOpenWeb while the radio base works.
+// Counted in shareRtcm (zStatus.ino): messages, bytes, bytes per second.
+static RtcmFramer radioFramer;
+static uint32_t   shareHeld   = 0;        // messages not shared: corrections from the network arriving too
+static uint32_t   shareFailed = 0;        // ... not taken by the network stack
+
+FLASHMEM static void rtcmShareFrame(const uint8_t* m, uint16_t len)   // (1 to 2 kB a second: from flash, CLAUDE.md "RAM1 and the stack")
+{
+#ifdef ARDUINO_TEENSY41
+    const uint32_t now = millis();
+    if (ntripRtcm.arriving(now, STATUS_SILENCE_MS)) { shareHeld++; return; }
+    const bool begun = Eth_udpNtrip.beginPacket(Eth_ipDestination, AOGNtripPort) == 1;
+    if (begun) Eth_udpNtrip.write(m, len);
+    if (!begun || Eth_udpNtrip.endPacket() != 1) { shareFailed++; return; }
+    shareRtcm.feed(m, len, now);
+#endif
+}
+
+// From loop(), with the bytes from the radio (they went to the receiver already)
+FLASHMEM void rtcmShareRadio(const uint8_t* d, uint16_t n)
+{
+    if (implementMode() || !Ethernet_running) return;
+    radioFramer.feed(d, n, millis(), rtcmShareFrame);
 }

@@ -9,7 +9,8 @@
 // way, this counts them for the web page and the [status] messages: bytes, bytes per second,
 // whole RTCM 3 messages with a good checksum (CRC-24Q), messages with a bad checksum (bytes lost
 // or changed on the way: a weak radio signal, a wrong baud rate) and the message types seen in
-// the last 10 s (for example 1005 1074 1084 1094 1124 1230).
+// the last 10 s (for example 1005 1074 1084 1094 1124 1230). RtcmFramer, below, cuts the same stream into whole
+// messages.
 // RTCM 3 message: D3, 6 bits 0 + 10 bits length, the message (its first 12 bits = its type),
 // 3 bytes of CRC-24Q over everything before them.
 #ifndef ZRTCM_H
@@ -132,6 +133,71 @@ struct RtcmCounter
     }
 
     bool arriving(uint32_t now, uint32_t silenceMs) const { return lastMs != 0 && now - lastMs < silenceMs; }
+};
+
+
+// Cuts a stream of correction bytes into whole RTCM 3 messages with a good CRC-24Q: the radio's corrections that the
+// tractor's module shares on the network for an implement's GPS (zUdpNtrip.ino, rtcmShareRadio). One message per
+// datagram, so a datagram lost on the way loses whole messages, never half of two; bytes that are not RTCM 3 and
+// messages with a bad checksum (a weak radio signal) are not passed on. After a bad message it looks again from the
+// next D3 in what it holds, so a byte lost on the radio costs that message only.
+#define RTCM_FRAME_MAX  (3 + 1023 + 3)    // preamble and length, the longest message, the CRC
+
+struct RtcmFramer
+{
+    uint8_t  buf[RTCM_FRAME_MAX];
+    uint16_t n = 0;                      // bytes held
+    uint32_t lastMs = 0;                 // last byte (0 = none yet)
+    uint32_t good = 0, bad = 0;          // whole messages handed on; messages dropped (bad checksum)
+
+    // The bytes as they came; onFrame(message, length) for every whole message with a good checksum
+    template <typename F>
+    void feed(const uint8_t* d, uint32_t len, uint32_t now, F onFrame)
+    {
+        if (len == 0) return;
+        if (lastMs == 0 || now - lastMs > RTCM_GAP_MS) n = 0;   // after a gap the next bytes may start in mid-message
+        lastMs = now;
+        for (uint32_t i = 0; i < len; i++)
+        {
+            if (n == 0 && d[i] != 0xD3) continue;                // looking for a preamble
+            buf[n++] = d[i];
+            check(onFrame);
+        }
+    }
+
+private:
+    template <typename F>
+    void check(F onFrame)
+    {
+        while (n > 0)
+        {
+            if (n >= 2 && (buf[1] & 0xFC)) { skip(); continue; } // the 6 reserved bits must be 0: not a message
+            if (n < 3) return;
+            const uint16_t whole = (uint16_t)(6 + (((uint16_t)(buf[1] & 0x03) << 8) | buf[2]));
+            if (n < whole) return;
+            uint32_t c = 0;
+            for (uint16_t i = 0; i < whole - 3; i++) c = RtcmCounter::crc24(c, buf[i]);
+            const uint32_t rx = ((uint32_t)buf[whole - 3] << 16) | ((uint32_t)buf[whole - 2] << 8) | buf[whole - 1];
+            if (c != rx) { bad++; skip(); continue; }
+            good++;
+            onFrame((const uint8_t*)buf, whole);
+            drop(whole);                                         // (nothing is left after it: bytes come one at a time)
+        }
+    }
+    // what is held does not start a message: from the next preamble after the first byte, or nothing
+    void skip()
+    {
+        uint16_t k = 1;
+        while (k < n && buf[k] != 0xD3) k++;
+        drop(k);
+    }
+    void drop(uint16_t k)
+    {
+        if (k >= n) { n = 0; return; }
+        memmove(buf, buf + k, n - k);
+        n = (uint16_t)(n - k);
+        if (buf[0] != 0xD3) skip();
+    }
 };
 
 #endif
