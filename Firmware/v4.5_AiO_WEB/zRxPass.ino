@@ -102,7 +102,7 @@ static void rxPassWait(uint32_t b, bool fromPc, uint32_t left)
     rxp.pendMs = millis();
 }
 
-static void rxPassApply()
+FLASHMEM static void rxPassApply()
 {
     const uint32_t b = rxp.pendBaud;
     rxp.ser->flush();                                     // the last byte out of the UART (one byte's time: it is empty)
@@ -126,8 +126,8 @@ FLASHMEM static void rxPassCloseClient(const char* why)
     rxp.connected = false;
     rxp.inLen = rxp.inPos = 0;
     rxp.pcOutLen = 0;
-    rxp.pendLeft = 0;                                     // the page's speed: applied once the UART is empty
-    if (rxp.pendRfc) rxp.pendBaud = 0, rxp.pendRfc = false;   // the PC's: it went, the next one sets its own
+    rxp.pendLeft = 0;                                     // a speed waiting is still applied once the UART is empty: the
+    rxp.pendRfc = false;                                  // receiver may be switching to it (the PC's answer: none, it went)
     rxp.lastPcMs = millis();                              // the idle time counts again from here
     StatusLog.line("[web] receiver bridge: the PC went (%s); %lu bytes to the receiver, %lu back%s",
                    why, (unsigned long)rxp.toRx, (unsigned long)rxp.toPc, rxpRfc.replyLost ? "; RFC 2217 answers lost" : "");
@@ -162,10 +162,9 @@ FLASHMEM static bool rxPassAccept(fnet_socket_t ls, bool telnet)
     rxp.pcOutLen = 0;
     const uint8_t* ip = (const uint8_t*)&((struct fnet_sockaddr_in*)&from)->sin_addr.s_addr;
     snprintf(rxp.peer, sizeof(rxp.peer), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
-    rxp.pendBaud = 0;                                     // (a speed still waiting was for the PC before)
-    rxp.pendRfc = false;
-    if (!telnet && rxp.baud != rxp.rawBaud) rxPassWait(rxp.rawBaud, false, 0);   // plain TCP: the page's speed
-    rxpRfc.begin(telnet, rxp.baud);                       // RFC 2217: the PC sets its own
+    const uint32_t next = rxp.pendBaud ? rxp.pendBaud : rxp.baud;   // (a speed still waiting from the PC before)
+    if (!telnet && next != rxp.rawBaud) rxPassWait(rxp.rawBaud, false, 0);   // plain TCP: the page's speed
+    rxpRfc.begin(telnet, next);                           // RFC 2217: the PC sets its own
     while (rxp.ser->available()) rxp.ser->read();         // the PC starts with the receiver's newest bytes
     StatusLog.line("[web] receiver bridge: PC %s connected (%s, %lu baud)", rxp.peer,
                    telnet ? "COM port program, RFC 2217" : "plain TCP", (unsigned long)(telnet ? rxp.baud : rxp.rawBaud));

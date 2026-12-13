@@ -287,11 +287,16 @@ private:
             case CP_SET_CONTROL:
             {
                 const uint8_t c = vn ? v[0] : 0;
-                if (c <= 3) sendSub1(CP_SERVER + CP_SET_CONTROL, 1);             // flow control: none, whatever was asked
-                else if (c == 4) sendSub1(CP_SERVER + CP_SET_CONTROL, 6);        // break: off
-                else if (c == 7) sendSub1(CP_SERVER + CP_SET_CONTROL, 8);        // DTR: on
-                else if (c == 10) sendSub1(CP_SERVER + CP_SET_CONTROL, 11);      // RTS: on
-                else sendSub1(CP_SERVER + CP_SET_CONTROL, c);                    // break / DTR / RTS set: taken (there are no such lines)
+                // RFC 2217 values: 0-3 and 17, 19 outbound flow control (1 none), 4-6 break (6 off), 7-9 DTR (8 on),
+                // 10-12 RTS (11 on), 13-16 and 18 inbound flow control (14 none). A question gets the state; a flow
+                // control asked gets the one the UART has (none); break / DTR / RTS set: taken (no such lines)
+                if (c <= 3 || c == 17 || c == 19) sendSub1(CP_SERVER + CP_SET_CONTROL, 1);
+                else if (c == 4) sendSub1(CP_SERVER + CP_SET_CONTROL, 6);
+                else if (c == 7) sendSub1(CP_SERVER + CP_SET_CONTROL, 8);
+                else if (c == 10) sendSub1(CP_SERVER + CP_SET_CONTROL, 11);
+                else if ((c >= 13 && c <= 16) || c == 18) sendSub1(CP_SERVER + CP_SET_CONTROL, 14);
+                else if (c <= 12) sendSub1(CP_SERVER + CP_SET_CONTROL, c);
+                else unknown++;
                 break;
             }
             case CP_NOTIFY_LINESTATE:  sendSub1(CP_SERVER + CP_NOTIFY_LINESTATE, 0); break;

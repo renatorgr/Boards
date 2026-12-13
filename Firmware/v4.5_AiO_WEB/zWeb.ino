@@ -990,21 +990,23 @@ static bool tractorMoving()
 // ---------------------------------------------------------------- the receiver bridge (zRxPass.ino)
 // u-center on a PC talks to the receiver through the module, to install new firmware in it without opening the box.
 static const uint32_t RXPASS_BAUDS[] = { 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600 };
+#define RXPASS_GPS2_WAIT_MS 12000    // a XIAO on GPS2 says hello within this after start-up (none for 10 s = gone, zXiao.ino)
 
-static bool rxPassBaudOk(uint32_t b)
+FLASHMEM static bool rxPassBaudOk(uint32_t b)
 {
     for (uint32_t x : RXPASS_BAUDS) if (x == b) return true;
     return false;
 }
 
 // Why the bridge cannot start on port now (nullptr: it can)
-static const char* rxPassWhyNot(uint8_t port)
+FLASHMEM static const char* rxPassWhyNot(uint8_t port)
 {
     if (rq.viaXiao)         return "through the XIAO: open this page on the network cable (the PC connects there too)";
     if (autosteerEngaged()) return "autosteer is engaged - disengage it first";
     if (tractorMoving())    return "the tractor is moving - stop first (on a bench, switch simulator mode on)";
     if (port == RXCK_GPS2 && cfg.xiaoOff == GPS2_OFF) return "the GPS2 port is switched off (Settings, GPS2 port)";
     if (port == RXCK_GPS2 && (xiaoDetected || xiao.hellos)) return "a XIAO is on the GPS2 port (it said hello), not a receiver";
+    if (port == RXCK_GPS2 && millis() < RXPASS_GPS2_WAIT_MS) return "the GPS2 port is still being checked (a XIAO says hello in the first seconds) - wait a moment";
     if (rxCkBusy(port))     return "a receiver check is running on that port - wait for it to end";
     if (port == RXCK_GPS && receiverBusy()) return "a read or write of the receiver's settings is running - wait for it to end";
     if (port == RXCK_GPS && passThroughGPS) return "the program's GPS tool has the receiver (AgIO over USB) - close it first";
@@ -1030,12 +1032,13 @@ FLASHMEM static void apiRxPassGet(Client& c)
 }
 
 // POST /api/rxpass act=start port=0|1 baud=N (N: the speed for a plain TCP connection) / act=baud baud=N / act=stop
-static void apiRxPassPost(Client& c, const char* body)
+FLASHMEM static void apiRxPassPost(Client& c, const char* body)
 {
     char act[8], v[12];
     if (!formValue(body, "act", act, sizeof(act))) { webSendError(c, 400, "no action"); return; }
     long b = 460800;
-    if (formValue(body, "baud", v, sizeof(v)) && (!parseIntStrict(v, b) || !rxPassBaudOk((uint32_t)b)))
+    const bool hasBaud = formValue(body, "baud", v, sizeof(v));
+    if (hasBaud && (!parseIntStrict(v, b) || !rxPassBaudOk((uint32_t)b)))
     {
         webSendError(c, 400, "speed not allowed");
         return;
@@ -1051,13 +1054,15 @@ static void apiRxPassPost(Client& c, const char* body)
     if (!strcmp(act, "baud"))
     {
         if (!rxPassOn()) { webSendError(c, 409, "the bridge is not on"); return; }
+        if (!hasBaud) { webSendError(c, 400, "no speed"); return; }
         rxPassRawBaud((uint32_t)b);
         webSendJson(c, 200, "{\"ok\":true}");
         return;
     }
     if (strcmp(act, "start")) { webSendError(c, 400, "unknown action"); return; }
     if (rxPassOn()) { webSendError(c, 409, "the bridge is on already"); return; }
-    const uint8_t port = formValue(body, "port", v, sizeof(v)) && !strcmp(v, "1") ? RXCK_GPS2 : RXCK_GPS;
+    if (!formValue(body, "port", v, sizeof(v)) || (strcmp(v, "0") && strcmp(v, "1"))) { webSendError(c, 400, "port: 0 (GPS) or 1 (GPS2)"); return; }
+    const uint8_t port = !strcmp(v, "1") ? RXCK_GPS2 : RXCK_GPS;
     const char* why = rxPassWhyNot(port);
     if (why) { webSendError(c, 409, why); return; }
     steerSafeOff();                                        // as the firmware update: the loop is the bridge's now

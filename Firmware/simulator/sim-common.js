@@ -811,6 +811,7 @@ function Module(key) {
   if (!parked && !cfg.simMode && tractor(t, parked).moving) return "the tractor is moving - stop first (on a bench, switch simulator mode on)";
   if (port === 1 && cfg.xiaoOff === 1) return "the GPS2 port is switched off (Settings, GPS2 port)";
   if (port === 1 && h.xiao && t > 5.2) return "a XIAO is on the GPS2 port, not a receiver";
+  if (port === 1 && t < 12) return "the GPS2 port is still being checked (a XIAO says hello in the first seconds) - wait a moment";
   if (st.ck.op && st.ck.port === port) return "a receiver check is running on that port - wait for it to end";
   if (port === 0 && (st.ubx.op || st.um.op)) return "a read or write of the receiver's settings is running - wait for it to end";
   return "";
@@ -833,10 +834,12 @@ function Module(key) {
   }
   if (a === "baud") {
    if (!st.pass) return err(409, "the bridge is not on");
+   if (b.baud === undefined) return err(400, "no speed");
    st.pass.baud = baud; line("[web] receiver bridge: plain TCP speed " + baud + " baud"); return ok();
   }
   if (a !== "start") return err(400, "unknown action");
   if (st.pass) return err(409, "the bridge is on already");
+  if (b.port !== "0" && b.port !== "1") return err(400, "port: 0 (GPS) or 1 (GPS2)");
   const port = b.port === "1" ? 1 : 0, why = rxPassWhyNot(port);
   if (why) return err(409, why);
   st.pass = {port: port, baud: baud, start: Date.now()};

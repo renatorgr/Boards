@@ -1266,10 +1266,14 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     Json g = w.http("GET", "/api/rxpass").json;
     must("can-parked", g["on"].num() == 0 && g["why"].str().empty(), "Parked with autosteer off: the page may start it", g["why"].str());
 
+    h = w.http("POST", "/api/rxpass", "act=start&baud=460800");
+    must("port-needed", h.code == 400 && !d.tcpListening(2218), "A Start without the port (GPS or GPS2) is refused, not taken as GPS", fmt("HTTP %d", h.code));
+
     // started
     const size_t mark = w.aio.logMark();
-    const uint32_t to9999 = w.netTo9999, rx0 = w.rx.bytesFromModule, boots0 = w.aio.boots;
+    const uint32_t rx0 = w.rx.bytesFromModule, boots0 = w.aio.boots;
     h = w.http("POST", "/api/rxpass", start);
+    const uint32_t to9999 = w.netTo9999;
     must("started", h.code == 200 && d.tcpListening(2217) && d.tcpListening(2218), "Started: the module listens on TCP 2217 and 2218",
          fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
     w.ruleSteerOnlyWhenAsked = true;
@@ -1284,7 +1288,7 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     must("page-rxpass", st["rxPass"].num() == 1, "The page knows the bridge is on (its top warning)", w.lastBadStatus);
     must("nothing-to-receiver", w.rx.bytesFromModule == rx0, "Nothing goes to the receiver with no PC connected (no corrections, no questions)",
          fmt("%u bytes", w.rx.bytesFromModule - rx0));
-    must("no-gps-out", w.netTo9999 - to9999 <= 3, "No GPS goes to the program while the bridge has the receiver", fmt("%u datagrams to UDP 9999", w.netTo9999 - to9999));
+    must("no-gps-out", w.netTo9999 == to9999, "No GPS goes to the program while the bridge has the receiver", fmt("%u datagrams to UDP 9999", w.netTo9999 - to9999));
     engage(w, false);
     w.run(300);
 
@@ -1298,6 +1302,8 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     must("ota-refused", up.code == 409 && w.aio.boots == boots0, "A firmware update of the Teensy is refused meanwhile", fmt("HTTP %d", up.code));
     h = w.http("POST", "/api/rxpass", start);
     must("second-start", h.code == 409, "A second Start is refused", fmt("HTTP %d", h.code));
+    h = w.http("POST", "/api/rxpass", "act=baud");
+    must("speed-needed", h.code == 400 && d.serial[w.rx.port].baud == 460800, "A speed change without the speed is refused (the speed kept)", fmt("HTTP %d", h.code));
 
     // u-center 2 on plain TCP (2218): every byte both ways as it is, 0xFF too
     fake::TcpConn* pc = w.tcpConnect(2218);
@@ -1399,7 +1405,17 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     g = w.http("GET", "/api/rxpass").json;
     must("page-rfc", g["mode"].str() == "rfc2217" && g["speeds"].num() == 2 && g["baud"].num() == 460800, "The page shows the COM port program and its speed changes",
          fmt("mode %s, %g changes, %g baud", g["mode"].str().c_str(), g["speeds"].num(), g["baud"].num()));
+    // the PC goes in the middle of a speed change: the UART still follows (the receiver may be switching to it)
+    std::vector<uint8_t> last(250, 0x5A);
+    last.insert(last.end(), setBaud.begin(), setBaud.end());
+    pcSend(cp, last);
+    w.runUntil([&] { return d.serial[w.rx.port].tx.size() > 100; }, 200);
+    w.run(1);
+    const bool midChange = d.serial[w.rx.port].baud == 460800 && !d.serial[w.rx.port].tx.empty();
     cp->browserClosed = true;
+    w.runUntil([&] { return d.serial[w.rx.port].baud == 9600; }, 2000);
+    must("rfc-change-after-close", midChange && d.serial[w.rx.port].baud == 9600, "A PC that goes in the middle of a speed change: the UART still goes to the speed asked",
+         fmt("%s, UART at %u baud", midChange ? "closed while it waited" : "not caught waiting", d.serial[w.rx.port].baud));
     w.run(300);
 
     // Stop: the Teensy restarts and everything is as before
@@ -1425,6 +1441,10 @@ SCENARIO(User::Careful, "careful-receiver-bridge-gps2", "Starts the bridge on th
     w.startUp();
     const uint32_t boots0 = w.aio.boots;
     Http h = w.http("POST", "/api/rxpass", "act=start&port=1&baud=38400");
+    must("gps2-waits", h.code == 409 && h.body.find("still being checked") != std::string::npos,
+         "Not in the first seconds after start-up (a XIAO there says hello then)", fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
+    w.run(4500);
+    h = w.http("POST", "/api/rxpass", "act=start&port=1&baud=38400");
     must("started-gps2", h.code == 200, "Started on the GPS2 port", fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
     must("gps2-speed", w.aio.dev.serial[2].baud == 38400, "... at the speed chosen on the page", fmt("%u baud", w.aio.dev.serial[2].baud));
     w.rx.baud = 38400;
