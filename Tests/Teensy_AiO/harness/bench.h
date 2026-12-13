@@ -386,6 +386,9 @@ public:
     Http     httpXiao(const std::string& method, const std::string& path, const std::string& body = "",
                       const std::vector<std::string>& headers = {}, uint32_t timeoutMs = 15000);
     Http     httpXiaoRaw(const std::string& request, uint32_t timeoutMs = 15000, bool sayGone = true);
+    // a PC on the tractor network connects to the module's TCP port (the receiver bridge, 2217 / 2218): it writes to
+    // toModule, reads fromModule, sets browserClosed to go; moduleClosed when the module closed it or nobody listens
+    fake::TcpConn* tcpConnect(uint16_t port);
     Json     status();                  // GET /api/status
     int      badStatus = 0;
     std::string lastBadStatus;

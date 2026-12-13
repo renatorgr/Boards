@@ -309,6 +309,7 @@ void loop()
 {
     wdtFeed();                                    // hardware watchdog (zSafety.ino)
     loopTick();                                   // how long the loops take, for the report (zSafety.ino)
+    if (rxPassOn()) { rxPassLoop(); return; }     // the receiver bridge has the loop (zRxPass.ino): steering off
 
     // the network stack: TCP timers, the web page's connections, link (zNet.h, zEthernet.ino)
     loopAt(14);
@@ -458,6 +459,7 @@ void loop()
     // Web page (zWeb.ino): one request at a time, never waits long for the browser
     loopAt(10);
     webLoop();
+    if (rxPassOn()) return;                       // the page just started the receiver bridge: no steering in this pass
 
     loopAt(11);
     if (Autosteer_running) autosteerLoop();

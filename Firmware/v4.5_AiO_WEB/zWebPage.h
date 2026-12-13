@@ -304,7 +304,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="card"><h2>GPS receiver</h2>
  <div class="big" id="gModel">–</div>
  <dl style="margin-top:6px"><dt>Make</dt><dd id="gKind">–</dd><dt>Firmware</dt><dd id="gFw">–</dd><dt id="gProtT">Protocol</dt><dd id="gProt">–</dd><dt>Temperature</dt><dd id="gTemp">–</dd><dt id="gNmeaT" class="hidden">NMEA version</dt><dd id="gNmea" class="hidden">–</dd><dt>Identified</dt><dd id="gId">–</dd></dl>
- <p id="ck0FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a></p>
+ <p id="ck0FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a>. Without opening the box: «Receiver firmware update over the network», below.</p>
  <div class="row"><button class="sec" type="button" id="gIdent">Ask again</button><button class="sec hidden" type="button" id="gUbxOn">Switch the UBX output on (u-blox)</button></div>
  <p class="note">The Teensy asks the receiver what it is: VERSIONA to the UM982, UBX-MON-VER to the F9P / X20P. The sentences sent to the program do not depend on it.</p></div>
 <div class="card" id="ck0"><h2>Receiver check</h2>
@@ -322,13 +322,25 @@ p.chk{text-align:right;margin:4px 0 0}
  <p class="note" id="ck0Note">Baud rate checked at start-up (460800). Change only with autosteer off.</p></div>
 <div class="card hidden" id="ck1"><h2>Second F9P check</h2>
  <dl><dt>Data at 460800 baud</dt><dd id="ck1Data">–</dd><dt>Reaching the Teensy</dt><dd id="ck1Hz">–</dd><dt>Receiver</dt><dd id="ck1Model">–</dd><dt>Firmware</dt><dd id="ck1Fw">–</dd><dt>Temperature</dt><dd id="ck1Temp">–</dd><dt>What the Teensy needs</dt><dd id="ck1Need">–</dd><dt>AgOpenGPS settings</dt><dd id="ck1Ago">–</dd></dl>
- <p id="ck1FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a></p>
+ <p id="ck1FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a>. Without opening the box: «Receiver firmware update over the network», below.</p>
  <p id="ck1Warn" class="note bad hidden"></p>
  <div id="ck1Vals" class="hidden"><p class="note">Values read</p><div id="ck1Bad" class="mono warn" style="margin-top:4px"></div>
   <details id="ck1Det"><summary class="note" id="ck1OkSum">–</summary><div id="ck1List" class="mono" style="margin-top:6px"></div></details></div>
  <div class="row"><button class="act hidden" type="button" id="ck1Baud" data-lock="e">Set to 460800 and save</button><button class="sec" type="button" id="ck1Check">Compare with AOGConfigOMatic</button><button class="act hidden" type="button" id="ck1Load" data-lock="e">Load the AgOpenGPS settings</button></div>
  <p id="ck1Msg" class="note"></p>
  <p class="note">The second F9P (GPS2 port) sends the RELPOSNED to the Teensy at 460800 baud. Its AgOpenGPS settings are those of DualRelPos.txt.</p></div>
+<div class="card" id="rp"><h2>Receiver firmware update over the network</h2>
+ <p class="note">u-center on a PC on the tractor network talks to the receiver through this module, so new firmware goes in without opening the box (a u-blox receiver takes it only on its UART1, wired to the Teensy). Tractor parked, autosteer off. While the bridge is on: no steering, no GPS to the program.</p>
+ <dl><dt>State</dt><dd id="rpState">–</dd><dt>PC</dt><dd id="rpPc">–</dd><dt>Speed now</dt><dd id="rpBaud">–</dd><dt>Bytes</dt><dd id="rpBytes">–</dd><dt>Ends by itself</dt><dd id="rpLeft">–</dd></dl>
+ <div class="opt"><span style="flex:1">Port<small>GPS: the receiver (X20P, F9P, UM982) or the first F9P of two. GPS2: the second F9P.</small></span><select id="rpPort"><option value="0">GPS</option><option value="1">GPS2</option></select></div>
+ <div class="opt"><span style="flex:1">Speed for port 2218<small>The receiver's UART1 speed: 460800 after the Teensy's settings, 38400 from the factory. A COM port program on port 2217 sets its own.</small></span><select id="rpSpeed"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option selected>460800</option><option>921600</option></select></div>
+ <div class="row"><button class="act" type="button" id="rpStart" data-lock="m">Start the bridge</button><button class="sec hidden" type="button" id="rpStop">Stop (the Teensy restarts)</button></div>
+ <p id="rpMsg" class="note"></p>
+ <details><summary class="note">How to connect u-center</summary><ol class="note">
+  <li>u-center 2 (X20P): Devices, add a device, «TCP connection», address <b class="rpIp">–</b>, port <b>2218</b>. Then the firmware update as on a USB cable.</li>
+  <li>u-center (F9P), AOGConfigOMatic, u-blox's ubxfwupdate: they need a COM port. A program on the PC makes one over the network with RFC 2217 to <b class="rpIp">–</b>, port <b>2217</b>; the speed changes of the update then reach the receiver.</li>
+  <li>When it is done: Stop. The Teensy restarts and checks the receiver (speed, settings) as at start-up. A cut in the middle does not harm the receiver: start the bridge and the update again.</li>
+ </ol></details></div>
 <form id="fu" class="hidden">
 <div class="card"><h2>Position</h2>
  <div class="opt"><span style="flex:1">Rate<small>AgOpenGPS and AgOpenWeb use 10 Hz.</small></span><select name="rate"><option value="1000">1 Hz</option><option value="500">2 Hz</option><option value="200">5 Hz</option><option value="125">8 Hz</option><option value="100">10 Hz</option><option value="50">20 Hz</option></select></div>
@@ -694,6 +706,7 @@ function render(s){
  if(!impl&&st.keyaBlock)al.push(st.keyaLost?"Autosteer blocked: the Keya motor does not answer on the CAN bus. Check the CAN cable, its plug and the motor's power.":"Keya answers again: turn the steer switch off and on to engage autosteer.");
  if(s.tm&&s.tm.frozen)al.push("IMU frozen: its roll and heading have not changed for 3 s while driving. Check the IMU (power, cable; restart the module). The roll sent to the program is stale."+(s.tm.frozenN>1?" ("+s.tm.frozenN+"× since start-up)":""));
  if(s.net&&s.net.twoSources)al.push("Corrections from the radio AND from the network (NTRIP) at once: the receiver gets two bases. Switch NTRIP off in AgOpenWeb while the radio base works.");
+ if(s.rxPass)al.push("Receiver bridge on (GPS tab): steering off, no GPS to the program. Stop it there when the update is done; it ends by itself after 15 min with nothing from the PC.");
  if(s.cpuHot)al.push("The Teensy is at "+Math.round(s.cpuTemp)+" °C: hot. Check the module's box (sun, no air). The chip restarts itself at about 95 °C.");
  if(!st.wasCheck&&!impl)al.push("WAS check off (bench): a broken WAS wire does not switch autosteer off.");
  if(s.out.sim&&!impl)al.push("Simulator mode on (for tests only): the GPS is not sent to the program. Switch it off in Settings before going to the field.");
@@ -1216,11 +1229,48 @@ $("ck0Um").addEventListener("change",async()=>{     /* UM982 antennas: a setting
  ckUmAt=Date.now();if(gpsJ)renderCk(gpsJ);
  try{const j=await getJ("/api/settings",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"umSingle="+($("ck0Um").value==="s"?1:0)});
   if(!j.ok)ckSay(0,"Error"+": "+ptErr(j.error),"bad");else await pollGps();}catch(e){ckSay(0,"No connection to the module.","bad");}});
+// ---- the receiver bridge (zRxPass.ino): u-center on a PC talks to the receiver through the module
+let rpJ=null,rpLocal=null,rpLocalAt=0;
+function rpSay(t,c){rpLocal=[t,c];rpLocalAt=Date.now();set("rpMsg",t,c);}
+const rpKB=n=>n<10240?n+" B":Math.round(n/1024)+" kB";
+async function pollRp(){try{const j=await getJ("/api/rxpass");if(j.error)return;rpJ=j;renderRp(j);}catch(e){}}
+function renderRp(j){
+ const on=!!j.on;
+ for(const e of document.querySelectorAll(".rpIp"))e.textContent=lastS&&lastS.ip||"the module's address";
+ $("rpStart").classList.toggle("hidden",on);$("rpStop").classList.toggle("hidden",!on);$("rpPort").disabled=on;
+ if(on){
+  $("rpPort").value=String(j.port);
+  if(document.activeElement!==$("rpSpeed"))$("rpSpeed").value=String(j.rawBaud);
+  set("rpState","ON, "+(j.port===1?"GPS2":"GPS")+" port: steering off, no GPS to the program","warn");
+  set("rpPc",j.conn?j.peer+" · "+(j.mode==="rfc2217"?"COM port program (RFC 2217, port "+j.portRfc+")":"TCP (port "+j.portRaw+")"):"waiting for u-center (port "+j.portRaw+" or "+j.portRfc+")",j.conn?"ok":"");
+  set("rpBaud",j.baud+" baud"+(j.speeds?" · changed "+j.speeds+"× by the PC":""));
+  set("rpBytes",rpKB(j.toRx)+" to the receiver · "+rpKB(j.toPc)+" back"+(j.refused?" · "+j.refused+" other PC(s) turned away":""));
+  set("rpLeft","after "+Math.ceil(j.leftS/60)+" min more with nothing from the PC");
+ }else{
+  const why=$("rpPort").value==="1"?j.why2:j.why;
+  set("rpState",why?"off: "+why:"off",why?"warn":"");
+  for(const id of ["rpPc","rpBaud","rpBytes","rpLeft"])set(id,"–");
+ }
+ if(rpLocal&&Date.now()-rpLocalAt<5000)set("rpMsg",rpLocal[0],rpLocal[1]);else set("rpMsg","");
+}
+$("rpPort").addEventListener("change",()=>{if(rpJ)renderRp(rpJ);});
+$("rpStart").addEventListener("click",async()=>{
+ const gps2=$("rpPort").value==="1";
+ if(!await ask("Start the receiver bridge on the "+(gps2?"GPS2":"GPS")+" port?"+"\n\n"+"Steering stays off and no GPS goes to the program until Stop (the Teensy then restarts)."))return;
+ try{const j=await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=start&port="+(gps2?1:0)+"&baud="+$("rpSpeed").value});
+  if(!j.ok)rpSay("Error"+": "+ptErr(j.error),"bad");else rpSay("Bridge on: connect u-center now.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");}});
+$("rpSpeed").addEventListener("change",async()=>{if(!rpJ||!rpJ.on)return;
+ try{const j=await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=baud&baud="+$("rpSpeed").value});
+  if(!j.ok)rpSay("Error"+": "+ptErr(j.error),"bad");else rpSay("Speed for port 2218: "+$("rpSpeed").value+" baud.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");}});
+$("rpStop").addEventListener("click",async()=>{
+ if(!await ask("Stop the bridge? The Teensy restarts and checks the receiver again; GPS and steering come back after a few seconds."))return;
+ try{await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=stop"});}catch(e){}
+ rpSay("Restarting…","warn");});
 function show(t){
  tab=t;for(const b of document.querySelectorAll("nav button"))b.classList.toggle("on",b.dataset.t===t);
  for(const s of document.querySelectorAll("main>section"))s.classList.toggle("hidden",s.id!=="t-"+t);
  if(t==="settings"){loadSettings();if(!noteLoaded)loadNote();}
- if(t==="gps")pollGps();
+ if(t==="gps"){pollGps();pollRp();}
  if(t==="log"){const b=$("log");b.scrollTop=b.scrollHeight;}
 }
 $("nav").addEventListener("click",e=>{if(e.target.dataset.t)show(e.target.dataset.t);});
@@ -1481,7 +1531,7 @@ async function tick(){
  if(lastS&&!busy&&(ghAt===0||Date.now()-ghAt>6*3600e3))ghCheck();   // GitHub, not waited for
  if(!online)return;
  if(tab==="log"||tickN%5===0)await pollLog();
- if(tab==="gps"){await pollGps();if(Date.now()<umUntil)await pollUm();}
+ if(tab==="gps"){await pollGps();await pollRp();if(Date.now()<umUntil)await pollUm();}
 }
 // after a reload for a restart: the same tab, and the update's result
 try{const t=sessionStorage.getItem("tab"),m=sessionStorage.getItem("fwMsg");sessionStorage.removeItem("tab");sessionStorage.removeItem("fwMsg");

@@ -404,7 +404,6 @@ EthernetClass Ethernet;
 IntervalTimer EthernetClass::_fnet_poll;
 MDNSClass MDNS;
 static int udpMarker;                                       // what a UDP socket looks like in socket_ptr[]
-static int listenMarker;
 
 int EthernetClass::begin(uint8_t* mac, unsigned long timeout, unsigned long)
 {
@@ -424,21 +423,63 @@ void EthernetClass::setLocalIP(const IPAddress ip) { cur->ip = ip; }
 
 void fnet_poll() { fake::advance(2); }
 void* fnet_netif_get_default() { return cur->ethBegun ? (void*)&Ethernet : nullptr; }
-fnet_socket_t fnet_socket(int, int type, int) { return (cur->ethBegun && type == SOCK_STREAM) ? (fnet_socket_t)&listenMarker : FNET_NULL; }
-int fnet_socket_bind(fnet_socket_t, const fnet_sockaddr*, fnet_size_t) { return FNET_OK; }
-int fnet_socket_setopt(fnet_socket_t, int, int, const void*, fnet_size_t) { return FNET_OK; }
-int fnet_socket_listen(fnet_socket_t, int) { cur->webListening = true; return FNET_OK; }
-fnet_socket_t fnet_socket_accept(fnet_socket_t s, fnet_sockaddr*, fnet_size_t* len)
+// Each TCP socket is a ListenSock of its own: port 80 is the web page's (webListening, listenQueue), any other port's
+// connections wait in tcpQueue (the receiver bridge, zRxPass.ino)
+static fake::ListenSock* listenOf(fnet_socket_t s)
 {
-    if (s != (fnet_socket_t)&listenMarker || !len || *len < 16 || cur->listenQueue.empty() || !cur->cableIn) return FNET_NULL;
-    fake::TcpConn* c = cur->listenQueue.front();
-    cur->listenQueue.pop_front();
+    for (auto& l : cur->listens) if ((fnet_socket_t)l.get() == s) return l.get();
+    return nullptr;
+}
+fnet_socket_t fnet_socket(int, int type, int)
+{
+    if (!cur->ethBegun || type != SOCK_STREAM) return FNET_NULL;
+    cur->listens.push_back(std::make_unique<fake::ListenSock>());
+    return (fnet_socket_t)cur->listens.back().get();
+}
+int fnet_socket_bind(fnet_socket_t s, const fnet_sockaddr* a, fnet_size_t)
+{
+    fake::ListenSock* l = listenOf(s);
+    if (!l || !a) return FNET_ERR;
+    const uint16_t p = ((const fnet_sockaddr_in*)a)->sin_port;
+    l->port = FNET_HTONS(p);
+    for (auto& o : cur->listens) if (o.get() != l && o->port == l->port && o->listening) return FNET_ERR;   // in use
+    return FNET_OK;
+}
+int fnet_socket_setopt(fnet_socket_t, int, int, const void*, fnet_size_t) { return FNET_OK; }
+int fnet_socket_listen(fnet_socket_t s, int)
+{
+    fake::ListenSock* l = listenOf(s);
+    if (!l) return FNET_ERR;
+    l->listening = true;
+    if (l->port == 80) cur->webListening = true;
+    return FNET_OK;
+}
+fnet_socket_t fnet_socket_accept(fnet_socket_t s, fnet_sockaddr* a, fnet_size_t* len)
+{
+    fake::ListenSock* l = listenOf(s);
+    if (!l || !l->listening || !len || *len < 16 || !cur->cableIn) return FNET_NULL;
+    std::deque<fake::TcpConn*>& q = l->port == 80 ? cur->listenQueue : cur->tcpQueue[l->port];
+    if (q.empty()) return FNET_NULL;
+    fake::TcpConn* c = q.front();
+    q.pop_front();
     c->accepted = true;
+    if (a)
+    {
+        fnet_sockaddr_in* in = (fnet_sockaddr_in*)a;
+        memset(in, 0, sizeof(*in));
+        in->sin_family = AF_INET;
+        memcpy(&in->sin_addr.s_addr, c->peer, 4);
+    }
     return (fnet_socket_t)c;
 }
 int fnet_socket_close(fnet_socket_t s)
 {
-    if (s == (fnet_socket_t)&listenMarker) { cur->webListening = false; return FNET_OK; }
+    if (fake::ListenSock* l = listenOf(s))
+    {
+        l->listening = false;
+        if (l->port == 80) cur->webListening = false;
+        return FNET_OK;
+    }
     for (auto& c : cur->conns) if ((fnet_socket_t)c.get() == s) c->moduleClosed = true;
     return FNET_OK;
 }

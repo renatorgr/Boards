@@ -1230,3 +1230,251 @@ SCENARIO(User::Careful, "careful-radio-to-implement", "The seed drill's GPS (Mod
          fmt("%zu datagrams to UDP 2233", w.to2233.size() - out0));
     reportRules(w);
 }
+
+// ---------------------------------------------------------------- the receiver bridge (zRxPass.ino)
+// u-center on a PC talks to the receiver through the module, to install new firmware in it without opening the box:
+// plain TCP on 2218, RFC 2217 (a COM port program on the PC, the speed follows the update) on 2217.
+static const uint8_t T_IAC = 255, T_SB = 250, T_SE = 240, T_WILL = 251, T_DO = 253, T_COMPORT = 44;
+
+static void pcSend(fake::TcpConn* c, const std::vector<uint8_t>& b) { for (uint8_t x : b) c->toModule.push_back(x); }
+static bool hasBytes(const std::string& hay, const std::vector<uint8_t>& b)
+{
+    return !b.empty() && hay.find(std::string(b.begin(), b.end())) != std::string::npos;
+}
+
+SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmware over the network: parks, starts the bridge on the page, u-center connects (plain TCP, then a COM port program with RFC 2217), then Stop",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.startUp();
+    auto& d = w.aio.dev;
+    const std::string start = "act=start&port=0&baud=460800";
+
+    // refused while steering (at a crawl, 0.5 km/h: not "moving", so only the steering refuses), and while moving
+    steerFor(w, 0.5f, 2000);
+    Http h = w.http("POST", "/api/rxpass", start);
+    must("refused-steering", h.code == 409 && h.body.find("autosteer is engaged") != std::string::npos && !w.aio.dev.tcpListening(2218),
+         "Refused while autosteer steers, even at a crawl", fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
+    engage(w, false);
+    w.tractor.kmh = 8;
+    w.run(1500);
+    h = w.http("POST", "/api/rxpass", start);
+    must("refused-moving", h.code == 409 && h.body.find("moving") != std::string::npos, "Refused while the tractor moves (8 km/h, autosteer off)",
+         fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
+    w.tractor.kmh = 0;
+    w.run(2500);
+    Json g = w.http("GET", "/api/rxpass").json;
+    must("can-parked", g["on"].num() == 0 && g["why"].str().empty(), "Parked with autosteer off: the page may start it", g["why"].str());
+
+    h = w.http("POST", "/api/rxpass", "act=start&baud=460800");
+    must("port-needed", h.code == 400 && !d.tcpListening(2218), "A Start without the port (GPS or GPS2) is refused, not taken as GPS", fmt("HTTP %d", h.code));
+
+    // started
+    const size_t mark = w.aio.logMark();
+    const uint32_t rx0 = w.rx.bytesFromModule, boots0 = w.aio.boots;
+    h = w.http("POST", "/api/rxpass", start);
+    const uint32_t to9999 = w.netTo9999;
+    must("started", h.code == 200 && d.tcpListening(2217) && d.tcpListening(2218), "Started: the module listens on TCP 2217 and 2218",
+         fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
+    w.ruleSteerOnlyWhenAsked = true;
+    engage(w, true);                                    // AgOpenWeb asks to steer meanwhile: nothing moves
+    w.tractor.kmh = 0;
+    uint32_t outMs = 0;
+    w.watchers.push_back([&] { if (w.outputActive()) outMs++; });
+    w.run(3000);
+    Json st = w.status();
+    tell("says-on", w.aio.logHas("receiver bridge ON", mark), "Its Messages say the bridge is on and that the steering is off", w.aio.logLine("receiver bridge", mark));
+    must("outputs-off", outMs == 0, "The steering outputs stay off while the bridge is on, even when AgOpenWeb asks", fmt("on %u ms", outMs));
+    must("page-rxpass", st["rxPass"].num() == 1, "The page knows the bridge is on (its top warning)", w.lastBadStatus);
+    must("nothing-to-receiver", w.rx.bytesFromModule == rx0, "Nothing goes to the receiver with no PC connected (no corrections, no questions)",
+         fmt("%u bytes", w.rx.bytesFromModule - rx0));
+    must("no-gps-out", w.netTo9999 == to9999, "No GPS goes to the program while the bridge has the receiver", fmt("%u datagrams to UDP 9999", w.netTo9999 - to9999));
+    engage(w, false);
+    w.run(300);
+
+    // the other changes are refused meanwhile (they would talk to the receiver, or take the loop)
+    h = w.http("POST", "/api/gps", "act=identify");
+    must("gps-post-refused", h.code == 409, "The GPS tab's buttons are refused meanwhile", fmt("HTTP %d", h.code));
+    h = w.http("POST", "/api/settings", "simMode=1");
+    must("settings-refused", h.code == 409, "Settings are refused meanwhile", fmt("HTTP %d", h.code));
+    Http up;
+    w.upload(std::vector<uint8_t>(3000, ':'), up);
+    must("ota-refused", up.code == 409 && w.aio.boots == boots0, "A firmware update of the Teensy is refused meanwhile", fmt("HTTP %d", up.code));
+    h = w.http("POST", "/api/rxpass", start);
+    must("second-start", h.code == 409, "A second Start is refused", fmt("HTTP %d", h.code));
+    h = w.http("POST", "/api/rxpass", "act=baud");
+    must("speed-needed", h.code == 400 && d.serial[w.rx.port].baud == 460800, "A speed change without the speed is refused (the speed kept)", fmt("HTTP %d", h.code));
+
+    // u-center 2 on plain TCP (2218): every byte both ways as it is, 0xFF too
+    fake::TcpConn* pc = w.tcpConnect(2218);
+    w.run(200);
+    std::vector<uint8_t> all;
+    for (int k = 0; k < 4; k++) for (int b = 0; b < 256; b++) all.push_back((uint8_t)b);
+    const uint32_t rxA = w.rx.bytesFromModule;
+    w.aio.resetLoopMax();
+    pcSend(pc, all);
+    w.run(500);
+    must("raw-to-receiver", pc->accepted && w.rx.bytesFromModule - rxA == all.size() && hasBytes(w.rx.fromModule, all),
+         "Plain TCP: the PC's bytes reach the receiver as they are (1024 bytes, every value)", fmt("%u bytes arrived", w.rx.bytesFromModule - rxA));
+    must("raw-from-receiver", pc->fromModule.find("GGA,") != std::string::npos, "... and the receiver's bytes reach the PC", fmt("%zu bytes back", pc->fromModule.size()));
+    const std::vector<uint8_t> fromRx = { 0xB5, 0x62, 0x05, 0x01, 0x02, 0x00, 0xFF, 0xFF, 0x0A, 0xFF };
+    const size_t pcAt = pc->fromModule.size();
+    w.rx.wire.insert(w.rx.wire.end(), fromRx.begin(), fromRx.end());
+    w.run(300);
+    must("raw-ff-from-receiver", hasBytes(pc->fromModule.substr(pcAt), fromRx), "... 0xFF bytes unchanged (no Telnet on 2218)");
+    fake::TcpConn* pc2 = w.tcpConnect(2217);
+    w.run(300);
+    must("one-pc", pc2->moduleClosed, "A second PC is turned away while one is connected");
+    g = w.http("GET", "/api/rxpass").json;
+    must("page-pc", g["conn"].num() == 1 && g["mode"].str() == "tcp" && g["peer"].str() == "192.168.5.10" && g["toRx"].num() >= 1024,
+         "The page shows the PC, the kind of connection and the bytes", fmt("conn %g mode %s peer %s toRx %g", g["conn"].num(), g["mode"].str().c_str(), g["peer"].str().c_str(), g["toRx"].num()));
+    pc->browserClosed = true;                           // and connects again at once, as a COM port program
+
+    // a COM port program (RFC 2217, 2217): the speed changes of a u-blox update reach the UART at the right moment
+    fake::TcpConn* cp = w.tcpConnect(2217);
+    w.run(200);
+    must("reconnect-at-once", cp->accepted && !cp->moduleClosed, "A PC that closes and connects again at once is taken (not turned away as a second PC)");
+    const std::string hello = cp->fromModule;
+    must("rfc-asks", hello.find(std::string({ (char)T_IAC, (char)T_WILL, (char)T_COMPORT })) != std::string::npos,
+         "RFC 2217: the module offers the COM port option first (as pyserial's server does)", fmt("%zu bytes", hello.size()));
+    pcSend(cp, { T_IAC, T_DO, T_COMPORT, T_IAC, T_WILL, T_COMPORT });
+    w.run(100);
+    const uint32_t rxB = w.rx.bytesFromModule;
+    std::vector<uint8_t> before, setBaud = { T_IAC, T_SB, T_COMPORT, 1, 0, 0, 0x25, 0x80, T_IAC, T_SE };
+    for (int k = 0; k < 300; k++) before.push_back((uint8_t)((k * 37 + 11) % 255));   // every value but 0xFF, in no order
+    std::vector<uint8_t> burst = before;
+    burst.insert(burst.end(), setBaud.begin(), setBaud.end());
+    const size_t cpAt = cp->fromModule.size();
+    w.aio.resetLoopMax();
+    pcSend(cp, burst);
+    w.runUntil([&] { return d.serial[w.rx.port].baud == 9600; }, 2000);
+    w.run(100);
+    const std::string& got = w.rx.fromModule;           // (the receiver hears nothing more until it is at 9600 too)
+    must("rfc-before-change", w.rx.bytesFromModule - rxB == before.size() && got.size() >= before.size() &&
+                              got.compare(got.size() - before.size(), before.size(), std::string(before.begin(), before.end())) == 0,
+         "The bytes sent before a speed change leave at the old speed (460800), all of them, unchanged", fmt("%u of %zu", w.rx.bytesFromModule - rxB, before.size()));
+    const std::vector<uint8_t> ans = { T_IAC, T_SB, T_COMPORT, 101, 0, 0, 0x25, 0x80, T_IAC, T_SE };
+    must("rfc-9600", d.serial[w.rx.port].baud == 9600 && hasBytes(cp->fromModule.substr(cpAt), ans),
+         "SET-BAUDRATE 9600: the UART changes and the PC gets the answer with the speed in use", fmt("UART at %u baud", d.serial[w.rx.port].baud));
+    must("rfc-loop", w.aio.loopMaxUs < 50000 && w.aio.boots == boots0, "The wait for the old-speed bytes does not hold the loop",
+         fmt("longest loop() %.1f ms", w.aio.loopMaxUs / 1000.0));
+    w.rx.baud = 9600;                                   // the receiver in its safeboot, at 9600: no NMEA there
+    w.rx.rateHz = 0;
+    w.rx.wire.clear();
+    const uint32_t rxC = w.rx.bytesFromModule;
+    pcSend(cp, { 0x55, 0x55, 0xB5, 0x62, T_IAC, T_IAC, 0x09, 0x14 });
+    w.run(300);
+    const std::vector<uint8_t> safe = { 0x55, 0x55, 0xB5, 0x62, 0xFF, 0x09, 0x14 };
+    must("rfc-ff-to-receiver", w.rx.bytesFromModule - rxC == safe.size() && hasBytes(w.rx.fromModule, safe), "A doubled 0xFF from the PC is one 0xFF to the receiver",
+         fmt("%u bytes", w.rx.bytesFromModule - rxC));
+    const size_t cpAt2 = cp->fromModule.size();
+    w.rx.wire.insert(w.rx.wire.end(), { 0x7E, 0xFF, 0x7F });
+    w.run(300);
+    must("rfc-ff-to-pc", hasBytes(cp->fromModule.substr(cpAt2), { 0x7E, 0xFF, 0xFF, 0x7F }), "A 0xFF from the receiver goes to the PC doubled (Telnet)");
+    pcSend(cp, { T_IAC, T_SB, T_COMPORT, 1, 0, 7, 0x08, 0x00, T_IAC, T_SE });
+    w.runUntil([&] { return d.serial[w.rx.port].baud == 460800; }, 1000);
+    must("rfc-back", d.serial[w.rx.port].baud == 460800, "... and back to 460800 for the image", fmt("UART at %u baud", d.serial[w.rx.port].baud));
+    w.rx.baud = 460800;
+    w.rx.rateHz = 10;
+    // 300 baud: the bytes waiting in the UART would hold the loop past the watchdog: refused, the speed kept
+    const size_t cpAt3 = cp->fromModule.size();
+    pcSend(cp, { T_IAC, T_SB, T_COMPORT, 1, 0, 0, 0x01, 0x2C, T_IAC, T_SE });
+    w.run(300);
+    must("rfc-300-refused", d.serial[w.rx.port].baud == 460800 && hasBytes(cp->fromModule.substr(cpAt3), { T_IAC, T_SB, T_COMPORT, 101, 0, 7, 0x08, 0x00, T_IAC, T_SE }),
+         "300 baud is refused: the answer gives the speed kept (460800)", fmt("UART at %u baud", d.serial[w.rx.port].baud));
+    // a PC that sends commands and reads nothing for a while: its next bytes wait, no answer is lost
+    cp->pcReads = false;
+    cp->window = 0;
+    const size_t cpAt4 = cp->fromModule.size();
+    const std::vector<uint8_t> sig = { T_IAC, T_SB, T_COMPORT, 0, T_IAC, T_SE };
+    for (int k = 0; k < 40; k++) pcSend(cp, sig);
+    w.run(300);
+    cp->pcReads = true;
+    w.run(500);
+    const std::string sigAns = std::string({ (char)T_IAC, (char)T_SB, (char)T_COMPORT, (char)100 }) + "AiO Teensy receiver bridge";
+    size_t answers = 0;
+    for (size_t at = cp->fromModule.find(sigAns, cpAt4); at != std::string::npos; at = cp->fromModule.find(sigAns, at + 1)) answers++;
+    must("rfc-answers-wait", answers == 40, "A PC that sends 40 questions and reads nothing for a while gets all 40 answers once it reads",
+         fmt("%zu answers", answers));
+    // a transmit purge: what came before it in the same packet does not reach the receiver; what follows does
+    const uint32_t rxP = w.rx.bytesFromModule;
+    pcSend(cp, { 0x11, 0x22, 0x33, T_IAC, T_SB, T_COMPORT, 12, 2, T_IAC, T_SE, 0x44, 0x55 });
+    w.run(300);
+    must("rfc-purge", w.rx.bytesFromModule - rxP == 2 && hasBytes(w.rx.fromModule, { 0x44, 0x55 }),
+         "A transmit purge drops the bytes before it that had not gone out yet; the ones after it go", fmt("%u bytes to the receiver", w.rx.bytesFromModule - rxP));
+    g = w.http("GET", "/api/rxpass").json;
+    must("page-rfc", g["mode"].str() == "rfc2217" && g["speeds"].num() == 2 && g["baud"].num() == 460800, "The page shows the COM port program and its speed changes",
+         fmt("mode %s, %g changes, %g baud", g["mode"].str().c_str(), g["speeds"].num(), g["baud"].num()));
+    // the PC goes in the middle of a speed change: the UART still follows (the receiver may be switching to it)
+    std::vector<uint8_t> last(250, 0x5A);
+    last.insert(last.end(), setBaud.begin(), setBaud.end());
+    pcSend(cp, last);
+    w.runUntil([&] { return d.serial[w.rx.port].tx.size() > 100; }, 200);
+    w.run(1);
+    const bool midChange = d.serial[w.rx.port].baud == 460800 && !d.serial[w.rx.port].tx.empty();
+    cp->browserClosed = true;
+    w.runUntil([&] { return d.serial[w.rx.port].baud == 9600; }, 2000);
+    must("rfc-change-after-close", midChange && d.serial[w.rx.port].baud == 9600, "A PC that goes in the middle of a speed change: the UART still goes to the speed asked",
+         fmt("%s, UART at %u baud", midChange ? "closed while it waited" : "not caught waiting", d.serial[w.rx.port].baud));
+    w.run(300);
+
+    // Stop: the Teensy restarts and everything is as before
+    const size_t stopMark = w.aio.logMark();
+    h = w.http("POST", "/api/rxpass", "act=stop");
+    w.runUntil([&] { return w.aio.boots > boots0; }, 3000);
+    w.run(8000);
+    st = w.status();
+    must("stop-restarts", h.code == 200 && w.aio.boots == boots0 + 1, "Stop restarts the Teensy", fmt("HTTP %d, %u starts", h.code, w.aio.boots));
+    tell("says-off", w.aio.logHas("receiver bridge OFF", stopMark), "Its Messages say the bridge ended, with the bytes", w.aio.logLine("receiver bridge OFF", stopMark));
+    must("after-normal", st["rxPass"].num() == 0 && !d.tcpListening(2217) && !d.tcpListening(2218) && w.netTo9999 > to9999 + 30,
+         "After the restart: no bridge, the ports closed, the GPS goes to the program again", fmt("rxPass %g", st["rxPass"].num()));
+    steerFor(w, 8, 3000);
+    must("steers-after", w.engaged(), "Autosteer works again");
+    reportRules(w);
+}
+
+SCENARIO(User::Careful, "careful-receiver-bridge-gps2", "Starts the bridge on the GPS2 port (a second F9P), then forgets it: it ends by itself after 15 min with nothing from the PC",
+         { Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.rx.port = 2;                                      // the receiver u-center wants is the one on the GPS2 port
+    w.startUp();
+    const uint32_t boots0 = w.aio.boots;
+    Http h = w.http("POST", "/api/rxpass", "act=start&port=1&baud=38400");
+    must("gps2-waits", h.code == 409 && h.body.find("still being checked") != std::string::npos,
+         "Not in the first seconds after start-up (a XIAO there says hello then)", fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
+    w.run(4500);
+    h = w.http("POST", "/api/rxpass", "act=start&port=1&baud=38400");
+    must("started-gps2", h.code == 200, "Started on the GPS2 port", fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
+    must("gps2-speed", w.aio.dev.serial[2].baud == 38400, "... at the speed chosen on the page", fmt("%u baud", w.aio.dev.serial[2].baud));
+    w.rx.baud = 38400;
+    fake::TcpConn* pc = w.tcpConnect(2218);
+    w.run(200);
+    const uint32_t rx0 = w.rx.bytesFromModule;
+    pcSend(pc, { 0xB5, 0x62, 0x0A, 0x04, 0x00, 0x00, 0x0E, 0x34 });
+    w.run(300);
+    must("gps2-bytes", w.rx.bytesFromModule - rx0 == 8, "The PC's bytes go to the GPS2 port", fmt("%u bytes", w.rx.bytesFromModule - rx0));
+    // the page's speed changed while the PC's bytes are still on their way: they leave at the old speed first
+    std::vector<uint8_t> burst;
+    for (int k = 0; k < 900; k++) burst.push_back((uint8_t)(k * 13 + 7));
+    const uint32_t rx1 = w.rx.bytesFromModule;
+    w.aio.resetLoopMax();
+    pcSend(pc, burst);
+    w.run(20);
+    h = w.http("POST", "/api/rxpass", "act=baud&baud=115200");
+    w.runUntil([&] { return w.aio.dev.serial[2].baud == 115200; }, 2000);
+    must("speed-change", h.code == 200 && w.aio.dev.serial[2].baud == 115200, "The page's speed can change while it is on", fmt("%u baud", w.aio.dev.serial[2].baud));
+    must("speed-change-waits", w.rx.bytesFromModule - rx1 == burst.size() && w.aio.loopMaxUs < 50000,
+         "... the PC's bytes sent before it leave at the old speed first (900 bytes at 38400), without holding the loop",
+         fmt("%u of %zu at 38400, longest loop() %.1f ms", w.rx.bytesFromModule - rx1, burst.size(), w.aio.loopMaxUs / 1000.0));
+    h = w.http("POST", "/api/rxpass", "act=baud&baud=12345");
+    must("speed-odd", h.code == 400, "An odd speed is refused", fmt("HTTP %d", h.code));
+    // the PC stays connected and says nothing: 15 min
+    w.run(14 * 60 * 1000);
+    must("not-yet", w.aio.boots == boots0, "Still on after 14 min", fmt("%u starts", w.aio.boots));
+    w.run(90 * 1000);
+    must("idle-end", w.aio.boots == boots0 + 1, "After 15 min with nothing from the PC it ends by itself (the Teensy restarts)", fmt("%u starts", w.aio.boots));
+    w.run(5000);
+    must("idle-after", w.status()["rxPass"].num() == 0, "... and works as before");
+    reportRules(w);
+}

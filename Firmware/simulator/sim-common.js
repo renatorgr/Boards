@@ -545,6 +545,7 @@ function Module(key) {
   const keyaAmps = !keya ? 0 : engaged ? 1.8 + Math.min(2.2, Math.abs(sp - was) * 0.6) : 0.2;   // the Keya's smoothed current (KeyaCANBUS.ino)
   const j = {fw: fwName() + " " + fwVer(), built: built(), target: "fw_teensy41", marker: "AiO-WEB-OTA-1", up: up, ip: ip(),
    cpuMhz: 450, cpuTemp: r2(46.2 + wob(t, 1.5, 0.05), 1), cpuTempMax: 51.2, cpuHot: false,   // the Teensy's clock and temperature (zSafety.ino)
+   rxPass: !!st.pass,   // the receiver bridge has the loop (zRxPass.ino)
    prev: st.prev || null};   // the firmware that ran before the last update, kept in the flash (zOTA.ino otaPrevGet)
   j.net = {link: true, mdns: "AiO-3F2A", aog: t >= 6, aogIp: t >= 6 ? st.net + ".10" : "0.0.0.0", aogWifi: false, host: host, hostBoth: false, helloAgo: t >= 6 ? 0 : -1,
    rtcm: rtcm, rtcmKB: r2(rtcmT * 1.31, 1), rtcmBps: rtcm ? Math.round(1310 + wob(t, 60, 0.2)) : 0, rtcmOk: Math.floor(rtcmT * 4.6), rtcmBad: t > 60 ? 1 : 0,
@@ -801,6 +802,51 @@ function Module(key) {
   return {next: st.umNext, lines: st.umLines.filter(l => l.s > after).map(l => l.x)};
  }
 
+ // ---- /api/rxpass (zWeb.ino apiRxPassGet / apiRxPassPost, zRxPass.ino): the receiver bridge. No PC in the simulator:
+ // it waits for u-center until Stop or 15 min (then the module restarts, as the Teensy does)
+ const RXPASS_BAUDS = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
+ function rxPassWhyNot(port) {
+  const t = Math.max(0, T());
+  if (steering()) return ENGAGED;
+  if (!parked && !cfg.simMode && tractor(t, parked).moving) return "the tractor is moving - stop first (on a bench, switch simulator mode on)";
+  if (port === 1 && cfg.xiaoOff === 1) return "the GPS2 port is switched off (Settings, GPS2 port)";
+  if (port === 1 && h.xiao && t > 5.2) return "a XIAO is on the GPS2 port, not a receiver";
+  if (port === 1 && t < 12) return "the GPS2 port is still being checked (a XIAO says hello in the first seconds) - wait a moment";
+  if (st.ck.op && st.ck.port === port) return "a receiver check is running on that port - wait for it to end";
+  if (port === 0 && (st.ubx.op || st.um.op)) return "a read or write of the receiver's settings is running - wait for it to end";
+  return "";
+ }
+ function rxPassGet() {
+  const p = st.pass, j = {on: !!p, portRfc: 2217, portRaw: 2218};
+  if (!p) return Object.assign(j, {why: rxPassWhyNot(0), why2: rxPassWhyNot(1), gps2: f9pOn() ? "f9p" : h.xiao && cfg.xiaoOff !== 1 ? "xiao" : "none"});
+  const secs = Math.floor((Date.now() - p.start) / 1000), left = Math.max(0, 900 - secs);
+  if (!left) { line("[web] receiver bridge OFF (nothing from the PC for 15 minutes): 0 bytes to the receiver, 0 back; restarting"); st.pass = null; restart(3000); }
+  return Object.assign(j, {port: p.port, conn: false, mode: "", peer: "", baud: p.baud, rawBaud: p.baud, toRx: 0, toPc: 0, speeds: 0, conns: 0, refused: 0, secs: secs, leftS: left});
+ }
+ function rxPassPost(b) {
+  const a = b.act || "", baud = b.baud === undefined ? 460800 : /^\d+$/.test(String(b.baud)) ? Number(b.baud) : NaN;   // whole digits only, as parseIntStrict
+  if (!a) return err(400, "no action");
+  if (b.baud !== undefined && !RXPASS_BAUDS.includes(baud)) return err(400, "speed not allowed");
+  if (a === "stop") {
+   if (!st.pass) return err(409, "the bridge is not on");
+   line("[web] receiver bridge OFF (Stop on the web page): 0 bytes to the receiver, 0 back; restarting");
+   st.pass = null; restart(3000); return ok();
+  }
+  if (a === "baud") {
+   if (!st.pass) return err(409, "the bridge is not on");
+   if (b.baud === undefined) return err(400, "no speed");
+   st.pass.baud = baud; line("[web] receiver bridge: plain TCP speed " + baud + " baud"); return ok();
+  }
+  if (a !== "start") return err(400, "unknown action");
+  if (st.pass) return err(409, "the bridge is on already");
+  if (b.port !== "0" && b.port !== "1") return err(400, "port: 0 (GPS) or 1 (GPS2)");
+  const port = b.port === "1" ? 1 : 0, why = rxPassWhyNot(port);
+  if (why) return err(409, why);
+  st.pass = {port: port, baud: baud, start: Date.now()};
+  line("[web] receiver bridge ON, " + (port ? "GPS2" : "GPS") + " port at " + baud + " baud: steering off, no GPS to the program. u-center: port 2218 (TCP) or 2217 (RFC 2217)");
+  return ok();
+ }
+
  // ---- /api/imu (zWeb.ino apiImuPost, TM171.ino)
  function imuPost(b) {
   const t = T(), a = b.act || "", tm = st.tm;
@@ -964,6 +1010,7 @@ function Module(key) {
  // the Teensy restarts: offMs without an answer, then up again from 0 with a new log; fw: the firmware it runs from then
  // on (an update, going back; null: this one), as a real Teensy runs the old one until it restarts
  function restart(offMs, fw) {
+  st.pass = null;   // the receiver bridge ends with any restart (zRxPass.ino)
   setTimeout(() => {
    if (fw !== undefined) st.fwOver = fw;
    st.t0 = Date.now() + offMs; st.boot = "restart"; st.bootN++; st.wdt = !cfg.wdtOff; st.roleNow = st.role || 0;
@@ -980,7 +1027,7 @@ function Module(key) {
   st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < setupDone(),
   status: status, log: log, settingsJson: settingsJson, settingsPost: settingsPost, gps: gps, gpsPost: gpsPost, umPost: umPost, umGet: umGet,
   imuPost: imuPost, diag: diag, ota: ota, revert: revert, restart: restart, setSubnet: setSubnet, xiaoInfo: xiaoInfo,
-  noteJson: noteJson, notePost: notePost,
+  noteJson: noteJson, notePost: notePost, rxPassGet: rxPassGet, rxPassPost: rxPassPost,
   tractor: t => tractor(t, parked), engaged: steering, machineCmd: () => sprayerAt().cmd & 0xFFFF, machineCmd64: () => hex16(sprayerAt().cmd), sprayerAt: sprayerAt,
  };
 }

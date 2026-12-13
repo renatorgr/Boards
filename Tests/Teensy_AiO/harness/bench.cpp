@@ -147,6 +147,8 @@ void Aio::unload()
     dev.ethBegun = false;
     dev.webListening = false;
     dev.listenQueue.clear();
+    dev.listens.clear();
+    dev.tcpQueue.clear();
     for (auto& c : dev.conns) c->moduleClosed = true;
     dev.udpIn.clear();
     dev.mdnsOn = false;
@@ -839,7 +841,7 @@ void World::tickNetwork(uint64_t ms)
     d.udpOut.clear();
     tickXiao(ms);
     // the browser reads what the module wrote (the socket's window opens again)
-    for (auto& c : d.conns) if (!c->browserClosed && c->window < 8192) c->window = std::min<size_t>(8192, c->window + 4000);
+    for (auto& c : d.conns) if (!c->browserClosed && c->pcReads && c->window < 8192) c->window = std::min<size_t>(8192, c->window + 4000);
     // the module's other serial ports drain at their baud rate; the receiver reads what comes to it at its own speed
     for (int i = 1; i <= 8; i++)
     {
@@ -1158,6 +1160,17 @@ Http World::httpRaw(const std::string& request, uint32_t timeoutMs)
         if (h.body.size() && (h.body[0] == '{' || h.body[0] == '[')) h.json = Json::parse(h.body, h.jsonOk);
     }
     return h;
+}
+
+fake::TcpConn* World::tcpConnect(uint16_t port)
+{
+    auto& d = aio.dev;
+    d.conns.push_back(std::make_unique<fake::TcpConn>());
+    fake::TcpConn* c = d.conns.back().get();
+    c->port = port;
+    if (aio.on() && cableIn && tabletOnNet && d.tcpListening(port)) d.tcpQueue[port].push_back(c);
+    else { c->moduleClosed = true; c->browserClosed = true; }   // refused: nobody listens there
+    return c;
 }
 
 Http World::http(const std::string& method, const std::string& path, const std::string& body,

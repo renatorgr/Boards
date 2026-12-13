@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; a PC on the module's other TCP ports; RFC 2217 against pyserial ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1650 checks. |
 | 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
 | 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
@@ -131,6 +132,14 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 the scenario builds with their checksum. What the module puts on the cable for UDP 2233 is kept, as a seed drill's module
 on the same network would hear it.
 
+**A PC on the tractor network** (the receiver bridge): it connects to the module's TCP ports other than 80 (2217,
+2218), only while the firmware listens there; its bytes and the module's both ways, the address it comes from.
+
+**RFC 2217 against a real client** (`interop/`): the firmware's `zRfc2217.h` as a server on a real socket, with an echo
+for the receiver, and pyserial's `rfc2217://` client (the one its docs and the COM port programs follow): opening at
+460800, every byte value both ways (0xFF too), speed changes in the middle of the data, the modem lines, a purge.
+`interop/run.sh` (needs pyserial; the GitHub check installs `python3-serial`).
+
 **The XIAO** on the GPS2 port (only in the scenarios that fit one).
 
 - Its hello every 2 s and its WiFi bridge, with a second AgOpenWeb on **a tablet on the XIAO's own WiFi** (192.168.4.2, no network cable).
@@ -207,6 +216,23 @@ on the same network would hear it.
   still go to everyone with no program heard (never to .126), junk sent to 2233 by someone else does not take the
   sender's name, the program's NTRIP (each message in two datagrams) taking over with no gap is said in the Messages, no sender is named 5 s after the
   last message, and a radio on its own module is not shared.
+- `careful-receiver-bridge`: the receiver bridge (the firmware README's "Receiver firmware update over the network").
+  - Refused while steering (at a crawl, so not for moving) and while moving, and without the port; parked with
+    autosteer off it starts and listens on 2217 and 2218.
+  - Meanwhile: the outputs stay off even when AgOpenWeb asks, nothing goes to the receiver with no PC, no GPS to the
+    program, the GPS tab's buttons, settings, a Teensy update, a second Start and a speed change without the speed
+    are refused.
+  - Plain TCP (2218): 1024 bytes of every value reach the receiver as they are, its bytes (0xFF too) reach the PC, a
+    second PC is turned away, the page shows the PC and the bytes.
+  - RFC 2217 (2217): a PC that closes and connects again at once is taken; the module offers the COM port option;
+    bytes before a speed change leave at the old speed, all of them and unchanged, then the UART goes to 9600 and the
+    PC gets the answer; the wait does not hold the loop; 0xFF doubled one way, undoubled the other; back to 460800;
+    300 baud refused (the answer gives 460800); a PC that sends 40 questions and reads nothing for a while gets all 40
+    answers once it reads; a transmit purge drops the bytes before it, not those after; a PC that goes in the middle
+    of a speed change: the UART still follows.
+  - Stop restarts the Teensy: no bridge, the ports closed, the GPS to the program and autosteer as before.
+- `careful-receiver-bridge-gps2`: not in the first seconds after start-up, then on the GPS2 port at 38400 (the bytes go there), the page's speed changed while it is
+  on (the PC's 900 bytes sent before it still leave at 38400), an odd speed refused, and a PC that says nothing for 15 min: the Teensy restarts by itself.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**
@@ -330,6 +356,7 @@ SCENARIO(User::FieldFailures, "my-scenario", "what happens, in one line", { Kit:
 - The web page's own JavaScript (the simulator check does that).
 - The XIAO program itself (its own harness: `Tests/XIAO_ESP32`): the XIAO here is a pretend one that follows the same rules, with no WiFi behind it (no delay, no lost packet in the air).
 - The dual F9P on the GPS2 port.
+- The receiver bridge with u-center and a real u-blox receiver (its safeboot, a whole firmware image): the bytes and the speed changes are checked, not what the receiver does with them.
 - The XIAO link's firmware update and subnet command (PGN 144, 145). The status, log and WiFi bridge frames (PGN 141-143 and 146-149) are read by the pretend XIAO.
 - The correction radio on Serial3, the TM171 calibration, the receiver configuration from the page and the machine module tab.
 - Hydraulics: the wheels follow the valve in a straight line of speed against PWM, with no oil temperature, relief valve or pump flow.

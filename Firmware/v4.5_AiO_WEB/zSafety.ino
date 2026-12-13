@@ -728,6 +728,7 @@ const char* stepName(uint8_t s)
         case 14: return "Ethernet stack";
         case 15: return "machine module";
         case 20: return "firmware update";
+        case 21: return "receiver bridge";
         default: return "?";
     }
 }
