@@ -529,6 +529,30 @@ async function teensy(browser, port, q, name) {
    fail.push(what + ": the notes stay off after the module's note was read");
   await pg.close();
  }
+ // the receiver bridge on (GPS tab): the module then refuses installs, so the Firmware tab's install buttons are greyed out and
+ // its note says why (Renato 13 Dec: the button to install should not be active then)
+ {
+  const what = "Teensy page, receiver bridge on";
+  const pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?park=1", what);
+  await answerAsk(pg);
+  await pg.waitForTimeout(2500);
+  await pg.click('nav button[data-t="firmware"]'); await pg.waitForTimeout(300);
+  for (const id of ["ghInstall", "fileBtn", "revert"])
+   if (await pg.locator("#" + id).evaluate(e => e.classList.contains("locked"))) fail.push(what + ": #" + id + " is greyed out before the bridge is on");
+  await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(300);
+  await pg.click("#rpStart");
+  await expectSoon(pg, what, "#rpState", /^ON, GPS port/);
+  await pg.click('nav button[data-t="firmware"]');
+  await pg.waitForFunction(() => document.getElementById("ghInstall").classList.contains("locked"), null, {timeout: 5000}).catch(() => {});
+  for (const id of ["ghInstall", "fileBtn", "revert"])
+   if (!(await pg.locator("#" + id).evaluate(e => e.classList.contains("locked")))) fail.push(what + ": #" + id + " is not greyed out");
+  await expect(pg, what, "#t-firmware [data-locknote]", /^Some buttons are greyed out while the receiver bridge is on \(GPS tab\): stop it there first\.$/);
+  const chooser = pg.waitForEvent("filechooser", {timeout: 1000}).then(() => true, () => false);
+  await pg.click("#fileBtn", {force: true});   // a click on a greyed button does nothing: no file chooser
+  if (await chooser) fail.push(what + ": a click on the greyed Install from a file… opened the file chooser");
+  await shot(pg, "bridge-on-firmware");
+  await pg.close();
+ }
  // a newer build of the same version on GitHub: offered as new
  {
   const what = "Teensy page, newer build on GitHub";

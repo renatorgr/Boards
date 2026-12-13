@@ -1237,6 +1237,23 @@ SCENARIO(User::Careful, "careful-radio-to-implement", "The seed drill's GPS (Mod
 static const uint8_t T_IAC = 255, T_SB = 250, T_SE = 240, T_WILL = 251, T_DO = 253, T_COMPORT = 44;
 
 static void pcSend(fake::TcpConn* c, const std::vector<uint8_t>& b) { for (uint8_t x : b) c->toModule.push_back(x); }
+// a GET from another device on the network (192.168.5.<last>), as World::http's from the tablet
+static Http httpFrom(World& w, uint8_t last, const std::string& path)
+{
+    auto& d = w.aio.dev;
+    d.conns.push_back(std::make_unique<fake::TcpConn>());
+    fake::TcpConn* c = d.conns.back().get();
+    c->peer[3] = last;
+    const std::string r = "GET " + path + " HTTP/1.1\r\nHost: 192.168.5.126\r\nConnection: close\r\n\r\n";
+    for (char ch : r) c->toModule.push_back((uint8_t)ch);
+    if (d.webListening) d.listenQueue.push_back(c);
+    w.runUntil([&] { return c->moduleClosed; }, 2000);
+    c->browserClosed = true;
+    Http h;
+    if (c->fromModule.compare(0, 5, "HTTP/") == 0) h.code = atoi(c->fromModule.c_str() + 9);
+    return h;
+}
+
 static bool hasBytes(const std::string& hay, const std::vector<uint8_t>& b)
 {
     return !b.empty() && hay.find(std::string(b.begin(), b.end())) != std::string::npos;
@@ -1263,11 +1280,21 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
          fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
     w.tractor.kmh = 0;
     w.run(2500);
+    if (w.http("POST", "/api/imu", "act=calib").code == 200)   // a kit with a TM171: its gyro calibration runs in the loop
+    {
+        h = w.http("POST", "/api/rxpass", start);
+        must("refused-calibration", h.code == 409 && h.body.find("TM171 calibration") != std::string::npos && !d.tcpListening(2218),
+             "Refused while a TM171 gyro calibration runs (the bridge would take its loop)", fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
+        const auto busy = [&] { const std::string c = w.status()["tm"]["calib"].str(); return c == "starting" || c == "running" || c == "finishing"; };
+        for (int k = 0; k < 60 && busy(); k++) w.run(1000);
+    }
     Json g = w.http("GET", "/api/rxpass").json;
     must("can-parked", g["on"].num() == 0 && g["why"].str().empty(), "Parked with autosteer off: the page may start it", g["why"].str());
 
     h = w.http("POST", "/api/rxpass", "act=start&baud=460800");
     must("port-needed", h.code == 400 && !d.tcpListening(2218), "A Start without the port (GPS or GPS2) is refused, not taken as GPS", fmt("HTTP %d", h.code));
+    h = w.http("GET", "/goform/setPortConfig?portNum=17&baudRate=9600&portEnable=1&listenEnable=1");
+    must("ublox-speed-off", h.code == 409, "u-blox's update program asking for a speed with the bridge off is refused", fmt("HTTP %d", h.code));
 
     // started
     const size_t mark = w.aio.logMark();
@@ -1322,6 +1349,94 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     w.rx.wire.insert(w.rx.wire.end(), fromRx.begin(), fromRx.end());
     w.run(300);
     must("raw-ff-from-receiver", hasBytes(pc->fromModule.substr(pcAt), fromRx), "... 0xFF bytes unchanged (no Telnet on 2218)");
+    // every UBX message through the bridge in the Messages, both ways, so that an update that stops shows its last question
+    // and what the receiver said to it. The one above has a bad checksum (A should be 06)
+    must("ubx-log-bad", w.aio.logHas("the receiver to the PC UBX 05 01, 2 bytes: FF FF, BAD CHECKSUM", mark),
+         "The Messages name each UBX message from the receiver, with a bad checksum said", w.aio.logLine("UBX 05 01", mark));
+    w.run(2100);                                         // the PC quiet for 2 s: its next bytes are a new run of its program
+    const size_t ubxMark = w.aio.logMark();
+    pcSend(pc, { 0xB5, 0x62, 0x06, 0x41, 0x00, 0x00, 0x47, 0xDB });   // a poll of UBX-CFG-OTP, as ubxfwupdate's
+    w.run(100);
+    const std::vector<uint8_t> nak = { 0xB5, 0x62, 0x05, 0x00, 0x02, 0x00, 0x06, 0x41, 0x4E, 0x73 };   // ACK-NAK of it
+    w.rx.wire.insert(w.rx.wire.end(), nak.begin(), nak.end());
+    w.run(300);
+    must("ubx-log-both-ways", w.aio.logHas("PC to the receiver UBX 06 41, 0 bytes", ubxMark) && w.aio.logHas("the receiver to the PC UBX 05 00, 2 bytes: 06 41", ubxMark),
+         "... and each one from the PC: the question and the receiver's answer (here a NAK)", w.aio.logLine("UBX", ubxMark));
+    must("ubx-log-exchange", w.aio.logHas("UBX messages in that exchange: 0 to the receiver, 1 back, some with a bad checksum", ubxMark),
+         "The PC speaking again after 2 s quiet starts a new exchange; the one before is counted", w.aio.logLine("in that exchange", ubxMark));
+    w.run(2100);
+    const size_t ubxMark2 = w.aio.logMark();
+    std::vector<uint8_t> polls;
+    for (int k = 0; k < 20; k++) polls.insert(polls.end(), { 0xB5, 0x62, 0x06, 0x41, 0x00, 0x00, 0x47, 0xDB });
+    pcSend(pc, polls);
+    w.run(300);
+    size_t ubxLines = 0;
+    for (size_t at = w.aio.log.find("PC to the receiver UBX 06 41", ubxMark2); at != std::string::npos; at = w.aio.log.find("PC to the receiver UBX 06 41", at + 1)) ubxLines++;
+    must("ubx-log-cap", ubxLines == 16 && w.aio.logHas("UBX messages in that exchange: 1 to the receiver, 1 back", ubxMark2),
+         "An exchange writes 16 UBX lines at most (the Messages keep the rest of the day)", fmt("%zu lines", ubxLines));
+    // u-blox's update program on its own (ubxfwupdate -p <address>:2218) takes the module for a u-blox network serial
+    // server: it asks that server's web page for each speed of the update (Renato's run, 13 Dec 2026: "status: 404")
+    const std::string spc = "/goform/setPortConfig?portNum=17&baudRate=";
+    h = w.http("GET", spc + "9600&portEnable=1&listenEnable=1");
+    w.runUntil([&] { return d.serial[w.rx.port].baud == 9600; }, 1000);
+    w.run(300);                                          // (its line in the Messages, after the 16 above)
+    must("ublox-speed", h.code == 200 && d.serial[w.rx.port].baud == 9600 && w.aio.logHas("u-blox's update program asks for 9600 baud", ubxMark2),
+         "ubxfwupdate given the module's address and 2218 sets the speed through its web page, as on a u-blox network serial server",
+         fmt("HTTP %d, UART %u baud; %s", h.code, (unsigned)d.serial[w.rx.port].baud, w.aio.logLine("update program", ubxMark2).c_str()));
+    h = w.http("GET", "/goform/setPortConfig?portNum=16&baudRate=460800&portEnable=1&listenEnable=1");
+    must("ublox-speed-2217", h.code == 400 && d.serial[w.rx.port].baud == 9600, "... refused for 2217 (a COM port program's port, which doubles 0xFF)",
+         fmt("HTTP %d", h.code));
+    h = w.http("GET", spc + "1234&portEnable=1&listenEnable=1");
+    must("ublox-speed-odd", h.code == 400 && d.serial[w.rx.port].baud == 9600, "... and for a speed the bridge does not take", fmt("HTTP %d", h.code));
+    // speeds asked one after the other while the first still waits for the PC's bytes (600 bytes at 9600: 0.6 s) are
+    // put in place in order, each after the bytes sent before it, the loop going on; a third one meanwhile is refused
+    // The receiver listens at 9600 for the first 600 bytes, then at 460800: a byte sent at another speed is lost to it
+    std::vector<uint32_t> bauds;
+    bool phased = true;
+    w.rx.fromModule.clear();
+    const uint32_t rxPh = w.rx.bytesFromModule;
+    w.rx.baud = 9600;
+    w.watchers.push_back([&] {
+        const uint32_t b = d.serial[w.rx.port].baud;
+        if (bauds.empty() || bauds.back() != b) bauds.push_back(b);
+        if (phased && w.rx.bytesFromModule - rxPh >= 600) w.rx.baud = 460800;
+    });
+    pcSend(pc, std::vector<uint8_t>(600, 0x11));
+    w.run(20);
+    w.aio.resetLoopMax();
+    const Http first = w.http("GET", spc + "460800&portEnable=1&listenEnable=1");
+    pcSend(pc, std::vector<uint8_t>(100, 0x22));        // to go at 460800
+    w.run(5);
+    const Http second = w.http("GET", spc + "38400&portEnable=1&listenEnable=1");
+    const Http again = w.http("GET", spc + "38400&portEnable=1&listenEnable=1");   // (its answer lost: asked again)
+    const Http third = w.http("GET", spc + "9600&portEnable=1&listenEnable=1");
+    w.runUntil([&] { return d.serial[w.rx.port].baud == 38400; }, 2000);
+    w.run(100);
+    const size_t nb = bauds.size();
+    const bool inOrder = nb >= 3 && bauds[nb - 3] == 9600 && bauds[nb - 2] == 460800 && bauds[nb - 1] == 38400;
+    const bool atTheirSpeed = w.rx.bytesFromModule - rxPh == 700 && w.rx.fromModule == std::string(600, '\x11') + std::string(100, '\x22');
+    phased = false;
+    w.rx.baud = 460800;
+    must("ublox-speed-in-order", first.code == 200 && second.code == 200 && third.code == 409 && inOrder && atTheirSpeed && w.aio.loopMaxUs < 50000,
+         "Speeds asked while the one before still waits for the PC's bytes come in order, each byte at the speed of its time (600 at 9600, 100 at 460800); a third one meanwhile is refused",
+         fmt("HTTP %d %d %d, UART %s baud, %u of 700 bytes heard at their speed, longest loop %llu us", first.code, second.code, third.code,
+             [&] { std::string t; for (uint32_t b : bauds) t += (t.empty() ? "" : " > ") + std::to_string(b); return t; }().c_str(),
+             w.rx.bytesFromModule - rxPh, (unsigned long long)w.aio.loopMaxUs));
+    must("ublox-speed-again", again.code == 200, "... the queued speed asked again (an answer lost) is taken, not refused as a third one", fmt("HTTP %d", again.code));
+    h = w.http("GET", "/goform/setPortConfig?baudRate=9600&portEnable=1&listenEnable=1");
+    must("ublox-speed-no-port", h.code == 400 && d.serial[w.rx.port].baud == 38400, "... a request without the port is refused", fmt("HTTP %d", h.code));
+    h = httpFrom(w, 20, spc + "9600&portEnable=1&listenEnable=1");
+    w.run(100);
+    must("ublox-speed-other-pc", h.code == 409 && d.serial[w.rx.port].baud == 38400,
+         "... and one from another device on the network while a PC is on the bridge (it would break that PC's update)", fmt("HTTP %d", h.code));
+    h = w.http("POST", "/goform/setPortConfig", "portNum=17&baudRate=9600&portEnable=1&listenEnable=1");
+    w.runUntil([&] { return d.serial[w.rx.port].baud == 9600; }, 1000);
+    must("ublox-speed-form", h.code == 200 && d.serial[w.rx.port].baud == 9600, "The fields in a POST's form body are taken too",
+         fmt("HTTP %d, UART %u baud", h.code, (unsigned)d.serial[w.rx.port].baud));
+    h = w.http("POST", spc + "460800&portEnable=1&listenEnable=1", "");
+    w.runUntil([&] { return d.serial[w.rx.port].baud == 460800; }, 1000);
+    must("ublox-speed-back", h.code == 200 && d.serial[w.rx.port].baud == 460800, "... and back to 460800 (a POST too: the bridge's other POSTs are refused)",
+         fmt("HTTP %d, UART %u baud", h.code, (unsigned)d.serial[w.rx.port].baud));
     fake::TcpConn* pc2 = w.tcpConnect(2217);
     w.run(300);
     must("one-pc", pc2->moduleClosed, "A second PC is turned away while one is connected");
@@ -1334,6 +1449,8 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     fake::TcpConn* cp = w.tcpConnect(2217);
     w.run(200);
     must("reconnect-at-once", cp->accepted && !cp->moduleClosed, "A PC that closes and connects again at once is taken (not turned away as a second PC)");
+    must("ubx-log-count", w.aio.logHas("UBX messages in that exchange: 20 to the receiver, 0 back (not all of them written above)", ubxMark2),
+         "When the PC goes, its last exchange is counted, the messages not written too", w.aio.logLine("in that exchange", ubxMark2));
     const std::string hello = cp->fromModule;
     must("rfc-asks", hello.find(std::string({ (char)T_IAC, (char)T_WILL, (char)T_COMPORT })) != std::string::npos,
          "RFC 2217: the module offers the COM port option first (as pyserial's server does)", fmt("%zu bytes", hello.size()));
@@ -1432,10 +1549,13 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
          fmt("%zu answers", answers));
     // a transmit purge: what came before it in the same packet does not reach the receiver; what follows does
     const uint32_t rxP = w.rx.bytesFromModule;
+    const size_t purgeMark = w.aio.logMark();
     pcSend(cp, { 0x11, 0x22, 0x33, T_IAC, T_SB, T_COMPORT, 12, 2, T_IAC, T_SE, 0x44, 0x55 });
     w.run(300);
     must("rfc-purge", w.rx.bytesFromModule - rxP == 2 && hasBytes(w.rx.fromModule, { 0x44, 0x55 }),
          "A transmit purge drops the bytes before it that had not gone out yet; the ones after it go", fmt("%u bytes to the receiver", w.rx.bytesFromModule - rxP));
+    must("rfc-purge-said", w.aio.logHas(" ms: the PC emptied its transmit buffer", purgeMark), "... and the Messages say when the PC emptied a buffer",
+         w.aio.logLine("emptied", purgeMark));
     g = w.http("GET", "/api/rxpass").json;
     must("page-rfc", g["mode"].str() == "rfc2217" && g["speeds"].num() == 2 && g["baud"].num() == 460800, "The page shows the COM port program and its speed changes",
          fmt("mode %s, %g changes, %g baud", g["mode"].str().c_str(), g["speeds"].num(), g["baud"].num()));

@@ -252,6 +252,7 @@ p.chk{text-align:right;margin:4px 0 0}
 </section>
 
 <section id="t-settings" class="hidden">
+<p class="note warn hidden" data-locknote="b" style="margin:0 0 10px"></p>
 <form id="fs">
 <div class="card noImpl"><h2>Operating mode</h2>
  <label class="opt"><input type="radio" name="outputMode" value="2"><span>Automatic<small>Finds out which program is connected, from the «hello» it sends every second, and sends that program's sentences. Until then, the AgOpenGPS ones, which AgOpenWeb reads too.</small></span></label>
@@ -288,13 +289,13 @@ p.chk{text-align:right;margin:4px 0 0}
 </div>
 <div class="card"><h2>Board LEDs</h2>
  <div class="opt"><span style="flex:1">What the three LEDs mean<small id="ledHelp"></small></span><select name="ledMode"><option value="0">AiO 26</option><option value="1">Old (AiO v4)</option></select></div>
-</div><div class="row"><button class="act" type="submit">Save</button><button class="sec" type="button" id="defaults">Restore defaults</button><span id="setMsg" class="note"></span></div>
+</div><div class="row"><button class="act" type="submit" data-lock="b">Save</button><button class="sec" type="button" id="defaults" data-lock="b">Restore defaults</button><span id="setMsg" class="note"></span></div>
 <p class="note">Saved in the Teensy (EEPROM) and applied at once, without a restart.<span class="noImpl"> The steering settings still come from AgOpenWeb / AgOpenGPS.</span></p>
 </form>
 <div class="card"><h2>Notes about this installation</h2>
  <p class="note">Wiring, calibration values, what was changed and when: whatever the next person at this module should know. Kept in the Teensy (EEPROM) through firmware updates, and put in the diagnostic report.</p>
  <textarea id="noteTxt" maxlength="1000" rows="6" spellcheck="false" disabled placeholder="e.g. WAS: 3-wire sensor, Single input, zero 2550. Pressure sensor 0-100 bar on A10, reads 25 at rest. TM171 on Serial5, TX5 wire fitted 23 Oct."></textarea>
- <div class="row"><button class="act" type="button" id="noteSave" disabled>Save the notes</button><span id="noteMsg" class="note"></span></div>
+ <div class="row"><button class="act" type="button" id="noteSave" data-lock="b" disabled>Save the notes</button><span id="noteMsg" class="note"></span></div>
 </div>
 </section>
 
@@ -305,7 +306,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <div class="big" id="gModel">–</div>
  <dl style="margin-top:6px"><dt>Make</dt><dd id="gKind">–</dd><dt>Firmware</dt><dd id="gFw">–</dd><dt id="gProtT">Protocol</dt><dd id="gProt">–</dd><dt>Temperature</dt><dd id="gTemp">–</dd><dt id="gNmeaT" class="hidden">NMEA version</dt><dd id="gNmea" class="hidden">–</dd><dt>Identified</dt><dd id="gId">–</dd></dl>
  <p id="ck0FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a>. Without opening the box: «Receiver firmware update over the network», below.</p>
- <div class="row"><button class="sec" type="button" id="gIdent">Ask again</button><button class="sec hidden" type="button" id="gUbxOn">Switch the UBX output on (u-blox)</button></div>
+ <div class="row"><button class="sec" type="button" id="gIdent" data-lock="b">Ask again</button><button class="sec hidden" type="button" id="gUbxOn" data-lock="b">Switch the UBX output on (u-blox)</button></div>
  <p class="note">The Teensy asks the receiver what it is: VERSIONA to the UM982, UBX-MON-VER to the F9P / X20P. The sentences sent to the program do not depend on it.</p></div>
 <div class="card" id="ck0"><h2>Receiver check</h2>
  <dl><dt>Data at 460800 baud</dt><dd id="ck0Data">–</dd><dt>Reaching the Teensy</dt><dd id="ck0Hz">–</dd><dt>What the Teensy needs</dt><dd id="ck0Need">–</dd><dt>AgOpenGPS settings</dt><dd id="ck0Ago">–</dd></dl>
@@ -315,7 +316,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <details id="ck0Cmd" class="hidden"><summary class="note">AgOpenGPS commands (✓ already in the receiver)</summary><div id="ck0CmdList" class="mono" style="margin-top:6px"></div></details>
  <div class="row"><select id="ck0Um" class="hidden"><option value="d">UM982 with two antennas</option><option value="s">UM982 with one antenna</option></select></div>
  <p id="ck0UmNote" class="note hidden">One antenna: Status leaves the dual-antenna heading out. Kept in the Teensy's settings.</p>
- <div class="row"><button class="act hidden" type="button" id="ck0Baud" data-lock="e">Set to 460800 and save</button><button class="sec" type="button" id="ck0Check">Compare with AOGConfigOMatic</button><button class="act hidden" type="button" id="ck0Load" data-lock="e">Load the AgOpenGPS settings</button></div>
+ <div class="row"><button class="act hidden" type="button" id="ck0Baud" data-lock="e">Set to 460800 and save</button><button class="sec" type="button" id="ck0Check" data-lock="b">Compare with AOGConfigOMatic</button><button class="act hidden" type="button" id="ck0Load" data-lock="e">Load the AgOpenGPS settings</button></div>
  <!-- "Read all settings" (GET /api/rxdump, zRxCheck.ino: every setting of a u-blox receiver as a u-center file, the way X20P.txt was
       made) was taken off the page on 24 Oct 2026; the Teensy side stays. Its page code is in the git history before 7 Nov 2026. -->
  <p id="ck0Msg" class="note"></p>
@@ -326,7 +327,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <p id="ck1Warn" class="note bad hidden"></p>
  <div id="ck1Vals" class="hidden"><p class="note">Values read</p><div id="ck1Bad" class="mono warn" style="margin-top:4px"></div>
   <details id="ck1Det"><summary class="note" id="ck1OkSum">–</summary><div id="ck1List" class="mono" style="margin-top:6px"></div></details></div>
- <div class="row"><button class="act hidden" type="button" id="ck1Baud" data-lock="e">Set to 460800 and save</button><button class="sec" type="button" id="ck1Check">Compare with AOGConfigOMatic</button><button class="act hidden" type="button" id="ck1Load" data-lock="e">Load the AgOpenGPS settings</button></div>
+ <div class="row"><button class="act hidden" type="button" id="ck1Baud" data-lock="e">Set to 460800 and save</button><button class="sec" type="button" id="ck1Check" data-lock="b">Compare with AOGConfigOMatic</button><button class="act hidden" type="button" id="ck1Load" data-lock="e">Load the AgOpenGPS settings</button></div>
  <p id="ck1Msg" class="note"></p>
  <p class="note">The second F9P (GPS2 port) sends the RELPOSNED to the Teensy at 460800 baud. Its AgOpenGPS settings are those of DualRelPos.txt.</p></div>
 <div class="card" id="rp"><h2>Receiver firmware update over the network</h2>
@@ -363,7 +364,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <label class="opt"><input type="checkbox" name="sbas" value="1"><span>SBAS</span></label>
  <p class="note">Changing the constellations restarts the receiver's GNSS: RTK is lost for a few seconds.</p>
 </div>
-<div class="row"><button class="sec" type="button" id="uRead">Read from the receiver</button><button class="act" type="submit" id="uWrite" data-lock="e">Write to the receiver</button><span id="uMsg" class="note"></span></div>
+<div class="row"><button class="sec" type="button" id="uRead" data-lock="b">Read from the receiver</button><button class="act" type="submit" id="uWrite" data-lock="e">Write to the receiver</button><span id="uMsg" class="note"></span></div>
 <p class="note">Reads what the receiver is using. Writes only what changed, to the receiver's RAM, BBR and flash (kept after a power off). Only with autosteer off.</p>
 </form>
 <form id="fm" class="hidden" novalidate>
@@ -393,14 +394,14 @@ p.chk{text-align:right;margin:4px 0 0}
  <p id="mKsxtWarn" class="note warn hidden"></p>
  <p id="mMsgOther" class="note warn hidden"></p>
 </div>
-<div class="row"><button class="sec" type="button" id="mRead">Read from the receiver</button><button class="act" type="submit" id="mWrite" data-lock="e">Write to the receiver</button><span id="mMsg" class="note"></span></div>
+<div class="row"><button class="sec" type="button" id="mRead" data-lock="b">Read from the receiver</button><button class="act" type="submit" id="mWrite" data-lock="e">Write to the receiver</button><span id="mMsg" class="note"></span></div>
 <p class="note">Reads with CONFIG, MASK, UNILOGLIST and MODE. Writes only what changed, one command at a time, then SAVECONFIG (kept after a power off). «–»: the receiver did not give the value. Only with autosteer off.</p>
 </form>
 </div>
 <div id="gUm" class="hidden">
 <div class="card" style="margin-top:12px">
  <h2>Command for the UM982</h2>
- <div class="row"><input type="text" id="umCmd" placeholder="e.g. UNILOGLIST" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="act" id="umSend">Send</button></div>
+ <div class="row"><input type="text" id="umCmd" placeholder="e.g. UNILOGLIST" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="act" id="umSend" data-lock="b">Send</button></div>
  <div class="row"><span class="note">Fill in:</span><button class="sec" data-c="CONFIG">CONFIG</button><button class="sec" data-c="UNILOGLIST">UNILOGLIST</button><button class="sec" data-c="SAVECONFIG">SAVECONFIG</button></div>
  <p class="note">The command goes to the UM982 port wired to the Teensy. <b>CONFIG</b> shows the configuration and <b>UNILOGLIST</b> the active messages. A change is kept only after <b>SAVECONFIG</b>. Careful with FRESET (back to the factory settings, port speed included) and with changing the port speed: the Teensy stops hearing the receiver.</p>
 </div>
@@ -434,7 +435,7 @@ p.chk{text-align:right;margin:4px 0 0}
    <div class="row"><span>Boot mode</span><select id="tsBoot"><option value="0">Auto</option><option value="1">Static</option><option value="2">Dynamic</option></select><span class="note">Applies after the module is switched off and on; requires "Save to flash".</span></div>
    <div class="row"><span>Output data rate</span><select id="tsRate"><option value="100">100 Hz</option><option value="50">50 Hz</option><option value="25">25 Hz</option></select><span class="note">25 Hz is the AgOpenGPS forum set-up, 100 Hz what the AiO v6 firmware uses: this firmware takes the newest sample at each GPS fix, so a higher rate only makes that sample fresher. Currently measured: <span id="tsRateNow">–</span>. The TM171's inhibit time (the shortest gap between two packets) is left as read: <span id="tsInhibit">–</span>.</span></div>
    <label class="opt"><input type="checkbox" id="tsSave" checked><span>Save to flash<small>If unchecked, the settings are lost when the TM171 is powered off.</small></span></label>
-   <div class="row"><button class="sec" type="button" id="tsRead">Read from TM171</button><button class="sec" type="button" id="tsAog">AgOpenGPS defaults</button><button class="act" type="button" id="tsWrite" data-lock="e">Write to TM171</button></div>
+   <div class="row"><button class="sec" type="button" id="tsRead" data-lock="b">Read from TM171</button><button class="sec" type="button" id="tsAog">AgOpenGPS defaults</button><button class="act" type="button" id="tsWrite" data-lock="e">Write to TM171</button></div>
    <p class="note" id="tsMsg">–</p>
    <p class="note">Settings are read from the TM171 at start-up (requires the TX5 wire). UART baud rate: <span id="tsBaud">–</span>. The baud rate is only changed by "Fix TM171 setup".</p>
    </div></details>
@@ -790,14 +791,16 @@ function render(s){
 }
 
 // Buttons the module refuses while autosteer is engaged (data-lock "e"), or also while the tractor is moving ("m"; zWeb.ino
-// answers 409): greyed out then, and a click does nothing. A running gyro calibration keeps its Stop button.
+// answers 409): greyed out then, and a click does nothing. All of them, and those it refuses only then ("b"), while the
+// receiver bridge is on (zWeb.ino takes only the bridge's own POSTs and a restart then; the bridge does not start during
+// a TM171 calibration). Otherwise a running gyro calibration keeps its Stop button.
 function renderLock(s){
- const st=s.steer||{},t=s.tm||{},eng=!!st.active,mov=!!st.moving;
+ const st=s.steer||{},t=s.tm||{},eng=!!st.active,mov=!!st.moving,br=!!s.rxPass;
  const calStop=["starting","running","finishing"].includes(t.calib)&&t.calibKind!=="install";
- for(const b of document.querySelectorAll("[data-lock]"))
-  b.classList.toggle("locked",(eng||(mov&&b.dataset.lock==="m"))&&!(b.id==="tmCalBtn"&&calStop));
- for(const p of document.querySelectorAll("[data-locknote]")){
-  const w=eng?"Some buttons are greyed out while autosteer is on.":mov&&p.dataset.locknote==="m"?"Some buttons are greyed out while the tractor is moving.":"";
+ for(const b of document.querySelectorAll("[data-lock]")){const k=b.dataset.lock;
+  b.classList.toggle("locked",br||(k!=="b"&&(eng||(mov&&k==="m"))&&!(b.id==="tmCalBtn"&&calStop)));}
+ for(const p of document.querySelectorAll("[data-locknote]")){const k=p.dataset.locknote;
+  const w=br?"Some buttons are greyed out while the receiver bridge is on (GPS tab): stop it there first.":k==="b"?"":eng?"Some buttons are greyed out while autosteer is on.":mov&&k==="m"?"Some buttons are greyed out while the tractor is moving.":"";
   p.textContent=w;p.classList.toggle("hidden",!w);}
 }
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button.locked,label.locked");if(b){e.preventDefault();e.stopImmediatePropagation();}},true);

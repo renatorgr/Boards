@@ -36,6 +36,9 @@
                                      // be lost (both come in one packet), so the bridge makes it again
 #define RXPASS_TRACE_MS     3500     // after a speed change asked by the PC: the bytes both ways go to the Messages
 #define RXPASS_TRACE_LINES  6        // lines at most each way in that time
+#define RXPASS_UBX_LINES    16       // UBX messages (and purges) at most in the Messages for each exchange, then counted
+#define RXPASS_UBX_QUIET_MS 2000     // the PC's bytes after this long with nothing from it start a new exchange
+#define RXPASS_UBX_MAX_LEN  8192     // a longer "length" is no UBX message (a B5 62 in other bytes): looked for again
 #define RXPASS_STEP         21       // loopStep (stepName, zSafety.ino)
 
 static struct
@@ -56,6 +59,8 @@ static struct
     uint32_t speeds;                 // speed changes asked by the PC
     uint32_t pendBaud;               // a speed waiting for the bytes before it to leave at the old speed (0: none)
     uint32_t pendLeft;               // plain TCP: the PC's bytes that came before the page's change, still to go
+    uint32_t nextBaud, nextLeft;     // plain TCP: a speed asked while pendBaud still waited (0: none), and the PC's
+                                     // bytes between the two: it waits for them once pendBaud is in place
     uint32_t pendMs;                 // since when it waits for the UART to empty
     bool     pendRfc;                // the PC asked it (RFC 2217): the answer goes once it is applied
     int      txCap;                  // the UART's room for bytes to the receiver when it is empty
@@ -75,8 +80,23 @@ static struct
     uint8_t  trFrom[12];             // the receiver's bytes of the answer being gathered (the first 12)
     uint8_t  trFromLen;
     uint32_t trFromAt, trFromLast, trFromCount;   // its first byte, its last byte (ms), its length
+    uint32_t ubxAt;                  // when this exchange began (the PC connected, or spoke after RXPASS_UBX_QUIET_MS)
+    uint8_t  ubxLines;               // its lines written
+    uint32_t ubxTo, ubxFrom, ubxBad, ubxDropped, ubxHidden;   // its UBX messages: to the receiver, back, bad checksum,
+                                                              // the receiver's thrown away, not written
 } rxp;
 static Rfc2217 rxpRfc;
+
+// A UBX message being read in one direction (B5 62, class, id, length, payload, checksum A and B)
+struct RxPassUbx
+{
+    uint8_t  st;                     // 0: looking for B5, 1: 62, 2 class, 3 id, 4-5 length, 6 payload, 7-8 checksum
+    uint8_t  cls, id, ckA, ckB, gotA;
+    uint8_t  p[4];                   // the payload's first bytes
+    uint16_t len, got;
+};
+static RxPassUbx rxpUbx[2];          // [0] the PC's bytes to the receiver, [1] the receiver's (the functions take the
+                                     // index: the IDE's prototypes come before this type)
 
 bool rxPassOn() { return rxp.on; }
 
@@ -126,6 +146,7 @@ FLASHMEM static void rxPassApply()
     const uint32_t b = rxp.pendBaud;
     if (rxp.trOn) rxPassTraceEnd();                       // the trace of the speed before: its count, at that speed
     rxp.tail55 = 0;                                       // (a training sequence is all at one speed)
+    rxpUbx[0].st = rxpUbx[1].st = 0;                      // (no message is cut by a speed change)
     rxp.ser->flush();                                     // the last byte out of the UART (one byte's time: it is empty)
     rxp.ser->begin(b);
     if (rxp.port == RXCK_GPS) rxGpsBaud = b;
@@ -144,6 +165,12 @@ FLASHMEM static void rxPassApply()
         rxp.trFromCount = 0;
     }
     rxp.pendRfc = false;
+    if (rxp.nextBaud)                                     // the speed asked after it: now waits for the bytes between
+    {
+        const uint32_t nb = rxp.nextBaud;
+        rxp.nextBaud = 0;
+        rxPassWait(nb, false, rxp.nextLeft);
+    }
 }
 
 // The bytes after a speed change the PC asked, in the Messages: what the receiver heard and what it answered, so a
@@ -217,6 +244,7 @@ FLASHMEM static void rxPassDropFromReceiver()
         while (m < (int)sizeof(d) && rxp.ser->available() > 0) d[m++] = (uint8_t)rxp.ser->read();
         if (!m) break;
         if (rxp.trOn) rxPassTraceFrom(d, (size_t)m);
+        rxPassUbxScan(1, d, (size_t)m, 2);
         k += m;
     }
 }
@@ -232,6 +260,88 @@ FLASHMEM static void rxPassTraceTick()
 FLASHMEM static void rxPassPurged(size_t n)
 {
     StatusLog.line("[web] receiver bridge: the PC emptied its transmit buffer: %u of its bytes not sent to the receiver", (unsigned)n);
+}
+
+// Every UBX message through the bridge, in the Messages: which ones the PC sent and which ones the receiver answered
+// (an update that stops says where: a question with no answer, a NAK, a bad checksum). A UBX message is binary, so the
+// receiver's NMEA is not in it. RXPASS_UBX_LINES lines for each exchange (one run of u-center's update program), then
+// only counted.
+FLASHMEM static void rxPassUbxCount()
+{
+    if (!rxp.ubxTo && !rxp.ubxFrom && !rxp.ubxDropped) return;
+    char dropped[48] = "";
+    if (rxp.ubxDropped) snprintf(dropped, sizeof(dropped), ", %lu of the receiver's thrown away", (unsigned long)rxp.ubxDropped);
+    StatusLog.line("[web] receiver bridge: UBX messages in that exchange: %lu to the receiver, %lu back%s%s%s",
+                   (unsigned long)rxp.ubxTo, (unsigned long)rxp.ubxFrom, dropped, rxp.ubxBad ? ", some with a bad checksum" : "",
+                   rxp.ubxHidden ? " (not all of them written above)" : "");
+}
+
+FLASHMEM static void rxPassUbxNew()                       // a new exchange: the count of the one before
+{
+    rxPassUbxCount();
+    rxp.ubxAt = millis();
+    rxp.ubxLines = 0;
+    rxp.ubxTo = rxp.ubxFrom = rxp.ubxBad = rxp.ubxDropped = rxp.ubxHidden = 0;
+}
+
+// a line of this exchange (false: its lines are used up)
+FLASHMEM static bool rxPassUbxLine()
+{
+    if (rxp.ubxLines >= RXPASS_UBX_LINES) { rxp.ubxHidden++; return false; }
+    rxp.ubxLines++;
+    return true;
+}
+
+// what: 0 the PC's message to the receiver, 1 the receiver's to the PC, 2 the receiver's thrown away (no PC, or the PC
+// emptied its receive buffer)
+FLASHMEM static void rxPassUbxSeen(uint8_t dir, uint8_t what, bool ok)
+{
+    const RxPassUbx& u = rxpUbx[dir];
+    if (what == 0) rxp.ubxTo++; else if (what == 1) rxp.ubxFrom++; else rxp.ubxDropped++;
+    if (!ok) rxp.ubxBad++;
+    if (!rxPassUbxLine()) return;
+    static const char* const who[3] = { "PC to the receiver", "the receiver to the PC", "the receiver, thrown away" };
+    char hex[4 * 3 + 1], pay[24] = "";
+    rxPassHex(hex, sizeof(hex), u.p, u.len < 4 ? u.len : 4);
+    if (u.len) snprintf(pay, sizeof(pay), ": %s%s", hex, u.len > 4 ? " ..." : "");
+    StatusLog.line("[web] receiver bridge +%lu ms: %s UBX %02X %02X, %u bytes%s%s", (unsigned long)(millis() - rxp.ubxAt),
+                   who[what], u.cls, u.id, (unsigned)u.len, pay, ok ? "" : ", BAD CHECKSUM");
+}
+
+FLASHMEM static void rxPassUbxScan(uint8_t dir, const uint8_t* b, size_t n, uint8_t what)
+{
+    RxPassUbx& u = rxpUbx[dir];
+    for (size_t k = 0; k < n; k++)
+    {
+        const uint8_t c = b[k];
+        switch (u.st)
+        {
+            case 0: if (c == 0xB5) u.st = 1; break;
+            case 1: u.st = c == 0x62 ? 2 : (c == 0xB5 ? 1 : 0); break;
+            case 2: u.cls = c; u.ckA = c; u.ckB = c; u.st = 3; break;
+            case 3: u.id = c; u.ckA += c; u.ckB += u.ckA; u.st = 4; break;
+            case 4: u.len = c; u.ckA += c; u.ckB += u.ckA; u.st = 5; break;
+            case 5:
+                u.len |= (uint16_t)(c << 8); u.ckA += c; u.ckB += u.ckA; u.got = 0;
+                u.st = u.len > RXPASS_UBX_MAX_LEN ? 0 : (u.len ? 6 : 7);
+                break;
+            case 6:
+                if (u.got < sizeof(u.p)) u.p[u.got] = c;
+                u.got++; u.ckA += c; u.ckB += u.ckA;
+                if (u.got >= u.len) u.st = 7;
+                break;
+            case 7: u.gotA = c; u.st = 8; break;
+            default: rxPassUbxSeen(dir, what, u.gotA == u.ckA && c == u.ckB); u.st = 0; break;
+        }
+    }
+}
+
+// a purge from the PC (RFC 2217), in the exchange's lines
+FLASHMEM static void rxPassPurgeNote(bool rx, bool tx)
+{
+    if (!rxPassUbxLine()) return;
+    StatusLog.line("[web] receiver bridge +%lu ms: the PC emptied its %s buffer%s", (unsigned long)(millis() - rxp.ubxAt),
+                   rx && tx ? "receive and transmit" : rx ? "receive" : "transmit", rx ? " (the receiver's bytes waiting here go too)" : "");
 }
 
 // The end of a u-blox training sequence in b[0 .. n): a run of two or more 0x55 (counting the carry, the 0x55 that
@@ -260,6 +370,7 @@ FLASHMEM static void rxPassToReceiver(const uint8_t* out, size_t n)
     const size_t now = cut ? cut : n;
     rxp.ser->write(out, now);
     rxp.toRx += (uint32_t)now;
+    rxPassUbxScan(0, out, now, 0);
     size_t t = 0;                                         // the 0x55 that end these bytes
     while (t < now && out[now - 1 - t] == 0x55) t++;
     rxp.tail55 = t == now ? (uint8_t)(rxp.tail55 + t > 2 ? 2 : rxp.tail55 + t) : (uint8_t)(t > 2 ? 2 : t);
@@ -281,10 +392,12 @@ FLASHMEM static void rxPassCloseClient(const char* why)
     rxp.pcOutLen = 0;
     rxp.restLen = 0;                                      // (what waited behind a training sequence goes with the PC)
     rxp.pendLeft = 0;                                     // a speed waiting is still applied once the UART is empty: the
-    rxp.pendRfc = false;                                  // receiver may be switching to it (the PC's answer: none, it went)
+    rxp.nextLeft = 0;                                     // receiver may be switching to it (the PC's answer: none, it went)
+    rxp.pendRfc = false;
     rxp.lastPcMs = millis();                              // the idle time counts again from here
     StatusLog.line("[web] receiver bridge: the PC went (%s); %lu bytes to the receiver, %lu back%s",
                    why, (unsigned long)rxp.toRx, (unsigned long)rxp.toPc, rxpRfc.replyLost ? "; RFC 2217 answers lost" : "");
+    rxPassUbxNew();                                       // its UBX count
 }
 
 // A PC waiting on one of the two ports. Returns true when one was there (taken, or turned away).
@@ -316,8 +429,11 @@ FLASHMEM static bool rxPassAccept(fnet_socket_t ls, bool telnet)
     rxp.pcOutLen = 0;
     rxp.restLen = 0;                                      // (a pause still running goes on: its training is on the wire)
     rxp.tail55 = 0;
+    rxpUbx[0].st = rxpUbx[1].st = 0;
+    rxPassUbxNew();                                       // its first exchange
     const uint8_t* ip = (const uint8_t*)&((struct fnet_sockaddr_in*)&from)->sin_addr.s_addr;
     snprintf(rxp.peer, sizeof(rxp.peer), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+    rxp.nextBaud = 0;                                     // (rawBaud is the last speed asked: set below for plain TCP)
     const uint32_t next = rxp.pendBaud ? rxp.pendBaud : rxp.baud;   // (a speed still waiting from the PC before)
     if (!telnet && next != rxp.rawBaud) rxPassWait(rxp.rawBaud, false, 0);   // plain TCP: the page's speed
     rxpRfc.begin(telnet, next);                           // RFC 2217: the PC sets its own
@@ -342,6 +458,7 @@ static void rxPassPump()
             int m = 0;
             while (m < (int)sizeof(d) && k < avail && k < 512) { d[m++] = (uint8_t)rxp.ser->read(); k++; }
             if (rxp.trOn) rxPassTraceFrom(d, (size_t)m);     // (an answer after the PC went still counts)
+            rxPassUbxScan(1, d, (size_t)m, 2);
         }
         avail = 0;
     }
@@ -369,6 +486,7 @@ static void rxPassPump()
         {
             for (int k = 0; k < n; k++) raw[k] = (uint8_t)rxp.ser->read();
             if (rxp.trOn) rxPassTraceFrom(raw, (size_t)n);
+            rxPassUbxScan(1, raw, (size_t)n, 1);
             size_t el = 0;
             rxpRfc.escape(raw, (size_t)n, esc, sizeof(esc), &el);
             const size_t w = rxp.cl.write(esc, el);
@@ -408,7 +526,11 @@ static void rxPassPump()
             const int r = rxp.cl.read(rxp.in, k < (int)sizeof(rxp.in) ? k : (int)sizeof(rxp.in));
             rxp.inLen = r > 0 ? (uint16_t)r : 0;
             rxp.inPos = 0;
-            if (r > 0) rxp.lastPcMs = millis();
+            if (r > 0)
+            {
+                if (millis() - rxp.lastPcMs >= RXPASS_UBX_QUIET_MS) rxPassUbxNew();   // (a new run of the PC program)
+                rxp.lastPcMs = millis();
+            }
         }
     }
     const int queued = rxp.txCap - rxp.ser->availableForWrite();
@@ -426,6 +548,7 @@ static void rxPassPump()
             rxp.pendLeft -= used < rxp.pendLeft ? (uint32_t)used : rxp.pendLeft;
             if (!rxp.pendLeft) rxp.pendMs = millis();     // all in the UART: the wait for it to empty starts
         }
+        if (rxpRfc.purgeRx || rxpRfc.purgeTx) rxPassPurgeNote(rxpRfc.purgeRx, rxpRfc.purgeTx);
         if (rxpRfc.purgeTx)                               // the PC emptied its transmit buffer: what came before the
         {                                                 // purge is dropped (what is in the UART already, 256 bytes at
             if (outLen) rxPassPurged(outLen);             // most, goes out anyway)
@@ -468,12 +591,14 @@ FLASHMEM const char* rxPassStart(uint8_t port, uint32_t rawBaud)
     rxp.toRx = rxp.toPc = rxp.conns = rxp.refused = rxp.speeds = 0;
     rxp.inLen = rxp.inPos = 0;
     rxp.pcOutLen = 0;
-    rxp.pendBaud = rxp.pendLeft = 0;
+    rxp.pendBaud = rxp.pendLeft = rxp.nextBaud = rxp.nextLeft = 0;
     rxp.pendRfc = false;
     rxp.restLen = 0;
     rxp.trainUs = 0;
     rxp.tail55 = 0;
     rxp.trOn = false;
+    rxpUbx[0].st = rxpUbx[1].st = 0;
+    rxPassUbxNew();
     while (rxp.ser->available()) rxp.ser->read();
     rxp.on = true;
     StatusLog.line("[web] receiver bridge ON, %s port at %lu baud: steering off, no GPS to the program. u-center: port %u (TCP) or %u (RFC 2217)",
@@ -482,14 +607,45 @@ FLASHMEM const char* rxPassStart(uint8_t port, uint32_t rawBaud)
 }
 
 // The page's speed for a plain TCP connection, while the bridge is on (unless a COM port program has the port: then
-// for the next plain connection). The PC's bytes that came before it go out at the old speed first.
-FLASHMEM void rxPassRawBaud(uint32_t b)
+// for the next plain connection), or ubxfwupdate's (zWeb.ino apiSetPortConfig). The PC's bytes that came before it go
+// out at the old speed first. One asked while the speed before still waits for its bytes comes after it, in order,
+// once the bytes between the two have left too (nothing blocks the loop meanwhile); a third one then is refused (false).
+FLASHMEM bool rxPassRawBaud(uint32_t b)
 {
+    const bool plainNow = rxp.on && !(rxp.connected && rxp.telnet);
+    const int sock = rxp.connected ? rxp.cl.available() : 0;
+    const uint32_t waiting = rxp.connected ? (uint32_t)(rxp.inLen - rxp.inPos) + (uint32_t)(sock > 0 ? sock : 0) : 0;
+    if (plainNow && rxp.pendBaud && !rxp.pendRfc)
+    {
+        if (rxp.nextBaud == b) return true;               // (asked again, an answer lost: queued already)
+        if (rxp.nextBaud)
+        {
+            StatusLog.line("[web] receiver bridge: %lu baud refused, %lu and %lu baud asked before still wait for the PC's bytes",
+                           (unsigned long)b, (unsigned long)rxp.pendBaud, (unsigned long)rxp.nextBaud);
+            return false;
+        }
+        rxp.rawBaud = b;
+        if (b == rxp.pendBaud) return true;               // (on its way already)
+        rxp.nextBaud = b;
+        rxp.nextLeft = waiting > rxp.pendLeft ? waiting - rxp.pendLeft : 0;
+        StatusLog.line("[web] receiver bridge: plain TCP speed %lu baud, after %lu baud", (unsigned long)b, (unsigned long)rxp.pendBaud);
+        return true;
+    }
     rxp.rawBaud = b;
     StatusLog.line("[web] receiver bridge: plain TCP speed %lu baud", (unsigned long)b);
-    if (!rxp.on || (rxp.connected && rxp.telnet) || (rxp.baud == b && !rxp.pendBaud)) return;
-    const int sock = rxp.connected ? rxp.cl.available() : 0;
-    rxPassWait(b, false, rxp.connected ? (uint32_t)(rxp.inLen - rxp.inPos) + (uint32_t)(sock > 0 ? sock : 0) : 0);
+    if (!plainNow || (rxp.baud == b && !rxp.pendBaud)) return true;
+    rxPassWait(b, false, waiting);
+    return true;
+}
+
+// May the device at ip change the bridge's speed? Only the PC on the bridge while one is connected (another device on
+// the network would break its update); anyone on the network before that, as the page.
+FLASHMEM bool rxPassIsPc(const uint8_t* ip)
+{
+    if (!rxp.connected) return true;
+    char a[16];
+    snprintf(a, sizeof(a), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+    return !strcmp(a, rxp.peer);
 }
 
 // The end: the Teensy restarts, so every part starts clean (the receiver's speed and settings checked again)

@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; a PC on the module's other TCP ports; RFC 2217 against pyserial; the training pause ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1660 checks. |
+| 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; a PC on the module's other TCP ports; RFC 2217 against pyserial; the training pause ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1685 checks. |
 | 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
 | 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
@@ -217,13 +217,21 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   sender's name, the program's NTRIP (each message in two datagrams) taking over with no gap is said in the Messages, no sender is named 5 s after the
   last message, and a radio on its own module is not shared.
 - `careful-receiver-bridge`: the receiver bridge (the firmware README's "Receiver firmware update over the network").
-  - Refused while steering (at a crawl, so not for moving) and while moving, and without the port; parked with
-    autosteer off it starts and listens on 2217 and 2218.
+  - Refused while steering (at a crawl, so not for moving), while moving, during a TM171 gyro calibration (kits
+    with a TM171), and without the port; parked with autosteer off it starts and listens on 2217 and 2218.
   - Meanwhile: the outputs stay off even when AgOpenWeb asks, nothing goes to the receiver with no PC, no GPS to the
     program, the GPS tab's buttons, settings, a Teensy update, a second Start and a speed change without the speed
     are refused.
   - Plain TCP (2218): 1024 bytes of every value reach the receiver as they are, its bytes (0xFF too) reach the PC, a
     second PC is turned away, the page shows the PC and the bytes.
+  - The Messages name each UBX message both ways (a bad checksum said; a CFG-OTP poll and its NAK); 2 s quiet starts
+    a new exchange and counts the one before; 16 lines at most for each, the rest counted when the PC goes; a purge said.
+  - `ubxfwupdate` on its own: its speed request to the web page (`/goform/setPortConfig?portNum=17&baudRate=9600`)
+    moves the UART (GET, or POST with a form body); refused for portNum 16 (2217) or none, an odd speed, another
+    device than the bridge's PC, or with the bridge off; two speeds asked while the first still waits for 600 of the
+    PC's bytes come in order (9600 > 460800 > 38400), each byte at the speed of its time (a receiver that listens at
+    9600 for 600 bytes, then at 460800, hears all 700), without holding the loop; the queued speed asked again is
+    taken, a third one meanwhile is refused.
   - RFC 2217 (2217): a PC that closes and connects again at once is taken; the module offers the COM port option;
     bytes before a speed change leave at the old speed, all of them and unchanged, then the UART goes to 9600 and the
     PC gets the answer; the wait does not hold the loop; a training sequence (0x55 0x55) and the poll behind it in one
