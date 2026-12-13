@@ -309,6 +309,7 @@ void loop()
 {
     wdtFeed();                                    // hardware watchdog (zSafety.ino)
     loopTick();                                   // how long the loops take, for the report (zSafety.ino)
+    if (rxPassOn()) { rxPassLoop(); return; }     // the receiver bridge has the loop (zRxPass.ino): steering off
 
     // the network stack: TCP timers, the web page's connections, link (zNet.h, zEthernet.ino)
     loopAt(14);

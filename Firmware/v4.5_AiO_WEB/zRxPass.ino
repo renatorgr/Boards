@@ -1,0 +1,300 @@
+/* zRxPass.ino - the receiver bridge: u-center on a PC talks straight to the GPS receiver over the network.
+   Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.
+   Written 2026 by Claude (Anthropic) for renatorgr.
+   The history of changes is in the README changelog and in the git log.
+   Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
+   SPDX-License-Identifier: GPL-3.0-or-later
+*/
+// zRxPass.ino
+// To install new firmware in the receiver (u-blox X20P / F9P, a UM982) without opening the box: a u-blox
+// receiver takes new firmware only on its UART1, the port wired to the Teensy (an X20P's own USB cannot do it).
+// Started from the web page (GPS tab, POST /api/rxpass act=start), parked and with autosteer off. While it is on
+// it takes the loop over, as the firmware update does: the steering is off (steerSafeOff, zWeb.ino) and nothing
+// else uses the receiver's port (no GPS to the program, no corrections, no questions to the receiver). The network
+// stack and the web page go on: its Stop button, the Messages tab.
+// The PC connects by TCP to one of two ports:
+//   2217, RFC 2217 (zRfc2217.h): for a "COM port over the network" program on the PC. The speed changes of the PC
+//         program reach the Teensy's UART, as u-blox's firmware update needs (460800 -> 9600 for the receiver's
+//         safeboot -> 460800 for the image).
+//   2218, plain TCP: for a program that connects by itself (u-center 2's "TCP connection"); the speed is the page's.
+// One PC at a time. It ends with the page's Stop, or after RXPASS_IDLE_MS with nothing from the PC: the Teensy then
+// restarts, so everything starts clean (the receiver check finds the receiver's speed again, and sets it up when the
+// new firmware came back with the factory settings: zRxCheck.ino).
+// A cut in the middle (power, cable, the PC) does not harm the receiver: a u-blox receiver switches to a new image
+// only once it is whole and checked, and its safeboot is in ROM, so it waits for another try through this bridge.
+
+#include "zRfc2217.h"
+
+#define RXPASS_PORT_RFC2217 2217
+#define RXPASS_PORT_RAW     2218
+#define RXPASS_IDLE_MS      (15UL * 60UL * 1000UL)   // nothing from the PC for this long: the bridge ends (restart)
+#define RXPASS_TX_QUEUE     256      // bytes at most waiting in the UART for the receiver: a speed change waits for
+                                     // them to go out at the old speed, at 9600 baud 0.27 s (the watchdog allows 2 s)
+#define RXPASS_STEP         21       // loopStep (stepName, zSafety.ino)
+
+static struct
+{
+    bool     on;
+    uint8_t  port;                   // RXCK_GPS (Serial7) or RXCK_GPS2 (Serial2, the second F9P)
+    TeensySerial* ser;
+    uint32_t baud;                   // the UART's speed now
+    uint32_t rawBaud;                // the speed for a plain TCP connection (chosen on the page)
+    fnet_socket_t lsRfc, lsRaw;      // the two listening sockets
+    EthernetClient cl;
+    bool     connected;
+    bool     telnet;                 // the connection is on 2217 (RFC 2217)
+    char     peer[16];               // the PC's address
+    uint32_t startMs, lastPcMs, connMs;
+    uint32_t toRx, toPc;             // bytes to the receiver, to the PC, since the start
+    uint32_t conns, refused;         // connections taken, second PCs turned away
+    uint32_t speeds;                 // speed changes asked by the PC
+    int      txCap;                  // the UART's room for bytes to the receiver when it is empty
+    uint8_t  in[512];                // from the PC, not fed yet (what follows a speed change waits here)
+    uint16_t inLen, inPos;
+} rxp;
+static Rfc2217 rxpRfc;
+
+bool rxPassOn() { return rxp.on; }
+
+// A listening socket, as the web page's (zWeb.ino webListenStart: FNET's own, not NativeEthernet's EthernetServer)
+FLASHMEM static fnet_socket_t rxPassListen(uint16_t port)
+{
+    fnet_socket_t s = fnet_socket(AF_INET, SOCK_STREAM, 0);
+    if (s == FNET_NULL) return FNET_NULL;
+    struct fnet_sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = FNET_HTONS(port);
+    a.sin_addr.s_addr = INADDR_ANY;
+    const fnet_uint32_t bufSize = NET_SOCKET_SIZE;
+    const fnet_int32_t  noDelay = 1;
+    struct fnet_linger linger;
+    linger.l_onoff = FNET_TRUE;
+    linger.l_linger = 2;
+    if (fnet_socket_bind(s, (struct fnet_sockaddr*)&a, sizeof(a)) == FNET_ERR ||
+        fnet_socket_setopt(s, SOL_SOCKET, SO_RCVBUF, &bufSize, sizeof(bufSize)) == FNET_ERR ||
+        fnet_socket_setopt(s, SOL_SOCKET, SO_SNDBUF, &bufSize, sizeof(bufSize)) == FNET_ERR ||
+        fnet_socket_setopt(s, IPPROTO_TCP, TCP_NODELAY, &noDelay, sizeof(noDelay)) == FNET_ERR ||
+        fnet_socket_setopt(s, SOL_SOCKET, SO_LINGER, &linger, sizeof(linger)) == FNET_ERR ||
+        fnet_socket_listen(s, 1) == FNET_ERR)
+    {
+        fnet_socket_close(s);
+        return FNET_NULL;
+    }
+    return s;
+}
+
+// The UART to speed b. What waits in it for the receiver goes out at the old speed first (RXPASS_TX_QUEUE bytes at
+// most): a u-blox update sends its last command at 460800 and the next ones at 9600.
+static void rxPassSpeed(uint32_t b)
+{
+    const uint32_t t0 = millis();
+    while (rxp.ser->availableForWrite() < rxp.txCap && millis() - t0 < 1500) { wdtFeed(); netDelay(1); }
+    rxp.ser->flush();                                     // the last byte out of the UART
+    rxp.ser->begin(b);
+    if (rxp.port == RXCK_GPS) rxGpsBaud = b;
+    rxp.baud = b;
+}
+
+FLASHMEM static void rxPassCloseClient(const char* why)
+{
+    if (!rxp.connected) return;
+    rxp.cl.stop();
+    rxp.connected = false;
+    rxp.inLen = rxp.inPos = 0;
+    rxp.lastPcMs = millis();                              // the idle time counts again from here
+    StatusLog.line("[web] receiver bridge: the PC went (%s); %lu bytes to the receiver, %lu back",
+                   why, (unsigned long)rxp.toRx, (unsigned long)rxp.toPc);
+}
+
+// A PC waiting on one of the two ports. Returns true when one was there (taken, or turned away).
+FLASHMEM static bool rxPassAccept(fnet_socket_t ls, bool telnet)
+{
+    if (ls == FNET_NULL) return false;
+    struct fnet_sockaddr from;
+    memset(&from, 0, sizeof(from));
+    fnet_size_t fromLen = sizeof(from);                   // must be set (zWeb.ino, webListen; CLAUDE.md, gotcha 11)
+    fnet_socket_t s = fnet_socket_accept(ls, &from, &fromLen);
+    if (s == FNET_NULL) return false;
+    if (rxp.connected)                                    // one PC at a time
+    {
+        fnet_socket_close(s);
+        rxp.refused++;
+        StatusLog.line("[web] receiver bridge: a second PC turned away (one at a time)");
+        return true;
+    }
+    int8_t slot = -1;                                     // a place in NativeEthernet's table, as webAccept
+    for (uint8_t i = 0; i < MAX_SOCK_NUM; i++) if (Ethernet.socket_ptr[i] == nullptr) { slot = i; break; }
+    if (slot < 0) { fnet_socket_close(s); return true; }
+    Ethernet.socket_ptr[slot] = s;
+    rxp.cl = EthernetClient(slot);
+    rxp.connected = true;
+    rxp.telnet = telnet;
+    rxp.conns++;
+    rxp.connMs = rxp.lastPcMs = millis();
+    rxp.inLen = rxp.inPos = 0;
+    const uint8_t* ip = (const uint8_t*)&((struct fnet_sockaddr_in*)&from)->sin_addr.s_addr;
+    snprintf(rxp.peer, sizeof(rxp.peer), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+    if (!telnet && rxp.baud != rxp.rawBaud) rxPassSpeed(rxp.rawBaud);   // plain TCP: the page's speed
+    rxpRfc.begin(telnet, rxp.baud);                       // RFC 2217: the PC sets its own
+    while (rxp.ser->available()) rxp.ser->read();         // the PC starts with the receiver's newest bytes
+    StatusLog.line("[web] receiver bridge: PC %s connected (%s, %lu baud)", rxp.peer,
+                   telnet ? "COM port program, RFC 2217" : "plain TCP", (unsigned long)rxp.baud);
+    return true;
+}
+
+// The bytes both ways, as much as the PC and the UART take in one pass
+static void rxPassPump()
+{
+    if (rxp.connected && !rxp.cl.connected()) rxPassCloseClient("connection closed");
+
+    // the receiver's bytes to the PC (with no PC they are dropped: the UART's buffer must not fill)
+    int avail = rxp.ser->available();
+    if (avail > 0 && !rxp.connected) { for (int k = 0; k < avail && k < 512; k++) rxp.ser->read(); avail = 0; }
+    int room = rxp.connected ? rxp.cl.availableForWrite() : 0;
+    if (rxp.connected && rxpRfc.replyLen && room >= (int)rxpRfc.replyLen)  // the answers first, whole
+    {
+        const size_t w = rxp.cl.write(rxpRfc.reply, rxpRfc.replyLen);
+        rxpRfc.replyTaken((uint16_t)w);
+        room -= (int)w;
+    }
+    if (avail > 0 && room > 0)
+    {
+        uint8_t raw[256], esc[512];
+        int n = avail < (int)sizeof(raw) ? avail : (int)sizeof(raw);
+        const int fit = rxp.telnet ? room / 2 : room;     // a 0xFF goes as two in RFC 2217
+        if (n > fit) n = fit;
+        if (n > 0)
+        {
+            for (int k = 0; k < n; k++) raw[k] = (uint8_t)rxp.ser->read();
+            size_t el = 0;
+            rxpRfc.escape(raw, (size_t)n, esc, sizeof(esc), &el);
+            if (rxp.cl.write(esc, el) == el) rxp.toPc += (uint32_t)n;
+        }
+    }
+    if (!rxp.connected) return;
+
+    // the PC's bytes to the receiver: Telnet commands answered, a speed change applied in its place in the stream
+    if (rxp.inPos >= rxp.inLen)
+    {
+        const int k = rxp.cl.available();
+        if (k > 0)
+        {
+            const int r = rxp.cl.read(rxp.in, k < (int)sizeof(rxp.in) ? k : (int)sizeof(rxp.in));
+            rxp.inLen = r > 0 ? (uint16_t)r : 0;
+            rxp.inPos = 0;
+            if (r > 0) rxp.lastPcMs = millis();
+        }
+    }
+    const int queued = rxp.txCap - rxp.ser->availableForWrite();
+    int take = RXPASS_TX_QUEUE - queued;                  // RXPASS_TX_QUEUE bytes at most waiting in the UART
+    if (rxp.inPos < rxp.inLen && take > 0)
+    {
+        if (take > rxp.inLen - rxp.inPos) take = rxp.inLen - rxp.inPos;
+        uint8_t out[RXPASS_TX_QUEUE];
+        size_t outLen = 0;
+        rxp.inPos += (uint16_t)rxpRfc.feed(rxp.in + rxp.inPos, (size_t)take, out, &outLen);
+        if (outLen) { rxp.ser->write(out, outLen); rxp.toRx += (uint32_t)outLen; }
+        if (rxpRfc.baudWanted)
+        {
+            const uint32_t b = rxpRfc.baudWanted;
+            rxPassSpeed(b);
+            rxpRfc.speedSet(b);                           // the answer to the PC, with the speed now in use
+            rxp.speeds++;
+            StatusLog.line("[web] receiver bridge: the PC set %lu baud", (unsigned long)b);
+        }
+        if (rxpRfc.purgeRx) { while (rxp.ser->available()) rxp.ser->read(); rxpRfc.purgeRx = false; }
+        rxpRfc.purgeTx = false;                           // (what is in the UART goes out anyway: 256 bytes at most)
+    }
+}
+
+// Starts the bridge on port (RXCK_GPS or RXCK_GPS2) with rawBaud for a plain TCP connection. The caller has checked
+// that autosteer is off and the tractor parked, and switched the steering off (apiRxPassPost, zWeb.ino). Returns an
+// error text, or nullptr.
+FLASHMEM const char* rxPassStart(uint8_t port, uint32_t rawBaud)
+{
+    if (rxp.on) return "the bridge is on already";
+    if (!Ethernet_running) return "no network";
+    rxp.lsRfc = rxPassListen(RXPASS_PORT_RFC2217);
+    rxp.lsRaw = rxPassListen(RXPASS_PORT_RAW);
+    if (rxp.lsRfc == FNET_NULL || rxp.lsRaw == FNET_NULL)
+    {
+        if (rxp.lsRfc != FNET_NULL) fnet_socket_close(rxp.lsRfc);
+        if (rxp.lsRaw != FNET_NULL) fnet_socket_close(rxp.lsRaw);
+        rxp.lsRfc = rxp.lsRaw = FNET_NULL;
+        return "the network ports 2217 and 2218 could not be opened";
+    }
+    rxp.port = port;
+    rxp.ser = port == RXCK_GPS2 ? (TeensySerial*)&Serial2 : SerialGPS;
+    rxp.rawBaud = rawBaud;
+    rxp.ser->flush();
+    rxp.txCap = rxp.ser->availableForWrite();             // empty now: its whole room
+    rxp.ser->begin(rawBaud);                              // (460800 by default: the speed it already had)
+    if (port == RXCK_GPS) rxGpsBaud = rawBaud;
+    rxp.baud = rawBaud;
+    rxp.connected = false;
+    rxp.peer[0] = '\0';
+    rxp.startMs = rxp.lastPcMs = millis();
+    rxp.toRx = rxp.toPc = rxp.conns = rxp.refused = rxp.speeds = 0;
+    rxp.inLen = rxp.inPos = 0;
+    while (rxp.ser->available()) rxp.ser->read();
+    rxp.on = true;
+    StatusLog.line("[web] receiver bridge ON, %s port at %lu baud: steering off, no GPS to the program. u-center: port %u (TCP) or %u (RFC 2217)",
+                   port == RXCK_GPS2 ? "GPS2" : "GPS", (unsigned long)rawBaud, RXPASS_PORT_RAW, RXPASS_PORT_RFC2217);
+    return nullptr;
+}
+
+// The page's speed for a plain TCP connection, while the bridge is on (applied now unless a COM port program has it)
+FLASHMEM void rxPassRawBaud(uint32_t b)
+{
+    rxp.rawBaud = b;
+    if (rxp.on && !(rxp.connected && rxp.telnet) && rxp.baud != b) rxPassSpeed(b);
+    StatusLog.line("[web] receiver bridge: plain TCP speed %lu baud", (unsigned long)b);
+}
+
+// The end: the Teensy restarts, so every part starts clean (the receiver's speed and settings checked again)
+FLASHMEM void rxPassEnd(const char* why)
+{
+    StatusLog.line("[web] receiver bridge OFF (%s): %lu bytes to the receiver, %lu back; restarting",
+                   why, (unsigned long)rxp.toRx, (unsigned long)rxp.toPc);
+    if (rxp.connected) rxp.cl.stop();
+    netDelay(300);                                        // let the page's answer and the PC's close leave
+    SCB_AIRCR = 0x05FA0004;
+    for (;;) {}
+}
+
+// loop() while the bridge is on: the network, the web page, the bytes both ways (and nothing else)
+void rxPassLoop()
+{
+    loopAt(RXPASS_STEP);
+    netPoll();
+    netDropUdp();                                         // the program's packets: dropped (zEthernet.ino)
+    webLoop();
+    if (!rxPassAccept(rxp.lsRaw, false)) rxPassAccept(rxp.lsRfc, true);
+    rxPassPump();
+    if (millis() - rxp.lastPcMs > RXPASS_IDLE_MS) rxPassEnd("nothing from the PC for 15 minutes");
+}
+
+// The page's "pass" object (GET /api/rxpass, zWeb.ino)
+FLASHMEM void rxPassJson(Json& j)
+{
+    j.bo("on", rxp.on);
+    j.u("portRfc", RXPASS_PORT_RFC2217);
+    j.u("portRaw", RXPASS_PORT_RAW);
+    if (!rxp.on) return;
+    const uint32_t now = millis();
+    j.i("port", rxp.port);
+    j.bo("conn", rxp.connected);
+    j.str("mode", !rxp.connected ? "" : rxp.telnet ? "rfc2217" : "tcp");
+    j.str("peer", rxp.connected ? rxp.peer : "");
+    j.u("baud", rxp.baud);
+    j.u("rawBaud", rxp.rawBaud);
+    j.u("toRx", rxp.toRx);
+    j.u("toPc", rxp.toPc);
+    j.u("speeds", rxp.speeds);
+    j.u("conns", rxp.conns);
+    j.u("refused", rxp.refused);
+    j.u("secs", (now - rxp.startMs) / 1000);
+    const uint32_t idle = now - rxp.lastPcMs;
+    j.u("leftS", idle >= RXPASS_IDLE_MS ? 0 : (RXPASS_IDLE_MS - idle) / 1000);
+}

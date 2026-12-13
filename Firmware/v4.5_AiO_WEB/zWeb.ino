@@ -331,6 +331,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.num("cpuTempMax", cpuTempMax, 1);
     j.bo("cpuHot", cpuHot);
     j.u("up", now / 1000);
+    j.bo("rxPass", rxPassOn());                            // the receiver bridge has the loop: steering off (zRxPass.ino)
     {
         char ip[20];
         IPAddress a = Ethernet.localIP();
@@ -986,6 +987,83 @@ static bool tractorMoving()
     return !bench && ((rtk && lastSpeedKmh > OTA_MAX_KMH) || programKmh() > OTA_MAX_KMH);   // the program's while it still arrives
 }
 
+// ---------------------------------------------------------------- the receiver bridge (zRxPass.ino)
+// u-center on a PC talks to the receiver through the module, to install new firmware in it without opening the box.
+static const uint32_t RXPASS_BAUDS[] = { 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600 };
+
+static bool rxPassBaudOk(uint32_t b)
+{
+    for (uint32_t x : RXPASS_BAUDS) if (x == b) return true;
+    return false;
+}
+
+// Why the bridge cannot start on port now (nullptr: it can)
+static const char* rxPassWhyNot(uint8_t port)
+{
+    if (rq.viaXiao)         return "through the XIAO: open this page on the network cable (the PC connects there too)";
+    if (autosteerEngaged()) return "autosteer is engaged - disengage it first";
+    if (tractorMoving())    return "the tractor is moving - stop first (on a bench, switch simulator mode on)";
+    if (port == RXCK_GPS2 && cfg.xiaoOff == GPS2_OFF) return "the GPS2 port is switched off (Settings, GPS2 port)";
+    if (port == RXCK_GPS2 && xiaoDetected) return "a XIAO is on the GPS2 port, not a receiver";
+    if (rxCkBusy(port))     return "a receiver check is running on that port - wait for it to end";
+    return nullptr;
+}
+
+// GET /api/rxpass: the bridge's state, and why it cannot start
+FLASHMEM static void apiRxPassGet(Client& c)
+{
+    Json j(webBuf, sizeof(webBuf));
+    j.raw("{");
+    rxPassJson(j);
+    if (!rxPassOn())
+    {
+        const char* w = rxPassWhyNot(RXCK_GPS);
+        const char* w2 = rxPassWhyNot(RXCK_GPS2);
+        j.str("why", w ? w : "");
+        j.str("why2", w2 ? w2 : "");
+        j.str("gps2", xiaoDetected ? "xiao" : dualF9pOn() ? "f9p" : "none");
+    }
+    j.raw("}");
+    webSendJson(c, 200, webBuf);
+}
+
+// POST /api/rxpass act=start port=0|1 baud=N (N: the speed for a plain TCP connection) / act=baud baud=N / act=stop
+static void apiRxPassPost(Client& c, const char* body)
+{
+    char act[8], v[12];
+    if (!formValue(body, "act", act, sizeof(act))) { webSendError(c, 400, "no action"); return; }
+    long b = 460800;
+    if (formValue(body, "baud", v, sizeof(v)) && (!parseIntStrict(v, b) || !rxPassBaudOk((uint32_t)b)))
+    {
+        webSendError(c, 400, "speed not allowed");
+        return;
+    }
+    if (!strcmp(act, "stop"))
+    {
+        if (!rxPassOn()) { webSendError(c, 409, "the bridge is not on"); return; }
+        webSendJson(c, 200, "{\"ok\":true}");
+        c.stop();
+        rxPassEnd("Stop on the web page");                 // the Teensy restarts
+        return;
+    }
+    if (!strcmp(act, "baud"))
+    {
+        if (!rxPassOn()) { webSendError(c, 409, "the bridge is not on"); return; }
+        rxPassRawBaud((uint32_t)b);
+        webSendJson(c, 200, "{\"ok\":true}");
+        return;
+    }
+    if (strcmp(act, "start")) { webSendError(c, 400, "unknown action"); return; }
+    if (rxPassOn()) { webSendError(c, 409, "the bridge is on already"); return; }
+    const uint8_t port = formValue(body, "port", v, sizeof(v)) && !strcmp(v, "1") ? RXCK_GPS2 : RXCK_GPS;
+    const char* why = rxPassWhyNot(port);
+    if (why) { webSendError(c, 409, why); return; }
+    steerSafeOff();                                        // as the firmware update: the loop is the bridge's now
+    why = rxPassStart(port, (uint32_t)b);
+    if (why) { webSendError(c, 500, why); return; }
+    webSendJson(c, 200, "{\"ok\":true}");
+}
+
 // POST /api/imu act=calib (TM171 gyro calibration, RAM) / act=install (new install calibration, flash) /
 // act=calibstop (TM171.ino)
 static void apiImuPost(Client& c, const char* body)
@@ -1236,7 +1314,10 @@ static void webDispatch()
     Client& c = *rq.cl;
     const bool get = !strcmp(rq.method, "GET"), post = !strcmp(rq.method, "POST");
     const char* body = rq.bodyAt >= 0 ? rq.head + rq.bodyAt : "";
-    if      (get  && (!strcmp(rq.path, "/") || !strcmp(rq.path, "/index.html")))
+    // the receiver bridge has the loop and the receiver: only its own POSTs and a restart (zRxPass.ino)
+    if (post && rxPassOn() && strcmp(rq.path, "/api/rxpass") && strcmp(rq.path, "/api/reboot"))
+        webSendError(c, 409, "the receiver bridge is on (GPS tab): stop it first");
+    else if (get  && (!strcmp(rq.path, "/") || !strcmp(rq.path, "/index.html")))
         webSendPage(c);
     else if (get  && !strcmp(rq.path, "/api/status"))   apiStatus(c);
     else if (get  && !strcmp(rq.path, "/api/log"))      apiLog(c);
@@ -1248,6 +1329,8 @@ static void webDispatch()
     else if (get  && !strcmp(rq.path, "/api/gps"))      apiGpsGet(c);
     else if (post && !strcmp(rq.path, "/api/gps"))      apiGpsPost(c, body);
     else if (get  && !strcmp(rq.path, "/api/rxdump"))   apiRxDump(c);
+    else if (get  && !strcmp(rq.path, "/api/rxpass"))   apiRxPassGet(c);         // the receiver bridge (zRxPass.ino)
+    else if (post && !strcmp(rq.path, "/api/rxpass"))   apiRxPassPost(c, body);
     else if (post && !strcmp(rq.path, "/api/imu"))      apiImuPost(c, body);     // AiO_WEB: TM171 calibration
     else if (get  && !strcmp(rq.path, "/api/note"))     apiNoteGet(c);           // the installation note (zSettings.ino)
     else if (post && !strcmp(rq.path, "/api/note"))     apiNotePost(c, body);
@@ -1402,6 +1485,7 @@ void webLoop()
         if (!strcmp(rq.method, "POST") && !strcmp(rq.path, "/api/ota"))
         {
             if (rq.viaXiao) { webSendError(c, 403, WEB_USE_XIAO_PAGE); webFinish(); return; }   // (the XIAO refuses it first)
+            if (rxPassOn()) { otaRefuse(c, 409, "the receiver bridge is on (GPS tab): stop it first", have); webDone(); return; }
             apiOta(c, (const uint8_t*)rq.head + rq.bodyAt, have);
             webDone();
             return;

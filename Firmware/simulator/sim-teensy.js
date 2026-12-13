@@ -35,7 +35,9 @@ S.hook((method, path, q, body) => {
  M.progress();
  const b = S.form(body), after = parseInt(q.get("after") || "0", 10) || 0, get = method === "GET", post = method === "POST";
  let r = null;
- if (get && path === "/api/status") r = S.ok(M.status(true));
+ // the receiver bridge has the loop: only its own POSTs and a restart (zWeb.ino webDispatch)
+ if (post && M.st.pass && path !== "/api/rxpass" && path !== "/api/reboot") r = S.err(409, "the receiver bridge is on (GPS tab): stop it first");
+ else if (get && path === "/api/status") r = S.ok(M.status(true));
  else if (get && path === "/api/log") r = S.ok(M.log(after));
  else if (get && path === "/api/settings") r = S.ok(M.settingsJson());
  else if (post && path === "/api/settings") r = M.settingsPost(b);
@@ -48,6 +50,8 @@ S.hook((method, path, q, body) => {
  else if (get && path === "/api/note") r = S.ok(M.noteJson());
  else if (post && path === "/api/note") r = M.notePost(typeof body === "string" ? body : "");
  else if (get && path === "/api/rxdump") r = {code: 404, text: "No settings read yet"};
+ else if (get && path === "/api/rxpass") r = S.ok(M.rxPassGet());
+ else if (post && path === "/api/rxpass") r = M.rxPassPost(b);
  else if (post && path === "/api/revert") r = M.revert("web");
  else if (post && path === "/api/reboot") { M.line("[web] restart requested"); M.restart(3000); r = S.ok(); }
  M.save();
@@ -56,6 +60,7 @@ S.hook((method, path, q, body) => {
 S.hookXhr(async (path, q, body) => {
  if (M.offline()) return S.OFFLINE;
  if (path !== "/api/ota") return S.err(404, "Not found");
+ if (M.st.pass) return S.err(409, "the receiver bridge is on (GPS tab): stop it first");
  const r = await M.ota(q, body);
  M.save();
  return r;

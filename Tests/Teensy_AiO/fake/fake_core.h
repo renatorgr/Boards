@@ -478,12 +478,20 @@ struct UdpPacket
     std::vector<uint8_t> data;
 };
 
-struct TcpConn                          // one browser connection to the web page
+struct TcpConn                          // one connection to the module: a browser to the web page, or a PC to another port
 {
     std::deque<uint8_t> toModule;       // the request (the harness writes it)
     std::string fromModule;             // the answer (the firmware writes it)
     size_t window = 8192;               // what the module may still write before the browser reads (availableForWrite)
     bool browserClosed = false, moduleClosed = false, accepted = false;
+    uint16_t port = 80;                 // the module's port it connects to
+    uint8_t peer[4] = { 192, 168, 5, 10 };   // its address, as accept() gives it
+};
+
+struct ListenSock                       // a TCP socket the firmware made with fnet_socket() (bound, listening)
+{
+    uint16_t port = 0;
+    bool listening = false;
 };
 
 struct Device
@@ -543,6 +551,13 @@ struct Device
     uint32_t udpInDropped = 0;
     bool     webListening = false;
     std::deque<TcpConn*> listenQueue;
+    std::vector<std::unique_ptr<ListenSock>> listens;      // every fnet_socket() since the start (port 80 and the others)
+    std::map<uint16_t, std::deque<TcpConn*>> tcpQueue;      // connections waiting on a port other than 80
+    bool     tcpListening(uint16_t port) const
+    {
+        for (auto& l : listens) if (l->port == port && l->listening) return true;
+        return false;
+    }
     std::vector<std::unique_ptr<TcpConn>> conns;
     bool     mdnsOn = false;
     std::string mdnsHost, mdnsName;     // the host name (aio.local) and the name both services are announced under

@@ -44,11 +44,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install the 32-bit compiler support
-        run: sudo apt-get update -q && sudo apt-get install -y -q g++-multilib
+      - name: Install the 32-bit compiler support (and pyserial for the RFC 2217 test)
+        run: sudo apt-get update -q && sudo apt-get install -y -q g++-multilib python3-serial
 
       - name: Build the firmware for the PC and run the users
         run: Tests/Teensy_AiO/run.sh
+
+      - name: The receiver bridge's RFC 2217 against pyserial's client, on a real socket
+        run: Tests/Teensy_AiO/interop/run.sh
 
       - name: Report in the summary
         if: always()

@@ -147,6 +147,8 @@ void Aio::unload()
     dev.ethBegun = false;
     dev.webListening = false;
     dev.listenQueue.clear();
+    dev.listens.clear();
+    dev.tcpQueue.clear();
     for (auto& c : dev.conns) c->moduleClosed = true;
     dev.udpIn.clear();
     dev.mdnsOn = false;
@@ -1158,6 +1160,17 @@ Http World::httpRaw(const std::string& request, uint32_t timeoutMs)
         if (h.body.size() && (h.body[0] == '{' || h.body[0] == '[')) h.json = Json::parse(h.body, h.jsonOk);
     }
     return h;
+}
+
+fake::TcpConn* World::tcpConnect(uint16_t port)
+{
+    auto& d = aio.dev;
+    d.conns.push_back(std::make_unique<fake::TcpConn>());
+    fake::TcpConn* c = d.conns.back().get();
+    c->port = port;
+    if (aio.on() && cableIn && tabletOnNet && d.tcpListening(port)) d.tcpQueue[port].push_back(c);
+    else { c->moduleClosed = true; c->browserClosed = true; }   // refused: nobody listens there
+    return c;
 }
 
 Http World::http(const std::string& method, const std::string& path, const std::string& body,

@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 13 Dec 2026 | [Receiver firmware update over the network](#receiver-firmware-update-over-the-network-gps-tab): u-center on a PC talks to the receiver (GPS or GPS2 port) through the module, TCP 2218 or RFC 2217 on 2217, to install new firmware without opening the box. |
 | 12 Dec 2026 | The tractor's module shares its radio's RTCM on the network (UDP 2233) for the implement's GPS, not while NTRIP arrives too ([radio corrections](#radio-corrections-for-an-implements-gps)). [Settings](#settings): Module role card just before Board LEDs. Title: Tractor or Implement ([Web page](#web-page)). |
 | 10 Dec 2026 | [Implement mode](#implement-mode): the page and its question say renatorgr/AgOpenWeb reads the positions (Network IO > Implement GPS), not "for a logger, never to AgOpenWeb"; its Messages say nothing goes to the program's 9999. |
 | 8 Dec 2026 | GitHub puts the compiled `.hex` here after a merge ([Compiling and first install](#compiling-and-first-install)). Board LEDs: AiO 26 or old AiO v4 meanings ([LEDs](#leds)). After a restart with an X20P, no UM982 card until the receiver is known ([The tabs](#the-tabs)); GNSS Setup row back. |
@@ -470,7 +471,7 @@ Seen on the bench on 4 Nov 2026:
 
 **Firmware**:
 
-- The AgOpenGPS F9P settings are for HPG 1.13. Another version shows in red, with links to `UBX113.bin` and AOGConfigOMatic (**Flash firmware**).
+- The AgOpenGPS F9P settings are for HPG 1.13. Another version shows in red, with links to `UBX113.bin` and AOGConfigOMatic (**Flash firmware**). Without opening the box: [over the network](#receiver-firmware-update-over-the-network-gps-tab).
 - `X20P.txt` was read from an X20P with HPG 2.11; another version shows in orange.
 
 **X20P**: AOGConfigOMatic has no file for it. So `X20P.txt` (in the sketch folder, and in `zRxConfig.h`) was read on 24 Oct 2026 from Renato's working ZED-X20P with **Read all settings**:
@@ -529,6 +530,30 @@ One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) sto
 
 - The NMEA version shows in the receiver card.
 - Other sentences the UM982 sends are named under the card. Switch one off in the console (`UNLOG GPGSV`, then `SAVECONFIG`).
+
+### Receiver firmware update over the network (GPS tab)
+
+New firmware for the receiver without opening the box. A u-blox receiver takes it **only on its UART1** (the X20P's own USB cannot, and neither can its UART2; I2C and SPI can since HPG 2.02). UART1 is the port wired to the Teensy. So the Teensy passes u-center's bytes through (`zRxPass.ino`). It does not flash the receiver itself: u-blox keeps the update protocol to itself, so u-blox's own tool on the PC does it.
+
+**Start** (card "Receiver firmware update over the network", GPS tab):
+
+- Only parked, with autosteer off, on the network cable (not through the XIAO).
+- **Port**: GPS (the receiver: X20P, F9P, UM982, or the first F9P of two) or GPS2 (the second F9P; not when a XIAO is there).
+- While it is on, the bridge has the loop, as a firmware update does: the steering outputs are off, no GPS goes to the program, nothing else talks to the receiver (no corrections, no questions). The page goes on; its other changes and the Teensy's own update are refused. Status shows it at the top.
+- **Stop** restarts the Teensy. At start-up the receiver check finds the receiver's speed again, and sets the AgOpenGPS settings up again when the new firmware came with the factory ones ([Receiver check](#receiver-check-gps-tab)).
+- With nothing from the PC for 15 min, it ends by itself the same way.
+
+**The PC** (on the tractor network) connects to the module's address, one PC at a time:
+
+| Port | For | Speed |
+|---|---|---|
+| 2218 | plain TCP: a program that connects by itself, such as u-center 2's "TCP connection" | the card's "Speed for port 2218" (460800 by definition: the Teensy's settings set it; 38400 is a u-blox receiver's factory speed) |
+| 2217 | RFC 2217 (Telnet COM port control): a program on the PC that makes a COM port over the network, for u-center, AOGConfigOMatic or u-blox's `ubxfwupdate` | set by the PC: a u-blox update changes it (for example 460800, then 9600 for the receiver's safeboot, then 460800 for the image) and the Teensy's UART follows |
+
+- On 2217 a speed change waits until the bytes before it have left at the old speed (at most 256 bytes wait in the UART: 0.27 s at 9600).
+- A cut in the middle (power, cable, the PC) does not harm a u-blox receiver: it switches to the new image only once it is whole and checked, and its safeboot is in ROM. Start the bridge and the update again; a receiver left in safeboot may need u-center's "training sequence".
+- The F9P's AgOpenGPS firmware (HPG 1.13, `UBX113.bin`) is the same file for one F9P, the first and the second of two: the Teensy loads each one's settings itself.
+- The RFC 2217 part is checked against pyserial's client on a real socket (`Tests/Teensy_AiO/interop`); the rest by the Teensy harness (`careful-receiver-bridge`). Not yet tried with u-center on a tractor.
 
 ## IMU: TM171 or BNO085
 
@@ -1311,6 +1336,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `zHandlers.ino` | receiver sentences, epochs, standard / classic output |
 | `zReceiver.ino` / `.h` | receiver identification, u-blox and UM982 settings |
 | `zRxCheck.ino` / `.h`, `zRxConfig.h` | receiver check; the AgOpenGPS settings of AOGConfigOMatic |
+| `zRxPass.ino`, `zRfc2217.h` | the receiver bridge: u-center on a PC talks to the receiver over the network (firmware update) |
 | `zDualF9P.ino` | GPS2 port, second F9P |
 | `zImu.ino` / `.h`, `TM171.ino`, `BNO08x_AOG.*` | IMU detection and reading |
 | `KeyaCANBUS.ino` | Keya motor |
