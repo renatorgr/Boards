@@ -198,9 +198,27 @@ FLASHMEM static void rxPassTraceEnd()
 {
     rxPassTraceFromEnd();
     rxp.trOn = false;
-    StatusLog.line("[web] receiver bridge, %lu baud: %lu bytes to the receiver and %lu back in the %lu ms after the change%s",
+    const int waiting = rxp.ser ? rxp.ser->available() : 0;   // its bytes the PC had no room for yet (they still go)
+    char more[64] = "";
+    if (waiting > 0) snprintf(more, sizeof(more), " (%d more in the UART, waiting for the PC)", waiting);
+    StatusLog.line("[web] receiver bridge, %lu baud: %lu bytes to the receiver and %lu back in the %lu ms after the change%s%s",
                    (unsigned long)rxp.baud, (unsigned long)rxp.trToN, (unsigned long)rxp.trFromN, (unsigned long)(millis() - rxp.trAt),
-                   rxp.trFromN ? "" : " (the receiver said nothing)");
+                   more, (rxp.trFromN || waiting > 0) ? "" : " (the receiver said nothing)");
+}
+
+// the receiver's bytes thrown away (a new PC starts with its newest bytes; the PC emptied its receive buffer): in the
+// trace too, so an answer is never missing from it
+FLASHMEM static void rxPassDropFromReceiver()
+{
+    uint8_t d[64];
+    for (int k = 0; k < 4096; )                           // (a cap: the UART buffers 2 KB, GPSrxbuffer)
+    {
+        int m = 0;
+        while (m < (int)sizeof(d) && rxp.ser->available() > 0) d[m++] = (uint8_t)rxp.ser->read();
+        if (!m) break;
+        if (rxp.trOn) rxPassTraceFrom(d, (size_t)m);
+        k += m;
+    }
 }
 
 FLASHMEM static void rxPassTraceTick()
@@ -303,7 +321,7 @@ FLASHMEM static bool rxPassAccept(fnet_socket_t ls, bool telnet)
     const uint32_t next = rxp.pendBaud ? rxp.pendBaud : rxp.baud;   // (a speed still waiting from the PC before)
     if (!telnet && next != rxp.rawBaud) rxPassWait(rxp.rawBaud, false, 0);   // plain TCP: the page's speed
     rxpRfc.begin(telnet, next);                           // RFC 2217: the PC sets its own
-    while (rxp.ser->available()) rxp.ser->read();         // the PC starts with the receiver's newest bytes
+    rxPassDropFromReceiver();                             // the PC starts with the receiver's newest bytes
     StatusLog.line("[web] receiver bridge: PC %s connected (%s, %lu baud)", rxp.peer,
                    telnet ? "COM port program, RFC 2217" : "plain TCP", (unsigned long)(telnet ? rxp.baud : rxp.rawBaud));
     return true;
@@ -416,7 +434,7 @@ static void rxPassPump()
         }
         if (outLen) rxPassToReceiver(out, outLen);
         if (rxpRfc.baudWanted && !rxp.pendBaud) rxPassWait(rxpRfc.baudWanted, true, 0);   // feed() takes nothing more until then
-        if (rxpRfc.purgeRx) { while (rxp.ser->available()) rxp.ser->read(); rxp.pcOutLen = 0; rxpRfc.purgeRx = false; }
+        if (rxpRfc.purgeRx) { rxPassDropFromReceiver(); rxp.pcOutLen = 0; rxpRfc.purgeRx = false; }
     }
 }
 

@@ -1406,8 +1406,15 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     w.run(300);
     must("rfc-300-refused", d.serial[w.rx.port].baud == 460800 && hasBytes(cp->fromModule.substr(cpAt3), { T_IAC, T_SB, T_COMPORT, 101, 0, 7, 0x08, 0x00, T_IAC, T_SE }),
          "300 baud is refused: the answer gives the speed kept (460800)", fmt("UART at %u baud", d.serial[w.rx.port].baud));
-    must("rfc-trace-count", w.aio.logHas("[web] receiver bridge, 9600 baud: ", mark) && w.aio.logHas(" back in the ", mark),
-         "The Messages count the bytes both ways at 9600 when the PC changes the speed again before the trace's time is up",
+    // at 9600: 55 55 B5 62 FF 09 14, then 55 and 55 B5 62 0A 04 to the receiver (13); back at least its 7E FF 7F
+    // (and the NMEA it still sent at 460800 in the 100 ms before it was told about 9600)
+    const std::string cnt = w.aio.logLine("[web] receiver bridge, 9600 baud: ", mark);
+    unsigned toN = 0, backN = 0;
+    const size_t at = cnt.find("9600 baud: ");
+    const bool parsed = at != std::string::npos &&
+                        sscanf(cnt.c_str() + at, "9600 baud: %u bytes to the receiver and %u back in the ", &toN, &backN) == 2;
+    must("rfc-trace-count", parsed && toN == 13 && backN >= 3,
+         "The Messages count the bytes both ways at 9600 (13 to the receiver, the receiver's answer back) when the PC changes the speed again before the trace's time is up",
          w.aio.logLine("9600 baud: ", mark));
     // a PC that sends commands and reads nothing for a while: its next bytes wait, no answer is lost
     cp->pcReads = false;
