@@ -1362,8 +1362,17 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     w.rx.rateHz = 0;
     w.rx.wire.clear();
     const uint32_t rxC = w.rx.bytesFromModule;
+    // u-blox's training sequence (0x55 0x55) and the poll behind it in one packet (the PC's pause lost on the way):
+    // the receiver still gets the 2 ms of silence it wants between them
+    std::vector<uint32_t> atMs;                         // when each byte reached the receiver (pretend ms)
+    uint32_t tick = 0, seen = rxC;
+    w.watchers.push_back([&] { tick++; while (seen < w.rx.bytesFromModule) { atMs.push_back(tick); seen++; } });
     pcSend(cp, { 0x55, 0x55, 0xB5, 0x62, T_IAC, T_IAC, 0x09, 0x14 });
     w.run(300);
+    w.watchers.pop_back();
+    const int gap = atMs.size() >= 3 ? (int)(atMs[2] - atMs[1]) - 1 : -1;   // ms with nothing on the wire
+    must("rfc-train-pause", gap >= 2, "After a training sequence (0x55 0x55) the receiver gets at least 2 ms of silence before the next bytes, even when both came in one packet",
+         fmt("%d ms", gap));
     const std::vector<uint8_t> safe = { 0x55, 0x55, 0xB5, 0x62, 0xFF, 0x09, 0x14 };
     must("rfc-ff-to-receiver", w.rx.bytesFromModule - rxC == safe.size() && hasBytes(w.rx.fromModule, safe), "A doubled 0xFF from the PC is one 0xFF to the receiver",
          fmt("%u bytes", w.rx.bytesFromModule - rxC));
@@ -1371,6 +1380,21 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     w.rx.wire.insert(w.rx.wire.end(), { 0x7E, 0xFF, 0x7F });
     w.run(300);
     must("rfc-ff-to-pc", hasBytes(cp->fromModule.substr(cpAt2), { 0x7E, 0xFF, 0xFF, 0x7F }), "A 0xFF from the receiver goes to the PC doubled (Telnet)");
+    must("rfc-trace", w.aio.logHas("to the receiver 2 bytes 55 55, then a pause", mark) && w.aio.logHas("from the receiver 3 bytes 7E FF 7F", mark),
+         "Its Messages show the bytes both ways after the PC's speed change (what the receiver heard and answered: why an update failed)",
+         w.aio.logLine("from the receiver", mark));
+    // the training sequence split between two packets (one 0x55 in each): the pause still comes after the second
+    atMs.clear();
+    tick = 0;
+    seen = w.rx.bytesFromModule;
+    w.watchers.push_back([&] { tick++; while (seen < w.rx.bytesFromModule) { atMs.push_back(tick); seen++; } });
+    pcSend(cp, { 0x55 });
+    w.run(5);
+    pcSend(cp, { 0x55, 0xB5, 0x62, 0x0A, 0x04 });
+    w.run(100);
+    w.watchers.pop_back();
+    const int gap2 = atMs.size() >= 3 ? (int)(atMs[2] - atMs[1]) - 1 : -1;
+    must("rfc-train-split", gap2 >= 2, "... and when the two 0x55 come in two packets", fmt("%d ms", gap2));
     pcSend(cp, { T_IAC, T_SB, T_COMPORT, 1, 0, 7, 0x08, 0x00, T_IAC, T_SE });
     w.runUntil([&] { return d.serial[w.rx.port].baud == 460800; }, 1000);
     must("rfc-back", d.serial[w.rx.port].baud == 460800, "... and back to 460800 for the image", fmt("UART at %u baud", d.serial[w.rx.port].baud));
@@ -1382,6 +1406,16 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     w.run(300);
     must("rfc-300-refused", d.serial[w.rx.port].baud == 460800 && hasBytes(cp->fromModule.substr(cpAt3), { T_IAC, T_SB, T_COMPORT, 101, 0, 7, 0x08, 0x00, T_IAC, T_SE }),
          "300 baud is refused: the answer gives the speed kept (460800)", fmt("UART at %u baud", d.serial[w.rx.port].baud));
+    // at 9600: 55 55 B5 62 FF 09 14, then 55 and 55 B5 62 0A 04 to the receiver (13); back at least its 7E FF 7F
+    // (and the NMEA it still sent at 460800 in the 100 ms before it was told about 9600)
+    const std::string cnt = w.aio.logLine("[web] receiver bridge, 9600 baud: ", mark);
+    unsigned toN = 0, backN = 0;
+    const size_t at = cnt.find("9600 baud: ");
+    const bool parsed = at != std::string::npos &&
+                        sscanf(cnt.c_str() + at, "9600 baud: %u bytes to the receiver and %u back in the ", &toN, &backN) == 2;
+    must("rfc-trace-count", parsed && toN == 13 && backN >= 3,
+         "The Messages count the bytes both ways at 9600 (13 to the receiver, the receiver's answer back) when the PC changes the speed again before the trace's time is up",
+         w.aio.logLine("9600 baud: ", mark));
     // a PC that sends commands and reads nothing for a while: its next bytes wait, no answer is lost
     cp->pcReads = false;
     cp->window = 0;

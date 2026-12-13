@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; a PC on the module's other TCP ports; RFC 2217 against pyserial ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1650 checks. |
+| 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; a PC on the module's other TCP ports; RFC 2217 against pyserial; the training pause ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1660 checks. |
 | 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
 | 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
@@ -226,7 +226,10 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
     second PC is turned away, the page shows the PC and the bytes.
   - RFC 2217 (2217): a PC that closes and connects again at once is taken; the module offers the COM port option;
     bytes before a speed change leave at the old speed, all of them and unchanged, then the UART goes to 9600 and the
-    PC gets the answer; the wait does not hold the loop; 0xFF doubled one way, undoubled the other; back to 460800;
+    PC gets the answer; the wait does not hold the loop; a training sequence (0x55 0x55) and the poll behind it in one
+    packet, or split between two packets, still reach the receiver with 2 ms of silence between them; the Messages show
+    the bytes both ways after the speed change, and their count when the PC changes the speed again; 0xFF doubled one
+    way, undoubled the other; back to 460800;
     300 baud refused (the answer gives 460800); a PC that sends 40 questions and reads nothing for a while gets all 40
     answers once it reads; a transmit purge drops the bytes before it, not those after; a PC that goes in the middle
     of a speed change: the UART still follows.

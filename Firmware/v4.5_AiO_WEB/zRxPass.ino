@@ -31,6 +31,11 @@
 #define RXPASS_TX_QUEUE     256      // bytes at most waiting in the UART for the receiver: a speed change waits for
                                      // them to go out at the old speed (at 9600 baud 0.27 s), without holding the loop
 #define RXPASS_SPEED_WAIT   1500     // ms a speed change waits for them at most
+#define RXPASS_TRAIN_GAP_US 3000     // silence after a u-blox training sequence (0x55 0x55), once it is on the wire: the
+                                     // receiver wants 2 ms before the next message. Over the network the PC's pause can
+                                     // be lost (both come in one packet), so the bridge makes it again
+#define RXPASS_TRACE_MS     3500     // after a speed change asked by the PC: the bytes both ways go to the Messages
+#define RXPASS_TRACE_LINES  6        // lines at most each way in that time
 #define RXPASS_STEP         21       // loopStep (stepName, zSafety.ino)
 
 static struct
@@ -58,6 +63,18 @@ static struct
     uint16_t inLen, inPos;
     uint8_t  pcOut[512];             // the receiver's bytes the socket did not take yet (they go first next time)
     uint16_t pcOutLen;
+    uint32_t trainAt, trainUs;       // a training sequence went: nothing more to the receiver for trainUs from trainAt
+    uint8_t  rest[RXPASS_TX_QUEUE];  // the PC's bytes that came right after it (they go once the pause is over)
+    uint16_t restLen;
+    uint8_t  tail55;                 // 0x55 bytes that ended what went to the receiver last (a training sequence split
+                                     // between two packets)
+    bool     trOn;                   // the bytes after a speed change go to the Messages (RXPASS_TRACE_MS)
+    uint32_t trAt;                   // when that speed change was applied
+    uint8_t  trToLines, trFromLines; // lines written each way
+    uint32_t trToN, trFromN;         // bytes each way since the change
+    uint8_t  trFrom[12];             // the receiver's bytes of the answer being gathered (the first 12)
+    uint8_t  trFromLen;
+    uint32_t trFromAt, trFromLast, trFromCount;   // its first byte, its last byte (ms), its length
 } rxp;
 static Rfc2217 rxpRfc;
 
@@ -102,9 +119,13 @@ static void rxPassWait(uint32_t b, bool fromPc, uint32_t left)
     rxp.pendMs = millis();
 }
 
+static void rxPassTraceEnd();                             // (below, with the rest of the trace)
+
 FLASHMEM static void rxPassApply()
 {
     const uint32_t b = rxp.pendBaud;
+    if (rxp.trOn) rxPassTraceEnd();                       // the trace of the speed before: its count, at that speed
+    rxp.tail55 = 0;                                       // (a training sequence is all at one speed)
     rxp.ser->flush();                                     // the last byte out of the UART (one byte's time: it is empty)
     rxp.ser->begin(b);
     if (rxp.port == RXCK_GPS) rxGpsBaud = b;
@@ -115,8 +136,140 @@ FLASHMEM static void rxPassApply()
         rxpRfc.speedSet(b);                               // the answer to the PC, with the speed now in use
         rxp.speeds++;
         StatusLog.line("[web] receiver bridge: the PC set %lu baud", (unsigned long)b);
+        rxp.trOn = true;                                  // what follows goes to the Messages for a while
+        rxp.trAt = millis();
+        rxp.trToLines = rxp.trFromLines = 0;
+        rxp.trToN = rxp.trFromN = 0;
+        rxp.trFromLen = 0;
+        rxp.trFromCount = 0;
     }
     rxp.pendRfc = false;
+}
+
+// The bytes after a speed change the PC asked, in the Messages: what the receiver heard and what it answered, so a
+// failed update says why (no answer at all, an answer at another speed, ...). A few lines each way, then a count.
+FLASHMEM static void rxPassHex(char* out, size_t cap, const uint8_t* b, size_t n)
+{
+    size_t o = 0;
+    out[0] = '\0';
+    for (size_t k = 0; k < n && o + 4 < cap; k++) o += (size_t)snprintf(out + o, cap - o, k ? " %02X" : "%02X", b[k]);
+}
+
+FLASHMEM static void rxPassTraceTo(const uint8_t* b, size_t n, bool pause)
+{
+    rxp.trToN += (uint32_t)n;
+    if (rxp.trToLines >= RXPASS_TRACE_LINES) return;
+    rxp.trToLines++;
+    char hex[12 * 3 + 1];
+    rxPassHex(hex, sizeof(hex), b, n < 12 ? n : 12);
+    StatusLog.line("[web] receiver bridge, %lu baud +%lu ms: to the receiver %u bytes %s%s%s", (unsigned long)rxp.baud,
+                   (unsigned long)(millis() - rxp.trAt), (unsigned)n, hex, n > 12 ? " ..." : "", pause ? ", then a pause" : "");
+}
+
+FLASHMEM static void rxPassTraceFromEnd()
+{
+    if (!rxp.trFromCount) return;
+    if (rxp.trFromLines < RXPASS_TRACE_LINES)
+    {
+        rxp.trFromLines++;
+        char hex[12 * 3 + 1];
+        rxPassHex(hex, sizeof(hex), rxp.trFrom, rxp.trFromLen);
+        StatusLog.line("[web] receiver bridge, %lu baud +%lu ms: from the receiver %lu bytes %s%s", (unsigned long)rxp.baud,
+                       (unsigned long)(rxp.trFromAt - rxp.trAt), (unsigned long)rxp.trFromCount, hex, rxp.trFromCount > 12 ? " ..." : "");
+    }
+    rxp.trFromCount = 0;
+    rxp.trFromLen = 0;
+}
+
+// the receiver's bytes come a few at a time: one line for each answer (bytes with no pause of more than 5 ms)
+FLASHMEM static void rxPassTraceFrom(const uint8_t* b, size_t n)
+{
+    const uint32_t now = millis();
+    if (rxp.trFromCount && now - rxp.trFromLast > 5) rxPassTraceFromEnd();
+    if (!rxp.trFromCount) rxp.trFromAt = now;
+    for (size_t k = 0; k < n && rxp.trFromLen < sizeof(rxp.trFrom); k++) rxp.trFrom[rxp.trFromLen++] = b[k];
+    rxp.trFromCount += (uint32_t)n;
+    rxp.trFromN += (uint32_t)n;
+    rxp.trFromLast = now;
+}
+
+// the end of the trace (its time is up, or the PC changes the speed again): the answer being gathered, then the count
+FLASHMEM static void rxPassTraceEnd()
+{
+    rxPassTraceFromEnd();
+    rxp.trOn = false;
+    const int waiting = rxp.ser ? rxp.ser->available() : 0;   // its bytes the PC had no room for yet (they still go)
+    char more[64] = "";
+    if (waiting > 0) snprintf(more, sizeof(more), " (%d more in the UART, waiting for the PC)", waiting);
+    StatusLog.line("[web] receiver bridge, %lu baud: %lu bytes to the receiver and %lu back in the %lu ms after the change%s%s",
+                   (unsigned long)rxp.baud, (unsigned long)rxp.trToN, (unsigned long)rxp.trFromN, (unsigned long)(millis() - rxp.trAt),
+                   more, (rxp.trFromN || waiting > 0) ? "" : " (the receiver said nothing)");
+}
+
+// the receiver's bytes thrown away (a new PC starts with its newest bytes; the PC emptied its receive buffer): in the
+// trace too, so an answer is never missing from it
+FLASHMEM static void rxPassDropFromReceiver()
+{
+    uint8_t d[64];
+    for (int k = 0; k < 4096; )                           // (a cap: the UART buffers 2 KB, GPSrxbuffer)
+    {
+        int m = 0;
+        while (m < (int)sizeof(d) && rxp.ser->available() > 0) d[m++] = (uint8_t)rxp.ser->read();
+        if (!m) break;
+        if (rxp.trOn) rxPassTraceFrom(d, (size_t)m);
+        k += m;
+    }
+}
+
+FLASHMEM static void rxPassTraceTick()
+{
+    const uint32_t now = millis();
+    if (rxp.trFromCount && now - rxp.trFromLast > 5) rxPassTraceFromEnd();
+    if (now - rxp.trAt >= RXPASS_TRACE_MS) rxPassTraceEnd();
+}
+
+// a transmit purge from the PC dropped bytes it had sent before it (they never reach the receiver)
+FLASHMEM static void rxPassPurged(size_t n)
+{
+    StatusLog.line("[web] receiver bridge: the PC emptied its transmit buffer: %u of its bytes not sent to the receiver", (unsigned)n);
+}
+
+// The end of a u-blox training sequence in b[0 .. n): a run of two or more 0x55 (counting the carry, the 0x55 that
+// ended the bytes before: one packet may end in the middle of it), followed by another byte or ending the piece.
+// Returns the bytes up to its end (0: none). (A false one in a firmware image costs a pause of a few ms.)
+FLASHMEM static size_t rxPassTrainEnd(const uint8_t* b, size_t n, uint8_t carry)
+{
+    size_t k = 0;
+    while (k < n)
+    {
+        if (b[k] != 0x55) { k++; continue; }
+        size_t e = k;
+        while (e < n && b[e] == 0x55) e++;
+        if (e - k + (k == 0 ? carry : 0) >= 2) return e;
+        k = e;
+    }
+    return 0;
+}
+
+// The PC's bytes to the receiver. After a training sequence the next ones wait: its bytes and those queued before
+// them leave the UART (4 in its FIFO, 1 being sent), then RXPASS_TRAIN_GAP_US of silence. (In the flash, as the
+// trace: the steering is off while the bridge runs, and RAM1 code is counted in 32 KB blocks.)
+FLASHMEM static void rxPassToReceiver(const uint8_t* out, size_t n)
+{
+    const size_t cut = rxPassTrainEnd(out, n, rxp.tail55);
+    const size_t now = cut ? cut : n;
+    rxp.ser->write(out, now);
+    rxp.toRx += (uint32_t)now;
+    size_t t = 0;                                         // the 0x55 that end these bytes
+    while (t < now && out[now - 1 - t] == 0x55) t++;
+    rxp.tail55 = t == now ? (uint8_t)(rxp.tail55 + t > 2 ? 2 : rxp.tail55 + t) : (uint8_t)(t > 2 ? 2 : t);
+    if (rxp.trOn) rxPassTraceTo(out, now, cut != 0);
+    if (!cut) return;
+    rxp.restLen = (uint16_t)(n - cut);
+    memcpy(rxp.rest, out + cut, rxp.restLen);
+    const uint32_t queued = (uint32_t)(rxp.txCap - rxp.ser->availableForWrite());
+    rxp.trainUs = (uint32_t)((uint64_t)(queued + 5) * 10000000ULL / rxp.baud) + RXPASS_TRAIN_GAP_US;
+    rxp.trainAt = micros();
 }
 
 FLASHMEM static void rxPassCloseClient(const char* why)
@@ -126,6 +279,7 @@ FLASHMEM static void rxPassCloseClient(const char* why)
     rxp.connected = false;
     rxp.inLen = rxp.inPos = 0;
     rxp.pcOutLen = 0;
+    rxp.restLen = 0;                                      // (what waited behind a training sequence goes with the PC)
     rxp.pendLeft = 0;                                     // a speed waiting is still applied once the UART is empty: the
     rxp.pendRfc = false;                                  // receiver may be switching to it (the PC's answer: none, it went)
     rxp.lastPcMs = millis();                              // the idle time counts again from here
@@ -160,12 +314,14 @@ FLASHMEM static bool rxPassAccept(fnet_socket_t ls, bool telnet)
     rxp.connMs = rxp.lastPcMs = millis();
     rxp.inLen = rxp.inPos = 0;
     rxp.pcOutLen = 0;
+    rxp.restLen = 0;                                      // (a pause still running goes on: its training is on the wire)
+    rxp.tail55 = 0;
     const uint8_t* ip = (const uint8_t*)&((struct fnet_sockaddr_in*)&from)->sin_addr.s_addr;
     snprintf(rxp.peer, sizeof(rxp.peer), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
     const uint32_t next = rxp.pendBaud ? rxp.pendBaud : rxp.baud;   // (a speed still waiting from the PC before)
     if (!telnet && next != rxp.rawBaud) rxPassWait(rxp.rawBaud, false, 0);   // plain TCP: the page's speed
     rxpRfc.begin(telnet, next);                           // RFC 2217: the PC sets its own
-    while (rxp.ser->available()) rxp.ser->read();         // the PC starts with the receiver's newest bytes
+    rxPassDropFromReceiver();                             // the PC starts with the receiver's newest bytes
     StatusLog.line("[web] receiver bridge: PC %s connected (%s, %lu baud)", rxp.peer,
                    telnet ? "COM port program, RFC 2217" : "plain TCP", (unsigned long)(telnet ? rxp.baud : rxp.rawBaud));
     return true;
@@ -174,10 +330,21 @@ FLASHMEM static bool rxPassAccept(fnet_socket_t ls, bool telnet)
 // The bytes both ways, as much as the PC and the UART take in one pass
 static void rxPassPump()
 {
+    if (rxp.trOn) rxPassTraceTick();
     // the receiver's bytes to the PC (with no PC they are dropped: the UART's buffer must not fill). A write never asks
     // for more than the socket takes (NativeEthernet's socketSend waits in a loop for the room: the loop would stop)
     int avail = rxp.ser->available();
-    if (avail > 0 && !rxp.connected) { for (int k = 0; k < avail && k < 512; k++) rxp.ser->read(); avail = 0; }
+    if (avail > 0 && !rxp.connected)
+    {
+        uint8_t d[64];
+        for (int k = 0; k < avail && k < 512; )
+        {
+            int m = 0;
+            while (m < (int)sizeof(d) && k < avail && k < 512) { d[m++] = (uint8_t)rxp.ser->read(); k++; }
+            if (rxp.trOn) rxPassTraceFrom(d, (size_t)m);     // (an answer after the PC went still counts)
+        }
+        avail = 0;
+    }
     int room = rxp.connected ? rxp.cl.availableForWrite() : 0;
     if (rxp.pcOutLen && room > 0)                         // what the socket did not take last time, first
     {
@@ -201,6 +368,7 @@ static void rxPassPump()
         if (n > 0)
         {
             for (int k = 0; k < n; k++) raw[k] = (uint8_t)rxp.ser->read();
+            if (rxp.trOn) rxPassTraceFrom(raw, (size_t)n);
             size_t el = 0;
             rxpRfc.escape(raw, (size_t)n, esc, sizeof(esc), &el);
             const size_t w = rxp.cl.write(esc, el);
@@ -208,11 +376,26 @@ static void rxPassPump()
             rxp.toPc += (uint32_t)n;
         }
     }
-    // a speed change waiting: applied once the bytes before it have left the UART; nothing more from the PC until then
-    if (rxp.pendBaud && !rxp.pendLeft)
+    // a speed change waiting: applied once the bytes before it have left the UART (those behind a training sequence
+    // too); nothing more from the PC until then
+    if (rxp.pendBaud && !rxp.pendLeft && !rxp.restLen)
     {
         if (rxp.ser->availableForWrite() < rxp.txCap && millis() - rxp.pendMs < RXPASS_SPEED_WAIT) return;
         rxPassApply();
+    }
+    if (rxp.trainUs)                                      // after a training sequence: its pause, then what came behind it
+    {
+        if (micros() - rxp.trainAt < rxp.trainUs) return;
+        rxp.trainUs = 0;
+        if (rxp.restLen)
+        {
+            uint8_t r[RXPASS_TX_QUEUE];
+            const size_t n = rxp.restLen;
+            memcpy(r, rxp.rest, n);
+            rxp.restLen = 0;
+            rxPassToReceiver(r, n);                       // (a training sequence may be in it too)
+            if (rxp.trainUs) return;
+        }
     }
     if (!rxp.connected) return;
 
@@ -245,12 +428,13 @@ static void rxPassPump()
         }
         if (rxpRfc.purgeTx)                               // the PC emptied its transmit buffer: what came before the
         {                                                 // purge is dropped (what is in the UART already, 256 bytes at
-            outLen = 0;                                   // most, goes out anyway)
+            if (outLen) rxPassPurged(outLen);             // most, goes out anyway)
+            outLen = 0;
             rxpRfc.purgeTx = false;
         }
-        if (outLen) { rxp.ser->write(out, outLen); rxp.toRx += (uint32_t)outLen; }
+        if (outLen) rxPassToReceiver(out, outLen);
         if (rxpRfc.baudWanted && !rxp.pendBaud) rxPassWait(rxpRfc.baudWanted, true, 0);   // feed() takes nothing more until then
-        if (rxpRfc.purgeRx) { while (rxp.ser->available()) rxp.ser->read(); rxp.pcOutLen = 0; rxpRfc.purgeRx = false; }
+        if (rxpRfc.purgeRx) { rxPassDropFromReceiver(); rxp.pcOutLen = 0; rxpRfc.purgeRx = false; }
     }
 }
 
@@ -286,6 +470,10 @@ FLASHMEM const char* rxPassStart(uint8_t port, uint32_t rawBaud)
     rxp.pcOutLen = 0;
     rxp.pendBaud = rxp.pendLeft = 0;
     rxp.pendRfc = false;
+    rxp.restLen = 0;
+    rxp.trainUs = 0;
+    rxp.tail55 = 0;
+    rxp.trOn = false;
     while (rxp.ser->available()) rxp.ser->read();
     rxp.on = true;
     StatusLog.line("[web] receiver bridge ON, %s port at %lu baud: steering off, no GPS to the program. u-center: port %u (TCP) or %u (RFC 2217)",
