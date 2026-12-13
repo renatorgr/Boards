@@ -1362,8 +1362,17 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     w.rx.rateHz = 0;
     w.rx.wire.clear();
     const uint32_t rxC = w.rx.bytesFromModule;
+    // u-blox's training sequence (0x55 0x55) and the poll behind it in one packet (the PC's pause lost on the way):
+    // the receiver still gets the 2 ms of silence it wants between them
+    std::vector<uint32_t> atMs;                         // when each byte reached the receiver (pretend ms)
+    uint32_t tick = 0, seen = rxC;
+    w.watchers.push_back([&] { tick++; while (seen < w.rx.bytesFromModule) { atMs.push_back(tick); seen++; } });
     pcSend(cp, { 0x55, 0x55, 0xB5, 0x62, T_IAC, T_IAC, 0x09, 0x14 });
     w.run(300);
+    w.watchers.pop_back();
+    const int gap = atMs.size() >= 3 ? (int)(atMs[2] - atMs[1]) - 1 : -1;   // ms with nothing on the wire
+    must("rfc-train-pause", gap >= 2, "After a training sequence (0x55 0x55) the receiver gets at least 2 ms of silence before the next bytes, even when both came in one packet",
+         fmt("%d ms", gap));
     const std::vector<uint8_t> safe = { 0x55, 0x55, 0xB5, 0x62, 0xFF, 0x09, 0x14 };
     must("rfc-ff-to-receiver", w.rx.bytesFromModule - rxC == safe.size() && hasBytes(w.rx.fromModule, safe), "A doubled 0xFF from the PC is one 0xFF to the receiver",
          fmt("%u bytes", w.rx.bytesFromModule - rxC));
@@ -1371,6 +1380,9 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     w.rx.wire.insert(w.rx.wire.end(), { 0x7E, 0xFF, 0x7F });
     w.run(300);
     must("rfc-ff-to-pc", hasBytes(cp->fromModule.substr(cpAt2), { 0x7E, 0xFF, 0xFF, 0x7F }), "A 0xFF from the receiver goes to the PC doubled (Telnet)");
+    must("rfc-trace", w.aio.logHas("to the receiver 2 bytes 55 55, then a pause", mark) && w.aio.logHas("from the receiver 3 bytes 7E FF 7F", mark),
+         "Its Messages show the bytes both ways after the PC's speed change (what the receiver heard and answered: why an update failed)",
+         w.aio.logLine("from the receiver", mark));
     pcSend(cp, { T_IAC, T_SB, T_COMPORT, 1, 0, 7, 0x08, 0x00, T_IAC, T_SE });
     w.runUntil([&] { return d.serial[w.rx.port].baud == 460800; }, 1000);
     must("rfc-back", d.serial[w.rx.port].baud == 460800, "... and back to 460800 for the image", fmt("UART at %u baud", d.serial[w.rx.port].baud));
