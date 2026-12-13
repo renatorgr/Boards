@@ -562,16 +562,29 @@ async function teensy(browser, port, q, name) {
   let pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=x20p", what);
   await pg.waitForTimeout(6000);
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
-  await has(pg, "X20P", ['"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p ', ":2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 ",
+  await has(pg, "X20P", ['"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 ',
    '"%USERPROFILE%\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"']);
   if (!/^ZED-X20P: /.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the X20P's");
   await pg.selectOption("#rpSpeed", "38400");
   await has(pg, "38400", ["-b 38400:9600:460800 "]);
   await pg.fill("#rpFile", '"C:\\fw\\new.bin"');
   await has(pg, "a whole path", ['-v 2 "C:\\fw\\new.bin"']);
+  // copied: through the clipboard where the page may use it (127.0.0.1), and the old way on the module's plain http
+  await pg.context().grantPermissions(["clipboard-read", "clipboard-write"], {origin: "http://127.0.0.1:" + port});
   await pg.click("#rpCopy");
-  await expectSoon(pg, what, "#rpMsg", /^(Command copied|Not copied)/);
+  await expectSoon(pg, what, "#rpMsg", /^Command copied/);
+  if ((await pg.evaluate(() => navigator.clipboard.readText())) !== (await cmd(pg))) fail.push(what + ": the clipboard does not hold the command");
   await shot(pg, "update-command");
+  await pg.evaluate(() => { Object.defineProperty(navigator, "clipboard", {value: undefined});
+   document.execCommand = c => { const t = document.activeElement; window.copied = c === "copy" && t ? t.value.slice(t.selectionStart, t.selectionEnd) : null; return true; }; });
+  await pg.click("#rpCopy");
+  if ((await pg.evaluate(() => window.copied)) !== (await cmd(pg))) fail.push(what + ": without the clipboard API the whole command is not what is copied");
+  // the file name typed stays when the receiver is drawn again; before the module's address is known there is nothing to copy
+  await pg.fill("#rpFile", "mine.bin");
+  await pg.selectOption("#rpPort", "1"); await pg.selectOption("#rpPort", "0");
+  await has(pg, "a name typed in", ['\\Downloads\\mine.bin"']);
+  const early = await pg.evaluate(() => { lastS = null; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
+  if (early[0] !== "" || !early[1]) fail.push(what + ": a command to copy before the module's address is known");
   await pg.close();
   pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=dualf9p", what);
   await pg.waitForTimeout(6000);

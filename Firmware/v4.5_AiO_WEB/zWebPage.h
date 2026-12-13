@@ -892,7 +892,7 @@ async function pollStatus(){
   if(pageStale(s.built))return;
   if(waitingBoot&&restarted(s.up)){waitingBoot=false;busy=false;$("prog").classList.add("hidden");fwButtons();
    fwMsg(("Updated. Running: "+s.fw+", built "+s.built+"."),"ok");}
-  setOnline(true,!!(s.net&&s.net.aog));render(s);
+  setOnline(true,!!(s.net&&s.net.aog));render(s);renderRpCmd();   /* the update command has the module's address */
  }catch(e){setOnline(false);}
 }
 function addLines(box,lines,withTime){
@@ -1275,20 +1275,23 @@ function renderRp(j){
 // (it asks the module for each speed change, GET /goform/setPortConfig in zWeb.ino), safe boot and training (-s 1 -t 1: without them
 // the update stops at "Failed flash retention"), chip erase, restart at the end. Its folder and Downloads through cmd's own variables.
 const RP_FILES={x20p:"UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin",f9p:"UBX113.bin"};
-let rpFileFor=null;
+let rpFileFor=null,rpFileEdited=false;
 function rpRx(){            /* the receiver on the chosen port: "x20p", "f9p", "um982" or "" (not identified) */
  const g=gpsJ;if(!g)return "";
  const p1=$("rpPort").value==="1",m=p1?(g.ck&&g.ck.ports&&g.ck.ports[1]&&g.ck.ports[1].model)||"":g.model||"";
  return /X20P/.test(m)?"x20p":/F9P/.test(m)?"f9p":!p1&&g.kind==="um982"?"um982":"";}
 function renderRpCmd(){
- const rx=rpRx();
+ const rx=rpRx(),ip=lastS&&lastS.ip;
  $("rpCmdBox").classList.toggle("hidden",rx==="um982");$("rpCmdUm").classList.toggle("hidden",rx!=="um982");
  for(const e of document.querySelectorAll(".rpFor"))e.classList.toggle("hidden",e.dataset.rx!==rx);
- if(rx!==rpFileFor&&document.activeElement!==$("rpFile")){rpFileFor=rx;$("rpFile").value=RP_FILES[rx]||"";}
+ if(rx!==rpFileFor){rpFileFor=rx;if(!rpFileEdited)$("rpFile").value=RP_FILES[rx]||"";}   /* a name typed in stays */
+ // the receiver's speed: while the bridge is on, the one it has (a refused change is not it); the module's address once it told it
+ const baud=rpJ&&rpJ.on?rpJ.rawBaud:$("rpSpeed").value;
  const f=$("rpFile").value.replace(/"/g,"").trim()||"firmware.bin",path=/[\\/:]/.test(f)?f:"%USERPROFILE%\\Downloads\\"+f;
- $("rpCmd").value='"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p '+(lastS&&lastS.ip||"192.168.5.126")+":2218 -b "+$("rpSpeed").value+':9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "'+path+'"';
+ $("rpCmd").value=ip?'"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p '+ip+":2218 -b "+baud+':9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "'+path+'"':"";
+ $("rpCmd").placeholder="Waiting for the module's address…";$("rpCopy").disabled=!ip;
 }
-$("rpFile").addEventListener("input",renderRpCmd);
+$("rpFile").addEventListener("input",()=>{rpFileEdited=$("rpFile").value.trim()!=="";renderRpCmd();});
 $("rpCopy").addEventListener("click",async()=>{
  renderRpCmd();const t=$("rpCmd");let ok=false;
  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t.value);ok=true;}}catch(e){}
@@ -1301,8 +1304,9 @@ $("rpStart").addEventListener("click",async()=>{
  try{const j=await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=start&port="+(gps2?1:0)+"&baud="+$("rpSpeed").value});
   if(!j.ok)rpSay("Error"+": "+ptErr(j.error),"bad");else rpSay("Bridge on: connect u-center now.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");}});
 $("rpSpeed").addEventListener("change",async()=>{renderRpCmd();if(!rpJ||!rpJ.on)return;
+ const back=()=>{$("rpSpeed").value=String(rpJ.rawBaud);renderRpCmd();};   /* refused: the selector shows the speed kept */
  try{const j=await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=baud&baud="+$("rpSpeed").value});
-  if(!j.ok)rpSay("Error"+": "+ptErr(j.error),"bad");else rpSay("Speed for port 2218: "+$("rpSpeed").value+" baud.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");}});
+  if(!j.ok){rpSay("Error"+": "+ptErr(j.error),"bad");back();}else rpSay("Speed for port 2218: "+$("rpSpeed").value+" baud.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");back();}});
 $("rpStop").addEventListener("click",async()=>{
  if(!await ask("Stop the bridge? The Teensy restarts and checks the receiver again; GPS and steering come back after a few seconds."))return;
  try{await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=stop"});}catch(e){}
