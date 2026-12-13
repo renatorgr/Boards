@@ -583,7 +583,9 @@ async function teensy(browser, port, q, name) {
   await pg.fill("#rpFile", "mine.bin");
   await pg.selectOption("#rpPort", "1"); await pg.selectOption("#rpPort", "0");
   await has(pg, "a name typed in", ['\\Downloads\\mine.bin"']);
-  const early = await pg.evaluate(() => { lastS = null; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
+  const silent = await pg.evaluate(() => { online = false; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
+  if (silent[0] !== "" || !silent[1]) fail.push(what + ": a command to copy while the module does not answer");
+  const early = await pg.evaluate(() => { online = true; lastS = null; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
   if (early[0] !== "" || !early[1]) fail.push(what + ": a command to copy before the module's address is known");
   await pg.close();
   pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=dualf9p", what);

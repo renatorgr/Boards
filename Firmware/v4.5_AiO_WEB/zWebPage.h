@@ -893,7 +893,7 @@ async function pollStatus(){
   if(waitingBoot&&restarted(s.up)){waitingBoot=false;busy=false;$("prog").classList.add("hidden");fwButtons();
    fwMsg(("Updated. Running: "+s.fw+", built "+s.built+"."),"ok");}
   setOnline(true,!!(s.net&&s.net.aog));render(s);renderRpCmd();   /* the update command has the module's address */
- }catch(e){setOnline(false);}
+ }catch(e){setOnline(false);renderRpCmd();}
 }
 function addLines(box,lines,withTime){
  const near=box.scrollTop+box.clientHeight>=box.scrollHeight-30;
@@ -1247,10 +1247,10 @@ $("ck0Um").addEventListener("change",async()=>{     /* UM982 antennas: a setting
  try{const j=await getJ("/api/settings",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"umSingle="+($("ck0Um").value==="s"?1:0)});
   if(!j.ok)ckSay(0,"Error"+": "+ptErr(j.error),"bad");else await pollGps();}catch(e){ckSay(0,"No connection to the module.","bad");}});
 // ---- the receiver bridge (zRxPass.ino): u-center on a PC talks to the receiver through the module
-let rpJ=null,rpLocal=null,rpLocalAt=0;
+let rpJ=null,rpLocal=null,rpLocalAt=0,rpAsked=0,rpDrawn=0,rpSpeedBusy=false;
 function rpSay(t,c){rpLocal=[t,c];rpLocalAt=Date.now();set("rpMsg",t,c);}
 const rpKB=n=>n<10240?n+" B":Math.round(n/1024)+" kB";
-async function pollRp(){try{const j=await getJ("/api/rxpass");if(j.error)return;rpJ=j;renderRp(j);}catch(e){}}
+async function pollRp(){const n=++rpAsked;try{const j=await getJ("/api/rxpass");if(j.error||n<rpDrawn)return;rpDrawn=n;rpJ=j;renderRp(j);}catch(e){}}   /* an older answer coming last is dropped */
 function renderRp(j){
  const on=!!j.on;
  for(const e of document.querySelectorAll(".rpIp"))e.textContent=lastS&&lastS.ip||"the module's address";
@@ -1281,7 +1281,7 @@ function rpRx(){            /* the receiver on the chosen port: "x20p", "f9p", "
  const p1=$("rpPort").value==="1",m=p1?(g.ck&&g.ck.ports&&g.ck.ports[1]&&g.ck.ports[1].model)||"":g.model||"";
  return /X20P/.test(m)?"x20p":/F9P/.test(m)?"f9p":!p1&&g.kind==="um982"?"um982":"";}
 function renderRpCmd(){
- const rx=rpRx(),ip=lastS&&lastS.ip;
+ const rx=rpRx(),ip=online&&lastS&&lastS.ip;   /* not while the module does not answer: its address may have changed */
  $("rpCmdBox").classList.toggle("hidden",rx==="um982");$("rpCmdUm").classList.toggle("hidden",rx!=="um982");
  for(const e of document.querySelectorAll(".rpFor"))e.classList.toggle("hidden",e.dataset.rx!==rx);
  if(rx!==rpFileFor){rpFileFor=rx;if(!rpFileEdited)$("rpFile").value=RP_FILES[rx]||"";}   /* a name typed in stays */
@@ -1289,7 +1289,7 @@ function renderRpCmd(){
  const baud=rpJ&&rpJ.on?rpJ.rawBaud:$("rpSpeed").value;
  const f=$("rpFile").value.replace(/"/g,"").trim()||"firmware.bin",path=/[\\/:]/.test(f)?f:"%USERPROFILE%\\Downloads\\"+f;
  $("rpCmd").value=ip?'"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p '+ip+":2218 -b "+baud+':9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "'+path+'"':"";
- $("rpCmd").placeholder="Waiting for the module's address…";$("rpCopy").disabled=!ip;
+ $("rpCmd").placeholder="Waiting for the module's address…";$("rpCopy").disabled=!ip||rpSpeedBusy;   /* a speed change on its way: not yet */
 }
 $("rpFile").addEventListener("input",()=>{rpFileEdited=$("rpFile").value.trim()!=="";renderRpCmd();});
 $("rpCopy").addEventListener("click",async()=>{
@@ -1304,9 +1304,11 @@ $("rpStart").addEventListener("click",async()=>{
  try{const j=await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=start&port="+(gps2?1:0)+"&baud="+$("rpSpeed").value});
   if(!j.ok)rpSay("Error"+": "+ptErr(j.error),"bad");else rpSay("Bridge on: connect u-center now.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");}});
 $("rpSpeed").addEventListener("change",async()=>{renderRpCmd();if(!rpJ||!rpJ.on)return;
- const back=()=>{$("rpSpeed").value=String(rpJ.rawBaud);renderRpCmd();};   /* refused: the selector shows the speed kept */
+ const back=()=>{$("rpSpeed").value=String(rpJ.rawBaud);};   /* refused: the selector shows the speed kept */
+ rpSpeedBusy=true;renderRpCmd();
  try{const j=await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=baud&baud="+$("rpSpeed").value});
-  if(!j.ok){rpSay("Error"+": "+ptErr(j.error),"bad");back();}else rpSay("Speed for port 2218: "+$("rpSpeed").value+" baud.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");back();}});
+  if(!j.ok){rpSay("Error"+": "+ptErr(j.error),"bad");back();}else rpSay("Speed for port 2218: "+$("rpSpeed").value+" baud.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");back();}
+ rpSpeedBusy=false;renderRpCmd();});
 $("rpStop").addEventListener("click",async()=>{
  if(!await ask("Stop the bridge? The Teensy restarts and checks the receiver again; GPS and steering come back after a few seconds."))return;
  try{await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=stop"});}catch(e){}
