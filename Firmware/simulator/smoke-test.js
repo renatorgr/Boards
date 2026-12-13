@@ -553,6 +553,63 @@ async function teensy(browser, port, q, name) {
   await shot(pg, "bridge-on-firmware");
   await pg.close();
  }
+ // the update command on the bridge card (GPS tab, Renato 13 Dec): the one that updated his X20P, with the module's address,
+ // the receiver's speed and the file for the receiver on the chosen port; none for the UM982
+ {
+  const what = "Teensy page, update command";
+  const cmd = async pg => (await pg.locator("#rpCmd").inputValue());
+  const has = async (pg, where, want) => { const c = await cmd(pg); for (const w of want) if (c.indexOf(w) < 0) fail.push(what + " (" + where + "): the command lacks " + w + ": " + c); };
+  let pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=x20p", what);
+  await pg.waitForTimeout(6000);
+  await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
+  await has(pg, "X20P", ['"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 ',
+   '"%USERPROFILE%\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"']);
+  if (!/^ZED-X20P: /.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the X20P's");
+  await pg.selectOption("#rpSpeed", "38400");
+  await has(pg, "38400", ["-b 38400:9600:460800 "]);
+  await pg.fill("#rpFile", '"C:\\fw\\new.bin"');
+  await has(pg, "a whole path", ['-v 2 "C:\\fw\\new.bin"']);
+  // copied: through the clipboard where the page may use it (127.0.0.1), and the old way on the module's plain http
+  await pg.context().grantPermissions(["clipboard-read", "clipboard-write"], {origin: "http://127.0.0.1:" + port});
+  await pg.click("#rpCopy");
+  await expectSoon(pg, what, "#rpMsg", /^Command copied/);
+  if ((await pg.evaluate(() => navigator.clipboard.readText())) !== (await cmd(pg))) fail.push(what + ": the clipboard does not hold the command");
+  await shot(pg, "update-command");
+  await pg.evaluate(() => { Object.defineProperty(navigator, "clipboard", {value: undefined});
+   document.execCommand = c => { const t = document.activeElement; window.copied = c === "copy" && t ? t.value.slice(t.selectionStart, t.selectionEnd) : null; return true; }; });
+  await pg.click("#rpCopy");
+  if ((await pg.evaluate(() => window.copied)) !== (await cmd(pg))) fail.push(what + ": without the clipboard API the whole command is not what is copied");
+  // the file name typed stays when the receiver is drawn again; before the module's address is known there is nothing to copy
+  await pg.fill("#rpFile", "mine.bin");
+  await pg.selectOption("#rpPort", "1"); await pg.selectOption("#rpPort", "0");
+  await has(pg, "a name typed in", ['\\Downloads\\mine.bin"']);
+  // the module silent for a moment: the last command stays on the card (as the other cards keep their last state), Copy waits
+  const silent = await pg.evaluate(() => { online = false; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
+  if (silent[0].indexOf("-p 192.168.5.126:2218 ") < 0 || !silent[1]) fail.push(what + ": while the module does not answer the last command should stay, with Copy greyed: " + silent);
+  // an empty file box: the receiver's own file (and its name as the box's hint)
+  await pg.evaluate(() => { online = true; });
+  await pg.fill("#rpFile", "");
+  await has(pg, "an empty file box", ['\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"']);
+  const early = await pg.evaluate(() => { lastS = null; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
+  if (early[0] !== "" || !early[1]) fail.push(what + ": a command to copy before the module's address is known");
+  await pg.close();
+  pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=dualf9p", what);
+  await pg.waitForTimeout(6000);
+  await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
+  await pg.selectOption("#rpPort", "1");
+  await has(pg, "Dual Left", ['\\Downloads\\UBX113.bin"']);
+  if (!/^ZED-F9P: HPG 1\.13/.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the F9P's on GPS2");
+  // an F9P named by its hardware only ("u-blox F9", zReceiver.ino) gets the F9P's file too
+  await pg.selectOption("#rpPort", "0");
+  const f9 = await pg.evaluate(() => { gpsJ = Object.assign({}, gpsJ, {model: "u-blox F9"}); rpFileFor = null; renderRpCmd(); return document.getElementById("rpCmd").value; });
+  if (f9.indexOf('\\Downloads\\UBX113.bin"') < 0) fail.push(what + ": an F9P named \"u-blox F9\" does not get UBX113.bin: " + f9);
+  await pg.close();
+  pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=um982", what);
+  await pg.waitForTimeout(6000);
+  await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
+  if (!(await pg.locator("#rpCmdBox").isHidden()) || (await pg.locator("#rpCmdUm").isHidden())) fail.push(what + ": the UM982 gets a u-blox command");
+  await pg.close();
+ }
  // a newer build of the same version on GitHub: offered as new
  {
   const what = "Teensy page, newer build on GitHub";
