@@ -275,8 +275,8 @@ One page (`/`) with tabs, drawn by JavaScript from JSON endpoints:
 | `/api/diag` | GET | diagnostic report |
 | `/api/note` | GET / POST | `apiNoteGet` / `apiNotePost`: the installation note (POST body = the text itself, up to `NOTE_MAX` bytes) |
 | `/api/revert` | POST | `apiRevert`: back to the previous firmware kept in the flash (zOTA.ino) |
-| `/api/rxpass` | GET / POST | `apiRxPassGet` / `apiRxPassPost`: the receiver bridge (act=start port=0/1 baud=N, act=baud, act=stop = restart); while it is on every other POST but `/api/reboot` is refused (409), and `/api/ota` too |
-| `/goform/setPortConfig` | GET / POST | `apiSetPortConfig`: u-blox's `ubxfwupdate` given `-p <address>:2218` takes the module for a u-blox network serial server and asks for each speed here (`portNum=17&baudRate=N`): the plain TCP speed, as act=baud; another portNum refused (400), the bridge off 409 |
+| `/api/rxpass` | GET / POST | `apiRxPassGet` / `apiRxPassPost`: the receiver bridge (act=start port=0/1 baud=N, act=baud, act=stop = restart); while it is on every other POST but `/api/reboot` and `/goform/setPortConfig` (the bridge's speed, below) is refused (409), and `/api/ota` too |
+| `/goform/setPortConfig` | GET / POST | `apiSetPortConfig`: u-blox's `ubxfwupdate` given `-p <address>:2218` takes the module for a u-blox network serial server and asks for each speed here (`portNum=17&baudRate=N`): the plain TCP speed, as act=baud; another portNum refused (400), the bridge off 409; both refuse (409, the PC asks again) a speed while the one before still waits for the PC's bytes (`rxPassRawBaud`), so none overtakes another |
 | `/api/reboot` | POST | restart |
 | `/api/ota` | POST | firmware upload (zOTA.ino) |
 

@@ -1010,6 +1010,7 @@ FLASHMEM static const char* rxPassWhyNot(uint8_t port)
     if (rxCkBusy(port))     return "a receiver check is running on that port - wait for it to end";
     if (port == RXCK_GPS && receiverBusy()) return "a read or write of the receiver's settings is running - wait for it to end";
     if (port == RXCK_GPS && passThroughGPS) return "the program's GPS tool has the receiver (AgIO over USB) - close it first";
+    if (tmCalibBusy())      return "a TM171 calibration is running - wait for it to end";   // (the bridge takes the loop)
     return nullptr;
 }
 
@@ -1055,7 +1056,7 @@ FLASHMEM static void apiRxPassPost(Client& c, const char* body)
     {
         if (!rxPassOn()) { webSendError(c, 409, "the bridge is not on"); return; }
         if (!hasBaud) { webSendError(c, 400, "no speed"); return; }
-        rxPassRawBaud((uint32_t)b);
+        if (!rxPassRawBaud((uint32_t)b)) { webSendError(c, 409, "the speed change before is still going on - try again"); return; }
         webSendJson(c, 200, "{\"ok\":true}");
         return;
     }
@@ -1092,7 +1093,7 @@ FLASHMEM static void apiSetPortConfig(Client& c)
     }
     if (!rxPassOn()) { webSendError(c, 409, "the receiver bridge is not on (GPS tab): start it first"); return; }
     StatusLog.line("[web] receiver bridge: u-blox's update program asks for %ld baud (as a u-blox network serial server)", b);
-    rxPassRawBaud((uint32_t)b);
+    if (!rxPassRawBaud((uint32_t)b)) { webSendError(c, 409, "the speed change before is still going on - try again"); return; }
     webSend(c, 200, "text/plain", "OK", 2);
 }
 

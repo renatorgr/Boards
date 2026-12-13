@@ -1263,6 +1263,14 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
          fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
     w.tractor.kmh = 0;
     w.run(2500);
+    if (w.http("POST", "/api/imu", "act=calib").code == 200)   // a kit with a TM171: its gyro calibration runs in the loop
+    {
+        h = w.http("POST", "/api/rxpass", start);
+        must("refused-calibration", h.code == 409 && h.body.find("TM171 calibration") != std::string::npos && !d.tcpListening(2218),
+             "Refused while a TM171 gyro calibration runs (the bridge would take its loop)", fmt("HTTP %d %s", h.code, h.body.substr(0, 90).c_str()));
+        const auto busy = [&] { const std::string c = w.status()["tm"]["calib"].str(); return c == "starting" || c == "running" || c == "finishing"; };
+        for (int k = 0; k < 60 && busy(); k++) w.run(1000);
+    }
     Json g = w.http("GET", "/api/rxpass").json;
     must("can-parked", g["on"].num() == 0 && g["why"].str().empty(), "Parked with autosteer off: the page may start it", g["why"].str());
 
@@ -1363,6 +1371,16 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
          fmt("HTTP %d", h.code));
     h = w.http("GET", spc + "1234&portEnable=1&listenEnable=1");
     must("ublox-speed-odd", h.code == 400 && d.serial[w.rx.port].baud == 9600, "... and for a speed the bridge does not take", fmt("HTTP %d", h.code));
+    // a second speed while the one before still waits for the PC's bytes (600 bytes at 9600: 0.6 s) does not overtake it
+    pcSend(pc, std::vector<uint8_t>(600, 0x11));
+    w.run(20);
+    const Http first = w.http("GET", spc + "460800&portEnable=1&listenEnable=1");
+    const Http second = w.http("GET", spc + "9600&portEnable=1&listenEnable=1");
+    const uint32_t baudMid = d.serial[w.rx.port].baud;
+    w.runUntil([&] { return d.serial[w.rx.port].baud == 460800; }, 2000);
+    must("ublox-speed-in-order", first.code == 200 && second.code == 409 && baudMid == 9600 && d.serial[w.rx.port].baud == 460800,
+         "A speed asked while the one before still waits for the PC's bytes is refused (asked again), not put over it",
+         fmt("HTTP %d then %d, UART %u then %u baud", first.code, second.code, (unsigned)baudMid, (unsigned)d.serial[w.rx.port].baud));
     h = w.http("POST", spc + "460800&portEnable=1&listenEnable=1", "");
     w.runUntil([&] { return d.serial[w.rx.port].baud == 460800; }, 1000);
     must("ublox-speed-back", h.code == 200 && d.serial[w.rx.port].baud == 460800, "... and back to 460800 (a POST too: the bridge's other POSTs are refused)",

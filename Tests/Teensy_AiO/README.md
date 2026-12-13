@@ -217,8 +217,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   sender's name, the program's NTRIP (each message in two datagrams) taking over with no gap is said in the Messages, no sender is named 5 s after the
   last message, and a radio on its own module is not shared.
 - `careful-receiver-bridge`: the receiver bridge (the firmware README's "Receiver firmware update over the network").
-  - Refused while steering (at a crawl, so not for moving) and while moving, and without the port; parked with
-    autosteer off it starts and listens on 2217 and 2218.
+  - Refused while steering (at a crawl, so not for moving), while moving, during a TM171 gyro calibration (kits
+    with a TM171), and without the port; parked with autosteer off it starts and listens on 2217 and 2218.
   - Meanwhile: the outputs stay off even when AgOpenWeb asks, nothing goes to the receiver with no PC, no GPS to the
     program, the GPS tab's buttons, settings, a Teensy update, a second Start and a speed change without the speed
     are refused.
@@ -227,7 +227,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - The Messages name each UBX message both ways (a bad checksum said; a CFG-OTP poll and its NAK); 2 s quiet starts
     a new exchange and counts the one before; 16 lines at most for each, the rest counted when the PC goes; a purge said.
   - `ubxfwupdate` on its own: its speed request to the web page (`/goform/setPortConfig?portNum=17&baudRate=9600`)
-    moves the UART (GET or POST); refused for portNum 16 (2217), an odd speed, or with the bridge off.
+    moves the UART (GET or POST); refused for portNum 16 (2217), an odd speed, or with the bridge off; a second
+    speed while the first still waits for 600 of the PC's bytes is refused, and the first is not lost.
   - RFC 2217 (2217): a PC that closes and connects again at once is taken; the module offers the COM port option;
     bytes before a speed change leave at the old speed, all of them and unchanged, then the UART goes to 9600 and the
     PC gets the answer; the wait does not hold the loop; a training sequence (0x55 0x55) and the poll behind it in one

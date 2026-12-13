@@ -814,6 +814,7 @@ function Module(key) {
   if (port === 1 && t < 12) return "the GPS2 port is still being checked (a XIAO says hello in the first seconds) - wait a moment";
   if (st.ck.op && st.ck.port === port) return "a receiver check is running on that port - wait for it to end";
   if (port === 0 && (st.ubx.op || st.um.op)) return "a read or write of the receiver's settings is running - wait for it to end";
+  if (isTm && ["starting", "running", "finishing"].includes(st.tm.calib)) return "a TM171 calibration is running - wait for it to end";
   return "";
  }
  function rxPassGet() {

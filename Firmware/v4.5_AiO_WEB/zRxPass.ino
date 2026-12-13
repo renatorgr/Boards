@@ -596,14 +596,28 @@ FLASHMEM const char* rxPassStart(uint8_t port, uint32_t rawBaud)
 }
 
 // The page's speed for a plain TCP connection, while the bridge is on (unless a COM port program has the port: then
-// for the next plain connection). The PC's bytes that came before it go out at the old speed first.
-FLASHMEM void rxPassRawBaud(uint32_t b)
+// for the next plain connection), or ubxfwupdate's (zWeb.ino apiSetPortConfig). The PC's bytes that came before it go
+// out at the old speed first. A speed asked before that still waits for some of them is not overtaken: when they are all
+// in the UART it is put in place now, otherwise the new one is refused (false) and the PC asks again.
+FLASHMEM bool rxPassRawBaud(uint32_t b)
 {
+    const bool plainNow = rxp.on && !(rxp.connected && rxp.telnet);
+    if (plainNow && rxp.pendBaud && !rxp.pendRfc)
+    {
+        if (rxp.pendLeft || rxp.restLen)                  // (as the pump: the bytes behind a training sequence too)
+        {
+            StatusLog.line("[web] receiver bridge: %lu baud refused, %lu baud asked before still waits for the PC's bytes",
+                           (unsigned long)b, (unsigned long)rxp.pendBaud);
+            return false;
+        }
+        rxPassApply();                                    // its bytes are all in the UART: they leave first (256 at most)
+    }
     rxp.rawBaud = b;
     StatusLog.line("[web] receiver bridge: plain TCP speed %lu baud", (unsigned long)b);
-    if (!rxp.on || (rxp.connected && rxp.telnet) || (rxp.baud == b && !rxp.pendBaud)) return;
+    if (!plainNow || (rxp.baud == b && !rxp.pendBaud)) return true;
     const int sock = rxp.connected ? rxp.cl.available() : 0;
     rxPassWait(b, false, rxp.connected ? (uint32_t)(rxp.inLen - rxp.inPos) + (uint32_t)(sock > 0 ? sock : 0) : 0);
+    return true;
 }
 
 // The end: the Teensy restarts, so every part starts clean (the receiver's speed and settings checked again)
