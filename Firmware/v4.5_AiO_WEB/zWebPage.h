@@ -790,14 +790,15 @@ function render(s){
 }
 
 // Buttons the module refuses while autosteer is engaged (data-lock "e"), or also while the tractor is moving ("m"; zWeb.ino
-// answers 409): greyed out then, and a click does nothing. A running gyro calibration keeps its Stop button.
+// answers 409): greyed out then, and a click does nothing. All of them while the receiver bridge is on (zWeb.ino takes
+// only the bridge's own POSTs and a restart then). Otherwise a running gyro calibration keeps its Stop button.
 function renderLock(s){
- const st=s.steer||{},t=s.tm||{},eng=!!st.active,mov=!!st.moving;
+ const st=s.steer||{},t=s.tm||{},eng=!!st.active,mov=!!st.moving,br=!!s.rxPass;
  const calStop=["starting","running","finishing"].includes(t.calib)&&t.calibKind!=="install";
  for(const b of document.querySelectorAll("[data-lock]"))
-  b.classList.toggle("locked",(eng||(mov&&b.dataset.lock==="m"))&&!(b.id==="tmCalBtn"&&calStop));
+  b.classList.toggle("locked",br||((eng||(mov&&b.dataset.lock==="m"))&&!(b.id==="tmCalBtn"&&calStop)));
  for(const p of document.querySelectorAll("[data-locknote]")){
-  const w=eng?"Some buttons are greyed out while autosteer is on.":mov&&p.dataset.locknote==="m"?"Some buttons are greyed out while the tractor is moving.":"";
+  const w=br?"Some buttons are greyed out while the receiver bridge is on (GPS tab): stop it there first.":eng?"Some buttons are greyed out while autosteer is on.":mov&&p.dataset.locknote==="m"?"Some buttons are greyed out while the tractor is moving.":"";
   p.textContent=w;p.classList.toggle("hidden",!w);}
 }
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button.locked,label.locked");if(b){e.preventDefault();e.stopImmediatePropagation();}},true);

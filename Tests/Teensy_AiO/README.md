@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; a PC on the module's other TCP ports; RFC 2217 against pyserial; the training pause ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1660 checks. |
+| 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; a PC on the module's other TCP ports; RFC 2217 against pyserial; the training pause ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1685 checks. |
 | 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
 | 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
@@ -224,6 +224,10 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
     are refused.
   - Plain TCP (2218): 1024 bytes of every value reach the receiver as they are, its bytes (0xFF too) reach the PC, a
     second PC is turned away, the page shows the PC and the bytes.
+  - The Messages name each UBX message both ways (a bad checksum said; a CFG-OTP poll and its NAK); 2 s quiet starts
+    a new exchange and counts the one before; 16 lines at most for each, the rest counted when the PC goes; a purge said.
+  - `ubxfwupdate` on its own: its speed request to the web page (`/goform/setPortConfig?portNum=17&baudRate=9600`)
+    moves the UART (GET or POST); refused for portNum 16 (2217), an odd speed, or with the bridge off.
   - RFC 2217 (2217): a PC that closes and connects again at once is taken; the module offers the COM port option;
     bytes before a speed change leave at the old speed, all of them and unchanged, then the UART goes to 9600 and the
     PC gets the answer; the wait does not hold the loop; a training sequence (0x55 0x55) and the poll behind it in one

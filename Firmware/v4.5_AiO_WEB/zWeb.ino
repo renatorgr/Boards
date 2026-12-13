@@ -1071,6 +1071,31 @@ FLASHMEM static void apiRxPassPost(Client& c, const char* body)
     webSendJson(c, 200, "{\"ok\":true}");
 }
 
+// GET (or POST) /goform/setPortConfig?portNum=N&baudRate=B&...: u-blox's update program (ubxfwupdate, u-center) given
+// -p <address>:2218 takes the address for one of u-blox's network serial servers. It connects to the TCP port and asks
+// the server's web page for the port's speed this way, at every speed change of the update. Here it is the speed of a
+// plain TCP connection (port 2218), as the card's. portNum names the TCP port (17 for 2218): another one is refused (2217
+// wants a COM port program, which doubles 0xFF; ubxfwupdate on its own does not). portEnable and listenEnable: not needed.
+FLASHMEM static void apiSetPortConfig(Client& c)
+{
+    char v[12];
+    long b = 0;
+    if (formValue(rq.query, "portNum", v, sizeof(v)) && strcmp(v, "17"))
+    {
+        webSendError(c, 400, "give u-blox's update program the port 2218 (plain TCP)");
+        return;
+    }
+    if (!formValue(rq.query, "baudRate", v, sizeof(v)) || !parseIntStrict(v, b) || !rxPassBaudOk((uint32_t)b))
+    {
+        webSendError(c, 400, "speed not allowed");
+        return;
+    }
+    if (!rxPassOn()) { webSendError(c, 409, "the receiver bridge is not on (GPS tab): start it first"); return; }
+    StatusLog.line("[web] receiver bridge: u-blox's update program asks for %ld baud (as a u-blox network serial server)", b);
+    rxPassRawBaud((uint32_t)b);
+    webSend(c, 200, "text/plain", "OK", 2);
+}
+
 // POST /api/imu act=calib (TM171 gyro calibration, RAM) / act=install (new install calibration, flash) /
 // act=calibstop (TM171.ino)
 static void apiImuPost(Client& c, const char* body)
@@ -1322,7 +1347,7 @@ static void webDispatch()
     const bool get = !strcmp(rq.method, "GET"), post = !strcmp(rq.method, "POST");
     const char* body = rq.bodyAt >= 0 ? rq.head + rq.bodyAt : "";
     // the receiver bridge has the loop and the receiver: only its own POSTs and a restart (zRxPass.ino)
-    if (post && rxPassOn() && strcmp(rq.path, "/api/rxpass") && strcmp(rq.path, "/api/reboot"))
+    if (post && rxPassOn() && strcmp(rq.path, "/api/rxpass") && strcmp(rq.path, "/api/reboot") && strcmp(rq.path, "/goform/setPortConfig"))
         webSendError(c, 409, "the receiver bridge is on (GPS tab): stop it first");
     else if (get  && (!strcmp(rq.path, "/") || !strcmp(rq.path, "/index.html")))
         webSendPage(c);
@@ -1338,6 +1363,7 @@ static void webDispatch()
     else if (get  && !strcmp(rq.path, "/api/rxdump"))   apiRxDump(c);
     else if (get  && !strcmp(rq.path, "/api/rxpass"))   apiRxPassGet(c);         // the receiver bridge (zRxPass.ino)
     else if (post && !strcmp(rq.path, "/api/rxpass"))   apiRxPassPost(c, body);
+    else if ((get || post) && !strcmp(rq.path, "/goform/setPortConfig")) apiSetPortConfig(c);   // ubxfwupdate's speed (2218)
     else if (post && !strcmp(rq.path, "/api/imu"))      apiImuPost(c, body);     // AiO_WEB: TM171 calibration
     else if (get  && !strcmp(rq.path, "/api/note"))     apiNoteGet(c);           // the installation note (zSettings.ino)
     else if (post && !strcmp(rq.path, "/api/note"))     apiNotePost(c, body);
