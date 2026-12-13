@@ -331,16 +331,30 @@ p.chk{text-align:right;margin:4px 0 0}
  <p id="ck1Msg" class="note"></p>
  <p class="note">The second F9P (GPS2 port) sends the RELPOSNED to the Teensy at 460800 baud. Its AgOpenGPS settings are those of DualRelPos.txt.</p></div>
 <div class="card" id="rp"><h2>Receiver firmware update over the network</h2>
- <p class="note">u-center on a PC on the tractor network talks to the receiver through this module, so new firmware goes in without opening the box (a u-blox receiver takes it only on its UART1, wired to the Teensy). Tractor parked, autosteer off. While the bridge is on: no steering, no GPS to the program.</p>
+ <p class="note">u-blox's update program on a PC on the tractor network talks to the receiver through this module, so new firmware goes in without opening the box (a u-blox receiver takes it only on its UART1, wired to the Teensy). Tractor parked, autosteer off. While the bridge is on: no steering, no GPS to the program.</p>
  <dl><dt>State</dt><dd id="rpState">–</dd><dt>PC</dt><dd id="rpPc">–</dd><dt>Speed now</dt><dd id="rpBaud">–</dd><dt>Bytes</dt><dd id="rpBytes">–</dd><dt>Ends by itself</dt><dd id="rpLeft">–</dd></dl>
  <div class="opt"><span style="flex:1">Port<small>GPS: the receiver (X20P, F9P, UM982) or the first F9P of two. GPS2: the second F9P.</small></span><select id="rpPort"><option value="0">GPS</option><option value="1">GPS2</option></select></div>
  <div class="opt"><span style="flex:1">Speed for port 2218<small>The receiver's UART1 speed: 460800 after the Teensy's settings, 38400 from the factory. A COM port program on port 2217 sets its own.</small></span><select id="rpSpeed"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option selected>460800</option><option>921600</option></select></div>
  <div class="row"><button class="act" type="button" id="rpStart" data-lock="m">Start the bridge</button><button class="sec hidden" type="button" id="rpStop">Stop (the Teensy restarts)</button></div>
  <p id="rpMsg" class="note"></p>
- <details><summary class="note">How to connect u-center</summary><ol class="note">
-  <li>u-center 2 (X20P): Devices, add a device, «TCP connection», address <b class="rpIp">–</b>, port <b>2218</b>. Then the firmware update as on a USB cable.</li>
-  <li>u-center (F9P), AOGConfigOMatic, u-blox's ubxfwupdate: they need a COM port. A program on the PC makes one over the network with RFC 2217 to <b class="rpIp">–</b>, port <b>2217</b>; the speed changes of the update then reach the receiver.</li>
-  <li>When it is done: Stop. The Teensy restarts and checks the receiver (speed, settings) as at start-up. A cut in the middle does not harm the receiver: start the bridge and the update again.</li>
+ <div id="rpCmdBox">
+  <p class="note"><b>The update command</b> for u-blox's program (it comes with u-center 2), to paste in the Windows Command Prompt (cmd, not PowerShell) while the bridge is on, with no u-center connected.</p>
+  <p class="note rpFor" data-rx="x20p">ZED-X20P: the newest HPG firmware from u-blox's ZED-X20P page (HPG 2.12 on 13 Dec 2026).</p>
+  <p class="note rpFor" data-rx="f9p">ZED-F9P: HPG 1.13, the firmware AgOpenGPS's settings are made for, the same file for a single F9P and both of a pair: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener">UBX113.bin</a>. Port GPS: the single F9P or Dual Right; GPS2: Dual Left. One at a time, Stop in between.</p>
+  <p class="note rpFor" data-rx="">Receiver not identified: give the file of its firmware.</p>
+  <div class="opt"><span style="flex:1">Firmware file<small>Its name in Downloads, or the whole path.</small></span><input id="rpFile" type="text" spellcheck="false" autocomplete="off" placeholder="firmware .bin"></div>
+  <textarea id="rpCmd" class="mono" rows="5" readonly spellcheck="false"></textarea>
+  <div class="row"><button class="sec" type="button" id="rpCopy">Copy the command</button></div>
+  <ol class="note">
+   <li>Start the bridge with the receiver's speed (460800 after the Teensy's settings, 38400 from the factory).</li>
+   <li>Paste the command in the Command Prompt (right click) and wait: about 40 s for the X20P, then «Firmware Update SUCCESS».</li>
+   <li>Stop. The receiver comes back with its factory settings: the Teensy finds it and loads the AgOpenGPS settings by itself.</li>
+   <li>If it fails: download the report (Firmware tab) before Stop. «Version poll failed» at once: the receiver sits in its loader after a failed try; cut the board's power for 10 s, then start again.</li>
+  </ol></div>
+ <p id="rpCmdUm" class="note hidden">The UM982 is a Unicore receiver: u-blox's update program does not update it.</p>
+ <details><summary class="note">Other programs</summary><ol class="note">
+  <li>u-center 2: Devices, add a device, «TCP connection», address <b class="rpIp">–</b>, port <b>2218</b>, to look at the receiver. Its own firmware update does not work here: it does not use the safe boot (-s 1) the update needs.</li>
+  <li>Programs that need a COM port (u-center, AOGConfigOMatic): a program on the PC makes one over the network with RFC 2217 to <b class="rpIp">–</b>, port <b>2217</b>; the speed changes then reach the receiver. Not tried for an update yet.</li>
  </ol></details></div>
 <form id="fu" class="hidden">
 <div class="card"><h2>Position</h2>
@@ -905,7 +919,7 @@ function uSay(t,c){uLocal=[t,c];uLocalAt=Date.now();set("uMsg",t,c);}   /* a mes
 // The GPS tab is asked by the loop, when the tab is shown and after a button: two questions can be on their way at once,
 // and an answer older than the one drawn is dropped (it may be from before a restart, the receiver not identified since)
 let gpsAsked=0,gpsDrawn=0;
-async function pollGps(){const n=++gpsAsked;try{const j=await getJ("/api/gps");if(j.error||n<gpsDrawn)return;gpsDrawn=n;gpsJ=j;renderGps(j);}catch(e){}}
+async function pollGps(){const n=++gpsAsked;try{const j=await getJ("/api/gps");if(j.error||n<gpsDrawn)return;gpsDrawn=n;gpsJ=j;renderGps(j);renderRpCmd();}catch(e){}}
 function ubxMsg(u){
  if(u.op==="read")return ["Reading from the receiver…",""];
  if(u.op==="write")return ["Writing to the receiver…",""];
@@ -1255,14 +1269,38 @@ function renderRp(j){
   for(const id of ["rpPc","rpBaud","rpBytes","rpLeft"])set(id,"–");
  }
  if(rpLocal&&Date.now()-rpLocalAt<5000)set("rpMsg",rpLocal[0],rpLocal[1]);else set("rpMsg","");
+ renderRpCmd();
 }
-$("rpPort").addEventListener("change",()=>{if(rpJ)renderRp(rpJ);});
+// the update command for u-blox's ubxfwupdate, as it worked on 13 Dec 2026 (X20P HPG 2.11 to 2.12 in 38 s): straight on port 2218
+// (it asks the module for each speed change, GET /goform/setPortConfig in zWeb.ino), safe boot and training (-s 1 -t 1: without them
+// the update stops at "Failed flash retention"), chip erase, restart at the end. Its folder and Downloads through cmd's own variables.
+const RP_FILES={x20p:"UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin",f9p:"UBX113.bin"};
+let rpFileFor=null;
+function rpRx(){            /* the receiver on the chosen port: "x20p", "f9p", "um982" or "" (not identified) */
+ const g=gpsJ;if(!g)return "";
+ const p1=$("rpPort").value==="1",m=p1?(g.ck&&g.ck.ports&&g.ck.ports[1]&&g.ck.ports[1].model)||"":g.model||"";
+ return /X20P/.test(m)?"x20p":/F9P/.test(m)?"f9p":!p1&&g.kind==="um982"?"um982":"";}
+function renderRpCmd(){
+ const rx=rpRx();
+ $("rpCmdBox").classList.toggle("hidden",rx==="um982");$("rpCmdUm").classList.toggle("hidden",rx!=="um982");
+ for(const e of document.querySelectorAll(".rpFor"))e.classList.toggle("hidden",e.dataset.rx!==rx);
+ if(rx!==rpFileFor&&document.activeElement!==$("rpFile")){rpFileFor=rx;$("rpFile").value=RP_FILES[rx]||"";}
+ const f=$("rpFile").value.replace(/"/g,"").trim()||"firmware.bin",path=/[\\/:]/.test(f)?f:"%USERPROFILE%\\Downloads\\"+f;
+ $("rpCmd").value='"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p '+(lastS&&lastS.ip||"192.168.5.126")+":2218 -b "+$("rpSpeed").value+':9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "'+path+'"';
+}
+$("rpFile").addEventListener("input",renderRpCmd);
+$("rpCopy").addEventListener("click",async()=>{
+ renderRpCmd();const t=$("rpCmd");let ok=false;
+ try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t.value);ok=true;}}catch(e){}
+ if(!ok){t.focus();t.select();try{ok=document.execCommand("copy");}catch(e){}}   /* http: no clipboard API, the old way */
+ rpSay(ok?"Command copied: paste it in the Command Prompt (right click).":"Not copied: select the command and copy it by hand.",ok?"ok":"warn");});
+$("rpPort").addEventListener("change",()=>{if(rpJ)renderRp(rpJ);else renderRpCmd();});
 $("rpStart").addEventListener("click",async()=>{
  const gps2=$("rpPort").value==="1";
  if(!await ask("Start the receiver bridge on the "+(gps2?"GPS2":"GPS")+" port?"+"\n\n"+"Steering stays off and no GPS goes to the program until Stop (the Teensy then restarts)."))return;
  try{const j=await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=start&port="+(gps2?1:0)+"&baud="+$("rpSpeed").value});
   if(!j.ok)rpSay("Error"+": "+ptErr(j.error),"bad");else rpSay("Bridge on: connect u-center now.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");}});
-$("rpSpeed").addEventListener("change",async()=>{if(!rpJ||!rpJ.on)return;
+$("rpSpeed").addEventListener("change",async()=>{renderRpCmd();if(!rpJ||!rpJ.on)return;
  try{const j=await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=baud&baud="+$("rpSpeed").value});
   if(!j.ok)rpSay("Error"+": "+ptErr(j.error),"bad");else rpSay("Speed for port 2218: "+$("rpSpeed").value+" baud.","ok");await pollRp();}catch(e){rpSay("No connection to the module.","bad");}});
 $("rpStop").addEventListener("click",async()=>{
