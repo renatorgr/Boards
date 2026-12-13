@@ -617,6 +617,7 @@ FLASHMEM bool rxPassRawBaud(uint32_t b)
     const uint32_t waiting = rxp.connected ? (uint32_t)(rxp.inLen - rxp.inPos) + (uint32_t)(sock > 0 ? sock : 0) : 0;
     if (plainNow && rxp.pendBaud && !rxp.pendRfc)
     {
+        if (rxp.nextBaud == b) return true;               // (asked again, an answer lost: queued already)
         if (rxp.nextBaud)
         {
             StatusLog.line("[web] receiver bridge: %lu baud refused, %lu and %lu baud asked before still wait for the PC's bytes",

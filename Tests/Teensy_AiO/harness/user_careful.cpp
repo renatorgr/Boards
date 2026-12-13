@@ -1390,8 +1390,17 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     must("ublox-speed-odd", h.code == 400 && d.serial[w.rx.port].baud == 9600, "... and for a speed the bridge does not take", fmt("HTTP %d", h.code));
     // speeds asked one after the other while the first still waits for the PC's bytes (600 bytes at 9600: 0.6 s) are
     // put in place in order, each after the bytes sent before it, the loop going on; a third one meanwhile is refused
+    // The receiver listens at 9600 for the first 600 bytes, then at 460800: a byte sent at another speed is lost to it
     std::vector<uint32_t> bauds;
-    w.watchers.push_back([&] { const uint32_t b = d.serial[w.rx.port].baud; if (bauds.empty() || bauds.back() != b) bauds.push_back(b); });
+    bool phased = true;
+    w.rx.fromModule.clear();
+    const uint32_t rxPh = w.rx.bytesFromModule;
+    w.rx.baud = 9600;
+    w.watchers.push_back([&] {
+        const uint32_t b = d.serial[w.rx.port].baud;
+        if (bauds.empty() || bauds.back() != b) bauds.push_back(b);
+        if (phased && w.rx.bytesFromModule - rxPh >= 600) w.rx.baud = 460800;
+    });
     pcSend(pc, std::vector<uint8_t>(600, 0x11));
     w.run(20);
     w.aio.resetLoopMax();
@@ -1399,16 +1408,21 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     pcSend(pc, std::vector<uint8_t>(100, 0x22));        // to go at 460800
     w.run(5);
     const Http second = w.http("GET", spc + "38400&portEnable=1&listenEnable=1");
+    const Http again = w.http("GET", spc + "38400&portEnable=1&listenEnable=1");   // (its answer lost: asked again)
     const Http third = w.http("GET", spc + "9600&portEnable=1&listenEnable=1");
     w.runUntil([&] { return d.serial[w.rx.port].baud == 38400; }, 2000);
     w.run(100);
     const size_t nb = bauds.size();
     const bool inOrder = nb >= 3 && bauds[nb - 3] == 9600 && bauds[nb - 2] == 460800 && bauds[nb - 1] == 38400;
-    must("ublox-speed-in-order", first.code == 200 && second.code == 200 && third.code == 409 && inOrder && w.aio.loopMaxUs < 50000,
-         "Speeds asked while the one before still waits for the PC's bytes come in order, after the bytes before each (a third one meanwhile is refused)",
-         fmt("HTTP %d %d %d, UART %s baud, longest loop %llu us", first.code, second.code, third.code,
+    const bool atTheirSpeed = w.rx.bytesFromModule - rxPh == 700 && w.rx.fromModule == std::string(600, '\x11') + std::string(100, '\x22');
+    phased = false;
+    w.rx.baud = 460800;
+    must("ublox-speed-in-order", first.code == 200 && second.code == 200 && third.code == 409 && inOrder && atTheirSpeed && w.aio.loopMaxUs < 50000,
+         "Speeds asked while the one before still waits for the PC's bytes come in order, each byte at the speed of its time (600 at 9600, 100 at 460800); a third one meanwhile is refused",
+         fmt("HTTP %d %d %d, UART %s baud, %u of 700 bytes heard at their speed, longest loop %llu us", first.code, second.code, third.code,
              [&] { std::string t; for (uint32_t b : bauds) t += (t.empty() ? "" : " > ") + std::to_string(b); return t; }().c_str(),
-             (unsigned long long)w.aio.loopMaxUs));
+             w.rx.bytesFromModule - rxPh, (unsigned long long)w.aio.loopMaxUs));
+    must("ublox-speed-again", again.code == 200, "... the queued speed asked again (an answer lost) is taken, not refused as a third one", fmt("HTTP %d", again.code));
     h = w.http("GET", "/goform/setPortConfig?baudRate=9600&portEnable=1&listenEnable=1");
     must("ublox-speed-no-port", h.code == 400 && d.serial[w.rx.port].baud == 38400, "... a request without the port is refused", fmt("HTTP %d", h.code));
     h = httpFrom(w, 20, spc + "9600&portEnable=1&listenEnable=1");
