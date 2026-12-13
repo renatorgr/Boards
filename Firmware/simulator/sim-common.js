@@ -1005,6 +1005,7 @@ function Module(key) {
  // the Teensy restarts: offMs without an answer, then up again from 0 with a new log; fw: the firmware it runs from then
  // on (an update, going back; null: this one), as a real Teensy runs the old one until it restarts
  function restart(offMs, fw) {
+  st.pass = null;   // the receiver bridge ends with any restart (zRxPass.ino)
   setTimeout(() => {
    if (fw !== undefined) st.fwOver = fw;
    st.t0 = Date.now() + offMs; st.boot = "restart"; st.bootN++; st.wdt = !cfg.wdtOff; st.roleNow = st.role || 0;

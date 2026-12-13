@@ -1004,8 +1004,9 @@ static const char* rxPassWhyNot(uint8_t port)
     if (autosteerEngaged()) return "autosteer is engaged - disengage it first";
     if (tractorMoving())    return "the tractor is moving - stop first (on a bench, switch simulator mode on)";
     if (port == RXCK_GPS2 && cfg.xiaoOff == GPS2_OFF) return "the GPS2 port is switched off (Settings, GPS2 port)";
-    if (port == RXCK_GPS2 && xiaoDetected) return "a XIAO is on the GPS2 port, not a receiver";
+    if (port == RXCK_GPS2 && (xiaoDetected || xiao.hellos)) return "a XIAO is on the GPS2 port (it said hello), not a receiver";
     if (rxCkBusy(port))     return "a receiver check is running on that port - wait for it to end";
+    if (port == RXCK_GPS && receiverBusy()) return "a read or write of the receiver's settings is running - wait for it to end";
     return nullptr;
 }
 
@@ -1021,7 +1022,7 @@ FLASHMEM static void apiRxPassGet(Client& c)
         const char* w2 = rxPassWhyNot(RXCK_GPS2);
         j.str("why", w ? w : "");
         j.str("why2", w2 ? w2 : "");
-        j.str("gps2", xiaoDetected ? "xiao" : dualF9pOn() ? "f9p" : "none");
+        j.str("gps2", xiaoDetected || xiao.hellos ? "xiao" : dualF9pOn() ? "f9p" : "none");
     }
     j.raw("}");
     webSendJson(c, 200, webBuf);

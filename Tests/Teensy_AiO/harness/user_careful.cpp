@@ -1319,12 +1319,12 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     g = w.http("GET", "/api/rxpass").json;
     must("page-pc", g["conn"].num() == 1 && g["mode"].str() == "tcp" && g["peer"].str() == "192.168.5.10" && g["toRx"].num() >= 1024,
          "The page shows the PC, the kind of connection and the bytes", fmt("conn %g mode %s peer %s toRx %g", g["conn"].num(), g["mode"].str().c_str(), g["peer"].str().c_str(), g["toRx"].num()));
-    pc->browserClosed = true;
-    w.run(500);
+    pc->browserClosed = true;                           // and connects again at once, as a COM port program
 
     // a COM port program (RFC 2217, 2217): the speed changes of a u-blox update reach the UART at the right moment
     fake::TcpConn* cp = w.tcpConnect(2217);
     w.run(200);
+    must("reconnect-at-once", cp->accepted && !cp->moduleClosed, "A PC that closes and connects again at once is taken (not turned away as a second PC)");
     const std::string hello = cp->fromModule;
     must("rfc-asks", hello.find(std::string({ (char)T_IAC, (char)T_WILL, (char)T_COMPORT })) != std::string::npos,
          "RFC 2217: the module offers the COM port option first (as pyserial's server does)", fmt("%zu bytes", hello.size()));
@@ -1364,6 +1364,18 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     must("rfc-back", d.serial[w.rx.port].baud == 460800, "... and back to 460800 for the image", fmt("UART at %u baud", d.serial[w.rx.port].baud));
     w.rx.baud = 460800;
     w.rx.rateHz = 10;
+    // 300 baud: the bytes waiting in the UART would hold the loop past the watchdog: refused, the speed kept
+    const size_t cpAt3 = cp->fromModule.size();
+    pcSend(cp, { T_IAC, T_SB, T_COMPORT, 1, 0, 0, 0x01, 0x2C, T_IAC, T_SE });
+    w.run(300);
+    must("rfc-300-refused", d.serial[w.rx.port].baud == 460800 && hasBytes(cp->fromModule.substr(cpAt3), { T_IAC, T_SB, T_COMPORT, 101, 0, 7, 0x08, 0x00, T_IAC, T_SE }),
+         "300 baud is refused: the answer gives the speed kept (460800)", fmt("UART at %u baud", d.serial[w.rx.port].baud));
+    // a transmit purge: what came before it in the same packet does not reach the receiver; what follows does
+    const uint32_t rxP = w.rx.bytesFromModule;
+    pcSend(cp, { 0x11, 0x22, 0x33, T_IAC, T_SB, T_COMPORT, 12, 2, T_IAC, T_SE, 0x44, 0x55 });
+    w.run(300);
+    must("rfc-purge", w.rx.bytesFromModule - rxP == 2 && hasBytes(w.rx.fromModule, { 0x44, 0x55 }),
+         "A transmit purge drops the bytes before it that had not gone out yet; the ones after it go", fmt("%u bytes to the receiver", w.rx.bytesFromModule - rxP));
     g = w.http("GET", "/api/rxpass").json;
     must("page-rfc", g["mode"].str() == "rfc2217" && g["speeds"].num() == 2 && g["baud"].num() == 460800, "The page shows the COM port program and its speed changes",
          fmt("mode %s, %g changes, %g baud", g["mode"].str().c_str(), g["speeds"].num(), g["baud"].num()));

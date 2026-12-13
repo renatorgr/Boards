@@ -222,9 +222,10 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
     program, the GPS tab's buttons, settings, a Teensy update and a second Start are refused.
   - Plain TCP (2218): 1024 bytes of every value reach the receiver as they are, its bytes (0xFF too) reach the PC, a
     second PC is turned away, the page shows the PC and the bytes.
-  - RFC 2217 (2217): the module offers the COM port option; bytes before a speed change leave at the old speed, all
-    of them, then the UART goes to 9600 and the PC gets the answer; the wait stays far below the watchdog; 0xFF doubled
-    one way, undoubled the other; back to 460800.
+  - RFC 2217 (2217): a PC that closes and connects again at once is taken; the module offers the COM port option;
+    bytes before a speed change leave at the old speed, all of them, then the UART goes to 9600 and the PC gets the
+    answer; the wait stays far below the watchdog; 0xFF doubled one way, undoubled the other; back to 460800; 300 baud
+    refused (the answer gives 460800); a transmit purge drops the bytes before it, not those after.
   - Stop restarts the Teensy: no bridge, the ports closed, the GPS to the program and autosteer as before.
 - `careful-receiver-bridge-gps2`: on the GPS2 port at 38400 (the bytes go there), the page's speed changed while it is
   on, an odd speed refused, and a PC that says nothing for 15 min: the Teensy restarts by itself.

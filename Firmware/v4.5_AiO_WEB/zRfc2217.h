@@ -58,8 +58,8 @@
 
 #define RFC_REPLY_MAX   192     // answers waiting to go to the PC (a few dozen bytes at a time)
 #define RFC_SUB_MAX     40      // a subnegotiation's bytes (a speed: 6; a signature text: up to this, the rest dropped)
-#define RFC_MIN_BAUD    300     // speeds the Teensy's UART is asked for, outside these the current one is answered
-#define RFC_MAX_BAUD    4000000
+#define RFC_MIN_BAUD    9600    // speeds the Teensy's UART is asked for, outside these the current one is answered: below
+#define RFC_MAX_BAUD    921600  // 9600 the bytes waiting in the UART could hold the loop past the watchdog's 2 s (u-blox: 9600-921600)
 
 struct Rfc2217
 {
@@ -119,6 +119,7 @@ struct Rfc2217
     // The bytes from the PC, in[0 .. n). The data for the receiver goes to out[] (never more bytes than came in,
     // so out has room for n). Returns how many of in[] were used: fewer than n when a speed change came (baudWanted
     // set): what follows it waits until the owner has sent what is in the UART at the old speed and called speedSet().
+    // It stops at a transmit purge too (purgeTx): out[] then holds what came before it, for the owner to drop.
     size_t feed(const uint8_t* in, size_t n, uint8_t* out, size_t* outLen)
     {
         size_t o = 0, i = 0;
@@ -128,7 +129,7 @@ struct Rfc2217
             *outLen = n;
             return n;
         }
-        while (i < n && !baudWanted)
+        while (i < n && !baudWanted && !purgeTx)
         {
             const uint8_t b = in[i++];
             if (mode == 0)

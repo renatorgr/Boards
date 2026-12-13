@@ -1004,6 +1004,9 @@ static void umOpLoop(uint32_t now)
     }
 }
 
+// A u-blox or UM982 read or write from the GPS tab is running (the receiver bridge waits for it, zWeb.ino)
+bool receiverBusy() { return ubxOp != UBXOP_NONE || umOp != UMOP_NONE; }
+
 const char* umStartRead()
 {
     if (rxKind != RX_UM982)                   return "not a UM982 receiver";

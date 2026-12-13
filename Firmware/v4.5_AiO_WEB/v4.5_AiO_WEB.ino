@@ -459,6 +459,7 @@ void loop()
     // Web page (zWeb.ino): one request at a time, never waits long for the browser
     loopAt(10);
     webLoop();
+    if (rxPassOn()) return;                       // the page just started the receiver bridge: no steering in this pass
 
     loopAt(11);
     if (Autosteer_running) autosteerLoop();

@@ -67,6 +67,7 @@ int main(int argc, char** argv)
         size_t outLen = 0;
         const size_t used = rfc.feed(pending.data(), pending.size(), out, &outLen);
         pending.erase(pending.begin(), pending.begin() + used);
+        if (rfc.purgeTx) outLen = 0;                        // what came before a transmit purge is dropped, as the firmware does
         dataBytes += outLen;
         // the receiver sends back what it got, at the speed it got it
         size_t at = 0;

@@ -51,6 +51,8 @@ static struct
     int      txCap;                  // the UART's room for bytes to the receiver when it is empty
     uint8_t  in[512];                // from the PC, not fed yet (what follows a speed change waits here)
     uint16_t inLen, inPos;
+    uint8_t  pcOut[512];             // the receiver's bytes the socket did not take yet (they go first next time)
+    uint16_t pcOutLen;
 } rxp;
 static Rfc2217 rxpRfc;
 
@@ -102,6 +104,7 @@ FLASHMEM static void rxPassCloseClient(const char* why)
     rxp.cl.stop();
     rxp.connected = false;
     rxp.inLen = rxp.inPos = 0;
+    rxp.pcOutLen = 0;
     rxp.lastPcMs = millis();                              // the idle time counts again from here
     StatusLog.line("[web] receiver bridge: the PC went (%s); %lu bytes to the receiver, %lu back",
                    why, (unsigned long)rxp.toRx, (unsigned long)rxp.toPc);
@@ -133,6 +136,7 @@ FLASHMEM static bool rxPassAccept(fnet_socket_t ls, bool telnet)
     rxp.conns++;
     rxp.connMs = rxp.lastPcMs = millis();
     rxp.inLen = rxp.inPos = 0;
+    rxp.pcOutLen = 0;
     const uint8_t* ip = (const uint8_t*)&((struct fnet_sockaddr_in*)&from)->sin_addr.s_addr;
     snprintf(rxp.peer, sizeof(rxp.peer), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
     if (!telnet && rxp.baud != rxp.rawBaud) rxPassSpeed(rxp.rawBaud);   // plain TCP: the page's speed
@@ -146,19 +150,25 @@ FLASHMEM static bool rxPassAccept(fnet_socket_t ls, bool telnet)
 // The bytes both ways, as much as the PC and the UART take in one pass
 static void rxPassPump()
 {
-    if (rxp.connected && !rxp.cl.connected()) rxPassCloseClient("connection closed");
-
-    // the receiver's bytes to the PC (with no PC they are dropped: the UART's buffer must not fill)
+    // the receiver's bytes to the PC (with no PC they are dropped: the UART's buffer must not fill). A write never asks
+    // for more than the socket takes (NativeEthernet's socketSend waits in a loop for the room: the loop would stop)
     int avail = rxp.ser->available();
     if (avail > 0 && !rxp.connected) { for (int k = 0; k < avail && k < 512; k++) rxp.ser->read(); avail = 0; }
     int room = rxp.connected ? rxp.cl.availableForWrite() : 0;
-    if (rxp.connected && rxpRfc.replyLen && room >= (int)rxpRfc.replyLen)  // the answers first, whole
+    if (rxp.pcOutLen && room > 0)                         // what the socket did not take last time, first
+    {
+        const size_t w = rxp.cl.write(rxp.pcOut, rxp.pcOutLen < room ? rxp.pcOutLen : (uint16_t)room);
+        memmove(rxp.pcOut, rxp.pcOut + w, rxp.pcOutLen - w);
+        rxp.pcOutLen -= (uint16_t)w;
+        room -= (int)w;
+    }
+    if (rxp.connected && !rxp.pcOutLen && rxpRfc.replyLen && room >= (int)rxpRfc.replyLen)   // the answers, whole
     {
         const size_t w = rxp.cl.write(rxpRfc.reply, rxpRfc.replyLen);
         rxpRfc.replyTaken((uint16_t)w);
         room -= (int)w;
     }
-    if (avail > 0 && room > 0)
+    if (avail > 0 && room > 0 && !rxp.pcOutLen)
     {
         uint8_t raw[256], esc[512];
         int n = avail < (int)sizeof(raw) ? avail : (int)sizeof(raw);
@@ -169,7 +179,9 @@ static void rxPassPump()
             for (int k = 0; k < n; k++) raw[k] = (uint8_t)rxp.ser->read();
             size_t el = 0;
             rxpRfc.escape(raw, (size_t)n, esc, sizeof(esc), &el);
-            if (rxp.cl.write(esc, el) == el) rxp.toPc += (uint32_t)n;
+            const size_t w = rxp.cl.write(esc, el);
+            if (w < el) { memcpy(rxp.pcOut, esc + w, el - w); rxp.pcOutLen = (uint16_t)(el - w); }   // kept for next time
+            rxp.toPc += (uint32_t)n;
         }
     }
     if (!rxp.connected) return;
@@ -194,6 +206,11 @@ static void rxPassPump()
         uint8_t out[RXPASS_TX_QUEUE];
         size_t outLen = 0;
         rxp.inPos += (uint16_t)rxpRfc.feed(rxp.in + rxp.inPos, (size_t)take, out, &outLen);
+        if (rxpRfc.purgeTx)                               // the PC emptied its transmit buffer: what came before the
+        {                                                 // purge is dropped (what is in the UART already, 256 bytes at
+            outLen = 0;                                   // most, goes out anyway)
+            rxpRfc.purgeTx = false;
+        }
         if (outLen) { rxp.ser->write(out, outLen); rxp.toRx += (uint32_t)outLen; }
         if (rxpRfc.baudWanted)
         {
@@ -203,8 +220,7 @@ static void rxPassPump()
             rxp.speeds++;
             StatusLog.line("[web] receiver bridge: the PC set %lu baud", (unsigned long)b);
         }
-        if (rxpRfc.purgeRx) { while (rxp.ser->available()) rxp.ser->read(); rxpRfc.purgeRx = false; }
-        rxpRfc.purgeTx = false;                           // (what is in the UART goes out anyway: 256 bytes at most)
+        if (rxpRfc.purgeRx) { while (rxp.ser->available()) rxp.ser->read(); rxp.pcOutLen = 0; rxpRfc.purgeRx = false; }
     }
 }
 
@@ -237,6 +253,7 @@ FLASHMEM const char* rxPassStart(uint8_t port, uint32_t rawBaud)
     rxp.startMs = rxp.lastPcMs = millis();
     rxp.toRx = rxp.toPc = rxp.conns = rxp.refused = rxp.speeds = 0;
     rxp.inLen = rxp.inPos = 0;
+    rxp.pcOutLen = 0;
     while (rxp.ser->available()) rxp.ser->read();
     rxp.on = true;
     StatusLog.line("[web] receiver bridge ON, %s port at %lu baud: steering off, no GPS to the program. u-center: port %u (TCP) or %u (RFC 2217)",
@@ -270,6 +287,7 @@ void rxPassLoop()
     netPoll();
     netDropUdp();                                         // the program's packets: dropped (zEthernet.ino)
     webLoop();
+    if (rxp.connected && !rxp.cl.connected()) rxPassCloseClient("connection closed");   // before a new PC is judged
     if (!rxPassAccept(rxp.lsRaw, false)) rxPassAccept(rxp.lsRfc, true);
     rxPassPump();
     if (millis() - rxp.lastPcMs > RXPASS_IDLE_MS) rxPassEnd("nothing from the PC for 15 minutes");
