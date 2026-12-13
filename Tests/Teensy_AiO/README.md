@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; a PC on the module's other TCP ports; RFC 2217 against pyserial ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1640 checks. |
+| 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; a PC on the module's other TCP ports; RFC 2217 against pyserial ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1650 checks. |
 | 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
 | 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
@@ -217,18 +217,20 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   sender's name, the program's NTRIP (each message in two datagrams) taking over with no gap is said in the Messages, no sender is named 5 s after the
   last message, and a radio on its own module is not shared.
 - `careful-receiver-bridge`: the receiver bridge (the firmware README's "Receiver firmware update over the network").
-  - Refused while steering and while moving; parked with autosteer off it starts and listens on 2217 and 2218.
+  - Refused while steering (at a crawl, so not for moving) and while moving; parked with autosteer off it starts and
+    listens on 2217 and 2218.
   - Meanwhile: the outputs stay off even when AgOpenWeb asks, nothing goes to the receiver with no PC, no GPS to the
     program, the GPS tab's buttons, settings, a Teensy update and a second Start are refused.
   - Plain TCP (2218): 1024 bytes of every value reach the receiver as they are, its bytes (0xFF too) reach the PC, a
     second PC is turned away, the page shows the PC and the bytes.
   - RFC 2217 (2217): a PC that closes and connects again at once is taken; the module offers the COM port option;
-    bytes before a speed change leave at the old speed, all of them, then the UART goes to 9600 and the PC gets the
-    answer; the wait stays far below the watchdog; 0xFF doubled one way, undoubled the other; back to 460800; 300 baud
-    refused (the answer gives 460800); a transmit purge drops the bytes before it, not those after.
+    bytes before a speed change leave at the old speed, all of them and unchanged, then the UART goes to 9600 and the
+    PC gets the answer; the wait does not hold the loop; 0xFF doubled one way, undoubled the other; back to 460800;
+    300 baud refused (the answer gives 460800); a PC that sends 40 questions and reads nothing for a while gets all 40
+    answers once it reads; a transmit purge drops the bytes before it, not those after.
   - Stop restarts the Teensy: no bridge, the ports closed, the GPS to the program and autosteer as before.
 - `careful-receiver-bridge-gps2`: on the GPS2 port at 38400 (the bytes go there), the page's speed changed while it is
-  on, an odd speed refused, and a PC that says nothing for 15 min: the Teensy restarts by itself.
+  on (the PC's 900 bytes sent before it still leave at 38400), an odd speed refused, and a PC that says nothing for 15 min: the Teensy restarts by itself.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**

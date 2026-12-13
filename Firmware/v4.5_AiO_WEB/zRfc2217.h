@@ -57,9 +57,11 @@
 #define CP_SERVER          100
 
 #define RFC_REPLY_MAX   192     // answers waiting to go to the PC (a few dozen bytes at a time)
+#define RFC_REPLY_ONE   48      // room feed() keeps in reply[] before it takes another byte: the answer to one byte (the
+                                // signature, 32 at most) and a speed answer (14). Full: the PC's bytes wait (no answer lost)
 #define RFC_SUB_MAX     40      // a subnegotiation's bytes (a speed: 6; a signature text: up to this, the rest dropped)
 #define RFC_MIN_BAUD    9600    // speeds the Teensy's UART is asked for, outside these the current one is answered: below
-#define RFC_MAX_BAUD    921600  // 9600 the bytes waiting in the UART could hold the loop past the watchdog's 2 s (u-blox: 9600-921600)
+#define RFC_MAX_BAUD    921600  // 9600 the bytes waiting in the UART take longer than a speed change waits (u-blox: 9600-921600)
 
 struct Rfc2217
 {
@@ -76,7 +78,7 @@ struct Rfc2217
 
     uint8_t  reply[RFC_REPLY_MAX];           // answers for the PC: the owner sends them (replyLen bytes) and calls replyTaken
     uint16_t replyLen = 0;
-    uint32_t replyLost = 0;                  // answers that found reply[] full (the PC sends commands and reads nothing)
+    uint32_t replyLost = 0;                  // answers that found reply[] full (feed() waits before that: kept as a check)
 
     // receiving state
     uint8_t  mode = 0;                       // 0 data, 1 after IAC, 2 after IAC + DO/DONT/WILL/WONT (the option comes)
@@ -119,7 +121,8 @@ struct Rfc2217
     // The bytes from the PC, in[0 .. n). The data for the receiver goes to out[] (never more bytes than came in,
     // so out has room for n). Returns how many of in[] were used: fewer than n when a speed change came (baudWanted
     // set): what follows it waits until the owner has sent what is in the UART at the old speed and called speedSet().
-    // It stops at a transmit purge too (purgeTx): out[] then holds what came before it, for the owner to drop.
+    // It stops at a transmit purge too (purgeTx): out[] then holds what came before it, for the owner to drop. And
+    // while reply[] is nearly full (the PC sends commands and reads nothing): the rest waits until the answers went.
     size_t feed(const uint8_t* in, size_t n, uint8_t* out, size_t* outLen)
     {
         size_t o = 0, i = 0;
@@ -129,7 +132,7 @@ struct Rfc2217
             *outLen = n;
             return n;
         }
-        while (i < n && !baudWanted && !purgeTx)
+        while (i < n && !baudWanted && !purgeTx && replyLen + RFC_REPLY_ONE <= RFC_REPLY_MAX)
         {
             const uint8_t b = in[i++];
             if (mode == 0)

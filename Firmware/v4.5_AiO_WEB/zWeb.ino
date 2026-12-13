@@ -1007,6 +1007,7 @@ static const char* rxPassWhyNot(uint8_t port)
     if (port == RXCK_GPS2 && (xiaoDetected || xiao.hellos)) return "a XIAO is on the GPS2 port (it said hello), not a receiver";
     if (rxCkBusy(port))     return "a receiver check is running on that port - wait for it to end";
     if (port == RXCK_GPS && receiverBusy()) return "a read or write of the receiver's settings is running - wait for it to end";
+    if (port == RXCK_GPS && passThroughGPS) return "the program's GPS tool has the receiver (AgIO over USB) - close it first";
     return nullptr;
 }
 

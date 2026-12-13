@@ -841,7 +841,7 @@ void World::tickNetwork(uint64_t ms)
     d.udpOut.clear();
     tickXiao(ms);
     // the browser reads what the module wrote (the socket's window opens again)
-    for (auto& c : d.conns) if (!c->browserClosed && c->window < 8192) c->window = std::min<size_t>(8192, c->window + 4000);
+    for (auto& c : d.conns) if (!c->browserClosed && c->pcReads && c->window < 8192) c->window = std::min<size_t>(8192, c->window + 4000);
     // the module's other serial ports drain at their baud rate; the receiver reads what comes to it at its own speed
     for (int i = 1; i <= 8; i++)
     {

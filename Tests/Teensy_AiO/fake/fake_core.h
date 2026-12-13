@@ -484,6 +484,7 @@ struct TcpConn                          // one connection to the module: a brows
     std::string fromModule;             // the answer (the firmware writes it)
     size_t window = 8192;               // what the module may still write before the browser reads (availableForWrite)
     bool browserClosed = false, moduleClosed = false, accepted = false;
+    bool pcReads = true;                // false: it reads nothing (the window stays as it is)
     uint16_t port = 80;                 // the module's port it connects to
     uint8_t peer[4] = { 192, 168, 5, 10 };   // its address, as accept() gives it
 };

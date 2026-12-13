@@ -72,7 +72,9 @@ with tempfile.TemporaryDirectory() as tmp:
     print("server log:", log)
     check(f"BAUD 9600 after {len(block1)}" in log, "9600 applied after the first block, before the second")
     check(f"BAUD 460800 after {len(block1) + len(block2)}" in log, "460800 applied after the second block")
-    check(any(l.startswith("PURGE") for l in log), "buffer purge seen")
+    purges = [l.split() for l in log if l.startswith("PURGE")]
+    check(any(p[1] == "1" for p in purges) and any(p[2] == "1" for p in purges),
+          "both purges seen: receive buffer (reset_input_buffer) and transmit buffer (reset_output_buffer)")
     end = [l for l in log if l.startswith("END")]
     check(bool(end) and " rfc 1" in end[0] and " unknown 0" in end[0] and " lost 0" in end[0],
           "client agreed to RFC 2217, no unknown command, no answer lost")

@@ -811,6 +811,8 @@ function Module(key) {
   if (!parked && !cfg.simMode && tractor(t, parked).moving) return "the tractor is moving - stop first (on a bench, switch simulator mode on)";
   if (port === 1 && cfg.xiaoOff === 1) return "the GPS2 port is switched off (Settings, GPS2 port)";
   if (port === 1 && h.xiao && t > 5.2) return "a XIAO is on the GPS2 port, not a receiver";
+  if (st.ck.op && st.ck.port === port) return "a receiver check is running on that port - wait for it to end";
+  if (port === 0 && (st.ubx.op || st.um.op)) return "a read or write of the receiver's settings is running - wait for it to end";
   return "";
  }
  function rxPassGet() {
@@ -821,7 +823,7 @@ function Module(key) {
   return Object.assign(j, {port: p.port, conn: false, mode: "", peer: "", baud: p.baud, rawBaud: p.baud, toRx: 0, toPc: 0, speeds: 0, conns: 0, refused: 0, secs: secs, leftS: left});
  }
  function rxPassPost(b) {
-  const a = b.act || "", baud = b.baud === undefined ? 460800 : parseInt(b.baud, 10);
+  const a = b.act || "", baud = b.baud === undefined ? 460800 : /^\d+$/.test(String(b.baud)) ? Number(b.baud) : NaN;   // whole digits only, as parseIntStrict
   if (!a) return err(400, "no action");
   if (b.baud !== undefined && !RXPASS_BAUDS.includes(baud)) return err(400, "speed not allowed");
   if (a === "stop") {
