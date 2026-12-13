@@ -227,8 +227,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - RFC 2217 (2217): a PC that closes and connects again at once is taken; the module offers the COM port option;
     bytes before a speed change leave at the old speed, all of them and unchanged, then the UART goes to 9600 and the
     PC gets the answer; the wait does not hold the loop; a training sequence (0x55 0x55) and the poll behind it in one
-    packet still reach the receiver with 2 ms of silence between them; the Messages show the bytes both ways after the
-    speed change; 0xFF doubled one way, undoubled the other; back to 460800;
+    packet, or split between two packets, still reach the receiver with 2 ms of silence between them; the Messages show
+    the bytes both ways after the speed change, and their count when the PC changes the speed again; 0xFF doubled one
+    way, undoubled the other; back to 460800;
     300 baud refused (the answer gives 460800); a PC that sends 40 questions and reads nothing for a while gets all 40
     answers once it reads; a transmit purge drops the bytes before it, not those after; a PC that goes in the middle
     of a speed change: the UART still follows.
