@@ -58,6 +58,7 @@
 #define WEB_BACKLOG      4       // connections waiting to be accepted (a browser opens several at once)
 static fnet_socket_t webListen = FNET_NULL;
 static bool webRunning = false;
+static uint8_t webFrom[4];        // the address of the browser being answered (webAccept), for the bridge's speed
 
 static struct
 {
@@ -1056,7 +1057,7 @@ FLASHMEM static void apiRxPassPost(Client& c, const char* body)
     {
         if (!rxPassOn()) { webSendError(c, 409, "the bridge is not on"); return; }
         if (!hasBaud) { webSendError(c, 400, "no speed"); return; }
-        if (!rxPassRawBaud((uint32_t)b)) { webSendError(c, 409, "the speed change before is still going on - try again"); return; }
+        if (!rxPassRawBaud((uint32_t)b)) { webSendError(c, 409, "the speed changes before are still going on - try again"); return; }
         webSendJson(c, 200, "{\"ok\":true}");
         return;
     }
@@ -1075,25 +1076,29 @@ FLASHMEM static void apiRxPassPost(Client& c, const char* body)
 // GET (or POST) /goform/setPortConfig?portNum=N&baudRate=B&...: u-blox's update program (ubxfwupdate, u-center) given
 // -p <address>:2218 takes the address for one of u-blox's network serial servers. It connects to the TCP port and asks
 // the server's web page for the port's speed this way, at every speed change of the update. Here it is the speed of a
-// plain TCP connection (port 2218), as the card's. portNum names the TCP port (17 for 2218): another one is refused (2217
-// wants a COM port program, which doubles 0xFF; ubxfwupdate on its own does not). portEnable and listenEnable: not needed.
-FLASHMEM static void apiSetPortConfig(Client& c)
+// plain TCP connection (port 2218), as the card's. portNum names the TCP port (17 for 2218) and must be there: another
+// one is refused (2217 wants a COM port program, which doubles 0xFF; ubxfwupdate on its own does not). The fields come
+// in the query, or in a POST's form body. While a PC is on the bridge only that PC may ask (zRxPass.ino rxPassIsPc).
+// portEnable and listenEnable: not needed.
+FLASHMEM static void apiSetPortConfig(Client& c, const char* body)
 {
     char v[12];
     long b = 0;
-    if (formValue(rq.query, "portNum", v, sizeof(v)) && strcmp(v, "17"))
+    const auto field = [&](const char* name) { return formValue(rq.query, name, v, sizeof(v)) || formValue(body, name, v, sizeof(v)); };
+    if (!field("portNum") || strcmp(v, "17"))
     {
         webSendError(c, 400, "give u-blox's update program the port 2218 (plain TCP)");
         return;
     }
-    if (!formValue(rq.query, "baudRate", v, sizeof(v)) || !parseIntStrict(v, b) || !rxPassBaudOk((uint32_t)b))
+    if (!field("baudRate") || !parseIntStrict(v, b) || !rxPassBaudOk((uint32_t)b))
     {
         webSendError(c, 400, "speed not allowed");
         return;
     }
     if (!rxPassOn()) { webSendError(c, 409, "the receiver bridge is not on (GPS tab): start it first"); return; }
+    if (rq.viaXiao || !rxPassIsPc(webFrom)) { webSendError(c, 409, "another PC is on the receiver bridge"); return; }
     StatusLog.line("[web] receiver bridge: u-blox's update program asks for %ld baud (as a u-blox network serial server)", b);
-    if (!rxPassRawBaud((uint32_t)b)) { webSendError(c, 409, "the speed change before is still going on - try again"); return; }
+    if (!rxPassRawBaud((uint32_t)b)) { webSendError(c, 409, "the speed changes before are still going on - try again"); return; }
     webSend(c, 200, "text/plain", "OK", 2);
 }
 
@@ -1364,7 +1369,7 @@ static void webDispatch()
     else if (get  && !strcmp(rq.path, "/api/rxdump"))   apiRxDump(c);
     else if (get  && !strcmp(rq.path, "/api/rxpass"))   apiRxPassGet(c);         // the receiver bridge (zRxPass.ino)
     else if (post && !strcmp(rq.path, "/api/rxpass"))   apiRxPassPost(c, body);
-    else if ((get || post) && !strcmp(rq.path, "/goform/setPortConfig")) apiSetPortConfig(c);   // ubxfwupdate's speed (2218)
+    else if ((get || post) && !strcmp(rq.path, "/goform/setPortConfig")) apiSetPortConfig(c, body);   // ubxfwupdate's speed (2218)
     else if (post && !strcmp(rq.path, "/api/imu"))      apiImuPost(c, body);     // AiO_WEB: TM171 calibration
     else if (get  && !strcmp(rq.path, "/api/note"))     apiNoteGet(c);           // the installation note (zSettings.ino)
     else if (post && !strcmp(rq.path, "/api/note"))     apiNotePost(c, body);
@@ -1438,6 +1443,7 @@ static EthernetClient webAccept()
     fnet_size_t fromLen = sizeof(from);                 // the length NativeEthernet's poll() leaves unset
     fnet_socket_t s = fnet_socket_accept(webListen, &from, &fromLen);
     if (s == FNET_NULL) return EthernetClient();        // nothing waiting
+    memcpy(webFrom, &((struct fnet_sockaddr_in*)&from)->sin_addr.s_addr, 4);
     // a free place in NativeEthernet's socket table: EthernetClient reads, writes and closes it from there
     // (MAX_SOCK_NUM places, as the firmware never calls Ethernet.setSocketNum; the UDP sockets hold four)
     for (uint8_t i = 0; i < MAX_SOCK_NUM; i++)

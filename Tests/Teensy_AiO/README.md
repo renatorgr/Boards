@@ -227,8 +227,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - The Messages name each UBX message both ways (a bad checksum said; a CFG-OTP poll and its NAK); 2 s quiet starts
     a new exchange and counts the one before; 16 lines at most for each, the rest counted when the PC goes; a purge said.
   - `ubxfwupdate` on its own: its speed request to the web page (`/goform/setPortConfig?portNum=17&baudRate=9600`)
-    moves the UART (GET or POST); refused for portNum 16 (2217), an odd speed, or with the bridge off; a second
-    speed while the first still waits for 600 of the PC's bytes is refused, and the first is not lost.
+    moves the UART (GET, or POST with a form body); refused for portNum 16 (2217) or none, an odd speed, another
+    device than the bridge's PC, or with the bridge off; two speeds asked while the first still waits for 600 of the
+    PC's bytes come in order (9600 > 460800 > 38400) without holding the loop, a third one meanwhile is refused.
   - RFC 2217 (2217): a PC that closes and connects again at once is taken; the module offers the COM port option;
     bytes before a speed change leave at the old speed, all of them and unchanged, then the UART goes to 9600 and the
     PC gets the answer; the wait does not hold the loop; a training sequence (0x55 0x55) and the poll behind it in one
