@@ -583,9 +583,14 @@ async function teensy(browser, port, q, name) {
   await pg.fill("#rpFile", "mine.bin");
   await pg.selectOption("#rpPort", "1"); await pg.selectOption("#rpPort", "0");
   await has(pg, "a name typed in", ['\\Downloads\\mine.bin"']);
+  // the module silent for a moment: the last command stays on the card (as the other cards keep their last state), Copy waits
   const silent = await pg.evaluate(() => { online = false; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
-  if (silent[0] !== "" || !silent[1]) fail.push(what + ": a command to copy while the module does not answer");
-  const early = await pg.evaluate(() => { online = true; lastS = null; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
+  if (silent[0].indexOf("-p 192.168.5.126:2218 ") < 0 || !silent[1]) fail.push(what + ": while the module does not answer the last command should stay, with Copy greyed: " + silent);
+  // an empty file box: the receiver's own file (and its name as the box's hint)
+  await pg.evaluate(() => { online = true; });
+  await pg.fill("#rpFile", "");
+  await has(pg, "an empty file box", ['\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"']);
+  const early = await pg.evaluate(() => { lastS = null; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
   if (early[0] !== "" || !early[1]) fail.push(what + ": a command to copy before the module's address is known");
   await pg.close();
   pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=dualf9p", what);
@@ -594,6 +599,10 @@ async function teensy(browser, port, q, name) {
   await pg.selectOption("#rpPort", "1");
   await has(pg, "Dual Left", ['\\Downloads\\UBX113.bin"']);
   if (!/^ZED-F9P: HPG 1\.13/.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the F9P's on GPS2");
+  // an F9P named by its hardware only ("u-blox F9", zReceiver.ino) gets the F9P's file too
+  await pg.selectOption("#rpPort", "0");
+  const f9 = await pg.evaluate(() => { gpsJ = Object.assign({}, gpsJ, {model: "u-blox F9"}); rpFileFor = null; renderRpCmd(); return document.getElementById("rpCmd").value; });
+  if (f9.indexOf('\\Downloads\\UBX113.bin"') < 0) fail.push(what + ": an F9P named \"u-blox F9\" does not get UBX113.bin: " + f9);
   await pg.close();
   pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=um982", what);
   await pg.waitForTimeout(6000);

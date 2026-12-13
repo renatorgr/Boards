@@ -438,11 +438,13 @@ bool World::outputActive() const
 
 // An IBT2 driven as an IBT2 keeps its enable (pin 4) on while it steers, with both PWM at 0 when the wheels are
 // where they should be. Driven as a Cytron (the module's setting, from AgOpenWeb or its defaults), pin 4 is the
-// direction and pin 3 the relay, written as a plain output: only the outputs count then.
+// direction and pin 3 the relay, written as a plain output: only the outputs count then. A Keya the same: the module
+// keeps it enabled while it steers (and disables it when it stops, SteerKeya), with a speed of 0 on the line.
 bool World::engaged() const
 {
     if (outputActive()) return true;
     const auto& d = aio.dev;
+    if (ki.act == Act::Keya) return aio.on() && keya.enabled;
     return ki.act == Act::IBT2 && aio.on() && d.pwm[PIN_PWM2] >= 0 && d.mode[PIN_DIR] == OUTPUT && d.level[PIN_DIR];
 }
 
