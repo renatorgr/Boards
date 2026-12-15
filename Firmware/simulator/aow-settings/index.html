@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- index.html - Set up AgOpenWeb from your measures: the form, the suggestions, every turn by its headland and the drawing.
+<!-- index.html - Set up AgOpenGPS from your measures: the form, the suggestions, every turn by its headland and the drawing.
      Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards (Firmware/simulator/aow-settings, see README.md there).
      Written 2026 by Claude (Anthropic) for renatorgr.
      The history of changes is in the README changelog and in the git log.
@@ -10,8 +10,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>Set up AgOpenWeb from your measures</title>
-<script src="settings.js?v=1.15"></script>   <!-- the version in the address: a browser that kept the old file fetches the new one -->
+<title>Set up AgOpenGPS from your measures</title>
+<script src="settings.js?v=2.0"></script>   <!-- the version in the address: a browser that kept the old file fetches the new one -->
 <style>
 :root{color-scheme:dark;--bg:#121511;--card:#1b1f1a;--ink:#e7ebe3;--mute:#9aa395;--line:#2e352b;--warn:#ffb74d;--acc:#8cc068;--accInk:#10140f;--soft:#232a21;--pass:#4a5a44;--fence:#e06c5a;--tool:#6aa4d9}
 @media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#f2f4ef;--card:#ffffff;--ink:#1c2318;--mute:#5f6b5a;--line:#d4dbcf;--warn:#b45309;--acc:#4c7d2a;--accInk:#ffffff;--soft:#e9eee5;--pass:#b9c7b1;--fence:#c0392b;--tool:#2f6fb0}}
@@ -42,6 +42,10 @@ td.v{white-space:nowrap;font-weight:650}
 td.w{color:var(--mute)}
 .problem{background:color-mix(in srgb,var(--warn) 16%,var(--card));border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:12px 0 0;font-size:14.5px}
 .problem:empty{display:none}
+.banner{background:color-mix(in srgb,var(--acc) 14%,var(--card));border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;padding:10px 14px;margin:0 0 16px;font-size:14.5px;max-width:860px}
+.banner b{display:block;margin-bottom:2px}
+.sub{color:var(--mute);font-size:13px;text-transform:uppercase;letter-spacing:.04em;margin:14px 0 2px}
+.row small i{font-style:normal;color:var(--acc)}
 #draw{margin-top:14px}
 #draw svg{width:100%;height:auto;display:block;background:var(--soft);border-radius:10px}
 #draw svg text{paint-order:stroke;stroke:var(--soft);stroke-width:4px;stroke-linejoin:round}
@@ -83,8 +87,9 @@ code{background:var(--soft);border-radius:4px;padding:0 4px}
 </head>
 <body>
 <main>
-<div class="titlebar"><h1>Set up AgOpenWeb from your measures</h1><span class="ver" id="version"></span></div>
-<p class="lead">A calculator, not part of AgOpenWeb: type the tractor and implement measures and it suggests the U-turn, headland and tramline settings to put in AgOpenWeb, with the reasons behind an arrow, using the same rules its U-turn code uses. A starting point for the Vehicle &amp; Tool page, not a replacement for a test in the field.</p>
+<div class="titlebar"><h1>Set up AgOpenGPS from your measures</h1><span class="ver" id="version"></span></div>
+<div class="banner" id="aowNote"><b>For AgOpenGPS, not for AgOpenWeb any more.</b>Since December 2026 AgOpenWeb plans its U-turns itself, with its U-turn planner, and reads only three numbers for them: the Radius, the Distance from boundary and the Settling distance. The turn shapes, the Extension length, the Smoothing and the skip rows worked out below are AgOpenGPS's. The AgOpenWeb version of this page (1.15) stays in the git history.</div>
+<p class="lead">A calculator, not part of AgOpenGPS: type the tractor and implement measures, with AgOpenGPS's own names and units (centimetres), and it suggests the U-turn, tram and headland settings to put in AgOpenGPS, in the order it shows them, with the reasons behind an arrow. It follows AgOpenGPS's own U-turn code. A starting point, not a replacement for a test in the field.</p>
 
 <div class="presets" id="tractors">
  <span class="plabel">Tractor</span>
@@ -108,37 +113,38 @@ code{background:var(--soft);border-radius:4px;padding:0 4px}
 
 <div class="grid">
  <div class="card">
-  <h2>Machine</h2>
-  <div class="row"><label for="machine">Type<small>the steering is different in each</small></label><select id="machine"><option value="tractor">Tractor</option><option value="articulated">Articulated</option><option value="harvester">Harvester</option></select></div>
-  <div class="row"><label for="wheelbase">Wheelbase (m)<small>front axle to rear axle</small></label><input id="wheelbase" type="number" step="0.01" min="0.5" value="2.7"></div>
-  <div class="row"><label for="steer" id="steerLabel">Max Steer Angle (°)<small>AgOpenWeb's AutoSteer › Max Steer Angle: it never steers further, so its turns are never tighter than this allows (the wheels' stop if that is less)</small></label><input id="steer" type="number" step="1" min="10" max="89" value="23"></div>
-  <div class="row"><label for="overhang" id="overhangLabel">Front overhang (m)<small>front axle to the nose, weights included</small></label><input id="overhang" type="number" step="0.05" min="0" value="1"></div>
-  <div class="row"><label for="trackWidth">Rear track width (m)<small>centre to centre of the rear tyres: the Vehicle page's track width. With the tyre width it gives the machine's width, whose front corner sweeps wider than its centre line</small></label><input id="trackWidth" type="number" step="0.01" min="0.5" value="1.81"></div>
-  <div class="row"><label for="tyreWidth">Rear tyre width (m)<small>0.65 for a 650/65 R38, 0.54 for a 540/65 R34</small></label><input id="tyreWidth" type="number" step="0.01" min="0.1" value="0.65"></div>
-  <div class="row" data-for="trailed"><label for="wheelDiameter">Rear wheel height (m)<small>its diameter: 1.8 for a 650/65 R38, 1.9 for a 650/65 R42, 1.57 for a 540/65 R34</small></label><input id="wheelDiameter" type="number" step="0.01" min="0.3" value="1.8"></div>
-  <div class="row" data-for="trailed"><label for="drawbarHeight">Drawbar height (m)<small>the hitch pin above the ground, 0.35 to 0.55 m on most tractors: the tyre is shorter there than at its axle; 0 = count the whole wheel</small></label><input id="drawbarHeight" type="number" step="0.05" min="0" value="0.5"></div>
+  <h2>Vehicle</h2>
+  <div class="row"><label for="machine">Type<small><i>Vehicle › Type.</i> The steering is different in each</small></label><select id="machine"><option value="tractor">Tractor</option><option value="harvester">Harvester</option><option value="articulated">Articulated</option></select></div>
+  <div class="row"><label for="wheelbase">Wheelbase (cm)<small><i>Vehicle › Dimensions.</i> Front axle to rear axle</small></label><input id="wheelbase" type="number" step="1" min="50" value="270"></div>
+  <div class="row"><label for="trackWidth">Track (cm)<small><i>Vehicle › Dimensions.</i> Centre to centre of the rear tyres. With the tyre width it gives the machine's width, whose front corner sweeps wider than its centre line</small></label><input id="trackWidth" type="number" step="1" min="50" value="181"></div>
+  <div class="row" data-for="trailed"><label for="hitch">Hitch Length (cm)<small><i>Vehicle › Dimensions, Trailing and TBT only.</i> Rear axle to the drawbar pin (often inside the rear tyres' back edge), or to a semi-mounted implement's pivot (further back)</small></label><input id="hitch" type="number" step="1" min="0" value="100"></div>
+  <div class="row"><label for="steer" id="steerLabel">Max Steer Angle (°)<small><i>AutoSteer.</i> AgOpenGPS never steers further, in a U-turn too, so its turns are never tighter than this allows (the wheels' stop if that is less)</small></label><input id="steer" type="number" step="1" min="10" max="89" value="23"></div>
+  <p class="sub">Not in AgOpenGPS</p>
+  <div class="row"><label for="overhang" id="overhangLabel">Front overhang (cm)<small>front axle to the nose, weights included</small></label><input id="overhang" type="number" step="5" min="0" value="100"></div>
+  <div class="row"><label for="tyreWidth">Rear tyre width (cm)<small>65 for a 650/65 R38, 54 for a 540/65 R34</small></label><input id="tyreWidth" type="number" step="1" min="10" value="65"></div>
+  <div class="row" data-for="trailed"><label for="wheelDiameter">Rear wheel height (cm)<small>its diameter: 180 for a 650/65 R38, 191 for a 650/65 R42, 157 for a 540/65 R34</small></label><input id="wheelDiameter" type="number" step="1" min="30" value="180"></div>
+  <div class="row" data-for="trailed"><label for="drawbarHeight">Drawbar height (cm)<small>the hitch pin above the ground, 35 to 55 cm on most tractors: the tyre is shorter there than at its axle; 0 = count the whole wheel</small></label><input id="drawbarHeight" type="number" step="5" min="0" value="50"></div>
   <div class="row"><label for="margin">Safety margin to the field edge (m)<small>room between what sweeps the widest in the turn and the boundary; more where the edge is irregular</small></label><input id="margin" type="number" step="0.1" min="0" value="1"></div>
-  <div class="row"><label for="edge">Field edge<small>as the field's boundary is marked in AgOpenWeb. Hard (a fence, a wall, a ditch): AgOpenWeb keeps the implement itself away from it. Soft: only the tractor's pivot</small></label><select id="edge"><option value="hard" selected>Hard</option><option value="soft">Soft</option></select></div>
  </div>
  <div class="card">
-  <h2>Implement</h2>
-  <div class="row"><label for="mount">Type<small>as on AgOpenWeb's Tool page</small></label><select id="mount"><option value="front" selected>Front fixed</option><option value="rear">Rear fixed (3-point)</option><option value="trailed">Trailing</option><option value="tbt">TBT (tank, then tool)</option></select></div>
-  <div class="row"><label for="sections">Sections<small>and their width: together they make the working width</small></label><input id="sections" type="number" step="1" min="1" value="8"></div>
-  <div class="row"><label for="sectionWidth">Section width (cm)</label><input id="sectionWidth" type="number" step="0.1" min="1" value="100"></div>
-  <div class="row"><label for="width">Working width (m)<small>sections × section width; type it directly if the sections differ</small></label><input id="width" type="number" step="0.1" min="0.1" value="8"></div>
-  <div class="row"><label for="overlap">Overlap / gap (m)<small>0 for a sprayer or a seed drill; a gap is negative</small></label><input id="overlap" type="number" step="0.05" value="0"></div>
-  <div class="row"><label for="offset">Tool offset (m)<small>the working line's centre right of the machine's; left is negative</small></label><input id="offset" type="number" step="0.05" value="0"></div>
-  <div class="row" data-for="rigid"><label for="axleToTool" id="axleToToolLabel">Rear axle to the working line (m)<small>the boom, the discs, the rows</small></label><input id="axleToTool" type="number" step="0.1" min="0" value="2.1"></div>
-  <div class="row" data-for="hitch"><label for="hitch">Rear axle to the hitch (m)<small>the 3-point hitch, the drawbar pin (often inside the rear tyres' back edge) or a semi-mounted implement's pivot (further back): the Vehicle page's hitch length</small></label><input id="hitch" type="number" step="0.1" min="0" value="1"></div>
-  <div class="row" data-for="tbt"><label for="tankHitch">Tank trailing hitch (m)<small>hitch pin to the tank's axle</small></label><input id="tankHitch" type="number" step="0.1" min="0.1" value="3"></div>
-  <div class="row" data-for="trailed"><label for="drawbar" id="drawbarLabel">Trailing hitch (m)<small>hitch pin (or pivot) to the implement's wheels; with two axles close together, to the middle between them</small></label><input id="drawbar" type="number" step="0.1" min="0.1" value="2"></div>
-  <div class="row" data-for="trailed"><label for="drawbarWidth">Drawbar width (m)<small>its widest in the first metre behind the hitch, where it can reach the rear tyres</small></label><input id="drawbarWidth" type="number" step="0.05" min="0" value="0.3"></div>
+  <h2>Tool</h2>
+  <div class="row"><label for="mount">Type<small><i>Tool › Type.</i> How it is attached</small></label><select id="mount"><option value="front" selected>Front fixed</option><option value="rear">Rear fixed (3-point)</option><option value="tbt">TBT (tank, then tool)</option><option value="trailed">Trailing</option></select></div>
+  <div class="row" data-for="rigid"><label for="axleToTool" id="axleToToolLabel">Hitch Length (cm)<small><i>Tool › Hitch.</i> The rear axle to the working line</small></label><input id="axleToTool" type="number" step="1" min="0" value="480"></div>
+  <div class="row" data-for="tbt"><label for="tankHitch">Tank Hitch Length (cm)<small><i>Tool › Hitch.</i> Hitch pin to the tank's axle</small></label><input id="tankHitch" type="number" step="1" min="10" value="300"></div>
+  <div class="row" data-for="trailed"><label for="drawbar" id="drawbarLabel">Trailing Hitch Length (cm)<small><i>Tool › Hitch.</i> Hitch pin (or pivot) to the implement's wheels; with two axles close together, to the middle between them</small></label><input id="drawbar" type="number" step="1" min="10" value="200"></div>
+  <div class="row" data-for="trailed"><label for="pivotToTool">Pivot Distance (cm)<small><i>Tool › Pivot.</i> The implement's wheels to the working line; behind them = positive, ahead (wheels at the back) = negative</small></label><input id="pivotToTool" type="number" step="1" value="0"></div>
+  <div class="row"><label for="offset">Tool Offset (cm)<small><i>Tool › Offset.</i> The working line's centre right of the machine's; left is negative</small></label><input id="offset" type="number" step="1" value="0"></div>
+  <div class="row"><label for="overlap">Overlap / Gap (cm)<small><i>Tool › Offset.</i> 0 for a sprayer or a seed drill; a gap is negative</small></label><input id="overlap" type="number" step="1" value="0"></div>
+  <div class="row"><label for="sections">Sections<small><i>Tool › Sections.</i> And their width: together they make the working width</small></label><input id="sections" type="number" step="1" min="1" value="8"></div>
+  <div class="row"><label for="sectionWidth">Section width (cm)<small><i>Tool › Sections</i></small></label><input id="sectionWidth" type="number" step="0.1" min="1" value="100"></div>
+  <div class="row"><label for="width">Width (cm)<small><i>Tool › Sections, the total.</i> Sections × section width; type it directly if the sections differ</small></label><input id="width" type="number" step="1" min="10" value="800"></div>
+  <div class="row"><label for="sprayerWidth">Tram Width (cm)<small><i>Tram.</i> The sprayer's width, for the tram lines; 0 = no tram check</small></label><input id="sprayerWidth" type="number" step="50" min="0" value="800"></div>
+  <p class="sub" data-for="notFront">Not in AgOpenGPS</p>
+  <div class="row" data-for="notFront"><label for="length">Implement length (cm)<small>to its rearmost point: from the working line for a rear fixed implement, from its own wheels when trailed; 0 = not known</small></label><input id="length" type="number" step="10" min="0" value="0"></div>
+  <div class="row" data-for="trailed"><label for="drawbarWidth">Drawbar width (cm)<small>its widest in the first metre behind the hitch, where it can reach the rear tyres</small></label><input id="drawbarWidth" type="number" step="5" min="0" value="30"></div>
   <div class="row" data-for="trailed"><label for="swingDeg">Most the drawbar may turn (°)<small>to each side, against the tractor: a semi-mounted pivot's stop (half its whole swing), or what you know your drawbar takes; 0 = from the rear tyres only</small></label><input id="swingDeg" type="number" step="1" min="0" max="180" value="0"></div>
   <div class="row" data-for="trailed"><label for="turnSwingDeg">Swing in the turn (°)<small>a centre-pivot implement, such as a mower, working to one side of the tractor, the other side every pass: how far it heads away from the line from the hitch to its wheels; as the pass ends it is put straight away on the other side, outside the turn, so the drawbar folds less; 0 = held straight</small></label><input id="turnSwingDeg" type="number" step="1" min="0" max="60" value="0"></div>
   <div class="row" data-for="trailed"><label for="foldClearanceDeg">Room kept before it touches (°)<small>the turn's circle folds the drawbar this much less than the angle where it touches a tyre or its stop: 5° is about 5 to 8 cm at the tyre</small></label><input id="foldClearanceDeg" type="number" step="1" min="0" max="45" value="5"></div>
-  <div class="row" data-for="trailed"><label for="pivotToTool">Pivot distance (m)<small>the implement's wheels to the working line; behind them = positive, ahead (wheels at the back) = negative</small></label><input id="pivotToTool" type="number" step="0.1" value="0"></div>
-  <div class="row" data-for="notFront"><label for="length">Implement length (m)<small>from its attachment (the 3-point hitch, or its own axle when trailed) to its rearmost point; 0 = not known</small></label><input id="length" type="number" step="0.1" min="0" value="0"></div>
-  <div class="row"><label for="sprayerWidth">Sprayer width for tramlines (m)<small>0 = no tramline check</small></label><input id="sprayerWidth" type="number" step="0.5" min="0" value="8"></div>
  </div>
 </div>
 
@@ -147,62 +153,76 @@ code{background:var(--soft);border-radius:4px;padding:0 4px}
  <div id="problems" class="problem"></div>
  <table id="results"><thead><tr><th>Setting</th><th>Suggested</th><th class="t"><button type="button" class="why" id="allWhy" aria-expanded="false" title="Show or hide every reason">Why ▸</button></th></tr></thead><tbody></tbody></table>
  <div id="turnsWrap">
-  <h3>Every turn AgOpenWeb can make here, the smallest headland first</h3>
-  <p class="notes" style="margin:0 0 4px">Pick one: the rows above and the drawing follow it. Skipped passes are worked on the way back; a plough skips none.</p>
+  <h3>Every turn AgOpenGPS can make here, the smallest headland first</h3>
+  <p class="notes" style="margin:0 0 4px">Pick one: the rows above and the drawing follow it. The U button gives the U-turn: AgOpenGPS draws an Omega turn (a loop) onto a pass closer than twice the radius and a Wide turn onto one further away. The K button gives the K-turn. Skipped passes are worked on the way back; a plough skips none.</p>
   <table id="turns"><thead><tr><th></th><th>Turn</th><th>Depth</th><th>Distance from boundary</th><th>Headland</th></tr></thead><tbody></tbody></table>
   <p class="notes" id="turnsNote" style="margin-top:6px"></p>
  </div>
  <div id="draw"></div>
  <ul class="legend" id="legend"></ul>
- <div class="notes" id="notes">Not geometry, so not suggested here: the section timing (look ahead on and off: the time the valves take, measured with a stopwatch), the steering gains, the look-ahead of the guidance, the U-turn compensation and the antenna and IMU positions. The U-turn radius keeps the steering 20 % off AgOpenWeb's Max Steer Angle, the most it ever steers; AgOpenWeb's simple turn path goes no tighter than 4 m. The distance from boundary keeps what sweeps the widest (the outer corner of the tractor's nose or the implement's outer end) the safety margin inside the field edge (1 m by default; more where the edge is irregular); with a hard boundary AgOpenWeb checks the implement itself and pulls the turn further in.</div>
+ <div class="notes" id="notes">Not geometry, so not suggested here: the section timing (look ahead on and off: the time the valves take, measured with a stopwatch), the steering gains, the look-ahead of the guidance, the U-turn compensation and the antenna and IMU positions. The U-Turn Radius keeps the steering 20 % off AutoSteer's Max Steer Angle, the most AgOpenGPS ever steers; its radius box goes no lower than 2 m. The Distance from boundary keeps what sweeps the widest (the outer corner of the tractor's nose or the implement's outer end) the safety margin inside the field edge (1 m by default; more where the edge is irregular): AgOpenGPS itself checks only the pivot's path against its turn line. In AgOpenGPS 6.8.6 the U-Turn settings are the same for every tool; in its newer versions each tool keeps its own.</div>
 </div>
 
-<footer>Calculator version <span id="versionFoot"></span>. Rules from AgOpenWeb's U-turn code (SagittaTurnGeometry, YouTurnCreationService, VehicleToolLimits). Source: <a href="https://github.com/renatorgr/Boards/tree/main/Firmware/simulator/aow-settings">github.com/renatorgr/Boards</a>. GPL v3.</footer>
+<footer>Calculator version <span id="versionFoot"></span>. Rules from AgOpenGPS's U-turn code (CYouTurn, CDubins, CBoundary; 6.8.6 and develop of December 2026). Source: <a href="https://github.com/renatorgr/Boards/tree/main/Firmware/simulator/aow-settings">github.com/renatorgr/Boards</a>. GPL v3.</footer>
 </main>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const F = ["machine", "wheelbase", "steer", "overhang", "mount", "sections", "sectionWidth", "width", "overlap", "offset", "axleToTool", "hitch", "tankHitch", "drawbar", "pivotToTool", "length", "sprayerWidth", "margin", "edge",
+const F = ["machine", "wheelbase", "steer", "overhang", "mount", "sections", "sectionWidth", "width", "overlap", "offset", "axleToTool", "hitch", "tankHitch", "drawbar", "pivotToTool", "length", "sprayerWidth", "margin",
  "trackWidth", "tyreWidth", "wheelDiameter", "drawbarHeight", "drawbarWidth", "swingDeg", "turnSwingDeg", "foldClearanceDeg"];
+// the fields in centimetres, as AgOpenGPS has them (the buttons' measures below are in metres; AowSettings works in metres)
+const CM = new Set(["wheelbase", "overhang", "width", "overlap", "offset", "axleToTool", "hitch", "tankHitch", "drawbar", "pivotToTool", "length", "sprayerWidth",
+ "trackWidth", "tyreWidth", "wheelDiameter", "drawbarHeight", "drawbarWidth"]);
+const toCm = m => Math.round(m * 1000) / 10;   // 2.88 m: 288, not 287.99999999999994
 const LABELS = {   // what the angle and the overhang are on each machine, and which axle is the pivot
- tractor: ["Max Steer Angle (°)", "AgOpenWeb's AutoSteer › Max Steer Angle: it never steers further, so its turns are never tighter than this allows (the wheels' stop if that is less)", "Front overhang (m)", "front axle to the nose, weights included"],
- articulated: ["Max Steer Angle (°)", "AgOpenWeb's AutoSteer › Max Steer Angle, the articulation it steers to at most (how far the machine bends at its joint on the stop, if that is less)", "Front overhang (m)", "front axle to the nose"],
- harvester: ["Max Steer Angle (°)", "AgOpenWeb's AutoSteer › Max Steer Angle, the rear wheels' angle it steers to at most (the rear wheels' stop, if that is less)", "Rear overhang (m)", "rear axle to the back end"],
+ tractor: ["Max Steer Angle (°)", "AutoSteer.", "AgOpenGPS never steers further, in a U-turn too, so its turns are never tighter than this allows (the wheels' stop if that is less)", "Front overhang (cm)", "front axle to the nose, weights included"],
+ articulated: ["Max Steer Angle (°)", "AutoSteer.", "The articulation AgOpenGPS steers to at most (how far the machine bends at its joint on the stop, if that is less)", "Front overhang (cm)", "front axle to the nose"],
+ harvester: ["Max Steer Angle (°)", "AutoSteer.", "The rear wheels' angle AgOpenGPS steers to at most (the rear wheels' stop, if that is less)", "Rear overhang (cm)", "rear axle to the back end"],
 };
+// a field's label: its name, then in its small print where it is in AgOpenGPS (when it is there) and what it is
+function setLabel(id, text, where, small) {
+ const e = $(id); e.textContent = text;
+ const s = document.createElement("small");
+ if (where) { const w = document.createElement("i"); w.textContent = where + " "; s.appendChild(w); }
+ s.appendChild(document.createTextNode(small)); e.appendChild(s);
+}
 function labels() {
- const l = LABELS[$("machine").value];
- const set = (id, text, small) => { const e = $(id); e.textContent = text; const s = document.createElement("small"); s.textContent = small; e.appendChild(s); };
- set("steerLabel", l[0], l[1]); set("overhangLabel", l[2], l[3]);
- if ($("mount").value === "front") set("axleToToolLabel", "Front axle to the working line (m)", "the boom or the cutter bar ahead of the front axle, with a tape");
- else set("axleToToolLabel", "Rear axle to the working line (m)", "the boom, the discs, the rows behind the rear axle, with a tape");
+ const l = LABELS[$("machine").value], harvester = $("machine").value === "harvester";
+ setLabel("steerLabel", l[0], l[1], l[2]); setLabel("overhangLabel", l[3], "", l[4]);
+ const pivot = harvester ? "the front axle (a harvester's pivot)" : "the rear axle (the pivot)";
+ if ($("mount").value === "front") setLabel("axleToToolLabel", "Hitch Length (cm)", "Tool › Hitch.", "From " + pivot + " to the boom or the cutter bar" + (harvester ? "" : ": the wheelbase + the front axle to the boom"));
+ else setLabel("axleToToolLabel", "Hitch Length (cm)", "Tool › Hitch.", "From " + pivot + " to the working line (the discs, the rows)");
+ setLabel("drawbarLabel", "Trailing Hitch Length (cm)", "Tool › Hitch.", $("mount").value === "tbt" ? "The tank's axle to the implement's wheels" : "Hitch pin (or pivot) to the implement's wheels; with two axles close together, to the middle between them");
 }
 const TRACTORS = {
- // Renato's tractors, by power (the buttons' order too): they fill the Machine card. `pin`: the drawbar's hitch pin behind the rear axle, the hitch length of the implements
- // that go on the drawbar (`onDrawbar` below); a semi-mounted implement brings its own pivot instead.
+ // Renato's tractors, by power (the buttons' order too), in metres: they fill the Vehicle card. `pin`: the drawbar's hitch pin behind the rear axle, the Hitch
+ // Length of the implements that go on the drawbar (`onDrawbar` below); a semi-mounted implement brings its own pivot instead.
  maxxum: {machine: "tractor", wheelbase: 2.7, steer: 23, overhang: 1.0, trackWidth: 1.81, tyreWidth: 0.65, wheelDiameter: 1.8, pin: 0.7,
-  note: "Renato's Case IH Maxxum 135: 2.7 m wheelbase, 23° the Max Steer Angle of its AgOpenWeb profile (its wheels go further by hand, but AgOpenWeb never steers past 23°, so its tightest turn is 2.7 ÷ tan 23° = 6.4 m), 1.81 m rear track, its nose 1 m ahead of the front axle. Its rear tyres (650/65 R38) and the drawbar pin 0.7 m behind the rear axle are guessed until he measures them."},
+  note: "Renato's Case IH Maxxum 135: 270 cm wheelbase, 23° the Max Steer Angle its AutoSteer uses (its wheels go further by hand, but AutoSteer never steers past it, so its tightest turn is 2.7 ÷ tan 23° = 6.4 m), 181 cm rear track, its nose 1 m ahead of the front axle. Its rear tyres (650/65 R38) and the drawbar pin 0.7 m behind the rear axle are guessed until he measures them."},
  puma: {machine: "tractor", wheelbase: 2.88, steer: 33, overhang: 1.1, trackWidth: 2.0, tyreWidth: 0.65, wheelDiameter: 1.91, pin: 0.9,
-  note: "Renato's Case IH Puma 180 CVX: 2.88 m wheelbase (its manual), 2 m rear track, 650/65 R42 rear tyres, the drawbar pin 0.9 m behind the rear axle as his AgOpenWeb profile has it. 33° of steering from the manual: the middle of the rear axle turns on an 8.87 m circle with a 1.83 m front track (5.15 m with 1.55 m). It turns wider than AgOpenWeb's 4 m floor, so the tractor sets the radius. A wider front track may let it steer a little more: the steer wizard will tell. If its AgOpenWeb Max Steer Angle is less, type that here: AgOpenWeb never steers further. Its front quick hitch, the nose with nothing on it, is 1.1 m ahead of the front axle."},
+  note: "Renato's Case IH Puma 180 CVX: 288 cm wheelbase (its manual), 200 cm rear track, 650/65 R42 rear tyres, the drawbar pin 0.9 m behind the rear axle. 33° of steering from the manual: the middle of the rear axle turns on an 8.87 m circle with a 1.83 m front track (5.15 m with 1.55 m). A wider front track may let it steer a little more: the steer wizard will tell. If its AutoSteer Max Steer Angle is less, type that here: AgOpenGPS never steers further. Its front quick hitch, the nose with nothing on it, is 1.1 m ahead of the front axle."},
  farmall: {machine: "tractor", wheelbase: 2.3, steer: 45, overhang: 0.85, trackWidth: 1.7, tyreWidth: 0.54, wheelDiameter: 1.57, pin: 0.74,
-  note: "Renato's Case IH Farmall 115C: 2.3 m wheelbase, 1.7 m rear track, 540/65 R34 rear tyres, the drawbar pin 0.74 m behind the rear axle, its nose 0.85 m ahead of the front axle. About 45° of steering, by eye until a wheel angle sensor measures it (type its AgOpenWeb Max Steer Angle here if that is less: AgOpenWeb never steers further): any angle over 35° gives the same turn, AgOpenWeb's 4 m floor."}
+  note: "Renato's Case IH Farmall 115C: 230 cm wheelbase, 170 cm rear track, 540/65 R34 rear tyres, the drawbar pin 0.74 m behind the rear axle, its nose 0.85 m ahead of the front axle. About 45° of steering, by eye until a wheel angle sensor measures it: type its AutoSteer Max Steer Angle here if that is less, AgOpenGPS never steers further."}
 };
 const PRESETS = {
- // the example buttons: Renato's sprayer, drill and manure spreader, measured; his centre-pivot mower conditioner (`tractor`: the button pressed with it), measured; a disc harrow and a plough with typical measures; his quick harrow and roller, guessed. `note`: shown under the buttons;
- // `turn`: the turn option drawn first (a plough cannot skip rows, nor the mower: the tractor drives on the strip just mown); `onDrawbar`: its hitch is the tractor's drawbar pin
- sprayer: {mount: "front", sections: 8, sectionWidth: 100, width: 8, overlap: 0, offset: 0, axleToTool: 2.1, hitch: 1, length: 0, sprayerWidth: 8,
-  note: "Measured on Renato's sprayer: the 8 m boom on the front quick hitch (1.1 m ahead of the front axle), 2.1 m ahead of the front axle."},
+ // the example buttons, in metres: Renato's sprayer, drill and manure spreader, measured; his centre-pivot mower conditioner (`tractor`: the button pressed with it),
+ // measured; a disc harrow and a plough with typical measures; his quick harrow and roller, guessed. `note`: shown under the buttons; `turn`: the turn option drawn
+ // first (a plough cannot skip rows, nor the mower: the tractor drives on the strip just mown); `onDrawbar`: its hitch is the tractor's drawbar pin; `ahead`: a
+ // front implement this far ahead of the front axle, so its Hitch Length is the tractor's wheelbase plus that
+ sprayer: {mount: "front", ahead: 2.1, sections: 8, sectionWidth: 100, width: 8, overlap: 0, offset: 0, length: 0, sprayerWidth: 8,
+  note: "Measured on Renato's sprayer: the 8 m boom on the front quick hitch (1.1 m ahead of the front axle), 2.1 m ahead of the front axle. AgOpenGPS's Hitch Length of a front implement is from the pivot, the rear axle: the wheelbase + 2.1 m, filled in from the tractor button (a harvester's pivot is its front axle: 2.1 m)."},
  drill: {mount: "trailed", sections: 19, sectionWidth: 15.8, width: 3, overlap: -0.05, offset: 0, hitch: 1.7, drawbar: 4.15, pivotToTool: -1.6, drawbarWidth: 0.3, swingDeg: 0, length: 0.45, sprayerWidth: 8,
-  note: "Measured on Renato's no-till drill: semi-mounted on the lower links, their balls 1.2 m behind the rear axle and its pivot 0.5 m behind them (1.7 m), its wheels 4.15 m behind the pivot and the discs 1.6 m ahead of the wheels; the back of its tyres about 0.45 m behind their axle. Its pivot is behind the rear tyres' back edge, so the tyres do not limit its turn; its own headstock or stop does: watch how far it folds and type that in 'Most the drawbar may turn'. It never backs up in the ground: no K-turn."},
+  note: "Measured on Renato's no-till drill: semi-mounted on the lower links, their balls 1.2 m behind the rear axle and its pivot 0.5 m behind them (170 cm, the Vehicle's Hitch Length), its wheels 4.15 m behind the pivot and the discs 1.6 m ahead of the wheels (a Pivot Distance of −160 cm); the back of its tyres about 0.45 m behind their axle. Its pivot is behind the rear tyres' back edge, so the tyres do not limit its turn; its own headstock or stop does: watch how far it folds and type that in 'Most the drawbar may turn'. It never backs up in the ground: no K-turn."},
  spreader: {mount: "trailed", onDrawbar: true, sections: 1, sectionWidth: 1000, width: 10, overlap: 0, offset: 0, drawbar: 4.2, pivotToTool: 1.5, drawbarWidth: 0.3, swingDeg: 0, length: 1.5, sprayerWidth: 0,
   note: "Renato's manure spreader: one axle 4.2 m behind the drawbar pin, the body 1.5 m past the axle with the beaters at its back; it spreads 10 m wide. On the tractor's drawbar, its pin (the tractor button's) near the rear tyres' back edge: the drawbar touches a tyre before 90° (at the drawbar's height, where the tyre is shorter than at its axle), and that sets the radius."},
- mower: {mount: "trailed", tractor: "farmall", sections: 1, sectionWidth: 320, width: 3.2, overlap: 0.1, offset: 0, hitch: 1.55, drawbar: 6.5, pivotToTool: -2, drawbarWidth: 0.3, swingDeg: 0, turnSwingDeg: 25, length: 0, sprayerWidth: 0, turn: "keyhole0",
-  note: "Renato's centre-pivot mower conditioner, used with the Farmall (its button is pressed with it), on the lower links. Measured: the Farmall's lower-link balls 1.05 m behind its rear axle, the swivel 0.5 m behind them (1.55 m), the wheels 6.5 m behind the swivel, the discs 2 m ahead of the wheels. 10 cm of overlap so no strip is left standing. The tractor drives on the strip it has just mown and the mower is swung to the uncut side, the other side of the tractor every pass: so no skipped rows, every turn goes onto the next pass (a Keyhole, drawn), and the tool offset stays 0 (AgOpenWeb's lines are then the tractor's, one pass apart; it draws the coverage behind the tractor, not beside it where the mower cuts). It mows just outside the rear tyre, 25° from the line from the swivel to its wheels; as the pass ends it is lifted and put straight away on the other side, outside the turn, so the tongue stays off the tyres even in AgOpenWeb's tightest turn, 4 m (held in line it would touch one). The long mower is straight on the next pass only some 15 m after the turn, so AgOpenWeb's own turn needs the headland below; with fewer laps, turn by hand."},
+ mower: {mount: "trailed", tractor: "farmall", sections: 1, sectionWidth: 320, width: 3.2, overlap: 0.1, offset: 0, hitch: 1.55, drawbar: 6.5, pivotToTool: -2, drawbarWidth: 0.3, swingDeg: 0, turnSwingDeg: 25, length: 0, sprayerWidth: 0, turn: "omega0",
+  note: "Renato's centre-pivot mower conditioner, used with the Farmall (its button is pressed with it), on the lower links. Measured: the Farmall's lower-link balls 1.05 m behind its rear axle, the swivel 0.5 m behind them (155 cm), the wheels 6.5 m behind the swivel, the discs 2 m ahead of the wheels. 10 cm of overlap so no strip is left standing. The tractor drives on the strip it has just mown and the mower is swung to the uncut side, the other side of the tractor every pass: so no skipped rows, every turn goes onto the next pass (an Omega turn, drawn), and the tool offset stays 0 (AgOpenGPS's lines are then the tractor's, one pass apart). It mows just outside the rear tyre, 25° from the line from the swivel to its wheels; as the pass ends it is lifted and put straight away on the other side, outside the turn, so the tongue stays off the tyres (held in line it would touch one). The long mower is straight on the next pass only some 15 m after the turn, so AgOpenGPS's own turn needs the headland below; with fewer laps, turn by hand."},
  harrow: {mount: "trailed", onDrawbar: true, sections: 1, sectionWidth: 400, width: 4, overlap: 0.2, offset: 0, drawbar: 3.5, pivotToTool: 0, drawbarWidth: 0.3, swingDeg: 0, length: 1.5, sprayerWidth: 0,
-  note: "Typical measures, change them to yours: on the tractor's drawbar, its pin (the tractor button's) near the rear tyres' back edge; the wheels between the front and the rear gangs, 20 cm of overlap so no strip is missed. With its wheels at the back (a roller), the discs are ahead of them: a negative pivot distance. A semi-mounted harrow's hitch is its pivot, further back."},
- plough: {mount: "rear", sections: 1, sectionWidth: 160, width: 1.6, overlap: 0, offset: 0, axleToTool: 3, hitch: 1, length: 4.5, sprayerWidth: 0, turn: "kturn0",
-  note: "Typical measures, change them to yours: 4 bodies of 40 cm, lifted on the 3-point linkage for the turn. Each pass needs the open furrow of the one before, so no skipped rows: a K-turn (drawn) or a Keyhole. Its working strip sits towards the open furrow, on the other side of the tractor every pass: leave the tool offset at 0."},
- quickHarrow: {mount: "rear", sections: 1, sectionWidth: 270, width: 2.7, overlap: 0, offset: 0, axleToTool: 1.9, hitch: 1, length: 2.8, sprayerWidth: 0,
-  note: "Renato's quick disc harrow on the 3-point linkage, its measures guessed until he takes them: the middle of the discs 1.9 m behind the rear axle, 2.8 m long with its roller."},
+  note: "Typical measures, change them to yours: on the tractor's drawbar, its pin (the tractor button's) near the rear tyres' back edge; the wheels between the front and the rear gangs, 20 cm of overlap so no strip is missed. With its wheels at the back (a roller), the discs are ahead of them: a negative Pivot Distance. A semi-mounted harrow's hitch is its pivot, further back."},
+ plough: {mount: "rear", sections: 1, sectionWidth: 160, width: 1.6, overlap: 0, offset: 0, axleToTool: 3, length: 2.5, sprayerWidth: 0, turn: "kturn0",
+  note: "Typical measures, change them to yours: 4 bodies of 40 cm, lifted on the 3-point linkage for the turn, the middle of the bodies 3 m behind the rear axle (its Hitch Length) and the last one 2.5 m further back. Each pass needs the open furrow of the one before, so no skipped rows: a K-turn (drawn) or an Omega turn. Its working strip sits towards the open furrow, on the other side of the tractor every pass: leave the tool offset at 0."},
+ quickHarrow: {mount: "rear", sections: 1, sectionWidth: 270, width: 2.7, overlap: 0, offset: 0, axleToTool: 1.9, length: 1.9, sprayerWidth: 0,
+  note: "Renato's quick disc harrow on the 3-point linkage, its measures guessed until he takes them: the middle of the discs 1.9 m behind the rear axle (its Hitch Length), its roller ending 1.9 m behind them."},
  roller: {mount: "trailed", sections: 1, sectionWidth: 320, width: 3.2, overlap: 0, offset: 0, hitch: 1.5, drawbar: 2.5, pivotToTool: 0, drawbarWidth: 0.3, swingDeg: 60, length: 0, sprayerWidth: 0,
   note: "Renato's 3.2 m roller on a bar on the lower links, semi-mounted: its pivot turns about 120° in all, 60° to each side, and that stop sets the radius. Pivot and roller guessed until he measures them: the pivot 1.5 m behind the rear axle, the roller 2.5 m behind the pivot."}
 };
@@ -210,20 +230,41 @@ let chosen = "";   // the key of the turn picked in the list (empty: the one wit
 let tractorName = "maxxum", implementName = "sprayer";   // the buttons last pressed, shown pressed
 const openWhy = new Set();   // the suggestion rows whose reason is shown
 
+const fill = (k, v) => { $(k).value = CM.has(k) ? toCm(v) : v; };   // a measure in metres into its field
+// A front implement's Hitch Length from the pivot: the rear axle, the wheelbase behind the front axle (a harvester's front
+// axle), while the Tool Type is Front fixed. `autoAxle`: true while the box holds the value filled in (the page opens with
+// the sprayer's on the Maxxum): it follows the machine's type, its wheelbase, a tractor button and the Tool Type coming
+// back to Front fixed. Typing in the box, even the same number, keeps it until the implement's button is pressed (`force`).
+let autoAxle = true;
+function frontHitch(force) {
+ const p = PRESETS[implementName];
+ if (!p || p.ahead === undefined || $("mount").value !== "front") return;
+ if (!force && !autoAxle) return;
+ fill("axleToTool", ($("machine").value === "harvester" ? 0 : (parseFloat($("wheelbase").value) || 0) / 100) + p.ahead);
+ autoAxle = true;
+}
+// what the implement's hitch is on this tractor: the drawbar pin, or a front implement's Hitch Length
+function hitchOn(t, force) {
+ const p = PRESETS[implementName];
+ if (!p) return;
+ if (p.onDrawbar) fill("hitch", t.pin);
+ frontHitch(force);
+}
+const followPivot = () => frontHitch(false);
 function preset(name) {
  const p = PRESETS[name];
- for (const [k, v] of Object.entries(p)) if (!["turn", "note", "onDrawbar", "tractor"].includes(k)) $(k).value = v;
+ for (const [k, v] of Object.entries(p)) if (!["turn", "note", "onDrawbar", "tractor", "ahead"].includes(k)) fill(k, v);
  $("turnSwingDeg").value = p.turnSwingDeg || 0;   // only a centre-pivot implement is swung across in the turn
  implementName = name; $("presetNote").textContent = p.note || ""; chosen = p.turn || "";
- if (p.tractor && p.tractor !== tractorName) return tractor(p.tractor);   // the tractor it works with: tractor() puts it on that drawbar
- if (p.onDrawbar) $("hitch").value = TRACTORS[tractorName].pin;
+ if (p.tractor && p.tractor !== tractorName) return tractor(p.tractor, true);   // the tractor it works with: tractor() puts it on that drawbar
+ hitchOn(TRACTORS[tractorName], true);
  marks(); update();
 }
-function tractor(name) {
+function tractor(name, force) {
  const t = TRACTORS[name];
- for (const [k, v] of Object.entries(t)) if (k !== "pin" && k !== "note") $(k).value = v;
+ for (const [k, v] of Object.entries(t)) if (k !== "pin" && k !== "note") fill(k, v);
  tractorName = name;
- if (PRESETS[implementName] && PRESETS[implementName].onDrawbar) $("hitch").value = t.pin;   // the implement moves to this tractor's drawbar
+ hitchOn(t, force);   // the implement moves to this tractor's drawbar, or in front of its front axle
  $("tractorNote").textContent = t.note; marks(); update();
 }
 // The pressed buttons: the tractor and the implement the form started from (typing a value keeps them pressed).
@@ -231,21 +272,21 @@ function marks() {
  for (const b of document.querySelectorAll("#tractors button")) { const on = b.dataset.name === tractorName; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
  for (const b of document.querySelectorAll("#implements button")) { const on = b.dataset.name === implementName; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
 }
+// the form in AowSettings' terms: centimetres to metres. An empty box goes as NaN, which suggest() refuses by name; only the
+// boxes whose 0 means "not known" or "none" (their small print says so) count as 0 when empty
 function input() {
- const n = id => parseFloat($(id).value);
- return {machine: $("machine").value, wheelbase: n("wheelbase"), maxSteerDeg: n("steer"), overhang: n("overhang"), mount: $("mount").value, width: n("width"),
-  sections: n("sections") || 0, sectionWidth: n("sectionWidth") || 0, overlap: n("overlap") || 0, offset: n("offset") || 0, axleToTool: n("axleToTool"), hitchLength: n("hitch"),
-  tankHitch: n("tankHitch"), drawbar: n("drawbar"), pivotToTool: n("pivotToTool"), length: n("length") || 0, sprayerWidth: n("sprayerWidth") || 0, margin: n("margin"), edge: $("edge").value,
-  trackWidth: n("trackWidth"), tyreWidth: n("tyreWidth"), wheelDiameter: n("wheelDiameter"), drawbarHeight: n("drawbarHeight") || 0, drawbarWidth: n("drawbarWidth") || 0, swingDeg: n("swingDeg") || 0,
+ const n = id => parseFloat($(id).value), m = id => n(id) / 100;
+ return {machine: $("machine").value, wheelbase: m("wheelbase"), maxSteerDeg: n("steer"), overhang: m("overhang"), mount: $("mount").value, width: m("width"),
+  sections: n("sections") || 0, sectionWidth: n("sectionWidth") || 0, overlap: m("overlap"), offset: m("offset"), axleToTool: m("axleToTool"), hitchLength: m("hitch"),
+  tankHitch: m("tankHitch"), drawbar: m("drawbar"), pivotToTool: m("pivotToTool"), length: m("length") || 0, sprayerWidth: m("sprayerWidth") || 0, margin: n("margin"),
+  trackWidth: m("trackWidth"), tyreWidth: m("tyreWidth"), wheelDiameter: m("wheelDiameter"), drawbarHeight: m("drawbarHeight") || 0, drawbarWidth: m("drawbarWidth"), swingDeg: n("swingDeg") || 0,
   turnSwingDeg: n("turnSwingDeg") || 0, foldClearanceDeg: n("foldClearanceDeg")};
 }
 function update() {
  labels();
  const mount = $("mount").value, trailed = mount === "trailed" || mount === "tbt";
- const show = {rigid: !trailed, trailed, tbt: mount === "tbt", hitch: mount !== "front", notFront: mount !== "front"};
+ const show = {rigid: !trailed, trailed, tbt: mount === "tbt", notFront: mount !== "front"};
  document.querySelectorAll("[data-for]").forEach(e => { e.style.display = show[e.dataset.for] ? "" : "none"; });
- $("drawbarLabel").firstChild.textContent = mount === "tbt" ? "Trailing hitch (m)" : "Trailing hitch (m)";
- $("drawbarLabel").lastChild.textContent = mount === "tbt" ? "the tank's axle to the implement's wheels" : "hitch pin (or pivot) to the implement's wheels";
  const i = input(), s = AowSettings.suggest(i, chosen);
  $("problems").textContent = s.problems.join(" ");
  // the suggestions, each reason behind its own arrow (the header's arrow opens or closes them all)
@@ -275,10 +316,10 @@ function update() {
   const tr = tt.insertRow(); tr.dataset.key = o.key;
   if (o.key === s.chosen) tr.className = "on";
   const c = tr.insertCell(), rb = document.createElement("input");
-  rb.type = "radio"; rb.name = "turn"; rb.checked = o.key === s.chosen; rb.setAttribute("aria-label", o.style + ", skip " + o.skip); c.appendChild(rb);
-  tr.insertCell().textContent = o.style + ", skip " + o.skip + (o.reverse ? " (backs up)" : "");
+  rb.type = "radio"; rb.name = "turn"; rb.checked = o.key === s.chosen; rb.setAttribute("aria-label", o.label); c.appendChild(rb);
+  tr.insertCell().textContent = o.label + (o.reverse ? " (backs up)" : "");
   tr.insertCell().textContent = o.depth + " m";
-  tr.insertCell().textContent = o.set + " m";   // what to type: with a hard edge, the margin AgOpenWeb keeps the implement
+  tr.insertCell().textContent = o.distance + " m";
   tr.insertCell().textContent = s.headlandOf(o);
   tr.onclick = () => { chosen = o.key; update(); };
  }
@@ -289,13 +330,14 @@ function update() {
  $("legend").innerHTML = s.rows.length ? legend(i, s, drawn) : "";
 }
 
-// Top view, metres, north (the field edge) up: the passes, the field edge, the safety margin, the pivot's limit and the
+// Top view, metres, north (the field edge) up: the passes, the field edge, the safety margin, the turn line and the
 // headland line; the pivot's path (black, dashed where it backs up), the implement's two ends (blue, the outer one thick)
 // and the machine's far end (grey dots), from the same steps AowSettings works the headland out with.
 function drawing(i, s, o) {
  const R = s.radius, D = o.distance, P = o.path.poses, sw = o.sweep, end = o.path.turnEnd, fwdEnd = o.path.forwardEnd;
  const L = o.lateral;
- const depth = o.depth, fence = depth + D, headland = o.headland.width, leg = Math.max(s.extension, 6);
+ const depth = o.depth, fence = depth + D, headland = o.headland.width;
+ const leg = o.reverse ? 4 : Math.max(6, Math.min(s.leg, headland));   // the straight leg in: a K-turn's is 8 points 0.51 m apart
  const bottom = Math.min(-leg, fence - headland - 2, o.low - 1.5);
  let last = end;                                     // down the next pass to the bottom of the picture
  while (last + 1 < P.length && P[last + 1].n >= bottom && sw.left[last + 1].n >= bottom - 3) last++;
@@ -324,9 +366,10 @@ function drawing(i, s, o) {
  // the passes
  for (let x = -Math.ceil((0 - minX) / s.spacing) * s.spacing; x <= maxX; x += s.spacing)
   g += `<line x1="${X(x)}" y1="${Y(minN)}" x2="${X(x)}" y2="${Y(fence)}" stroke="var(--pass)" stroke-width="1"/>`;
- // the headland line, the field edge, the safety margin, the pivot's limit
+ // the headland line, the field edge, the safety margin, the turn line
+ const widths = o.headland.passes + " tool width" + (o.headland.passes > 1 ? "s" : "");
  g += `<line x1="0" y1="${Y(fence - headland)}" x2="${W}" y2="${Y(fence - headland)}" stroke="var(--acc)" stroke-width="1.5" stroke-dasharray="8 5"/>`;
- g += `<text x="${(W - 6).toFixed(1)}" y="${(parseFloat(Y(fence - headland)) - 5).toFixed(1)}" font-size="${fs}" fill="var(--acc)" text-anchor="end">headland line, ${headland} m from the edge (${o.headland.passes} pass${o.headland.passes > 1 ? "es" : ""})</text>`;
+ g += `<text x="${(W - 6).toFixed(1)}" y="${(parseFloat(Y(fence - headland)) - 5).toFixed(1)}" font-size="${fs}" fill="var(--acc)" text-anchor="end">headland line, ${headland} m from the edge (${widths})</text>`;
  g += `<line x1="0" y1="${Y(fence)}" x2="${W}" y2="${Y(fence)}" stroke="var(--fence)" stroke-width="3"/>`;
  g += `<text x="6" y="${(parseFloat(Y(fence)) - 6).toFixed(1)}" font-size="${fs}" fill="var(--fence)">field edge</text>`;
  if (s.margin > 0) {
@@ -334,7 +377,7 @@ function drawing(i, s, o) {
   g += `<text x="6" y="${(parseFloat(Y(fence - s.margin)) + parseFloat(fs) + 2).toFixed(1)}" font-size="${fs}" fill="var(--fence)">${s.margin} m safety margin</text>`;
  }
  g += `<line x1="0" y1="${Y(fence - D)}" x2="${W}" y2="${Y(fence - D)}" stroke="var(--fence)" stroke-width="1" stroke-dasharray="6 4"/>`;
- g += `<text x="${(W - 6).toFixed(1)}" y="${(parseFloat(Y(fence - D)) + parseFloat(fs) + 2).toFixed(1)}" font-size="${fs}" fill="var(--fence)" text-anchor="end">pivot stays ${D} m from the edge</text>`;
+ g += `<text x="${(W - 6).toFixed(1)}" y="${(parseFloat(Y(fence - D)) + parseFloat(fs) + 2).toFixed(1)}" font-size="${fs}" fill="var(--fence)" text-anchor="end">turn line, ${D} m from the edge</text>`;
  // the implement where the turn starts, its two ends along the turn, the machine's far end
  const c0 = sw.centre[0];
  g += `<rect x="${X(c0.e - i.width / 2)}" y="${Y(c0.n + 0.25)}" width="${(i.width * scale).toFixed(1)}" height="${(0.5 * scale).toFixed(1)}" fill="var(--tool)" opacity="0.55"/>`;
@@ -355,7 +398,7 @@ function drawing(i, s, o) {
  g += arrow(Math.round((o.path.arcEnd) / 2), "var(--ink)") + arrow(Math.min(last, end + Math.round(3 / 0.1)), "var(--ink)");
  g += `<circle cx="${X(0)}" cy="${Y(0)}" r="4" fill="var(--ink)"/>`;
  g += `<text x="${(parseFloat(X(0)) - 8).toFixed(1)}" y="${(parseFloat(Y(0)) + 5).toFixed(1)}" font-size="${fs}" fill="var(--ink)" text-anchor="end">turn starts</text>`;
- g += `<text x="6" y="${(H - 8).toFixed(1)}" font-size="${fs}" fill="var(--ink)">next pass ${L} m away: ${o.style}, radius ${R} m, ${depth} m deep${o.reverse ? " (the backing up included)" : ""}</text>`;
+ g += `<text x="6" y="${(H - 8).toFixed(1)}" font-size="${fs}" fill="var(--ink)">next pass ${L} m away: ${o.label.replace(/, skip \d+$/, "")}, radius ${R} m, ${depth} m deep${o.reverse ? ", backing up to " + o.backDepth + " m" : ""}</text>`;
  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Top view of the U-turn">${g}</svg>`;
 }
 // The drawing's colours, one line each, with a sample of the stroke in front of the words.
@@ -363,7 +406,7 @@ function legend(i, s, o) {
  const harvester = i.machine === "harvester", axle = harvester ? "front" : "rear";
  const line = (text, colour, width, dash) => `<li><svg width="30" height="12" aria-hidden="true"><line x1="1" y1="6" x2="29" y2="6" stroke="${colour}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}" stroke-linecap="round"` : ""}/></svg><span>${text}</span></li>`;
  return [
-  line("Black line: the centre of the " + axle + " axle, the pivot AgOpenWeb steers along; the arrows show the way.", "var(--ink)", 2.5),
+  line("Black line: the centre of the " + axle + " axle, the pivot AgOpenGPS steers along; the arrows show the way.", "var(--ink)", 2.5),
   o.reverse ? line("Orange dashes: the pivot backing up (a K-turn).", "var(--warn)", 3, "7 5") : "",
   line("Thick blue line: the outer end of the implement's working line" + (o.reverse ? ", dashed while backed up" : "") + ".", "var(--tool)", 3),
   line("Thin blue line: the inner end of the working line.", "var(--tool)", 1.2),
@@ -372,17 +415,18 @@ function legend(i, s, o) {
   i.machine === "articulated" ? "" : line("Grey dots: the outer corner of " + (harvester ? "the back end" : "the nose") + " of the machine" + (i.trackWidth > 0 ? "" : " (type its rear track for its width)") + ".", "var(--mute)", 2, "1 5"),
   line("Red line: the field edge.", "var(--fence)", 3),
   s.margin > 0 ? line("Red dots: the safety margin, " + s.margin + " m inside the edge.", "var(--fence)", 1, "2 4") : "",
-  line(s.hard ? "Red dashes: where the pivot's turn ends up, " + o.distance + " m from the edge: AgOpenWeb moves the turn in until the implement is " + o.set + " m (the distance from boundary) from the hard edge."
-   : "Red dashes: the distance from boundary, " + o.distance + " m, where the pivot's turn stays.", "var(--fence)", 1, "6 4"),
-  line("Green dashes: the headland line, " + o.headland.width + " m from the edge (" + o.headland.passes + " passes).", "var(--acc)", 1.5, "8 5"),
+  line("Red dashes: the turn line, the Distance from boundary (" + o.distance + " m) inside the edge: AgOpenGPS moves the pivot's turn until its deepest point touches it" + (o.reverse ? " (only the forward arc: the backing up goes past it)" : "") + ".", "var(--fence)", 1, "6 4"),
+  line("Green dashes: the headland line, " + o.headland.width + " m from the edge (" + o.headland.passes + " tool widths).", "var(--acc)", 1.5, "8 5"),
   line("Thin grey lines: the passes, " + s.spacing + " m apart.", "var(--pass)", 1),
  ].join("");
 }
 
 for (const id of F) $(id).addEventListener("input", update);
-for (const id of ["sections", "sectionWidth"]) $(id).addEventListener("input", () => { const w = parseFloat($("sections").value) * parseFloat($("sectionWidth").value) / 100; if (w > 0) { $("width").value = Math.round(w * 100) / 100; update(); } });
-$("mount").addEventListener("change", update);
-$("machine").addEventListener("change", () => { if ($("machine").value === "harvester") $("mount").value = "front"; update(); });
+for (const id of ["sections", "sectionWidth"]) $(id).addEventListener("input", () => { const w = parseFloat($("sections").value) * parseFloat($("sectionWidth").value); if (w > 0) { $("width").value = Math.round(w * 10) / 10; update(); } });
+$("mount").addEventListener("change", () => { followPivot(); update(); });
+$("axleToTool").addEventListener("input", () => { autoAxle = false; });   // typed by hand (a filled-in value sends no input event)
+$("machine").addEventListener("change", () => { if ($("machine").value === "harvester") $("mount").value = "front"; followPivot(); update(); });
+$("wheelbase").addEventListener("input", () => { followPivot(); update(); });   // after the update of every field: this one again with the boom moved
 $("presetNote").textContent = PRESETS.sprayer.note;   // it opens on Renato's Maxxum with his sprayer
 $("tractorNote").textContent = TRACTORS.maxxum.note;
 marks();

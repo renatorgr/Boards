@@ -110,6 +110,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 15 Dec 2026 | **Set up AgOpenGPS from your measures** 2.0: AgOpenWeb's planner makes its own turns now, so the page follows AgOpenGPS: its fields in cm and order, Omega / Wide / K-turn, the K-turn backing up past the turn line ([the page](#set-up-agopengps-from-your-measures)). |
 | 13 Dec 2026 | The check starts the receiver bridge on the Teensy page (GPS tab): the install buttons are then greyed out. It reads the bridge card's update command for an X20P, a second F9P (GPS2) and none for the UM982. |
 | 12 Dec 2026 | The RTCM card's new From row: the program, or for a pretend implement's GPS the tractor's module (its radio's). The pretend tractor has no radio, so Shared on the network shows a dash ([implement](#choosing-the-set-up)). |
 | 8 Dec 2026 | The pretend Teensy answers no page until its setup is done (3.8 s; 2.2 with a Keya) and names the receiver as the firmware does. Checked: after a restart with an X20P, no UM982 card before the receiver is known ([Action](#the-github-action)). |
@@ -122,14 +123,14 @@ One row per day, in short; the details are in the sections of this file (the lin
 | 26 Nov 2026 | The check looks for the green dot on the Firmware button of the Teensy and XIAO pages: there with a newer build on GitHub (on the XIAO page also for the module's), gone with nothing newer. |
 | 24 Nov 2026 | The pretend XIAO sends `memLow` (never short of memory), for the XIAO page's lowest point of free memory. The pretend XIAO, sprayer and seed drill answer `/api/update-check`; the check tries an install with a wrong password on each. |
 | 22 Nov 2026 | The XIAO page's WiFi bridge: its switch (refused with the XIAO's starting password), its rows on both pages; the pretend program is on the network cable, so a bridge switched on stands by. Module pages: the own network's address. |
-| 21 Nov 2026 | **Set up AgOpenWeb from your measures** (version 1.13): settings in AgOpenWeb's order; Smoothing row; a hard field edge gives the margin as distance from boundary ([the page](#set-up-agopenweb-from-your-measures)). |
-| 15 Nov 2026 | **Set up AgOpenWeb from your measures** (version 1.11): Renato's centre-pivot mower with his measures, onto the next pass (the tractor on the cut strip), swung across to the other side as the pass ends: a 4 m turn ([the page](#set-up-agopenweb-from-your-measures)). |
-| 13 Nov 2026 | **Set up AgOpenWeb from your measures** (version 1.8): measured noses (Maxxum 1 m, Farmall 0.85 m, Puma 1.1 m), the boom 2.1 m ahead, Renato's one-axle manure spreader, his centre-pivot mower ([the page](#set-up-agopenweb-from-your-measures)). |
-| 12 Nov 2026 | **Set up AgOpenWeb from your measures** (version 1.5): buttons for Renato's Farmall 115C, Maxxum 135 and Puma 180; a drawbar implement takes the tractor's pin ([the page](#set-up-agopenweb-from-your-measures)). [Action](#how-it-is-built) on `ubuntu-26.04`. |
+| 21 Nov 2026 | **Set up AgOpenWeb from your measures** (version 1.13): settings in AgOpenWeb's order; Smoothing row; a hard field edge gives the margin as distance from boundary ([the page](#set-up-agopengps-from-your-measures)). |
+| 15 Nov 2026 | **Set up AgOpenWeb from your measures** (version 1.11): Renato's centre-pivot mower with his measures, onto the next pass (the tractor on the cut strip), swung across to the other side as the pass ends: a 4 m turn ([the page](#set-up-agopengps-from-your-measures)). |
+| 13 Nov 2026 | **Set up AgOpenWeb from your measures** (version 1.8): measured noses (Maxxum 1 m, Farmall 0.85 m, Puma 1.1 m), the boom 2.1 m ahead, Renato's one-axle manure spreader, his centre-pivot mower ([the page](#set-up-agopengps-from-your-measures)). |
+| 12 Nov 2026 | **Set up AgOpenWeb from your measures** (version 1.5): buttons for Renato's Farmall 115C, Maxxum 135 and Puma 180; a drawbar implement takes the tractor's pin ([the page](#set-up-agopengps-from-your-measures)). [Action](#how-it-is-built) on `ubuntu-26.04`. |
 | 11 Nov 2026 | `build.py` leaves the pages' own build date (`PAGE_BUILT`) empty, so the pages' new "is this the running firmware's page" check stays off here. The pretend Keya reports its current in amps, the kickout sensor. |
 | 10 Nov 2026 | Teensy page: the pretend UM982 reports its temperature (59 °C, from `HWSTATUSA`) and the module's name on the network reads `AiO-3F2A`, as the firmware now does. |
-| 9 Nov 2026 | **Set up AgOpenWeb from your measures** 1.3: front corner, drawbar at the tyre, turns by headland, reasons ([the page](#set-up-agopenweb-from-your-measures)). Seed drill: 19 sections offline; short start page. [Action](#how-it-is-built) on Node 24. Check: pages in a web card's frame ([How it is built](#how-it-is-built)). |
-| 8 Nov 2026 | **Set up AgOpenWeb from your measures**: a calculator that turns the tractor and implement measures into the U-turn, headland and tramline settings, with the reasons, a drawing, examples and drawbars kept off the rear tyres ([the page](#set-up-agopenweb-from-your-measures)). |
+| 9 Nov 2026 | **Set up AgOpenWeb from your measures** 1.3: front corner, drawbar at the tyre, turns by headland, reasons ([the page](#set-up-agopengps-from-your-measures)). Seed drill: 19 sections offline; short start page. [Action](#how-it-is-built) on Node 24. Check: pages in a web card's frame ([How it is built](#how-it-is-built)). |
+| 8 Nov 2026 | **Set up AgOpenWeb from your measures**: a calculator that turns the tractor and implement measures into the U-turn, headland and tramline settings, with the reasons, a drawing, examples and drawbars kept off the rear tyres ([the page](#set-up-agopengps-from-your-measures)). |
 | 7 Nov 2026 | The seed drill page's four tabs and Firmware tab checked, with a made-up newer `.bin` "on GitHub"; `firmware.json` lists the seed drill `.bin` once it is on `main`; the modules' names on the network ([How it is built](#how-it-is-built)). |
 | 4 Nov 2026 | The Teensy's clock and temperature, the receivers' and the TM171's temperatures and the XIAO's in the pretend modules' answers. |
 | 3 Nov 2026 | The pretend Teensy answers the new fields: the distance to the line and the program's steering limits, the RELPOSNED flags, the loop times in the report, the steering loop rate, the frozen-IMU flag, the installation note. |
@@ -207,34 +208,38 @@ The pretend Teensy, XIAO and sprayer module run those same builds.
 
 The check needs Node and `npm install playwright && npx playwright install chromium`.
 
-## Set up AgOpenWeb from your measures
+## Set up AgOpenGPS from your measures
 
-**https://renatorgr.github.io/Boards/aow-settings/** is not a module page: it is a calculator.
+**https://renatorgr.github.io/Boards/aow-settings/** is not a module page: it is a calculator for AgOpenGPS.
+
+Since December 2026 AgOpenWeb plans its U-turns itself (its U-turn planner) and reads only the Radius, the Distance from
+boundary and the Settling distance. So from version 2.0 (15 Dec 2026) the page follows AgOpenGPS: its U-turn code, its
+field names, its order and its units. The AgOpenWeb version (1.15) is in the git history; the address stays the same.
 
 ### What you type
 
-1. The machine. Each kind has its own turning geometry:
-   - a tractor
-   - an articulated machine, which bends at its joint
-   - a harvester, steered from the back
-2. Its wheelbase, AgOpenWeb's AutoSteer › Max Steer Angle (it never steers further, so it sets the tightest turn; the wheels' stop if that is less) and the overhang.
-3. The implement, as AgOpenWeb's Tool page has it:
-   - front fixed, rear fixed, trailing or TBT
-   - the sections and their width, the overlap, the tool offset
-   - the hitch, trailing hitch and pivot distances
-   - the implement length
+The fields have AgOpenGPS's names and units (centimetres), each with where it is in AgOpenGPS:
+
+1. Vehicle: Type (tractor, harvester or articulated), Wheelbase, Track, the Hitch Length of a trailed implement (rear axle
+   to the drawbar pin), and AutoSteer › Max Steer Angle (AgOpenGPS never steers further, in a U-turn too; the wheels' stop
+   if that is less).
+2. Tool: Type (front fixed, rear fixed, TBT or trailing), Hitch Length of a fixed implement (from the pivot, the rear axle,
+   to the working line: for a front sprayer the wheelbase plus the front axle to the boom), Tank Hitch Length, Trailing
+   Hitch Length, Pivot Distance, Tool Offset, Overlap / Gap, the sections and the width, and the Tram Width.
+3. Measures AgOpenGPS does not ask for, under "Not in AgOpenGPS": the front overhang, the rear tyres, the drawbar's height
+   and width, how far it may turn, the implement length and the safety margin to the field edge (in metres).
 
 ### What you get
 
-- What to put in AgOpenWeb's Vehicle & Tool page, each value with its reason.
-- A drawing of the turn from above.
+The values come in AgOpenGPS's order, so you can type them in from top to bottom:
 
-The values come in AgOpenWeb's order, so you can type them in from top to bottom:
+1. the settings' U-Turn page, left to right: Extension length, Smoothing, U-Turn Radius, Distance from boundary
+2. the Tram page: Tram Width (the sprayer's width, in cm) and whether it lands on whole passes
+3. the main screen: the U-turn button (U or K) and the rows to skip
+4. the headland: Create and Edit Headland, in metres and tool widths
 
-1. the hitch to working point of a front implement
-2. the U-Turn tab, top to bottom: turn style and the rows to skip, extension, radius, distance from boundary, Going around obstacles
-3. the tramline passes
-4. the headland width
+Each value has its reason behind an arrow, and a drawing shows the turn from above. In AgOpenGPS 6.8.6 the U-Turn settings
+are the same for every tool; in its newer versions each tool keeps its own.
 
 ### Renato's machines
 
@@ -242,16 +247,17 @@ Three tractor buttons, by power:
 
 | Tractor | Wheelbase | Max Steer Angle on the button | Other measures |
 |---|---|---|---|
-| Case IH Farmall 115C | 2.3 m | about 45° (the wheels' stop, by eye) | 540/65 R34 tyres; the drawbar pin 0.74 m behind the rear axle |
-| Maxxum 135 | 2.7 m | 23°, the Max Steer Angle of its AgOpenWeb profile (its wheels' stop is 42°: not the angle to type) | |
-| Puma 180 CVX | 2.88 m | 33° (the wheels' stop, from its manual's turning circle) | 2 m track; 650/65 R42 tyres; the pin 0.9 m back; the front quick hitch 1.1 m ahead of the front axle |
+| Case IH Farmall 115C | 230 cm | about 45° (the wheels' stop, by eye) | 540/65 R34 tyres; the drawbar pin 0.74 m behind the rear axle |
+| Maxxum 135 | 270 cm | 23°, the Max Steer Angle its AutoSteer uses (its wheels' stop is 42°: not the angle to type) | |
+| Puma 180 CVX | 288 cm | 33° (the wheels' stop, from its manual's turning circle) | 2 m track; 650/65 R42 tyres; the pin 0.9 m back; the front quick hitch 1.1 m ahead of the front axle |
 
-The angle to type is the lower of two: AgOpenWeb's AutoSteer › Max Steer Angle and the wheels' stop. AgOpenWeb never steers
-past its setting, so a turn worked out from a larger angle cannot be driven: with the Maxxum's 42° the page gave a 4.3 m
-turn, AutoSteer held 23° (a 6.4 m radius) and the tractor ran 2.8 m wide of it, towards the fence (5 Dec 2026). The Farmall's
-and the Puma's buttons have the wheels' stop: type their Max Steer Angle if it is less.
+The angle to type is the lower of two: AutoSteer's Max Steer Angle and the wheels' stop. AutoSteer never steers past its
+setting, so a turn worked out from a larger angle cannot be driven: with the Maxxum's 42° the page gave a 4.3 m turn,
+AutoSteer held 23° (a 6.4 m radius) and the tractor ran 2.8 m wide of it, towards the fence (5 Dec 2026). The Farmall's and
+the Puma's buttons have the wheels' stop: type their Max Steer Angle if it is less.
 
-An implement on the drawbar moves to the chosen tractor's pin.
+An implement on the drawbar moves to the chosen tractor's pin, and the front sprayer's Hitch Length follows the tractor's
+wheelbase.
 
 Implement buttons:
 
@@ -271,9 +277,9 @@ Two more buttons have typical measures:
 - It is on the lower links, its swivel 1.55 m behind the Farmall's rear axle (0.5 m behind the balls).
 - It mows 25° to one side, just outside the rear tyre, and the other side every pass.
 - Its button also presses the Farmall it works with.
-- The tractor drives on the strip it has just mown. So the turn is drawn as a Keyhole onto the next pass, no skipped rows, and the tool offset stays 0.
+- The tractor drives on the strip it has just mown. So the turn is drawn as an Omega turn onto the next pass, no skipped rows, and the tool offset stays 0.
 - As the pass ends it is lifted and put straight away on the other side, outside the turn. So the page follows it through the turn instead of round a steady circle.
-- Its tongue stays off the tyres even at 4 m. Held in line, it would touch one.
+- Its tongue stays off the tyres at 3.5 m. Held in line, it would touch one.
 
 ### Long implements and drawbars
 
@@ -283,35 +289,44 @@ A trailed implement's drawbar must stay off the rear tyres:
 
 - From the hitch pin, the drawbar's width, the rear track and the tyres' width and height, the page finds the angle where the drawbar touches a tyre.
 - It keeps the turn 5° under that angle.
-- The tyre counts at the drawbar's height (a field of the page, 0.5 m by default). There the tyre is shorter than at its axle, so the drawbar touches it later than the whole wheel would say.
+- The tyre counts at the drawbar's height (a field of the page, 50 cm by default). There the tyre is shorter than at its axle, so the drawbar touches it later than the whole wheel would say.
 - A drawbar pin inside the tyres' back edge touches them long before 90°. Then the drawbar sets the radius.
 - A semi-mounted implement's pivot is further back and does not touch them. But its own stop may: a field takes the most the drawbar may turn to each side, from its stop or from what the farmer knows.
 
 ### Measuring a rigid implement
 
-- Measure it with a tape from the axle nearest to it (a front sprayer from the front axle).
-- AgOpenWeb measures it from the pivot. So for a front implement on a tractor, the page adds the wheelbase and shows the hitch length to type in.
+- AgOpenGPS's Hitch Length of a fixed implement is from the pivot: the rear axle on a tractor, the front axle on a harvester.
+- So for a front sprayer on a tractor, type the wheelbase plus the front axle to the boom. The page refuses a boom behind the tractor's nose.
 
 ### The rules
 
-The rules are AgOpenWeb's own (its `SagittaTurnGeometry`, `YouTurnCreationService` and `VehicleToolLimits`).
+The rules are AgOpenGPS's own (its `CYouTurn`, `CDubins` and `CBoundary`, read in 6.8.6 and in develop of December 2026).
 
 **The turn**
 
-- The turn is drawn by the tractor's pivot. The pivot must stay inside the field edge, pulled in by the distance from boundary.
-- A pass at twice the radius or more gets a plain semicircle.
-- A pass closer than twice the radius needs a loop (Sagitta or Keyhole), skipped rows or a K-turn.
+- The turn is drawn by the tractor's pivot. AgOpenGPS moves it until its deepest point touches the turn line: the field
+  boundary pulled in by the distance from boundary. It checks nothing else, not the machine nor the implement.
+- The U button: a pass closer than twice the radius gets an Omega turn (a counter-arc, a loop and a counter-arc, the
+  shortest Dubins path); a pass at twice the radius or more gets a Wide turn (two quarter circles and a straight). AgOpenGPS
+  chooses which by the distance; skipping rows makes it further. Its skip rows list goes from 0 to 9, so does the page's.
+- The Extension length is the straight in and out of a U-turn: each leg is 2 × the value points, the radius ÷ 10 apart on an
+  AB line. The legs lie on the passes, but AgOpenGPS gives up the turn ("too close") when its lead-in reaches back to the
+  tractor. The page suggests AgOpenGPS's own tip, 2 × the radius in whole metres.
+- The Smoothing is not read by AgOpenGPS's U-turn: it always smooths with 6. The page says to leave it at 14.
 
 **The K-turn**
 
-- AgOpenWeb drives a 126° arc and a straight tail.
-- As soon as the tractor reverses, the turn is over for AgOpenWeb. Its guidance is then on the next pass, backing up too.
-- So the tractor backs up until it is on that pass and straight.
+- The K button. AgOpenGPS drives a 126° arc, its top on the turn line, and a straight tail of 1.5 × the distance to the next pass.
+- As soon as the tractor reverses, the turn is over for AgOpenGPS. Its guidance is then on the next pass, backing up too.
+- So the tractor backs up until it is on that pass and straight: past the turn line (AgOpenGPS puts only the forward arc on
+  it), the rear tyres and a rear implement first. Its distance from boundary covers that.
+- It takes the same skip rows as the U button. A pass further away backs up less past the turn line, but its longer tail
+  takes the implement further back into the field: the list shows each one.
 - A trailed implement that would jackknife backing up gets no K-turn.
 
 **The radius**
 
-- It is 1.2 × the tightest the machine can do, never under 4 m.
+- It is 1.2 × the tightest the machine can do, never under 2 m (AgOpenGPS's box goes no lower).
 - The tightest is the wheelbase ÷ tan of the steering angle.
 - For an articulated machine it is (wheelbase ÷ 2) ÷ tan of half the articulation angle.
 
@@ -321,12 +336,11 @@ The rules are AgOpenWeb's own (its `SagittaTurnGeometry`, `YouTurnCreationServic
   - the outer corner of the tractor's nose (half the machine's width, from its rear track and tyres, out from the centre line), or
   - the implement's outer end.
 - The safety margin is a field of the page, 1 m by default. Give more where the edge is irregular.
-- A hard field edge is a fence, a wall or a ditch, marked hard in AgOpenWeb. There AgOpenWeb itself moves the turn in until the implement is the distance from boundary away. So the page suggests the margin alone, plus how much further the tractor's nose reaches, which AgOpenWeb does not check.
 
 **The headland**
 
 - Each turn is followed step by step every 10 cm, with the implement and the machine's far end. A trailed implement follows its hitch without side slip.
-- The headland is, in whole passes:
+- The headland is, in whole tool widths:
   - the turn's depth,
   - plus the distance from boundary,
   - plus how far back into the field anything not yet straight on a pass reaches: the implement finishing its pass, a front or trailed implement until it is straight on the next pass, a K-turn's tail.
@@ -339,8 +353,8 @@ The rules are AgOpenWeb's own (its `SagittaTurnGeometry`, `YouTurnCreationServic
 
 | File | What it does |
 |---|---|
-| `aow-settings/settings.js` | the arithmetic, with no page: runs in the browser and in Node, and is the model for a C# version on AgOpenWeb's Vehicle & Tool page |
-| `aow-settings/index.html` | the form, the table of suggestions, the list of turns, the drawing and its legend |
+| `aow-settings/settings.js` | the arithmetic, with no page: runs in the browser and in Node, in metres (but the section width, in centimetres as AgOpenGPS's Sections page has it) |
+| `aow-settings/index.html` | the form in AgOpenGPS's names and centimetres, the table of suggestions, the list of turns, the drawing and its legend |
 | `aow-settings/test.js` | the check of the arithmetic with known machines: `node Firmware/simulator/aow-settings/test.js`, a step of the Action |
 
 The version under the page's title is `VERSION` at the top of `settings.js`:
