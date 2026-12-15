@@ -495,6 +495,11 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  emptyBox(Object.assign({mount: "rear", width: 3}, tractor, {axleToTool: NaN, margin: NaN}), "Safety margin, Hitch Length");   // not "cannot be negative"
  emptyBox(Object.assign({mount: "trailed", width: 3}, tractor, {drawbarWidth: NaN}), "Drawbar width");
  eq("a negative overhang", S.suggest(Object.assign({mount: "rear", width: 3, axleToTool: 2}, tractor, {overhang: -0.5})).problems.join(""), "The front overhang cannot be negative.");
+ eq("a negative Vehicle Hitch Length", S.suggest(Object.assign({mount: "trailed", width: 3}, tractor, {hitchLength: -1})).problems.length, 1);
+ eq("no drawbar", S.suggest(Object.assign({mount: "trailed", width: 3}, tractor, {drawbar: 0})).problems.length, 1);
+ eq("no tank hitch", S.suggest(Object.assign({mount: "tbt", width: 3}, tractor, {tankHitch: -2})).problems.length, 1);
+ const behind = S.suggest(Object.assign({mount: "front", width: 8}, tractor, {axleToTool: 2}));   // behind the nose: a problem and no suggestions
+ eq("front boom behind the nose gives no rows", behind.problems.length + " / " + behind.rows.length + " / " + behind.options.length, "1 / 0 / 0");
  eq("a hidden box is not asked for", S.suggest(Object.assign({mount: "front", width: 8, axleToTool: 4.8, drawbar: NaN, length: NaN}, tractor)).problems.length, 0);   // a front tool has no drawbar, no length
 }
 

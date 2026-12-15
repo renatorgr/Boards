@@ -232,16 +232,16 @@ const openWhy = new Set();   // the suggestion rows whose reason is shown
 
 const fill = (k, v) => { $(k).value = CM.has(k) ? toCm(v) : v; };   // a measure in metres into its field
 // A front implement's Hitch Length from the pivot: the rear axle, the wheelbase behind the front axle (a harvester's front
-// axle), while the Tool Type is Front fixed. `autoAxle`: the value last filled in, in cm (the page opens with the sprayer's
-// on the Maxxum): it follows the machine's type, its wheelbase, a tractor button and the Tool Type coming back to Front
-// fixed, but a Hitch Length typed by hand stays until the implement's button is pressed again (`force`).
-let autoAxle = $("axleToTool").value;
+// axle), while the Tool Type is Front fixed. `autoAxle`: true while the box holds the value filled in (the page opens with
+// the sprayer's on the Maxxum): it follows the machine's type, its wheelbase, a tractor button and the Tool Type coming
+// back to Front fixed. Typing in the box, even the same number, keeps it until the implement's button is pressed (`force`).
+let autoAxle = true;
 function frontHitch(force) {
  const p = PRESETS[implementName];
  if (!p || p.ahead === undefined || $("mount").value !== "front") return;
- if (!force && $("axleToTool").value !== autoAxle) return;
+ if (!force && !autoAxle) return;
  fill("axleToTool", ($("machine").value === "harvester" ? 0 : (parseFloat($("wheelbase").value) || 0) / 100) + p.ahead);
- autoAxle = $("axleToTool").value;
+ autoAxle = true;
 }
 // what the implement's hitch is on this tractor: the drawbar pin, or a front implement's Hitch Length
 function hitchOn(t, force) {
@@ -424,6 +424,7 @@ function legend(i, s, o) {
 for (const id of F) $(id).addEventListener("input", update);
 for (const id of ["sections", "sectionWidth"]) $(id).addEventListener("input", () => { const w = parseFloat($("sections").value) * parseFloat($("sectionWidth").value); if (w > 0) { $("width").value = Math.round(w * 10) / 10; update(); } });
 $("mount").addEventListener("change", () => { followPivot(); update(); });
+$("axleToTool").addEventListener("input", () => { autoAxle = false; });   // typed by hand (a filled-in value sends no input event)
 $("machine").addEventListener("change", () => { if ($("machine").value === "harvester") $("mount").value = "front"; followPivot(); update(); });
 $("wheelbase").addEventListener("input", () => { followPivot(); update(); });   // after the update of every field: this one again with the boom moved
 $("presetNote").textContent = PRESETS.sprayer.note;   // it opens on Renato's Maxxum with his sprayer

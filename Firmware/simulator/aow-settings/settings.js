@@ -242,6 +242,9 @@
   else if (!(spacing > 0.01)) problems.push("The overlap must be less than the implement width.");
   if (i.margin < 0) problems.push("The safety margin to the field edge cannot be negative.");
   if (!trailed && i.axleToTool < 0) problems.push("The Hitch Length of a fixed implement (the pivot to its working line) cannot be negative.");
+  if (trailed && i.hitchLength < 0) problems.push("The Vehicle's Hitch Length (the rear axle to the hitch) cannot be negative: the hitch is behind the axle.");
+  if (trailed && i.drawbar <= 0) problems.push("The Trailing Hitch Length (the hitch to the implement's wheels) must be above 0.");
+  if (tbt && i.tankHitch <= 0) problems.push("The Tank Hitch Length (the hitch to the tank's axle) must be above 0.");
   // the machine's width, from its rear track and tyres: its front corner (a harvester's rear corner) sweeps wider than its centre line
   const tyresOk = i.tyreWidth > 0 && i.trackWidth > i.tyreWidth;
   if (i.trackWidth > 0 && !tyresOk) problems.push("The rear tyres need a width, and the track must be wider than a tyre.");
@@ -509,6 +512,7 @@
     + (articulated ? "" : "the wheelbase + ") + "the front axle to the boom or the cutter bar.");
   }
   if (!follows) problems.push("The drawbar is longer than the hitch's turn radius: the implement cannot follow this turn. Set a bigger radius or a shorter drawbar.");
+  if (problems.length) return {problems, rows: [], options: []};   // found only once the turns are worked out: still no suggestions
   return {problems, rows, machine: i.machine, spacing: r2(spacing), rMin: r1(rMin), radius: r1(radius), wide, skip, landing: r1(landing), omega, kturn, kturnBack,
    bodyName, noseReach: r1(noseReach), toolReach: r1(toolReach), reach: r1(reach), margin: r1(margin), distance, axleToTool: r1(axleToTool), toolRadius: r1(toolRadius), halfOut: r1(halfOut),
    extension, leg, options, chosen: o.key, kTurnOut, headlandOf, tram, touchDeg, stopDeg, foldLimit, bodyHalf: r2(bodyHalf), tyreBack: r2(tyreBack)};

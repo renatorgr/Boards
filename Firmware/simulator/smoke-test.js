@@ -442,6 +442,7 @@ async function teensy(browser, port, q, name) {
   await shot(pg, "aow-settings-front-kturn");
   await pg.fill("#axleToTool", "200"); await pg.waitForTimeout(300);     // measured from the front axle: AgOpenGPS wants it from the rear axle
   await expect(pg, what, "#problems", /behind the nose .* the wheelbase \+ the front axle to the boom/);
+  if (await pg.locator("#results tbody tr[data-key]").count()) fail.push(what + ": a boom behind the nose should give no suggestions");
   await pg.click("button:has-text('Case IH Puma 180 CVX')"); await pg.waitForTimeout(300);
   if ((await pg.inputValue("#axleToTool")) !== "200") fail.push(what + ": a Hitch Length typed by hand should stay when a tractor button is pressed");
   await pg.click("button:has-text('8 m sprayer')"); await pg.waitForTimeout(300);     // the implement's button fills it again
@@ -455,7 +456,9 @@ async function teensy(browser, port, q, name) {
   if ((await pg.inputValue("#axleToTool")) !== "500") fail.push(what + ": the sprayer's filled-in Hitch Length should follow the wheelbase, 290 + 210 cm");
   await pg.selectOption("#mount", "rear"); await pg.fill("#wheelbase", "288"); await pg.selectOption("#mount", "front"); await pg.waitForTimeout(200);
   if ((await pg.inputValue("#axleToTool")) !== "498") fail.push(what + ": back to Front fixed the sprayer's Hitch Length should follow the wheelbase changed meanwhile");
-  await pg.fill("#axleToTool", "450"); await pg.fill("#wheelbase", "290"); await pg.waitForTimeout(200);
+  await pg.fill("#axleToTool", "498"); await pg.fill("#wheelbase", "290"); await pg.waitForTimeout(200);     // typed, even the same number
+  if ((await pg.inputValue("#axleToTool")) !== "498") fail.push(what + ": a Hitch Length typed by hand, even the filled-in number, should stay when the wheelbase changes");
+  await pg.fill("#axleToTool", "450"); await pg.fill("#wheelbase", "288"); await pg.waitForTimeout(200);
   if ((await pg.inputValue("#axleToTool")) !== "450") fail.push(what + ": a typed Hitch Length should stay when the wheelbase changes");
   await pg.fill("#overhang", ""); await pg.waitForTimeout(200);
   await expect(pg, what, "#problems", /^Fill in Front overhang: empty or not a number\.$/);
