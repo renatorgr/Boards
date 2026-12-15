@@ -447,6 +447,15 @@ async function teensy(browser, port, q, name) {
   // the sprayer's button fills its Hitch Length from the pivot: a harvester's is its front axle; a tool turned Rear fixed keeps the typed one
   await pg.selectOption("#machine", "harvester"); await pg.click("button:has-text('8 m sprayer')"); await pg.waitForTimeout(300);
   if ((await pg.inputValue("#axleToTool")) !== "210") fail.push(what + ": on a harvester the front sprayer's Hitch Length should be 210 cm, from its front axle");
+  await pg.selectOption("#machine", "tractor"); await pg.waitForTimeout(200);     // back to a tractor: the filled-in value follows the pivot
+  if ((await pg.inputValue("#axleToTool")) !== "498") fail.push(what + ": back on the Puma tractor the sprayer's Hitch Length should follow, 288 + 210 cm (" + await pg.inputValue("#axleToTool") + ")");
+  await pg.fill("#wheelbase", "290"); await pg.waitForTimeout(200);
+  if ((await pg.inputValue("#axleToTool")) !== "500") fail.push(what + ": the sprayer's filled-in Hitch Length should follow the wheelbase, 290 + 210 cm");
+  await pg.fill("#axleToTool", "450"); await pg.fill("#wheelbase", "288"); await pg.waitForTimeout(200);
+  if ((await pg.inputValue("#axleToTool")) !== "450") fail.push(what + ": a typed Hitch Length should stay when the wheelbase changes");
+  await pg.fill("#overhang", ""); await pg.waitForTimeout(200);
+  await expect(pg, what, "#problems", /^Fill in Front overhang: empty or not a number\.$/);
+  if (await pg.locator("#results tbody tr[data-key]").count()) fail.push(what + ": an empty box should give no suggestions");
   await pg.click("button:has-text('Case IH Puma 180 CVX')"); await pg.selectOption("#mount", "rear"); await pg.fill("#axleToTool", "180"); await pg.waitForTimeout(200);
   await pg.click("button:has-text('Case IH Maxxum 135')"); await pg.waitForTimeout(300);
   if ((await pg.inputValue("#axleToTool")) !== "180") fail.push(what + ": a tractor button should not overwrite a Rear fixed tool's Hitch Length with the front sprayer's");

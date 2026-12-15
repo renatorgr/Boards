@@ -26,6 +26,11 @@
  const K_TURN_ARC = 2.2;       // radians: the forward arc AgOpenGPS draws for a K-turn before the tractor backs up
  const EXTENSION_MIN = 3, EXTENSION_MAX = 50;   // AgOpenGPS's Extension length box: whole metres, 3 to 50
  const DISTANCE_MIN = 0.2;     // AgOpenGPS's Distance from boundary box goes no lower than 0.2 m
+ // the measures each implement needs, by the names the page gives their boxes: one left empty (or not a number) is refused
+ const BOX_NAMES = {overhang: "overhang", trackWidth: "Track", tyreWidth: "Rear tyre width", overlap: "Overlap / Gap", offset: "Tool Offset",
+  sprayerWidth: "Tram Width", length: "Implement length", hitchLength: "Hitch Length (the Vehicle's)", tankHitch: "Tank Hitch Length",
+  drawbar: "Trailing Hitch Length", pivotToTool: "Pivot Distance", wheelDiameter: "Rear wheel height", drawbarHeight: "Drawbar height",
+  drawbarWidth: "Drawbar width", swingDeg: "Most the drawbar may turn", turnSwingDeg: "Swing in the turn", foldClearanceDeg: "Room kept before it touches"};
  const rad = d => d * Math.PI / 180;
  const deg = r => r * 180 / Math.PI;
  const r1 = v => Math.round(v * 10) / 10;
@@ -229,6 +234,11 @@
   else if (!(spacing > 0.01)) problems.push("The overlap must be less than the implement width.");
   if (!(i.margin >= 0)) problems.push("The safety margin to the field edge cannot be negative.");
   if (!trailed && !(i.axleToTool >= 0)) problems.push("The Hitch Length of a fixed implement (the pivot to its working line) cannot be negative.");
+  // the wheelbase, the angle, the width, the margin and a fixed implement's Hitch Length are refused above
+  const blank = ["overhang", "trackWidth", "tyreWidth", "overlap", "offset", "sprayerWidth"]
+   .concat(trailed ? ["hitchLength", "drawbar", "pivotToTool", "length", "wheelDiameter", "drawbarHeight", "drawbarWidth", "swingDeg", "turnSwingDeg", "foldClearanceDeg"] : front ? [] : ["length"], tbt ? ["tankHitch"] : [])
+   .filter(k => typeof i[k] !== "number" || !Number.isFinite(i[k]));
+  if (blank.length) problems.push("Fill in " + blank.map(k => k === "overhang" ? (harvester ? "Rear" : "Front") + " overhang" : BOX_NAMES[k]).join(", ") + ": empty or not a number.");
   // the machine's width, from its rear track and tyres: its front corner (a harvester's rear corner) sweeps wider than its centre line
   const tyresOk = i.tyreWidth > 0 && i.trackWidth > i.tyreWidth;
   if (i.trackWidth > 0 && !tyresOk) problems.push("The rear tyres need a width, and the track must be wider than a tyre.");

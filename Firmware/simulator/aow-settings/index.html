@@ -231,15 +231,24 @@ let tractorName = "maxxum", implementName = "sprayer";   // the buttons last pre
 const openWhy = new Set();   // the suggestion rows whose reason is shown
 
 const fill = (k, v) => { $(k).value = CM.has(k) ? toCm(v) : v; };   // a measure in metres into its field
-// what the implement's hitch is on this tractor: the drawbar pin, or a front implement's Hitch Length from the pivot (the
-// rear axle, the wheelbase behind the front axle; a harvester's front axle), only while the Tool Type is still Front fixed
+// A front implement's Hitch Length from the pivot: the rear axle, the wheelbase behind the front axle (a harvester's front
+// axle), only while the Tool Type is still Front fixed. `autoAxle`: the value it filled in, in cm, so it follows the
+// machine's type and wheelbase until it is typed over.
+let autoAxle = "";
+function frontHitch() {
+ const p = PRESETS[implementName];
+ if (!p || p.ahead === undefined || $("mount").value !== "front") return;
+ fill("axleToTool", ($("machine").value === "harvester" ? 0 : (parseFloat($("wheelbase").value) || 0) / 100) + p.ahead);
+ autoAxle = $("axleToTool").value;
+}
+// what the implement's hitch is on this tractor: the drawbar pin, or a front implement's Hitch Length
 function hitchOn(t) {
  const p = PRESETS[implementName];
  if (!p) return;
  if (p.onDrawbar) fill("hitch", t.pin);
- if (p.ahead !== undefined && $("mount").value === "front")
-  fill("axleToTool", ($("machine").value === "harvester" ? 0 : (parseFloat($("wheelbase").value) || 0) / 100) + p.ahead);
+ frontHitch();
 }
+const followPivot = () => { if (autoAxle && $("axleToTool").value === autoAxle) frontHitch(); };
 function preset(name) {
  const p = PRESETS[name];
  for (const [k, v] of Object.entries(p)) if (!["turn", "note", "onDrawbar", "tractor", "ahead"].includes(k)) fill(k, v);
@@ -412,7 +421,8 @@ function legend(i, s, o) {
 for (const id of F) $(id).addEventListener("input", update);
 for (const id of ["sections", "sectionWidth"]) $(id).addEventListener("input", () => { const w = parseFloat($("sections").value) * parseFloat($("sectionWidth").value); if (w > 0) { $("width").value = Math.round(w * 10) / 10; update(); } });
 $("mount").addEventListener("change", update);
-$("machine").addEventListener("change", () => { if ($("machine").value === "harvester") $("mount").value = "front"; update(); });
+$("machine").addEventListener("change", () => { if ($("machine").value === "harvester") $("mount").value = "front"; followPivot(); update(); });
+$("wheelbase").addEventListener("input", () => { followPivot(); update(); });   // after the update of every field: this one again with the boom moved
 $("presetNote").textContent = PRESETS.sprayer.note;   // it opens on Renato's Maxxum with his sprayer
 $("tractorNote").textContent = TRACTORS.maxxum.note;
 marks();

@@ -10,7 +10,7 @@
 const S = require("./settings.js");
 const fail = [];
 const eq = (what, got, want) => { if (got !== want) fail.push(what + ": got " + JSON.stringify(got) + ", expected " + JSON.stringify(want)); };
-const near = (what, got, want, tol) => { if (Math.abs(got - want) > tol) fail.push(what + ": got " + got + ", expected " + want + " ± " + tol); };
+const near = (what, got, want, tol) => { if (!Number.isFinite(got) || !Number.isFinite(want) || Math.abs(got - want) > tol) fail.push(what + ": got " + got + ", expected " + want + " ± " + tol); };   // NaN fails too
 const row = (r, key) => r.rows.find(x => x.key === key);
 
 // the tractor of the worked example: 2.7 m wheelbase, 40° Max Steer Angle, 1.3 m from the front axle to the nose
@@ -478,6 +478,13 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
 {
  eq("overlap too big", S.suggest(Object.assign({mount: "rear", width: 3, overlap: 3}, tractor)).problems.length, 1);
  eq("no wheelbase", S.suggest({wheelbase: 0, maxSteerDeg: 35, width: 3}).problems.length, 1);
+ // a box left empty (the page passes NaN) is named, in the page's words, and gives no rows instead of NaN ones
+ const emptyBox = (input, want) => { const r = S.suggest(input); eq("empty box " + want, r.problems.join(" ") + " / " + r.rows.length, "Fill in " + want + ": empty or not a number. / 0"); };
+ emptyBox(Object.assign({mount: "front", width: 8, axleToTool: 4.8}, tractor, {overhang: NaN}), "Front overhang");
+ emptyBox(Object.assign({mount: "front", width: 8, axleToTool: 1}, tractor, {machine: "harvester", overhang: NaN}), "Rear overhang");
+ emptyBox(Object.assign({mount: "rear", width: 3, axleToTool: 2, offset: NaN, length: NaN}, tractor), "Tool Offset, Implement length");
+ emptyBox(Object.assign({mount: "tbt", width: 3, drawbar: NaN, tankHitch: NaN}, tractor), "Trailing Hitch Length, Tank Hitch Length");
+ eq("a hidden box is not asked for", S.suggest(Object.assign({mount: "front", width: 8, axleToTool: 4.8, drawbar: NaN, length: NaN}, tractor)).problems.length, 0);   // a front tool has no drawbar, no length
 }
 
 if (fail.length) { console.log("FAILED:\n " + fail.join("\n ")); process.exit(1); }
