@@ -443,15 +443,19 @@ async function teensy(browser, port, q, name) {
   await pg.fill("#axleToTool", "200"); await pg.waitForTimeout(300);     // measured from the front axle: AgOpenGPS wants it from the rear axle
   await expect(pg, what, "#problems", /behind the nose .* the wheelbase \+ the front axle to the boom/);
   await pg.click("button:has-text('Case IH Puma 180 CVX')"); await pg.waitForTimeout(300);
+  if ((await pg.inputValue("#axleToTool")) !== "200") fail.push(what + ": a Hitch Length typed by hand should stay when a tractor button is pressed");
+  await pg.click("button:has-text('8 m sprayer')"); await pg.waitForTimeout(300);     // the implement's button fills it again
   if ((await pg.inputValue("#axleToTool")) !== "498") fail.push(what + ": on the Puma the sprayer's Hitch Length should be its 288 cm wheelbase + 210 cm");
-  // the sprayer's button fills its Hitch Length from the pivot: a harvester's is its front axle; a tool turned Rear fixed keeps the typed one
-  await pg.selectOption("#machine", "harvester"); await pg.click("button:has-text('8 m sprayer')"); await pg.waitForTimeout(300);
+  // the filled-in Hitch Length follows the pivot: a harvester's is its front axle; the wheelbase; the Tool Type back to Front fixed
+  await pg.selectOption("#machine", "harvester"); await pg.waitForTimeout(200);
   if ((await pg.inputValue("#axleToTool")) !== "210") fail.push(what + ": on a harvester the front sprayer's Hitch Length should be 210 cm, from its front axle");
-  await pg.selectOption("#machine", "tractor"); await pg.waitForTimeout(200);     // back to a tractor: the filled-in value follows the pivot
+  await pg.selectOption("#machine", "tractor"); await pg.waitForTimeout(200);
   if ((await pg.inputValue("#axleToTool")) !== "498") fail.push(what + ": back on the Puma tractor the sprayer's Hitch Length should follow, 288 + 210 cm (" + await pg.inputValue("#axleToTool") + ")");
   await pg.fill("#wheelbase", "290"); await pg.waitForTimeout(200);
   if ((await pg.inputValue("#axleToTool")) !== "500") fail.push(what + ": the sprayer's filled-in Hitch Length should follow the wheelbase, 290 + 210 cm");
-  await pg.fill("#axleToTool", "450"); await pg.fill("#wheelbase", "288"); await pg.waitForTimeout(200);
+  await pg.selectOption("#mount", "rear"); await pg.fill("#wheelbase", "288"); await pg.selectOption("#mount", "front"); await pg.waitForTimeout(200);
+  if ((await pg.inputValue("#axleToTool")) !== "498") fail.push(what + ": back to Front fixed the sprayer's Hitch Length should follow the wheelbase changed meanwhile");
+  await pg.fill("#axleToTool", "450"); await pg.fill("#wheelbase", "290"); await pg.waitForTimeout(200);
   if ((await pg.inputValue("#axleToTool")) !== "450") fail.push(what + ": a typed Hitch Length should stay when the wheelbase changes");
   await pg.fill("#overhang", ""); await pg.waitForTimeout(200);
   await expect(pg, what, "#problems", /^Fill in Front overhang: empty or not a number\.$/);
@@ -469,6 +473,8 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^21\.35 m \(7 tool widths\)$/);
   await expect(pg, what, "#results tbody tr[data-key=extension] td.v", /^16 m$/);
   await shot(pg, "aow-settings-maxxum-drill");
+  await pg.fill("#drawbarWidth", ""); await pg.waitForTimeout(200);     // an empty box is not taken as 0
+  await expect(pg, what, "#problems", /^Fill in Drawbar width: empty or not a number\.$/);
   await pg.close();
  }
  for (const [q, name] of [["", "um982"], ["?gps=x20p&xiao=0&mach=0", "x20p"], ["?gps=f9p&imu=bno&motor=keya&prog=aog&mach=aog", "f9p"],

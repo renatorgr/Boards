@@ -26,8 +26,9 @@
  const K_TURN_ARC = 2.2;       // radians: the forward arc AgOpenGPS draws for a K-turn before the tractor backs up
  const EXTENSION_MIN = 3, EXTENSION_MAX = 50;   // AgOpenGPS's Extension length box: whole metres, 3 to 50
  const DISTANCE_MIN = 0.2;     // AgOpenGPS's Distance from boundary box goes no lower than 0.2 m
+ const MAX_SKIP = 9;           // AgOpenGPS's skip rows list on the main screen: 0 to 9
  // the measures each implement needs, by the names the page gives their boxes: one left empty (or not a number) is refused
- const BOX_NAMES = {overhang: "overhang", trackWidth: "Track", tyreWidth: "Rear tyre width", overlap: "Overlap / Gap", offset: "Tool Offset",
+ const BOX_NAMES = {wheelbase: "Wheelbase", maxSteerDeg: "Max Steer Angle", margin: "Safety margin", axleToTool: "Hitch Length", overhang: "overhang", trackWidth: "Track", tyreWidth: "Rear tyre width", overlap: "Overlap / Gap", offset: "Tool Offset",
   sprayerWidth: "Tram Width", length: "Implement length", hitchLength: "Hitch Length (the Vehicle's)", tankHitch: "Tank Hitch Length",
   drawbar: "Trailing Hitch Length", pivotToTool: "Pivot Distance", wheelDiameter: "Rear wheel height", drawbarHeight: "Drawbar height",
   drawbarWidth: "Drawbar width", swingDeg: "Most the drawbar may turn", turnSwingDeg: "Swing in the turn", foldClearanceDeg: "Room kept before it touches"};
@@ -229,16 +230,18 @@
   const trailed = i.mount === "trailed" || i.mount === "tbt", tbt = i.mount === "tbt", front = i.mount === "front", problems = [];
   const articulated = i.machine === "articulated", harvester = i.machine === "harvester";
   const spacing = i.width - i.overlap, offset = Math.abs(i.offset), length = Math.max(0, i.length);
-  if (!(i.wheelbase > 0) || !(i.maxSteerDeg > 0 && i.maxSteerDeg < 90)) problems.push("The wheelbase and the Max Steer Angle must be above 0 (the angle below 90°).");
+  // first the boxes left empty (the width has its own message below), alone: an empty box is never called negative or
+  // too small, and no arithmetic runs on it; then the values out of range
+  const blank = ["wheelbase", "maxSteerDeg", "overhang", "trackWidth", "tyreWidth", "margin", "overlap", "offset", "sprayerWidth"]
+   .concat(trailed ? ["hitchLength", "drawbar", "pivotToTool", "length", "wheelDiameter", "drawbarHeight", "drawbarWidth", "swingDeg", "turnSwingDeg", "foldClearanceDeg"] : front ? ["axleToTool"] : ["axleToTool", "length"], tbt ? ["tankHitch"] : [])
+   .filter(k => typeof i[k] !== "number" || !Number.isFinite(i[k]));
+  if (blank.length) return {problems: ["Fill in " + blank.map(k => k === "overhang" ? (harvester ? "Rear" : "Front") + " overhang" : BOX_NAMES[k]).join(", ") + ": empty or not a number."], rows: [], options: []};
+  if (i.wheelbase <= 0 || i.maxSteerDeg <= 0 || i.maxSteerDeg >= 90) problems.push("The wheelbase and the Max Steer Angle must be above 0 (the angle below 90°).");
+  if (i.overhang < 0) problems.push("The " + (harvester ? "rear" : "front") + " overhang cannot be negative.");
   if (!(i.width > 0)) problems.push("The implement needs a width (or sections and a section width).");
   else if (!(spacing > 0.01)) problems.push("The overlap must be less than the implement width.");
-  if (!(i.margin >= 0)) problems.push("The safety margin to the field edge cannot be negative.");
-  if (!trailed && !(i.axleToTool >= 0)) problems.push("The Hitch Length of a fixed implement (the pivot to its working line) cannot be negative.");
-  // the wheelbase, the angle, the width, the margin and a fixed implement's Hitch Length are refused above
-  const blank = ["overhang", "trackWidth", "tyreWidth", "overlap", "offset", "sprayerWidth"]
-   .concat(trailed ? ["hitchLength", "drawbar", "pivotToTool", "length", "wheelDiameter", "drawbarHeight", "drawbarWidth", "swingDeg", "turnSwingDeg", "foldClearanceDeg"] : front ? [] : ["length"], tbt ? ["tankHitch"] : [])
-   .filter(k => typeof i[k] !== "number" || !Number.isFinite(i[k]));
-  if (blank.length) problems.push("Fill in " + blank.map(k => k === "overhang" ? (harvester ? "Rear" : "Front") + " overhang" : BOX_NAMES[k]).join(", ") + ": empty or not a number.");
+  if (i.margin < 0) problems.push("The safety margin to the field edge cannot be negative.");
+  if (!trailed && i.axleToTool < 0) problems.push("The Hitch Length of a fixed implement (the pivot to its working line) cannot be negative.");
   // the machine's width, from its rear track and tyres: its front corner (a harvester's rear corner) sweeps wider than its centre line
   const tyresOk = i.tyreWidth > 0 && i.trackWidth > i.tyreWidth;
   if (i.trackWidth > 0 && !tyresOk) problems.push("The rear tyres need a width, and the track must be wider than a tyre.");
@@ -302,10 +305,11 @@
   radius = up(radius, 0.1);
 
   // the U-turn onto the next pass: a Wide turn when the pass is 2 × radius or more away, else an Omega turn (or skip passes)
-  const semicircle = spacing >= 2 * radius - 1e-9;
-  const skip = semicircle ? 0 : Math.ceil(2 * radius / spacing - 1e-9) - 1;
+  const wide = spacing >= 2 * radius - 1e-9;   // the next pass gets a Wide turn
+  const skip = wide ? 0 : Math.ceil(2 * radius / spacing - 1e-9) - 1;
+  const lastSkip = Math.min(skip, MAX_SKIP);   // past 9 rows only Omega turns: AgOpenGPS's list ends there
   const landing = (skip + 1) * spacing;
-  const omega = semicircle ? null : r1(omegaDepth(radius, spacing));
+  const omega = wide ? null : r1(omegaDepth(radius, spacing));
   const kturn = r1(radius);                               // the K button's turn onto the next pass, whatever its distance
   const kturnBack = r1(kTurnDepth(radius, spacing));
 
@@ -408,7 +412,7 @@
    return {path: Object.assign(path, {aligned}), sweep: sw, corner, distance: dist, top: r1(top), low: r1(low), lowText,
     headland: {sum: r1(sum), passes, width: r2(passes * spacing)}};
   }
-  // Every turn AgOpenGPS can make onto the passes within reach, with 0 to `skip` rows skipped: the U-turn (an Omega turn
+  // Every turn AgOpenGPS can make onto the passes within reach, with 0 to `skip` rows skipped (9 at most, as AgOpenGPS's list): the U-turn (an Omega turn
   // while the landing pass is closer than 2 × radius, a Wide turn from there on: AgOpenGPS chooses by the distance) and the
   // K-turn (the K button takes the same skip setting: CYouTurn.KStyleTurnAB). Sorted by the headland each one needs; on a
   // tie, no backing up first, then the shallowest turn.
@@ -418,7 +422,7 @@
   const rows_ = s => s + (s === 1 ? " row" : " rows");
   const whereOf = (s, lat) => s ? "the turn lands " + r2(lat) + " m away" : "the next pass is " + r2(lat) + " m away";
   const workedOf = s => s ? "; the skipped passes are worked on the way back" : "";
-  for (let s = 0; s <= skip; s++) {
+  for (let s = 0; s <= lastSkip; s++) {
    const lat = (s + 1) * spacing, where = whereOf(s, lat), worked = workedOf(s);
    if (uTurnKind(radius, lat) === "wide") {
     const straight = r1(lat - 2 * radius);
@@ -431,7 +435,7 @@
   }
   // the K-turn backs up: a trailed implement pushed back along that path folds; past the hitch limit it is left out
   const kRefused = [];
-  for (let s = 0; s <= skip; s++) {
+  for (let s = 0; s <= lastSkip; s++) {
    const lat = (s + 1) * spacing, kb = kTurnBack(radius, lat), back = r1(kTurnDepth(radius, lat)), backed = r1(kb.back + (Math.PI - K_TURN_ARC) * radius);
    const k = option("kturn", "K-turn", s, lat, kturn, ""), past = r1(back - kturn);
    k.reverse = true;
@@ -445,7 +449,7 @@
    else if (trailed && k.sweep.foldDeg > MAX_HITCH_DEG) kRefused.push({s, why: what + "past " + MAX_HITCH_DEG + "° (a jackknife); an implement lifted rigid on the 3-point linkage for the turn is Rear fixed here"});
    else { if (trailed) k.text += "; backing up a trailed implement takes care: its drawbar folds to " + Math.round(k.sweep.foldDeg) + "°"; options.push(k); }
   }
-  const kTurnOut = !kRefused.length ? "" : (kRefused.length > skip ? "No K-turn" : "No K-turn with skip " + kRefused.map(k => k.s).join(", ")) + ": " + kRefused[0].why;
+  const kTurnOut = !kRefused.length ? "" : (kRefused.length > lastSkip ? "No K-turn" : "No K-turn with skip " + kRefused.map(k => k.s).join(", ")) + ": " + kRefused[0].why;
   options.sort((a, b) => a.headland.width - b.headland.width || !!a.reverse - !!b.reverse || a.depth - b.depth || a.skip - b.skip);   // backing up only when it saves headland
   const chosen = options.find(o => o.key === pick) || options[0];
   const headlandOf = o => o.headland.width + " m (" + o.headland.passes + " tool width" + (o.headland.passes > 1 ? "s" : "") + ")";
@@ -505,7 +509,7 @@
     + (articulated ? "" : "the wheelbase + ") + "the front axle to the boom or the cutter bar.");
   }
   if (!follows) problems.push("The drawbar is longer than the hitch's turn radius: the implement cannot follow this turn. Set a bigger radius or a shorter drawbar.");
-  return {problems, rows, machine: i.machine, spacing: r2(spacing), rMin: r1(rMin), radius: r1(radius), semicircle, skip, landing: r1(landing), omega, kturn, kturnBack,
+  return {problems, rows, machine: i.machine, spacing: r2(spacing), rMin: r1(rMin), radius: r1(radius), wide, skip, landing: r1(landing), omega, kturn, kturnBack,
    bodyName, noseReach: r1(noseReach), toolReach: r1(toolReach), reach: r1(reach), margin: r1(margin), distance, axleToTool: r1(axleToTool), toolRadius: r1(toolRadius), halfOut: r1(halfOut),
    extension, leg, options, chosen: o.key, kTurnOut, headlandOf, tram, touchDeg, stopDeg, foldLimit, bodyHalf: r2(bodyHalf), tyreBack: r2(tyreBack)};
  }

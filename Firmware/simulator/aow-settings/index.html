@@ -232,37 +232,39 @@ const openWhy = new Set();   // the suggestion rows whose reason is shown
 
 const fill = (k, v) => { $(k).value = CM.has(k) ? toCm(v) : v; };   // a measure in metres into its field
 // A front implement's Hitch Length from the pivot: the rear axle, the wheelbase behind the front axle (a harvester's front
-// axle), only while the Tool Type is still Front fixed. `autoAxle`: the value it filled in, in cm, so it follows the
-// machine's type and wheelbase until it is typed over.
-let autoAxle = "";
-function frontHitch() {
+// axle), while the Tool Type is Front fixed. `autoAxle`: the value last filled in, in cm (the page opens with the sprayer's
+// on the Maxxum): it follows the machine's type, its wheelbase, a tractor button and the Tool Type coming back to Front
+// fixed, but a Hitch Length typed by hand stays until the implement's button is pressed again (`force`).
+let autoAxle = $("axleToTool").value;
+function frontHitch(force) {
  const p = PRESETS[implementName];
  if (!p || p.ahead === undefined || $("mount").value !== "front") return;
+ if (!force && $("axleToTool").value !== autoAxle) return;
  fill("axleToTool", ($("machine").value === "harvester" ? 0 : (parseFloat($("wheelbase").value) || 0) / 100) + p.ahead);
  autoAxle = $("axleToTool").value;
 }
 // what the implement's hitch is on this tractor: the drawbar pin, or a front implement's Hitch Length
-function hitchOn(t) {
+function hitchOn(t, force) {
  const p = PRESETS[implementName];
  if (!p) return;
  if (p.onDrawbar) fill("hitch", t.pin);
- frontHitch();
+ frontHitch(force);
 }
-const followPivot = () => { if (autoAxle && $("axleToTool").value === autoAxle) frontHitch(); };
+const followPivot = () => frontHitch(false);
 function preset(name) {
  const p = PRESETS[name];
  for (const [k, v] of Object.entries(p)) if (!["turn", "note", "onDrawbar", "tractor", "ahead"].includes(k)) fill(k, v);
  $("turnSwingDeg").value = p.turnSwingDeg || 0;   // only a centre-pivot implement is swung across in the turn
  implementName = name; $("presetNote").textContent = p.note || ""; chosen = p.turn || "";
- if (p.tractor && p.tractor !== tractorName) return tractor(p.tractor);   // the tractor it works with: tractor() puts it on that drawbar
- hitchOn(TRACTORS[tractorName]);
+ if (p.tractor && p.tractor !== tractorName) return tractor(p.tractor, true);   // the tractor it works with: tractor() puts it on that drawbar
+ hitchOn(TRACTORS[tractorName], true);
  marks(); update();
 }
-function tractor(name) {
+function tractor(name, force) {
  const t = TRACTORS[name];
  for (const [k, v] of Object.entries(t)) if (k !== "pin" && k !== "note") fill(k, v);
  tractorName = name;
- hitchOn(t);   // the implement moves to this tractor's drawbar, or in front of its front axle
+ hitchOn(t, force);   // the implement moves to this tractor's drawbar, or in front of its front axle
  $("tractorNote").textContent = t.note; marks(); update();
 }
 // The pressed buttons: the tractor and the implement the form started from (typing a value keeps them pressed).
@@ -270,13 +272,14 @@ function marks() {
  for (const b of document.querySelectorAll("#tractors button")) { const on = b.dataset.name === tractorName; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
  for (const b of document.querySelectorAll("#implements button")) { const on = b.dataset.name === implementName; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }
 }
-// the form in AowSettings' terms: centimetres to metres
+// the form in AowSettings' terms: centimetres to metres. An empty box goes as NaN, which suggest() refuses by name; only the
+// boxes whose 0 means "not known" or "none" (their small print says so) count as 0 when empty
 function input() {
  const n = id => parseFloat($(id).value), m = id => n(id) / 100;
  return {machine: $("machine").value, wheelbase: m("wheelbase"), maxSteerDeg: n("steer"), overhang: m("overhang"), mount: $("mount").value, width: m("width"),
-  sections: n("sections") || 0, sectionWidth: n("sectionWidth") || 0, overlap: m("overlap") || 0, offset: m("offset") || 0, axleToTool: m("axleToTool"), hitchLength: m("hitch"),
+  sections: n("sections") || 0, sectionWidth: n("sectionWidth") || 0, overlap: m("overlap"), offset: m("offset"), axleToTool: m("axleToTool"), hitchLength: m("hitch"),
   tankHitch: m("tankHitch"), drawbar: m("drawbar"), pivotToTool: m("pivotToTool"), length: m("length") || 0, sprayerWidth: m("sprayerWidth") || 0, margin: n("margin"),
-  trackWidth: m("trackWidth"), tyreWidth: m("tyreWidth"), wheelDiameter: m("wheelDiameter"), drawbarHeight: m("drawbarHeight") || 0, drawbarWidth: m("drawbarWidth") || 0, swingDeg: n("swingDeg") || 0,
+  trackWidth: m("trackWidth"), tyreWidth: m("tyreWidth"), wheelDiameter: m("wheelDiameter"), drawbarHeight: m("drawbarHeight") || 0, drawbarWidth: m("drawbarWidth"), swingDeg: n("swingDeg") || 0,
   turnSwingDeg: n("turnSwingDeg") || 0, foldClearanceDeg: n("foldClearanceDeg")};
 }
 function update() {
@@ -420,7 +423,7 @@ function legend(i, s, o) {
 
 for (const id of F) $(id).addEventListener("input", update);
 for (const id of ["sections", "sectionWidth"]) $(id).addEventListener("input", () => { const w = parseFloat($("sections").value) * parseFloat($("sectionWidth").value); if (w > 0) { $("width").value = Math.round(w * 10) / 10; update(); } });
-$("mount").addEventListener("change", update);
+$("mount").addEventListener("change", () => { followPivot(); update(); });
 $("machine").addEventListener("change", () => { if ($("machine").value === "harvester") $("mount").value = "front"; followPivot(); update(); });
 $("wheelbase").addEventListener("input", () => { followPivot(); update(); });   // after the update of every field: this one again with the boom moved
 $("presetNote").textContent = PRESETS.sprayer.note;   // it opens on Renato's Maxxum with his sprayer

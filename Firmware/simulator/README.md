@@ -308,7 +308,7 @@ The rules are AgOpenGPS's own (its `CYouTurn`, `CDubins` and `CBoundary`, read i
   boundary pulled in by the distance from boundary. It checks nothing else, not the machine nor the implement.
 - The U button: a pass closer than twice the radius gets an Omega turn (a counter-arc, a loop and a counter-arc, the
   shortest Dubins path); a pass at twice the radius or more gets a Wide turn (two quarter circles and a straight). AgOpenGPS
-  chooses which by the distance; skipping rows makes it further.
+  chooses which by the distance; skipping rows makes it further. Its skip rows list goes from 0 to 9, so does the page's.
 - The Extension length is the straight in and out of a U-turn: each leg is 2 × the value points, the radius ÷ 10 apart on an
   AB line. The legs lie on the passes, but AgOpenGPS gives up the turn ("too close") when its lead-in reaches back to the
   tractor. The page suggests AgOpenGPS's own tip, 2 × the radius in whole metres.

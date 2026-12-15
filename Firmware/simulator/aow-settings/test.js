@@ -24,7 +24,7 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("sprayer spacing", s.spacing, 8);
  eq("sprayer rMin", s.rMin, 3.2);
  eq("sprayer radius", s.radius, 3.9);   // no 4 m floor in AgOpenGPS: its radius box goes down to 2 m
- eq("sprayer semicircle", s.semicircle, true);
+ eq("sprayer next pass Wide", s.wide, true);
  eq("sprayer skip", s.skip, 0);
  eq("sprayer options", s.options.map(o => o.key).join(","), "wide0,kturn0");   // the K button works on a wide pass too: after the Wide turn, no backing up on a tie
  eq("sprayer option label", s.options[0].label, "U-turn (Wide), skip 0");
@@ -56,7 +56,7 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("drill width from the sections", s.spacing, 3);   // 19 × 15.8 cm = 3.002 m, less the 2 mm
  eq("drill problems", s.problems.length, 0);
  eq("drill radius", s.radius, 3.9);
- eq("drill semicircle", s.semicircle, false);
+ eq("drill next pass Wide", s.wide, false);
  eq("drill skip", s.skip, 2);
  eq("drill landing", s.landing, 9);
  eq("drill omega depth", s.omega, 9.5);     // 3.9 + √(4 × 3.9² − (1.5 + 3.9)²)
@@ -112,7 +112,7 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
 {
  const s = S.suggest(Object.assign({mount: "rear", width: 8, overlap: 0, axleToTool: 1.8}, tractor, {maxSteerDeg: 35}));
  eq("35° radius", s.radius, 4.7);
- eq("35° semicircle", s.semicircle, false);
+ eq("35° next pass Wide", s.wide, false);
  eq("35° skip", s.skip, 1);
  eq("35° omega depth", s.omega, 8.3);
  eq("35° K-turn depth", s.kturn, 4.7);          // the forward arc's top, on the turn line
@@ -474,6 +474,14 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("numbers printed short", long.join(" "), "");
 }
 
+// AgOpenGPS's skip rows list ends at 9: a narrow strip with a wide radius gets 10 U-turns and 10 K-turns, no more
+{
+ const t0 = Date.now(), nr = S.suggest(Object.assign({mount: "rear", width: 0.3, axleToTool: 2}, tractor, {maxSteerDeg: 10}));
+ eq("narrow strip needs more than 9 rows for a Wide turn", nr.skip > 9, true);
+ eq("narrow strip turns", nr.options.length + " / " + Math.max(...nr.options.map(o => o.skip)), "20 / 9");
+ if (Date.now() - t0 > 2000) fail.push("narrow strip: suggest() took " + (Date.now() - t0) + " ms");
+}
+
 // refused inputs
 {
  eq("overlap too big", S.suggest(Object.assign({mount: "rear", width: 3, overlap: 3}, tractor)).problems.length, 1);
@@ -484,6 +492,9 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  emptyBox(Object.assign({mount: "front", width: 8, axleToTool: 1}, tractor, {machine: "harvester", overhang: NaN}), "Rear overhang");
  emptyBox(Object.assign({mount: "rear", width: 3, axleToTool: 2, offset: NaN, length: NaN}, tractor), "Tool Offset, Implement length");
  emptyBox(Object.assign({mount: "tbt", width: 3, drawbar: NaN, tankHitch: NaN}, tractor), "Trailing Hitch Length, Tank Hitch Length");
+ emptyBox(Object.assign({mount: "rear", width: 3}, tractor, {axleToTool: NaN, margin: NaN}), "Safety margin, Hitch Length");   // not "cannot be negative"
+ emptyBox(Object.assign({mount: "trailed", width: 3}, tractor, {drawbarWidth: NaN}), "Drawbar width");
+ eq("a negative overhang", S.suggest(Object.assign({mount: "rear", width: 3, axleToTool: 2}, tractor, {overhang: -0.5})).problems.join(""), "The front overhang cannot be negative.");
  eq("a hidden box is not asked for", S.suggest(Object.assign({mount: "front", width: 8, axleToTool: 4.8, drawbar: NaN, length: NaN}, tractor)).problems.length, 0);   // a front tool has no drawbar, no length
 }
 
