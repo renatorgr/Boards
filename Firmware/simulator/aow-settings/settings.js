@@ -6,7 +6,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Pure arithmetic, no page: the same file runs in the browser (window.AowSettings) and in Node (test.js). Everything in
-// metres and degrees (the page turns AgOpenGPS's centimetres into metres). The rules follow AgOpenGPS's own U-turn code
+// metres and degrees (the page turns AgOpenGPS's centimetres into metres), but `sectionWidth`: centimetres, as AgOpenGPS's
+// Sections page has it. The rules follow AgOpenGPS's own U-turn code
 // (CYouTurn, CDubins, CBoundary; 6.8.6 and develop of December 2026): the turn is drawn by the tractor's pivot (the middle
 // of the rear axle), and AgOpenGPS moves it until its deepest point touches the turn line, the field boundary pulled in by
 // "Distance from boundary"; it checks nothing else. The U-turn button (U) gives an Omega turn (a loop) onto a pass closer
@@ -194,7 +195,7 @@
  // Type), wheelbase, maxSteerDeg (AgOpenGPS's AutoSteer › Max Steer Angle, the most it ever steers: the front wheels', the
  // articulation's or the rear wheels' angle; their stop if that is less), overhang (tractor and articulated: front axle to
  // the nose; harvester: rear axle to the back end). The implement as AgOpenGPS's Tool pages have it: mount ("front",
- // "rear", "trailed" or "tbt": Front fixed, Rear fixed, Trailing, TBT), width (or sections × sectionWidth in cm), overlap
+ // "rear", "trailed" or "tbt": Front fixed, Rear fixed, Trailing, TBT), width (or sections × sectionWidth, the one measure in centimetres), overlap
  // (a gap is negative), offset (the working line's centre right of the machine's, left is negative: Tool Offset),
  // axleToTool (a fixed implement: its Hitch Length, the pivot to the working line: a front implement on a tractor is the
  // wheelbase plus the front axle to the boom), hitchLength (a trailed implement: the Vehicle's Hitch Length, rear axle to
@@ -295,8 +296,8 @@
   const skip = semicircle ? 0 : Math.ceil(2 * radius / spacing - 1e-9) - 1;
   const landing = (skip + 1) * spacing;
   const omega = semicircle ? null : r1(omegaDepth(radius, spacing));
-  const kturn = semicircle ? null : r1(radius);
-  const kturnBack = semicircle ? null : r1(kTurnDepth(radius, spacing));
+  const kturn = r1(radius);                               // the K button's turn onto the next pass, whatever its distance
+  const kturnBack = r1(kTurnDepth(radius, spacing));
 
   // what sweeps the widest in the turn: the machine's body (a tractor's nose, an articulated machine's nose, which swings
   // with its front half, a harvester's back end), at its outer corner, half the machine's width out from the pivot's
@@ -397,17 +398,18 @@
    return {path: Object.assign(path, {aligned}), sweep: sw, corner, distance: dist, top: r1(top), low: r1(low), lowText,
     headland: {sum: r1(sum), passes, width: r2(passes * spacing)}};
   }
-  // Every turn AgOpenGPS can make onto the passes within reach: the U-turn with 0 to `skip` rows skipped (an Omega turn
-  // while the landing pass is closer than 2 × radius, a Wide turn from there on: AgOpenGPS chooses by the distance), and
-  // the K-turn onto the next pass. Sorted by the headland each one needs; on a tie, no backing up first, then the shallowest turn.
+  // Every turn AgOpenGPS can make onto the passes within reach, with 0 to `skip` rows skipped: the U-turn (an Omega turn
+  // while the landing pass is closer than 2 × radius, a Wide turn from there on: AgOpenGPS chooses by the distance) and the
+  // K-turn (the K button takes the same skip setting: CYouTurn.KStyleTurnAB). Sorted by the headland each one needs; on a
+  // tie, no backing up first, then the shallowest turn.
   const option = (kind, style, skipRows, lateral, depth, text) => Object.assign({key: kind + skipRows, kind, style, skip: skipRows, lateral: r2(lateral), depth,
    label: style + (kind === "kturn" ? "" : " (" + (kind === "omega" ? "Omega" : "Wide") + ")") + ", skip " + skipRows}, study(kind, lateral, depth), {text});
   const options = [];
-  let kTurnOut = "";
-  const rows_ = s => s + " row" + (s > 1 ? "s" : "");
+  const rows_ = s => s + (s === 1 ? " row" : " rows");
+  const whereOf = (s, lat) => s ? "the turn lands " + r2(lat) + " m away" : "the next pass is " + r2(lat) + " m away";
+  const workedOf = s => s ? "; the skipped passes are worked on the way back" : "";
   for (let s = 0; s <= skip; s++) {
-   const lat = (s + 1) * spacing, where = s ? "the turn lands " + r2(lat) + " m away" : "the next pass is " + r2(lat) + " m away";
-   const worked = s ? "; the skipped passes are worked on the way back" : "";
+   const lat = (s + 1) * spacing, where = whereOf(s, lat), worked = workedOf(s);
    if (uTurnKind(radius, lat) === "wide") {
     const straight = r1(lat - 2 * radius);
     options.push(option("wide", "U-turn", s, lat, r1(radius), "U-turn, skip " + rows_(s) + ": " + where + ", 2 × " + r1(radius) + " m or more, so AgOpenGPS draws a Wide turn: two quarter circles " + r1(radius) + " m deep"
@@ -417,18 +419,23 @@
     options.push(option("omega", "U-turn", s, lat, d, "U-turn, skip " + rows_(s) + ": " + where + ", closer than 2 × " + r1(radius) + " m, so AgOpenGPS draws an Omega turn: it swings out the other way first, then loops " + d + " m deep" + worked));
    }
   }
-  if (!semicircle) {
-   // the K-turn backs up: a trailed implement pushed back along that path folds; past the hitch limit it is left out
-   const k = option("kturn", "K-turn", 0, spacing, kturn, "");
-   const kb = kTurnBack(radius, spacing), backed = r1(kb.back + (Math.PI - K_TURN_ARC) * radius);
+  // the K-turn backs up: a trailed implement pushed back along that path folds; past the hitch limit it is left out
+  const kRefused = [];
+  for (let s = 0; s <= skip; s++) {
+   const lat = (s + 1) * spacing, kb = kTurnBack(radius, lat), back = r1(kTurnDepth(radius, lat)), backed = r1(kb.back + (Math.PI - K_TURN_ARC) * radius);
+   const k = option("kturn", "K-turn", s, lat, kturn, ""), past = r1(back - kturn);
    k.reverse = true;
-   k.backDepth = kturnBack;
-   k.text = "K-turn, skip 0: AgOpenGPS drives a 126° arc forward, its top on the turn line, and a straight tail of " + r1(1.5 * spacing) + " m; as soon as you back up the turn is over for AgOpenGPS and its guidance is on the next pass, backing up too: you back up "
-    + backed + " m until you are on it and straight, " + kturnBack + " m deep (" + r1(kturnBack - kturn) + " m past the turn line: AgOpenGPS puts only the forward arc on it), then drive forward. A stop and a reverse at every pass; the Extension length is not used";
-   if (foldLimit !== null && k.sweep.firstFoldDeg > foldLimit) kTurnOut = "No K-turn: backing the " + (tbt ? "TBT" : "trailed") + " implement up those " + backed + " m folds its drawbar to " + Math.round(k.sweep.firstFoldDeg) + "°, " + limit.onto;
-   else if (trailed && k.sweep.foldDeg > MAX_HITCH_DEG) kTurnOut = "No K-turn: backing the " + (tbt ? "TBT" : "trailed") + " implement up those " + backed + " m folds its drawbar past " + MAX_HITCH_DEG + "° (a jackknife); an implement lifted rigid on the 3-point linkage for the turn is Rear fixed here";
+   k.backDepth = back;
+   k.text = "K-turn, skip " + rows_(s) + ": " + whereOf(s, lat) + "; AgOpenGPS drives a 126° arc forward, its top on the turn line, and a straight tail of " + r1(1.5 * lat) + " m; as soon as you back up the turn is over for AgOpenGPS and its guidance is on the "
+    + (s ? "landing" : "next") + " pass, backing up too: you back up " + backed + " m until you are on it and straight, "
+    + (past > 0 ? back + " m deep (" + past + " m past the turn line: AgOpenGPS puts only the forward arc on it)" : "no deeper than the forward arc")
+    + ", then drive forward. A stop and a reverse at every pass; the Extension length is not used" + workedOf(s);
+   const what = "backing the " + (tbt ? "TBT" : "trailed") + " implement up those " + backed + " m folds its drawbar ";
+   if (foldLimit !== null && k.sweep.firstFoldDeg > foldLimit) kRefused.push({s, why: what + "to " + Math.round(k.sweep.firstFoldDeg) + "°, " + limit.onto});
+   else if (trailed && k.sweep.foldDeg > MAX_HITCH_DEG) kRefused.push({s, why: what + "past " + MAX_HITCH_DEG + "° (a jackknife); an implement lifted rigid on the 3-point linkage for the turn is Rear fixed here"});
    else { if (trailed) k.text += "; backing up a trailed implement takes care: its drawbar folds to " + Math.round(k.sweep.foldDeg) + "°"; options.push(k); }
   }
+  const kTurnOut = !kRefused.length ? "" : (kRefused.length > skip ? "No K-turn" : "No K-turn with skip " + kRefused.map(k => k.s).join(", ")) + ": " + kRefused[0].why;
   options.sort((a, b) => a.headland.width - b.headland.width || !!a.reverse - !!b.reverse || a.depth - b.depth || a.skip - b.skip);   // backing up only when it saves headland
   const chosen = options.find(o => o.key === pick) || options[0];
   const headlandOf = o => o.headland.width + " m (" + o.headland.passes + " tool width" + (o.headland.passes > 1 ? "s" : "") + ")";

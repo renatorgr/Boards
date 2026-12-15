@@ -332,7 +332,7 @@ async function teensy(browser, port, q, name) {
   if ((await pg.locator("#results tbody tr.why:visible").count()) !== (await pg.locator("#results tbody tr[data-key]").count())) fail.push(what + ": the header arrow should open every reason");
   await pg.click("#allWhy"); await pg.waitForTimeout(200);
   if (await pg.locator("#results tbody tr.why:visible").count()) fail.push(what + ": the header arrow should close every reason again");
-  if ((await pg.locator("#turns tbody tr").count()) !== 1) fail.push(what + ": a Wide turn is the only turn for the sprayer");
+  if ((await pg.locator("#turns tbody tr").count()) !== 2) fail.push(what + ": the sprayer should list a Wide turn and the K-turn (the K button works on a wide pass too)");
   if (!(await pg.locator("#draw svg").count())) fail.push(what + ": no drawing");
   if (await pg.locator("#draw svg circle[stroke-dasharray]").count()) fail.push(what + ": the drawing should show the implement's ends, not a reach circle");
   await expect(pg, what, "#legend", /^Black line: the centre of the rear axle/);
@@ -426,7 +426,7 @@ async function teensy(browser, port, q, name) {
   await shot(pg, "aow-settings-roller");
   await pg.click("button:has-text('2.7 m quick disc harrow')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Wide\), skip 2$/);
-  if ((await pg.locator("#turns tbody tr").count()) !== 4) fail.push(what + ": expected four turns for the quick harrow, the K-turn among them");
+  if ((await pg.locator("#turns tbody tr").count()) !== 6) fail.push(what + ": expected six turns for the quick harrow: the U-turn and the K-turn, each with skip 0 to 2");
   await pg.fill("#overlap", "300"); await pg.waitForTimeout(300);     // cm, like the 270 cm width
   await expect(pg, what, "#problems", /overlap must be less than the implement width/);
   // the front sprayer on a tractor with 35° on the stop: the next pass too close for a Wide turn, an Omega turn and a K-turn
@@ -436,7 +436,7 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#results tbody tr[data-key=distance] td.v", /^6\.2 m$/);                     // distance from boundary
   await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^16 m \(2 tool widths\)$/);   // Wide, skip 1; the boom on the next pass 4.7 m back
   await shot(pg, "aow-settings-front-sprayer");
-  await pg.click("#turns tbody tr:has-text('K-turn')"); await pg.waitForTimeout(300);
+  await pg.click("#turns tbody tr[data-key=kturn0]"); await pg.waitForTimeout(300);
   await expect(pg, what, "#draw svg text:last-child", /^next pass 8 m away: K-turn, radius 4\.7 m, 4\.7 m deep, backing up to 5\.8 m$/);
   if ((await pg.locator("#draw svg path[stroke-dasharray='7 5']").count()) !== 1) fail.push(what + ": the K-turn's backing up should be drawn dashed");
   await shot(pg, "aow-settings-front-kturn");
@@ -444,6 +444,12 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#problems", /behind the nose .* the wheelbase \+ the front axle to the boom/);
   await pg.click("button:has-text('Case IH Puma 180 CVX')"); await pg.waitForTimeout(300);
   if ((await pg.inputValue("#axleToTool")) !== "498") fail.push(what + ": on the Puma the sprayer's Hitch Length should be its 288 cm wheelbase + 210 cm");
+  // the sprayer's button fills its Hitch Length from the pivot: a harvester's is its front axle; a tool turned Rear fixed keeps the typed one
+  await pg.selectOption("#machine", "harvester"); await pg.click("button:has-text('8 m sprayer')"); await pg.waitForTimeout(300);
+  if ((await pg.inputValue("#axleToTool")) !== "210") fail.push(what + ": on a harvester the front sprayer's Hitch Length should be 210 cm, from its front axle");
+  await pg.click("button:has-text('Case IH Puma 180 CVX')"); await pg.selectOption("#mount", "rear"); await pg.fill("#axleToTool", "180"); await pg.waitForTimeout(200);
+  await pg.click("button:has-text('Case IH Maxxum 135')"); await pg.waitForTimeout(300);
+  if ((await pg.inputValue("#axleToTool")) !== "180") fail.push(what + ": a tractor button should not overwrite a Rear fixed tool's Hitch Length with the front sprayer's");
   // Renato's Maxxum and seed drill as he sows (5 Dec 2026): AutoSteer steers no further than 23°, so the turn can be no
   // tighter than 6.4 m; the 4.3 m the page gave with 42° ran the tractor 2.8 m wide of the turn, towards the fence
   await pg.click("button:has-text('Case IH Maxxum 135')"); await pg.click("button:has-text('3 m no-till drill')"); await pg.waitForTimeout(300);

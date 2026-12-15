@@ -320,6 +320,8 @@ The rules are AgOpenGPS's own (its `CYouTurn`, `CDubins` and `CBoundary`, read i
 - As soon as the tractor reverses, the turn is over for AgOpenGPS. Its guidance is then on the next pass, backing up too.
 - So the tractor backs up until it is on that pass and straight: past the turn line (AgOpenGPS puts only the forward arc on
   it), the rear tyres and a rear implement first. Its distance from boundary covers that.
+- It takes the same skip rows as the U button. A pass further away backs up less past the turn line, but its longer tail
+  takes the implement further back into the field: the list shows each one.
 - A trailed implement that would jackknife backing up gets no K-turn.
 
 **The radius**
@@ -351,7 +353,7 @@ The rules are AgOpenGPS's own (its `CYouTurn`, `CDubins` and `CBoundary`, read i
 
 | File | What it does |
 |---|---|
-| `aow-settings/settings.js` | the arithmetic, with no page: runs in the browser and in Node, in metres |
+| `aow-settings/settings.js` | the arithmetic, with no page: runs in the browser and in Node, in metres (but the section width, in centimetres as AgOpenGPS's Sections page has it) |
 | `aow-settings/index.html` | the form in AgOpenGPS's names and centimetres, the table of suggestions, the list of turns, the drawing and its legend |
 | `aow-settings/test.js` | the check of the arithmetic with known machines: `node Firmware/simulator/aow-settings/test.js`, a step of the Action |
 

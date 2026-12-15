@@ -26,9 +26,10 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("sprayer radius", s.radius, 3.9);   // no 4 m floor in AgOpenGPS: its radius box goes down to 2 m
  eq("sprayer semicircle", s.semicircle, true);
  eq("sprayer skip", s.skip, 0);
- eq("sprayer options", s.options.map(o => o.key).join(","), "wide0");
+ eq("sprayer options", s.options.map(o => o.key).join(","), "wide0,kturn0");   // the K button works on a wide pass too: after the Wide turn, no backing up on a tie
  eq("sprayer option label", s.options[0].label, "U-turn (Wide), skip 0");
- eq("sprayer no K-turn", s.kturn, null);   // a Wide turn needs no backing up
+ eq("sprayer K-turn", s.kturn + " / " + s.kturnBack, "3.9 / 3.9");   // 8 m away: the backing up ends short of the forward arc's top
+ if (!/no deeper than the forward arc/.test(s.options[1].text)) fail.push("sprayer: the K-turn onto a wide pass should say it goes no deeper than its arc");
  eq("sprayer nose reach", s.noseReach, 1.7);
  eq("sprayer tool reach", s.toolReach, 4.2);
  eq("sprayer distance", s.distance, 5.3);   // the boom's end 4.20 m past the pivot, plus the 1 m margin, rounded up
@@ -117,7 +118,10 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("35° K-turn depth", s.kturn, 4.7);          // the forward arc's top, on the turn line
  eq("35° K-turn backing up", s.kturnBack, 5.8);  // backed up onto the next pass 5.8 m in from where the turn started: 1.1 m past the turn line
  const k = s.options.find(o => o.key === "kturn0");
- eq("35° K-turn last on a tie", s.options.map(o => o.key).join(","), "wide1,omega0,kturn0");   // all 16 m: no backing up first
+ eq("35° K-turn last on a tie", s.options.map(o => o.key).join(","), "wide1,omega0,kturn0,kturn1");   // all 16 m: no backing up first
+ const k1 = s.options.find(o => o.key === "kturn1");
+ eq("35° K-turn skip 1", k1.label + " / " + k1.lateral + " / " + k1.backDepth, "K-turn, skip 1 / 16 / 4.7");   // the K button takes the skip setting too
+ if (!/skipped passes are worked on the way back/.test(k1.text)) fail.push("35°: the K-turn with a skip should say the skipped passes are worked on the way back");
  if (!/1\.1 m past the turn line/.test(k.text)) fail.push("35°: the K-turn should say how far it backs up past the turn line");
 }
 
@@ -200,7 +204,7 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("no hitch row: AgOpenGPS's field is typed as measured", s.rows.some(r => r.key === "hitch"), false);
  eq("front sprayer rows", s.rows.map(r => r.key).join(","), "extension,smoothing,radius,distance,style,headland,spacing,rMin");
  // the boom 4.7 m ahead of the pivot is already on the next pass when the turn ends, that far back into the field
- eq("front sprayer options", s.options.map(o => o.key).join(","), "wide1,omega0,kturn0");   // the smallest headland first, no backing up on a tie
+ eq("front sprayer options", s.options.map(o => o.key).join(","), "wide1,omega0,kturn0,kturn1");   // the smallest headland first, no backing up on a tie
  eq("front sprayer headland", row(s, "headland").value, "16 m (2 tool widths)");
  eq("front sprayer low", s.options[0].low, -4.7);
  eq("front sprayer omega headland", s.options.find(o => o.key === "omega0").headland.width, 24);
@@ -323,7 +327,7 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("Puma front sprayer turn", row(pf, "style").value, "U-turn (Wide), skip 1");   // 8 m passes no longer fit a Wide turn onto the next (twice 5.4 m)
  eq("Puma front sprayer headland", row(pf, "headland").value, "24 m (3 tool widths)");
  eq("Puma front sprayer distance", row(pf, "distance").value, "6.3 m");
- eq("Puma front sprayer options", pf.options.map(o => o.key).join(","), "wide1,omega0,kturn0");   // the K-turn needs as much headland: last
+ eq("Puma front sprayer options", pf.options.map(o => o.key).join(","), "wide1,omega0,kturn0,kturn1");   // the K-turn needs as much headland: last
  eq("smoothing left at AgOpenGPS's default", row(pf, "smoothing").value, "14 (leave it)");
  if (!/never reads this number/.test(row(pf, "smoothing").why)) fail.push("smoothing: the reason should say AgOpenGPS's U-turn never reads it");
  eq("Puma front sprayer extension", pf.extension, 11);
@@ -406,7 +410,8 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  // a 4-furrow reversible plough on the 3-point linkage, its last body 2.5 m behind the working line: a K-turn backs it towards the edge
  const plough = {mount: "rear", width: 1.6, overlap: 0, axleToTool: 3, length: 2.5};
  const p = S.suggest(Object.assign({}, plough, caseTractor));
- eq("plough options", p.options.map(o => o.key).join(","), "wide4,omega3,omega2,omega1,omega0,kturn0");
+ eq("plough options", p.options.map(o => o.key).join(","), "wide4,omega3,omega2,omega1,omega0,kturn0,kturn1,kturn2,kturn3,kturn4");
+ eq("plough K-turns backing up", p.options.filter(o => o.reverse).map(o => o.backDepth).join(","), "7.7,6.6,5.4,4.2,3.6");   // a pass further away: less backing up past the turn line, a longer tail
  eq("plough distance", row(p, "distance").value, "4.5 m");
  const pK = S.suggest(Object.assign({}, plough, caseTractor), "kturn0");
  eq("plough K-turn picked", row(pK, "style").value + " / " + row(pK, "distance").value, "K-turn, skip 0 / 10.7 m");   // the pivot backs up 4.1 m past the turn line, the plough's end 5.5 m behind it
