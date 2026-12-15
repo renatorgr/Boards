@@ -296,26 +296,33 @@ async function teensy(browser, port, q, name) {
  await expect(start, "start page", "h1", /simulator/);
  await shot(start, "start");
  await start.close();
- // the AgOpenWeb settings page: the worked example's sprayer and seed drill, the drawing, a wrong input refused
+ // the AgOpenGPS settings page (AgOpenWeb's planner makes its own turns since December 2026): Renato's sprayer and seed drill,
+ // the fields in AgOpenGPS's names and centimetres, the drawing, a wrong input refused
  {
-  const what = "AgOpenWeb settings page";
+  const what = "AgOpenGPS settings page";
   const pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/aow-settings/", what);
   await pg.waitForTimeout(500);
-  await expect(pg, what, "h1", /^Set up AgOpenWeb from your measures$/);
-  // it opens on Renato's Case and front sprayer: the Maxxum's AgOpenWeb steers no further than its Max Steer Angle, 23°
-  if ((await pg.inputValue("#steer")) !== "23") fail.push(what + ": the Maxxum should open with its AgOpenWeb Max Steer Angle, 23°");
-  await expect(pg, what, "#steerLabel", /^Max Steer Angle \(°\)AgOpenWeb's AutoSteer › Max Steer Angle/);
+  await expect(pg, what, "h1", /^Set up AgOpenGPS from your measures$/);
+  await expect(pg, what, "#aowNote", /^For AgOpenGPS, not for AgOpenWeb any more\..*Radius, the Distance from boundary and the Settling distance/);
+  // it opens on Renato's Case and front sprayer, in AgOpenGPS's centimetres: AutoSteer steers the Maxxum no further than 23°
+  if ((await pg.inputValue("#steer")) !== "23") fail.push(what + ": the Maxxum should open with its Max Steer Angle, 23°");
+  if ((await pg.inputValue("#wheelbase")) !== "270" || (await pg.inputValue("#axleToTool")) !== "480") fail.push(what + ": the fields should be in cm: the Maxxum's 270 cm wheelbase, the boom's Hitch Length 270 + 210 cm");
+  await expect(pg, what, "#steerLabel", /^Max Steer Angle \(°\)AutoSteer\. AgOpenGPS never steers further/);
+  await expect(pg, what, "#axleToToolLabel", /^Hitch Length \(cm\)Tool › Hitch\. From the rear axle \(the pivot\)/);
   await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^7\.7 m$/);        // 1.2 × (2.7 ÷ tan 23°) = 7.6, up to 7.7
-  // the rest: a tractor whose AgOpenWeb steers to 42°, so the 4 m floor, the drawbar and the roller's stop set the radius
+  await expect(pg, what, "#results tbody tr[data-key=radius] td:first-child", /^U-Turn → U-Turn Radius$/);
+  // the rest: a tractor whose AutoSteer steers to 42°, so the drawbar and the roller's stop set the radius
   await pg.fill("#steer", "42"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^4 m$/);          // U-Turn radius: 1.2 × (2.7 ÷ tan 42°) = 3.6, floor 4 m
-  await expect(pg, what, "#results tbody tr[data-key=distance] td.v", /^1 m$/);        // a hard edge (the page's choice): AgOpenWeb keeps the boom itself 1 m away
-  await expect(pg, what, "#legend", /AgOpenWeb moves the turn in until the implement is 1 m/);
-  await expect(pg, what, "#results tbody tr[data-key=smoothing] td.v", /^14 \(leave it\)$/);
-  await pg.selectOption("#edge", "soft"); await pg.waitForTimeout(300);                // the rest of the checks: a soft edge
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^3\.6 m$/);       // 1.2 × (2.7 ÷ tan 42°) = 3.6: no 4 m floor in AgOpenGPS
   await expect(pg, what, "#results tbody tr[data-key=distance] td.v", /^6\.4 m$/);     // distance from boundary: the 8 m boom's end plus the 1 m margin
-  await expect(pg, what, "#results tbody tr[data-key=hitch] td.v", /^4\.8 m ahead of the rear axle$/);   // the boom 2.1 m ahead of the front axle + the 2.7 m wheelbase
-  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^16 m \(2 passes\)$/);
+  await expect(pg, what, "#results tbody tr[data-key=extension] td.v", /^8 m$/);       // AgOpenGPS's tip: 2 × the radius, whole metres
+  await expect(pg, what, "#results tbody tr[data-key=smoothing] td.v", /^14 \(leave it\)$/);
+  await expect(pg, what, "#results tbody tr[data-key=tram] td.v", /^800 cm \(every 1 pass\)$/);
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Wide\), skip 0$/);
+  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^16 m \(2 tool widths\)$/);
+  await expect(pg, what, "#legend", /the turn line, the Distance from boundary \(6\.4 m\) inside the edge/);
+  if (await pg.locator("#results tbody tr[data-key=hitch], #results tbody tr[data-key=goAround], #edge").count()) fail.push(what + ": AgOpenWeb's rows and its field edge choice should be gone");
+  if ((await pg.$$eval("#results tbody tr[data-key]", trs => trs.map(t => t.dataset.key).join(","))) !== "extension,smoothing,radius,distance,tram,style,headland,spacing,rMin") fail.push(what + ": the rows should come in AgOpenGPS's order");
   // the reasons hide behind an arrow on each row, and the header's arrow opens them all
   if (await pg.locator("#results tbody tr.why:visible").count()) fail.push(what + ": the reasons should start hidden");
   await pg.click("#results tbody tr[data-key=radius] button.why"); await pg.waitForTimeout(200);
@@ -325,7 +332,7 @@ async function teensy(browser, port, q, name) {
   if ((await pg.locator("#results tbody tr.why:visible").count()) !== (await pg.locator("#results tbody tr[data-key]").count())) fail.push(what + ": the header arrow should open every reason");
   await pg.click("#allWhy"); await pg.waitForTimeout(200);
   if (await pg.locator("#results tbody tr.why:visible").count()) fail.push(what + ": the header arrow should close every reason again");
-  if ((await pg.locator("#turns tbody tr").count()) !== 1) fail.push(what + ": a plain semicircle is the only turn for the sprayer");
+  if ((await pg.locator("#turns tbody tr").count()) !== 1) fail.push(what + ": a Wide turn is the only turn for the sprayer");
   if (!(await pg.locator("#draw svg").count())) fail.push(what + ": no drawing");
   if (await pg.locator("#draw svg circle[stroke-dasharray]").count()) fail.push(what + ": the drawing should show the implement's ends, not a reach circle");
   await expect(pg, what, "#legend", /^Black line: the centre of the rear axle/);
@@ -333,78 +340,82 @@ async function teensy(browser, port, q, name) {
   if ((await pg.locator("#legend li").count()) < 8) fail.push(what + ": the legend should have one line per colour");
   await shot(pg, "aow-settings-sprayer");
   await pg.click("button:has-text('3 m no-till drill')"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^Keyhole, skip 1$/);   // the smallest headland; backing it up jackknifes: no K-turn
-  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^18\.3 m \(6 passes\)$/);
-  await expect(pg, what, "#results tbody tr[data-key=tram] td.v", /^no match$/);     // tramlines: 8 ÷ 3 is not whole
-  if ((await pg.locator("#turns tbody tr").count()) !== 5) fail.push(what + ": expected five turns for the drill (Sagitta skip 0-2, Keyhole skip 0-1)");
-  await expect(pg, what, "#turns tbody tr:first-child", /Keyhole, skip 1.*8\.8 m.*3\.4 m.*18\.3 m \(6 passes\)/);
+  if ((await pg.inputValue("#hitch")) !== "170") fail.push(what + ": the drill's pivot is the Vehicle's Hitch Length, 170 cm");
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Omega\), skip 1$/);   // the smallest headland; backing it up folds it onto a tyre: no K-turn
+  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^18\.3 m \(6 tool widths\)$/);
+  await expect(pg, what, "#results tbody tr[data-key=tram] td.v", /^no match$/);     // tramlines: 8 ÷ 3.05 is not whole
+  if ((await pg.locator("#turns tbody tr").count()) !== 3) fail.push(what + ": expected three turns for the drill (Omega skip 0-1, Wide skip 2)");
+  await expect(pg, what, "#turns tbody tr:first-child", /U-turn \(Omega\), skip 1.*8\.8 m.*3\.4 m.*18\.3 m \(6 tool widths\)/);
   await expect(pg, what, "#turnsNote", /^No K-turn: /);
-  await expect(pg, what, "#draw svg text:last-child", /^next pass 6\.1 m away: Keyhole, radius 4\.3 m, 8\.8 m deep$/);
-  await pg.click("#turns tbody tr:has-text('Sagitta, skip 2')"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^21\.35 m \(7 passes\)$/);   // the rows follow the pick
-  await expect(pg, what, "#draw svg text:last-child", /^next pass 9\.15 m away: Sagitta, radius 4\.3 m, 4\.3 m deep$/);   // 3 × 3.05, no float tail
-  await pg.click("#turns tbody tr:has-text('Keyhole, skip 0')"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#draw svg text:last-child", /^next pass 3\.05 m away: Keyhole, radius 4\.3 m, 10\.6 m deep$/);
+  await expect(pg, what, "#draw svg text:last-child", /^next pass 6\.1 m away: U-turn \(Omega\), radius 4\.3 m, 8\.8 m deep$/);
+  await pg.click("#turns tbody tr:has-text('Wide), skip 2')"); await pg.waitForTimeout(300);
+  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^21\.35 m \(7 tool widths\)$/);   // the rows follow the pick
+  await expect(pg, what, "#draw svg text:last-child", /^next pass 9\.15 m away: U-turn \(Wide\), radius 4\.3 m, 4\.3 m deep$/);   // 3 × 3.05, no float tail
+  await pg.click("#turns tbody tr:has-text('Omega), skip 0')"); await pg.waitForTimeout(300);
+  await expect(pg, what, "#draw svg text:last-child", /^next pass 3\.05 m away: U-turn \(Omega\), radius 4\.3 m, 10\.6 m deep$/);
   await shot(pg, "aow-settings-drill");
   // Renato's one-axle manure spreader, then two examples with typical measures: a trailed disc harrow, a reversible plough
   await pg.click("button:has-text('10 m manure spreader')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#presetNote", /^Renato's manure spreader: one axle 4\.2 m behind the drawbar pin/);
-  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5\.4 m$/);     // its drawbar pin inside the rear tyres: they set the radius (the tyre at the drawbar's 0.5 m height)
-  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^Keyhole, skip 0$/);   // its short body is straight again soon: the Keyhole's headland is the smallest
-  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^20 m \(2 passes\)$/);
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5\.3 m$/);     // its drawbar pin inside the rear tyres: they set the radius (the tyre at the drawbar's 50 cm height)
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Wide\), skip 1$/);
+  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^30 m \(3 tool widths\)$/);
   await expect(pg, what, "#results tbody tr[data-key=fold] td.v", /^touches the tyres at 65°$/);
   if (!(await pg.locator("#drawbarHeight").isVisible())) fail.push(what + ": a trailed implement needs the drawbar's height");
+  if (!(await pg.locator("#hitch").isVisible())) fail.push(what + ": a trailed implement needs the Vehicle's Hitch Length");
   await shot(pg, "aow-settings-spreader");
-  // the tractor buttons: the Farmall fills the Machine card and moves the spreader to its own drawbar pin, then back to the Maxxum
+  // the tractor buttons: the Farmall fills the Vehicle card and moves the spreader to its own drawbar pin, then back to the Maxxum
   await expect(pg, what, "#tractors button.on", /^Case IH Maxxum 135$/);
   await expect(pg, what, "#implements button.on", /^10 m manure spreader/);
   await pg.click("button:has-text('Case IH Farmall 115C')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#tractors button.on", /^Case IH Farmall 115C$/);
-  await expect(pg, what, "#tractorNote", /^Renato's Case IH Farmall 115C: 2\.3 m wheelbase/);
-  if ((await pg.inputValue("#wheelbase")) !== "2.3" || (await pg.inputValue("#hitch")) !== "0.74") fail.push(what + ": the Farmall button should set its wheelbase and its drawbar pin");
-  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^4\.8 m$/);     // its lower 540/65 R34 tyres let the drawbar fold to 76°
+  await expect(pg, what, "#tractorNote", /^Renato's Case IH Farmall 115C: 230 cm wheelbase/);
+  if ((await pg.inputValue("#wheelbase")) !== "230" || (await pg.inputValue("#hitch")) !== "74") fail.push(what + ": the Farmall button should set its wheelbase and its drawbar pin, in cm");
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^4\.7 m$/);     // its lower 540/65 R34 tyres let the drawbar fold to 76°
   await expect(pg, what, "#results tbody tr[data-key=fold] td.v", /^touches the tyres at 76°$/);
   await shot(pg, "aow-settings-farmall-spreader");
   await pg.click("button:has-text('Case IH Puma 180 CVX')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#tractors button.on", /^Case IH Puma 180 CVX$/);
-  if ((await pg.inputValue("#wheelbase")) !== "2.88" || (await pg.inputValue("#steer")) !== "33" || (await pg.inputValue("#hitch")) !== "0.9") fail.push(what + ": the Puma button should set its wheelbase, its steering and its drawbar pin");
+  if ((await pg.inputValue("#wheelbase")) !== "288" || (await pg.inputValue("#steer")) !== "33" || (await pg.inputValue("#hitch")) !== "90") fail.push(what + ": the Puma button should set its wheelbase, its steering and its drawbar pin");
   await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5\.4 m$/);     // 33° from its manual: the tractor sets the radius, the drawbar only folds to 82.5°
   await expect(pg, what, "#results tbody tr[data-key=fold] td.v", /^touches the tyres at 82\.5°$/);
   await pg.click("button:has-text('Case IH Maxxum 135')"); await pg.waitForTimeout(300);
-  if ((await pg.inputValue("#hitch")) !== "0.7") fail.push(what + ": the Maxxum button should put the spreader back on its 0.7 m pin");
-  if ((await pg.inputValue("#steer")) !== "23") fail.push(what + ": the Maxxum button should set its AgOpenWeb Max Steer Angle, 23°");
-  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^7\.7 m$/);     // AgOpenWeb steers it to 23° at most: the tractor sets the radius
+  if ((await pg.inputValue("#hitch")) !== "70") fail.push(what + ": the Maxxum button should put the spreader back on its 70 cm pin");
+  if ((await pg.inputValue("#steer")) !== "23") fail.push(what + ": the Maxxum button should set its Max Steer Angle, 23°");
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^7\.7 m$/);     // AutoSteer steers it to 23° at most: the tractor sets the radius
   await pg.fill("#steer", "42"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5\.4 m$/);     // steered to 42°, the tyres set it again
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5\.3 m$/);     // steered to 42°, the tyres set it again
   // Renato's centre-pivot mower conditioner comes with the Farmall, on its lower links, swung across in the turn, onto the next pass; then back to the Maxxum
   await pg.click("button:has-text('3.2 m centre-pivot mower conditioner')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#implements button.on", /^3\.2 m centre-pivot mower conditioner$/);
   await expect(pg, what, "#tractors button.on", /^Case IH Farmall 115C$/);
   await expect(pg, what, "#presetNote", /^Renato's centre-pivot mower conditioner, used with the Farmall/);
-  if ((await pg.inputValue("#wheelbase")) !== "2.3" || (await pg.inputValue("#hitch")) !== "1.55" || (await pg.inputValue("#width")) !== "3.2" || (await pg.inputValue("#turnSwingDeg")) !== "25") fail.push(what + ": the mower button should press the Farmall, put the mower's swivel 1.55 m behind its rear axle and swing it 25° in the turn");
-  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^4 m$/);     // swung across, the tongue clears the tyres at AgOpenWeb's 4 m floor
-  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^Keyhole, skip 0$/);     // the preset picks the next pass: the tractor drives on the strip just mown
-  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^31 m \(10 passes\)$/);     // the long mower straight across on the next pass
+  if ((await pg.inputValue("#wheelbase")) !== "230" || (await pg.inputValue("#hitch")) !== "155" || (await pg.inputValue("#width")) !== "320" || (await pg.inputValue("#turnSwingDeg")) !== "25") fail.push(what + ": the mower button should press the Farmall, put the mower's swivel 155 cm behind its rear axle and swing it 25° in the turn");
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^3\.5 m$/);     // swung across, the tongue clears the tyres at 3.5 m
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Omega\), skip 0$/);     // the preset picks the next pass: the tractor drives on the strip just mown
+  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^31 m \(10 tool widths\)$/);     // the long mower straight across on the next pass
   await expect(pg, what, "#results tbody tr[data-key=fold] td.v", /^touches the tyres at 120°, swung 25° in the turn$/);
   await shot(pg, "aow-settings-mower");
   await pg.fill("#turnSwingDeg", "0"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^Keyhole, skip 0$/);     // held straight, still the turn onto the next pass
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Omega\), skip 0$/);     // held straight, still the turn onto the next pass
   await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^6\.8 m$/);     // held, its 6.5 m tongue ÷ sin 75°
-  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^27\.9 m \(9 passes\)$/);
+  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^27\.9 m \(9 tool widths\)$/);
   await pg.click("button:has-text('Case IH Maxxum 135')"); await pg.waitForTimeout(300);
-  if ((await pg.inputValue("#hitch")) !== "1.55") fail.push(what + ": the mower is on the lower links: another tractor should keep its 1.55 m swivel");
-  await pg.fill("#steer", "42"); await pg.waitForTimeout(300);     // the implements below on a tractor AgOpenWeb steers to 42°
+  if ((await pg.inputValue("#hitch")) !== "155") fail.push(what + ": the mower is on the lower links: another tractor should keep its 155 cm swivel");
+  await pg.fill("#steer", "42"); await pg.waitForTimeout(300);     // the implements below on a tractor AutoSteer steers to 42°
   await pg.click("button:has-text('4 m disc harrow')"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^Sagitta, skip 2$/);
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Wide\), skip 2$/);
   if ((await pg.inputValue("#turnSwingDeg")) !== "0") fail.push(what + ": only the centre-pivot mower is swung in the turn");
   await pg.click("button:has-text('4-furrow reversible plough')"); await pg.waitForTimeout(300);
   if (await pg.locator("#drawbarHeight").isVisible()) fail.push(what + ": the drawbar height is for trailed implements only");
+  if (await pg.locator("#hitch").isVisible()) fail.push(what + ": the Vehicle's Hitch Length is for trailed implements only, as in AgOpenGPS");
   if (!(await pg.locator("#trackWidth").isVisible())) fail.push(what + ": the rear track gives the tractor's width for every implement");
   await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^K-turn, skip 0$/);   // the preset picks the K-turn: a plough skips no rows
-  await expect(pg, what, "#results tbody tr[data-key=distance] td.v", /^6\.6 m$/);
-  await expect(pg, what, "#draw svg text:last-child", /^next pass 1\.6 m away: K-turn, radius 4 m, 8\.7 m deep \(the backing up included\)$/);   // a plough skips no rows
+  await expect(pg, what, "#results tbody tr[data-key=distance] td.v", /^10\.7 m$/);     // backing up, past the turn line (AgOpenGPS puts only the forward arc on it)
+  await expect(pg, what, "#draw svg text:last-child", /^next pass 1\.6 m away: K-turn, radius 3\.6 m, 3\.6 m deep, backing up to 7\.7 m$/);
   if ((await pg.locator("#draw svg polyline[stroke-dasharray='1 4']").count()) !== 1) fail.push(what + ": the plough's rear corner should be drawn dotted");
   await expect(pg, what, "#legend", /Blue dots: the implement's outer rear corner/);
+  await expect(pg, what, "#legend", /only the forward arc: the backing up goes past it/);
   if (!(await pg.locator("#length").isVisible())) fail.push(what + ": the plough needs its length");
   await shot(pg, "aow-settings-plough");
   await pg.click("button:has-text('3.2 m roller')"); await pg.waitForTimeout(300);
@@ -414,31 +425,34 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^4\.6 m$/);     // more room before the stop: a wider turn
   await shot(pg, "aow-settings-roller");
   await pg.click("button:has-text('2.7 m quick disc harrow')"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^Sagitta, skip 2$/);
-  if ((await pg.locator("#turns tbody tr").count()) !== 6) fail.push(what + ": expected six turns for the quick harrow, the K-turn among them");
-  await pg.fill("#overlap", "3"); await pg.waitForTimeout(300);
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Wide\), skip 2$/);
+  if ((await pg.locator("#turns tbody tr").count()) !== 4) fail.push(what + ": expected four turns for the quick harrow, the K-turn among them");
+  await pg.fill("#overlap", "300"); await pg.waitForTimeout(300);     // cm, like the 270 cm width
   await expect(pg, what, "#problems", /overlap must be less than the implement width/);
-  // the front sprayer on a tractor with 35° on the stop: two turns too tight for a semicircle, and a K-turn
+  // the front sprayer on a tractor with 35° on the stop: the next pass too close for a Wide turn, an Omega turn and a K-turn
   await pg.click("button:has-text('8 m sprayer')"); await pg.waitForTimeout(200);
-  await pg.selectOption("#mount", "front"); await pg.fill("#steer", "35"); await pg.fill("#overhang", "1.5"); await pg.fill("#axleToTool", "2"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#axleToToolLabel", /^Front axle to the working line/);
+  await pg.selectOption("#mount", "front"); await pg.fill("#steer", "35"); await pg.fill("#overhang", "150"); await pg.fill("#axleToTool", "470"); await pg.waitForTimeout(300);
   if (await pg.locator("#length").isVisible()) fail.push(what + ": the implement length is for rear and trailed implements only");
   await expect(pg, what, "#results tbody tr[data-key=distance] td.v", /^6\.2 m$/);                     // distance from boundary
-  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^16 m \(2 passes\)$/);   // Sagitta, skip 1; the boom on the next pass 4.7 m back
-  await expect(pg, what, "#results tbody tr[data-key=hitch] td.v", /^4\.7 m ahead of the rear axle$/); // AgOpenWeb's hitch length
+  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^16 m \(2 tool widths\)$/);   // Wide, skip 1; the boom on the next pass 4.7 m back
   await shot(pg, "aow-settings-front-sprayer");
   await pg.click("#turns tbody tr:has-text('K-turn')"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#draw svg text:last-child", /^next pass 8 m away: K-turn, radius 4\.7 m, 5\.8 m deep \(the backing up included\)$/);
+  await expect(pg, what, "#draw svg text:last-child", /^next pass 8 m away: K-turn, radius 4\.7 m, 4\.7 m deep, backing up to 5\.8 m$/);
   if ((await pg.locator("#draw svg path[stroke-dasharray='7 5']").count()) !== 1) fail.push(what + ": the K-turn's backing up should be drawn dashed");
   await shot(pg, "aow-settings-front-kturn");
-  // Renato's Maxxum and seed drill as he sows (5 Dec 2026): AgOpenWeb steers no further than 23°, so the turn can be no
+  await pg.fill("#axleToTool", "200"); await pg.waitForTimeout(300);     // measured from the front axle: AgOpenGPS wants it from the rear axle
+  await expect(pg, what, "#problems", /behind the nose .* the wheelbase \+ the front axle to the boom/);
+  await pg.click("button:has-text('Case IH Puma 180 CVX')"); await pg.waitForTimeout(300);
+  if ((await pg.inputValue("#axleToTool")) !== "498") fail.push(what + ": on the Puma the sprayer's Hitch Length should be its 288 cm wheelbase + 210 cm");
+  // Renato's Maxxum and seed drill as he sows (5 Dec 2026): AutoSteer steers no further than 23°, so the turn can be no
   // tighter than 6.4 m; the 4.3 m the page gave with 42° ran the tractor 2.8 m wide of the turn, towards the fence
   await pg.click("button:has-text('Case IH Maxxum 135')"); await pg.click("button:has-text('3 m no-till drill')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^7\.7 m$/);
   await pg.click("#results tbody tr[data-key=radius] button.why"); await pg.waitForTimeout(200);
   await expect(pg, what, "#results tbody tr[data-key=radius] + tr.why td", /tightest radius 6\.4 m \(2\.7 ÷ tan 23°\)/);
-  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^Sagitta, skip 5$/);     // 5 rows skipped: a plain semicircle at 7.7 m
-  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^21\.35 m \(7 passes\)$/);
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Wide\), skip 5$/);     // 5 rows skipped: a Wide turn at 7.7 m
+  await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^21\.35 m \(7 tool widths\)$/);
+  await expect(pg, what, "#results tbody tr[data-key=extension] td.v", /^16 m$/);
   await shot(pg, "aow-settings-maxxum-drill");
   await pg.close();
  }
