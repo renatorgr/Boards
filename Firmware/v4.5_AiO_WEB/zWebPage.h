@@ -354,7 +354,7 @@ p.chk{text-align:right;margin:4px 0 0}
   <div class="row"><button class="act" type="button" id="rpBat">Download the update file (.bat)</button><button class="sec" type="button" id="rpCopy">Copy the command</button></div>
   <details id="rpCmdDet"><summary class="note">The whole command</summary><textarea id="rpCmd" class="mono" rows="5" readonly spellcheck="false"></textarea></details>
   <ol class="note">
-   <li>The two files in Downloads: «Download ubxfwupdate.exe» (the browser may ask to keep it) and the firmware (F9P: «Download UBX113.bin»; X20P: from u-blox's page). Nothing to install or open: the command finds them there.</li>
+   <li>The two files in Downloads: «Download ubxfwupdate.exe» (the browser may ask to keep it) and the firmware (F9P: «Download UBX113.bin»; X20P: from u-blox's page). Nothing to install or open: the command finds them there. A browser that saves in another folder: give it under «Another folder or another file» (the .bat works from the folder it is in).</li>
    <li>Start the bridge with the receiver's speed (460800 after the Teensy's settings, 38400 from the factory).</li>
    <li>«Download the update file (.bat)» and double-click it in Downloads: it fetches ubxfwupdate.exe and UBX113.bin if they are not there yet (an X20P's file: from u-blox's page), checks the bridge, runs the update and keeps its window open with the result (the first time Windows may say it protected the PC: «More info», «Run anyway»). Or «Copy the command» and paste it in the Command Prompt (right click). About 40 s for the X20P, then «Firmware Update SUCCESS».</li>
    <li>Stop. The receiver comes back with its factory settings: the Teensy finds it and loads the AgOpenGPS settings by itself.</li>
@@ -1350,24 +1350,25 @@ $("rpExe").addEventListener("input",renderRpCmd);
 // tells its result by ubxfwupdate's exit status (its help: 0 on success, 2 if the update failed). ASCII and CRLF, as cmd wants.
 // AOGConfigOMatic's files at one commit (a link to "main" could change under the user), checked by the .bat before it runs them:
 // ubxfwupdate.exe 24.11 (signed by u-blox AG) by its SHA-256, UBX113.bin too, wherever it is; a file named the u-blox way by the
-// MD5 in its name; a program or a file of the user's own it cannot check is said so. Windows' tools by their whole path
-// (%SystemRoot%\System32): cmd looks in the current folder first, and Downloads is anyone's.
+// MD5 in its name (PowerShell's Get-FileHash: one digest, whatever the Windows); a program or a file of the user's own it cannot
+// check is said so. Windows' tools by their whole path (%SystemRoot%\System32): cmd looks in the current folder first, and Downloads
+// is anyone's. A %NAME% in a typed place is cmd's variable on purpose (the hint gives %LOCALAPPDATA%), as in the copied command.
 const RP_GH="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/",
  RP_SHA={exe:"cd9dc0b3584eb3341d1731e05f9dc15a4816193a150d11266059fafff3466f93",f9p:"6a4ba45804f88e60ca61583015c2d792e51f1ba83ec5b4268666fff8b5c94f8f"};
 function rpBatText(c){
  const name={x20p:"ZED-X20P",f9p:"ZED-F9P"}[c.rx]||"the receiver",dl="%USERPROFILE%\\Downloads\\";
  const exe=c.exe===RP_EXE?"%~dp0ubxfwupdate.exe":c.exe,bin=c.path.indexOf(dl)===0?"%~dp0"+c.path.slice(dl.length):c.path;
- const getExe=c.exe===RP_EXE,f9=rpSplit(bin.replace(/^%~dp0/,""))[1].toLowerCase()==="ubx113.bin",getBin=c.rx==="f9p"&&bin.toLowerCase()==="%~dp0ubx113.bin";
+ const getExe=c.exe===RP_EXE,f9=c.rx==="f9p"&&rpSplit(bin.replace(/^%~dp0/,""))[1].toLowerCase()==="ubx113.bin",getBin=c.rx==="f9p"&&bin.toLowerCase()==="%~dp0ubx113.bin";
  const md5=(/\.([0-9a-f]{32})\.bin$/i.exec(bin)||[])[1];   /* u-blox's own file names carry their MD5 */
- const sha=(f,h,bad)=>"\"%SYS%\\certutil.exe\" -hashfile \""+f+"\" "+(h.length===32?"MD5":"SHA256")+" | \"%SYS%\\find.exe\" /i \""+h+"\" >nul || goto "+bad;
+ const sha=(v,h,bad)=>"\"%PS%\" -NoProfile -Command \"if((Get-FileHash -Algorithm "+(h.length===32?"MD5":"SHA256")+" -LiteralPath $env:"+v+").Hash -ne '"+h+"'){exit 1}\" || goto "+bad;
  const L=["@echo off",
   "rem Firmware update of "+name+" through the AiO module's receiver bridge, made by the module's page",
   "rem (GPS tab, Receiver firmware update over the network) on "+new Date().toISOString().slice(0,10)+". It runs u-blox's ubxfwupdate.",
-  "setlocal","cd /d \"%~dp0\"","set \"SYS=%SystemRoot%\\System32\"","set \"EXE="+exe+"\"","set \"BIN="+bin+"\""];
- if(getExe)L.push("if exist \"%EXE%\" goto haveexe","echo Downloading ubxfwupdate.exe from AOGConfigOMatic on GitHub...","\"%SYS%\\curl.exe\" -fL -o \"%EXE%\" \""+RP_GH+"ubxfwupdate.exe\" || del /q \"%EXE%\" 2>nul",":haveexe");
- L.push("if not exist \"%EXE%\" goto noexe",getExe?sha("%EXE%",RP_SHA.exe,"badexe"):"echo Not checked: the program is a copy of your own (this file knows the one from AOGConfigOMatic only).");
- if(getBin)L.push("if exist \"%BIN%\" goto havebin","echo Downloading UBX113.bin from AOGConfigOMatic on GitHub...","\"%SYS%\\curl.exe\" -fL -o \"%BIN%\" \""+RP_GH+"UBX113.bin\" || del /q \"%BIN%\" 2>nul",":havebin");
- L.push("if not exist \"%BIN%\" goto nobin",f9?sha("%BIN%",RP_SHA.f9p,"badbin"):md5?sha("%BIN%",md5,"badbin"):"echo Not checked: the firmware file is one of your own (no u-blox name with its MD5).");
+  "setlocal","cd /d \"%~dp0\"","set \"SYS=%SystemRoot%\\System32\"","set \"PS=%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"","set \"EXE="+exe+"\"","set \"BIN="+bin+"\""];
+ if(getExe)L.push("if exist \"%EXE%\" goto haveexe","echo Downloading ubxfwupdate.exe from AOGConfigOMatic on GitHub...","\"%SYS%\\curl.exe\" -fL --connect-timeout 20 -m 600 -o \"%EXE%\" \""+RP_GH+"ubxfwupdate.exe\" || del /q \"%EXE%\" 2>nul",":haveexe");
+ L.push("if not exist \"%EXE%\" goto noexe",getExe?sha("EXE",RP_SHA.exe,"badexe"):"echo Not checked: the program is a copy of your own (this file knows the one from AOGConfigOMatic only).");
+ if(getBin)L.push("if exist \"%BIN%\" goto havebin","echo Downloading UBX113.bin from AOGConfigOMatic on GitHub...","\"%SYS%\\curl.exe\" -fL --connect-timeout 20 -m 600 -o \"%BIN%\" \""+RP_GH+"UBX113.bin\" || del /q \"%BIN%\" 2>nul",":havebin");
+ L.push("if not exist \"%BIN%\" goto nobin",f9?sha("BIN",RP_SHA.f9p,"badbin"):md5?sha("BIN",md5,"badbin"):"echo Not checked: the firmware file is one of your own (no u-blox name with its MD5).");
  const ps="try{$j=(Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://"+c.ip+"/api/rxpass').Content|ConvertFrom-Json}catch{exit 2};"+
   "if($j.on -and $j.port -eq "+(c.port==="GPS2"?1:0)+" -and $j.rawBaud -eq "+c.baud+"){exit 0};exit 1";
  L.push("echo.",
@@ -1375,7 +1376,7 @@ function rpBatText(c){
   "echo First start the bridge on the module's page: GPS tab, port "+c.port+", speed "+c.baud+", Start the bridge.",
   "echo Tractor parked, autosteer off, no u-center connected. Then press a key here.",
   ":ask","pause",
-  "\"%SYS%\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -Command \""+ps+"\"",
+  "\"%PS%\" -NoProfile -Command \""+ps+"\"",
   "if errorlevel 2 goto nomodule","if errorlevel 1 goto nobridge",
   "\"%EXE%\" -p "+c.ip+":2218 -b "+c.baud+":9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 \"%BIN%\"",
   "if errorlevel 1 goto failed","echo.",
@@ -1418,7 +1419,9 @@ $("rpSpeed").addEventListener("change",async()=>{renderRpCmd();if(!rpJ||!rpJ.on)
   await pollRp();}catch(e){rpSpeedBusy--;rpSay("No connection to the module.","bad");back();}
  renderRpCmd();});
 $("rpStop").addEventListener("click",async()=>{
- if(!await ask("Stop the bridge? The Teensy restarts and checks the receiver again; GPS and steering come back after a few seconds."))return;
+ await pollRp();const pc=rpJ&&rpJ.on&&rpJ.conn;   /* a program on the PC still connected (an update, from this page or another) */
+ const q="Stop the bridge? The Teensy restarts and checks the receiver again; GPS and steering come back after a few seconds.";
+ if(!await(pc?askShow({text:"A program on the PC is connected to the bridge"+(rpJ.peer?" ("+rpJ.peer+")":"")+": if it is updating the receiver, Stop cuts the update and leaves the receiver in its loader (then cut the board's power for 10 s and update again). Wait for its result first.\n\n"+q,force:"Stop it anyway",okText:"Stop"}):ask(q)))return;
  try{await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=stop"});}catch(e){}
  rpSay("Restarting…","warn");});
 function show(t){
