@@ -627,10 +627,11 @@ async function teensy(browser, port, q, name) {
   if (!(await pg.locator("#rpGet").isHidden())) fail.push(what + ": «Download UBX113.bin» offered for an X20P");
   if (await pg.locator("#rpGetExe").isHidden()) fail.push(what + ": no «Download ubxfwupdate.exe»");
   await bat(pg, "X20P", "aio-update-x20p-gps.bat", ['@echo off\r\n', 'set "EXE=%~dp0ubxfwupdate.exe"', 'set "BIN=%~dp0UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"',
-   'curl -fL -o "%EXE%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/ubxfwupdate.exe"',
-   '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "%BIN%"\r\n', "save it from u-blox's ZED-X20P page", "\r\npause\r\n",
-   'certutil -hashfile "%EXE%" SHA256 | find /i "cd9dc0b3584eb3341d1731e05f9dc15a4816193a150d11266059fafff3466f93" >nul || goto badexe',
-   'certutil -hashfile "%BIN%" MD5 | find /i "5c1b96e8ee887898483da8b094ad196c" >nul || goto badbin'], ["UBX113.bin"]);
+   'set "SYS=%SystemRoot%\\System32"', '"%SYS%\\curl.exe" -fL -o "%EXE%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/ubxfwupdate.exe"',
+   '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "%BIN%"\r\nif errorlevel 1 goto failed\r\n', "save it from u-blox's ZED-X20P page",
+   '\r\n:ask\r\npause\r\n"%SYS%\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command "try{$j=(Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 \'http://192.168.5.126/api/rxpass\').Content|ConvertFrom-Json}catch{exit 2};if($j.on -and $j.port -eq 0 -and $j.rawBaud -eq 460800){exit 0};exit 1"\r\nif errorlevel 2 goto nomodule\r\nif errorlevel 1 goto nobridge\r\n',
+   '"%SYS%\\certutil.exe" -hashfile "%EXE%" SHA256 | "%SYS%\\find.exe" /i "cd9dc0b3584eb3341d1731e05f9dc15a4816193a150d11266059fafff3466f93" >nul || goto badexe',
+   '"%SYS%\\certutil.exe" -hashfile "%BIN%" MD5 | "%SYS%\\find.exe" /i "5c1b96e8ee887898483da8b094ad196c" >nul || goto badbin'], ["UBX113.bin", "\r\ncertutil", "| find ", "\r\ncurl", "Not checked"]);
   await expectSoon(pg, what, "#rpMsg", /^aio-update-x20p-gps\.bat saved in Downloads/);
   await pg.selectOption("#rpSpeed", "38400");
   await has(pg, "38400", ["-b 38400:9600:460800 "]);
@@ -705,9 +706,21 @@ async function teensy(browser, port, q, name) {
   }
   await expect(pg, what, "#rpFileWhere", /^in Downloads: «Download UBX113\.bin»$/);
   await bat(pg, "F9P", "aio-update-f9p-gps.bat", ['set "EXE=%~dp0ubxfwupdate.exe"', 'set "BIN=%~dp0UBX113.bin"',
-   'curl -fL -o "%BIN%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/UBX113.bin"',
+   '"%SYS%\\curl.exe" -fL -o "%BIN%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/UBX113.bin"',
    'echo Receiver: ZED-F9P on the GPS port of 192.168.5.126', '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 ',
-   'certutil -hashfile "%BIN%" SHA256 | find /i "6a4ba45804f88e60ca61583015c2d792e51f1ba83ec5b4268666fff8b5c94f8f" >nul || goto badbin']);
+   '"%SYS%\\certutil.exe" -hashfile "%BIN%" SHA256 | "%SYS%\\find.exe" /i "6a4ba45804f88e60ca61583015c2d792e51f1ba83ec5b4268666fff8b5c94f8f" >nul || goto badbin'], ["Not checked"]);
+  // UBX113.bin in another folder: not fetched, still checked by its SHA-256; a program of your own: said not checked
+  await pg.click("#rpWhereDet summary");
+  await pg.fill("#rpFile", "C:\\fw\\UBX113.bin"); await pg.fill("#rpExe", "C:\\tools");
+  await bat(pg, "F9P, own places", "aio-update-f9p-gps.bat", ['set "BIN=C:\\fw\\UBX113.bin"', 'set "EXE=C:\\tools\\ubxfwupdate.exe"',
+   '"%SYS%\\certutil.exe" -hashfile "%BIN%" SHA256 | "%SYS%\\find.exe" /i "6a4ba45804f88e60ca61583015c2d792e51f1ba83ec5b4268666fff8b5c94f8f" >nul || goto badbin',
+   "echo Not checked: the program is a copy of your own"], ["curl.exe", "cd9dc0b3"]);
+  await pg.fill("#rpFile", "C:\\fw\\mine.bin");
+  await bat(pg, "F9P, own file", "aio-update-f9p-gps.bat", ["echo Not checked: the firmware file is one of your own"], ["certutil.exe\" -hashfile \"%BIN%\""]);
+  await pg.fill("#rpFile", "C:\\a&b\\UBX113.bin");
+  await pg.click("#rpBat"); await expectSoon(pg, what, "#rpMsg", /^Not made: .* \(& \^ < > \|\)/);
+  await pg.fill("#rpFile", ""); await pg.fill("#rpExe", "");
+  if ((await pg.locator('.rpFor[data-rx="f9p"] a').getAttribute("href")) !== raw + "UBX113.bin") fail.push(what + ": the F9P note's UBX113.bin link is not the pinned one");
   await pg.selectOption("#rpPort", "1");
   await has(pg, "Dual Left", ['\\Downloads\\UBX113.bin"']);
   if (!/^ZED-F9P: HPG 1\.13/.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the F9P's on GPS2");

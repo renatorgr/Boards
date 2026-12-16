@@ -307,7 +307,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="card"><h2>GPS receiver</h2>
  <div class="big" id="gModel">–</div>
  <dl style="margin-top:6px"><dt>Make</dt><dd id="gKind">–</dd><dt>Firmware</dt><dd id="gFw">–</dd><dt id="gProtT">Protocol</dt><dd id="gProt">–</dd><dt>Temperature</dt><dd id="gTemp">–</dd><dt id="gNmeaT" class="hidden">NMEA version</dt><dd id="gNmea" class="hidden">–</dd><dt>Identified</dt><dd id="gId">–</dd></dl>
- <p id="ck0FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a>. Without opening the box: «Receiver firmware update over the network», below.</p>
+ <p id="ck0FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener" referrerpolicy="no-referrer">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a>. Without opening the box: «Receiver firmware update over the network», below.</p>
  <div class="row"><button class="sec" type="button" id="gIdent" data-lock="b">Ask again</button><button class="sec hidden" type="button" id="gUbxOn" data-lock="b">Switch the UBX output on (u-blox)</button></div>
  <p class="note">The Teensy asks the receiver what it is: VERSIONA to the UM982, UBX-MON-VER to the F9P / X20P. The sentences sent to the program do not depend on it.</p></div>
 <div class="card" id="ck0"><h2>Receiver check</h2>
@@ -325,7 +325,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <p class="note" id="ck0Note">Baud rate checked at start-up (460800). Change only with autosteer off.</p></div>
 <div class="card hidden" id="ck1"><h2>Second F9P check</h2>
  <dl><dt>Data at 460800 baud</dt><dd id="ck1Data">–</dd><dt>Reaching the Teensy</dt><dd id="ck1Hz">–</dd><dt>Receiver</dt><dd id="ck1Model">–</dd><dt>Firmware</dt><dd id="ck1Fw">–</dd><dt>Temperature</dt><dd id="ck1Temp">–</dd><dt>What the Teensy needs</dt><dd id="ck1Need">–</dd><dt>AgOpenGPS settings</dt><dd id="ck1Ago">–</dd></dl>
- <p id="ck1FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a>. Without opening the box: «Receiver firmware update over the network», below.</p>
+ <p id="ck1FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener" referrerpolicy="no-referrer">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a>. Without opening the box: «Receiver firmware update over the network», below.</p>
  <p id="ck1Warn" class="note bad hidden"></p>
  <div id="ck1Vals" class="hidden"><p class="note">Values read</p><div id="ck1Bad" class="mono warn" style="margin-top:4px"></div>
   <details id="ck1Det"><summary class="note" id="ck1OkSum">–</summary><div id="ck1List" class="mono" style="margin-top:6px"></div></details></div>
@@ -343,7 +343,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <div id="rpCmdBox">
   <p class="note"><b>The update command</b> for u-blox's update program (ubxfwupdate.exe: one file, nothing to install), to paste in the Windows Command Prompt (cmd, not PowerShell) while the bridge is on, with no u-center connected.</p>
   <p class="note rpFor" data-rx="x20p">ZED-X20P: the newest HPG firmware from <a href="https://www.u-blox.com/en/product/zed-x20p-module" target="_blank" rel="noopener" referrerpolicy="no-referrer">u-blox's ZED-X20P page</a> (HPG 2.12 on 13 Dec 2026), saved in Downloads.</p>
-  <p class="note rpFor" data-rx="f9p">ZED-F9P: HPG 1.13, the firmware AgOpenGPS's settings are made for, the same file for a single F9P and both of a pair: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener" referrerpolicy="no-referrer">UBX113.bin</a>. Port GPS: the single F9P or Dual Right; GPS2: Dual Left. One at a time, Stop in between.</p>
+  <p class="note rpFor" data-rx="f9p">ZED-F9P: HPG 1.13, the firmware AgOpenGPS's settings are made for, the same file for a single F9P and both of a pair: <a href="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener" referrerpolicy="no-referrer">UBX113.bin</a>. Port GPS: the single F9P or Dual Right; GPS2: Dual Left. One at a time, Stop in between.</p>
   <p class="note rpFor" data-rx="">Receiver not identified: give the file of its firmware.</p>
   <div class="opt"><span style="flex:1">Program<small id="rpExeWhere">–</small></span><b class="mono rpName" id="rpExeName">–</b></div>
   <div class="opt"><span style="flex:1">Firmware file<small id="rpFileWhere">–</small></span><b class="mono rpName" id="rpFileName">–</b></div>
@@ -356,7 +356,7 @@ p.chk{text-align:right;margin:4px 0 0}
   <ol class="note">
    <li>The two files in Downloads: «Download ubxfwupdate.exe» (the browser may ask to keep it) and the firmware (F9P: «Download UBX113.bin»; X20P: from u-blox's page). Nothing to install or open: the command finds them there.</li>
    <li>Start the bridge with the receiver's speed (460800 after the Teensy's settings, 38400 from the factory).</li>
-   <li>«Download the update file (.bat)» and double-click it in Downloads: it fetches the two files if they are not there yet, runs the update and keeps its window open with the result (the first time Windows may say it protected the PC: «More info», «Run anyway»). Or «Copy the command» and paste it in the Command Prompt (right click). About 40 s for the X20P, then «Firmware Update SUCCESS».</li>
+   <li>«Download the update file (.bat)» and double-click it in Downloads: it fetches ubxfwupdate.exe and UBX113.bin if they are not there yet (an X20P's file: from u-blox's page), checks the bridge, runs the update and keeps its window open with the result (the first time Windows may say it protected the PC: «More info», «Run anyway»). Or «Copy the command» and paste it in the Command Prompt (right click). About 40 s for the X20P, then «Firmware Update SUCCESS».</li>
    <li>Stop. The receiver comes back with its factory settings: the Teensy finds it and loads the AgOpenGPS settings by itself.</li>
    <li>If it fails: download the report (Firmware tab) before Stop. «Version poll failed» at once: the receiver sits in its loader after a failed try; cut the board's power for 10 s, then start again.</li>
   </ol></div>
@@ -1346,44 +1346,54 @@ $("rpExe").addEventListener("input",renderRpCmd);
 // A web page cannot start a program on the PC: the nearest is a small .bat with the same command, saved in Downloads by the
 // browser and started with a double-click. It works from its own folder (%~dp0, where the browser also saved the two files),
 // fetches ubxfwupdate.exe and UBX113.bin from AOGConfigOMatic's GitHub with Windows' curl when they are not there (a cut download
-// deleted), waits for a key
-// (the bridge on first), runs the update and keeps its window open. ASCII and CRLF, as cmd wants; % only in cmd's own variables.
+// deleted), waits for a key, asks the module that the bridge is on for its port and speed (GET /api/rxpass), runs the update and
+// tells its result by ubxfwupdate's exit status (its help: 0 on success, 2 if the update failed). ASCII and CRLF, as cmd wants.
 // AOGConfigOMatic's files at one commit (a link to "main" could change under the user), checked by the .bat before it runs them:
-// ubxfwupdate.exe 24.11 (signed by u-blox AG) by its SHA-256, UBX113.bin too; a file named the u-blox way by the MD5 in its name.
+// ubxfwupdate.exe 24.11 (signed by u-blox AG) by its SHA-256, UBX113.bin too, wherever it is; a file named the u-blox way by the
+// MD5 in its name; a program or a file of the user's own it cannot check is said so. Windows' tools by their whole path
+// (%SystemRoot%\System32): cmd looks in the current folder first, and Downloads is anyone's.
 const RP_GH="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/",
  RP_SHA={exe:"cd9dc0b3584eb3341d1731e05f9dc15a4816193a150d11266059fafff3466f93",f9p:"6a4ba45804f88e60ca61583015c2d792e51f1ba83ec5b4268666fff8b5c94f8f"};
 function rpBatText(c){
  const name={x20p:"ZED-X20P",f9p:"ZED-F9P"}[c.rx]||"the receiver",dl="%USERPROFILE%\\Downloads\\";
  const exe=c.exe===RP_EXE?"%~dp0ubxfwupdate.exe":c.exe,bin=c.path.indexOf(dl)===0?"%~dp0"+c.path.slice(dl.length):c.path;
- const getExe=c.exe===RP_EXE,getBin=c.rx==="f9p"&&bin==="%~dp0UBX113.bin";
+ const getExe=c.exe===RP_EXE,f9=rpSplit(bin.replace(/^%~dp0/,""))[1].toLowerCase()==="ubx113.bin",getBin=c.rx==="f9p"&&bin.toLowerCase()==="%~dp0ubx113.bin";
+ const md5=(/\.([0-9a-f]{32})\.bin$/i.exec(bin)||[])[1];   /* u-blox's own file names carry their MD5 */
+ const sha=(f,h,bad)=>"\"%SYS%\\certutil.exe\" -hashfile \""+f+"\" "+(h.length===32?"MD5":"SHA256")+" | \"%SYS%\\find.exe\" /i \""+h+"\" >nul || goto "+bad;
  const L=["@echo off",
   "rem Firmware update of "+name+" through the AiO module's receiver bridge, made by the module's page",
   "rem (GPS tab, Receiver firmware update over the network) on "+new Date().toISOString().slice(0,10)+". It runs u-blox's ubxfwupdate.",
-  "setlocal","cd /d \"%~dp0\"","set \"EXE="+exe+"\"","set \"BIN="+bin+"\""];
- if(getExe)L.push("if exist \"%EXE%\" goto haveexe","echo Downloading ubxfwupdate.exe from AOGConfigOMatic on GitHub...","curl -fL -o \"%EXE%\" \""+RP_GH+"ubxfwupdate.exe\" || del /q \"%EXE%\" 2>nul",":haveexe");
- L.push("if not exist \"%EXE%\" goto noexe");
- if(getExe)L.push("certutil -hashfile \"%EXE%\" SHA256 | find /i \""+RP_SHA.exe+"\" >nul || goto badexe");
- if(getBin)L.push("if exist \"%BIN%\" goto havebin","echo Downloading UBX113.bin from AOGConfigOMatic on GitHub...","curl -fL -o \"%BIN%\" \""+RP_GH+"UBX113.bin\" || del /q \"%BIN%\" 2>nul",":havebin");
- const md5=(/\.([0-9a-f]{32})\.bin$/i.exec(bin)||[])[1];   /* u-blox's own file names carry their MD5 */
- L.push("if not exist \"%BIN%\" goto nobin");
- if(getBin)L.push("certutil -hashfile \"%BIN%\" SHA256 | find /i \""+RP_SHA.f9p+"\" >nul || goto badbin");
- else if(md5)L.push("certutil -hashfile \"%BIN%\" MD5 | find /i \""+md5+"\" >nul || goto badbin");
+  "setlocal","cd /d \"%~dp0\"","set \"SYS=%SystemRoot%\\System32\"","set \"EXE="+exe+"\"","set \"BIN="+bin+"\""];
+ if(getExe)L.push("if exist \"%EXE%\" goto haveexe","echo Downloading ubxfwupdate.exe from AOGConfigOMatic on GitHub...","\"%SYS%\\curl.exe\" -fL -o \"%EXE%\" \""+RP_GH+"ubxfwupdate.exe\" || del /q \"%EXE%\" 2>nul",":haveexe");
+ L.push("if not exist \"%EXE%\" goto noexe",getExe?sha("%EXE%",RP_SHA.exe,"badexe"):"echo Not checked: the program is a copy of your own (this file knows the one from AOGConfigOMatic only).");
+ if(getBin)L.push("if exist \"%BIN%\" goto havebin","echo Downloading UBX113.bin from AOGConfigOMatic on GitHub...","\"%SYS%\\curl.exe\" -fL -o \"%BIN%\" \""+RP_GH+"UBX113.bin\" || del /q \"%BIN%\" 2>nul",":havebin");
+ L.push("if not exist \"%BIN%\" goto nobin",f9?sha("%BIN%",RP_SHA.f9p,"badbin"):md5?sha("%BIN%",md5,"badbin"):"echo Not checked: the firmware file is one of your own (no u-blox name with its MD5).");
+ const ps="try{$j=(Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://"+c.ip+"/api/rxpass').Content|ConvertFrom-Json}catch{exit 2};"+
+  "if($j.on -and $j.port -eq "+(c.port==="GPS2"?1:0)+" -and $j.rawBaud -eq "+c.baud+"){exit 0};exit 1";
  L.push("echo.",
   "echo Receiver: "+name+" on the "+c.port+" port of "+c.ip,"echo Firmware: %BIN%","echo.",
   "echo First start the bridge on the module's page: GPS tab, port "+c.port+", speed "+c.baud+", Start the bridge.",
-  "echo Tractor parked, autosteer off, no u-center connected. Then press a key here.","pause",
-  "\"%EXE%\" -p "+c.ip+":2218 -b "+c.baud+":9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 \"%BIN%\"","echo.",
-  "echo Firmware Update SUCCESS above: done, press Stop on the module's page.",
-  "echo Failed: download the report on the module's Firmware tab BEFORE Stop.","goto end",
+  "echo Tractor parked, autosteer off, no u-center connected. Then press a key here.",
+  ":ask","pause",
+  "\"%SYS%\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -Command \""+ps+"\"",
+  "if errorlevel 2 goto nomodule","if errorlevel 1 goto nobridge",
+  "\"%EXE%\" -p "+c.ip+":2218 -b "+c.baud+":9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 \"%BIN%\"",
+  "if errorlevel 1 goto failed","echo.",
+  "echo Firmware Update SUCCESS: press Stop on the module's page. The Teensy loads the AgOpenGPS settings by itself.","goto end",
+  ":failed","echo.","echo The update FAILED (ubxfwupdate's code %errorlevel%): download the report on the module's Firmware tab BEFORE Stop.","goto end",
+  ":nomodule","echo The module at "+c.ip+" does not answer: is this PC on the tractor's network? Press a key to ask again.","goto ask",
+  ":nobridge","echo The bridge is not on for the "+c.port+" port at "+c.baud+" (module's page, GPS tab: Start the bridge, Speed for port 2218). Press a key to ask again.","goto ask",
   ":noexe","echo ubxfwupdate.exe is not there: "+(getExe?"no internet? Download ubxfwupdate.exe on the module's page, next to this file.":"check the program's place on the module's page."),"goto end",
   ":badexe","echo %EXE% is not the expected ubxfwupdate.exe 24.11: delete it and start this file again.","goto end",
   ":badbin","echo %BIN% is not the file its name or the card says: delete it and download it again.","goto end",
   ":nobin","echo The firmware file is not there: "+(getBin?"no internet? Download UBX113.bin on the module's page, next to this file.":c.rx==="x20p"?"save it from u-blox's ZED-X20P page next to this file.":"check the firmware file on the module's page."),
   ":end","echo.","pause");
  return L.join("\r\n")+"\r\n";}
-$("rpBat").addEventListener("click",()=>{
- renderRpCmd();const c=rpCmdParts;if(!c||!c.ip)return;
- const t=rpBatText(c);if(/[^\x20-\x7e\r\n]/.test(t)){rpSay("Not made: the program's or the file's place has a letter cmd may read wrong; use «Copy the command».","warn");return;}
+$("rpBat").addEventListener("click",async()=>{
+ await pollRp();renderRpCmd();const c=rpCmdParts;if(!c||!c.ip)return;   /* the bridge as it is now, not as the last poll had it (another tab) */
+ const t=rpBatText(c);
+ if(/[^\x20-\x7e\r\n]/.test(t)){rpSay("Not made: the program's or the file's place has a letter cmd may read wrong; use «Copy the command».","warn");return;}
+ if(/[&^<>|]/.test(c.exe+c.path)){rpSay("Not made: the program's or the file's place has a sign cmd reads as a command (& ^ < > |); use «Copy the command».","warn");return;}
  const a=document.createElement("a"),n="aio-update-"+({x20p:"x20p",f9p:"f9p"}[c.rx]||"receiver")+"-"+c.port.toLowerCase()+".bat";
  a.href=URL.createObjectURL(new Blob([t],{type:"application/octet-stream"}));a.download=n;document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
