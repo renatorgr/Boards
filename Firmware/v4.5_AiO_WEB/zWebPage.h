@@ -93,7 +93,8 @@ dd.nw{white-space:nowrap;overflow-wrap:normal}
 .ll .t{color:var(--mute);flex:none;font-variant-numeric:tabular-nums;width:86px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 button.act,label.act{border:0;background:var(--acc);color:var(--accInk);border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
-button.sec{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+button.sec,a.sec{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+a.sec{display:inline-block;text-decoration:none}
 button.danger{border:1px solid var(--bad);background:transparent;color:var(--bad);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
 button.locked{opacity:.45;cursor:not-allowed}
@@ -110,6 +111,7 @@ input[type=number]{font:inherit;padding:6px 8px;border:1px solid var(--line);bor
 .pair{display:flex;gap:6px;align-items:center;white-space:nowrap}
 .opt>select{max-width:58%}
 details.card summary{cursor:pointer;color:var(--mute);font-size:13.5px}
+.rpName{overflow-wrap:anywhere;text-align:right;max-width:58%}
 progress{width:100%;height:14px}
 .hidden{display:none!important}
 /* implement mode (README "Implement mode"): the cards and options of steering and of the program's sentences are not shown */
@@ -331,6 +333,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <p id="ck1Msg" class="note"></p>
  <p class="note">The second F9P (GPS2 port) sends the RELPOSNED to the Teensy at 460800 baud. Its AgOpenGPS settings are those of DualRelPos.txt.</p></div>
 <div class="card" id="rp"><h2>Receiver firmware update over the network</h2>
+ <details id="rpDet"><summary class="note" id="rpSum">Checking the receiver's firmware…</summary>
  <p class="note">u-blox's update program on a PC on the tractor network talks to the receiver through this module, so new firmware goes in without opening the box (a u-blox receiver takes it only on its UART1, wired to the Teensy). Tractor parked, autosteer off. While the bridge is on: no steering, no GPS to the program.</p>
  <dl><dt>State</dt><dd id="rpState">–</dd><dt>PC</dt><dd id="rpPc">–</dd><dt>Speed now</dt><dd id="rpBaud">–</dd><dt>Bytes</dt><dd id="rpBytes">–</dd><dt>Ends by itself</dt><dd id="rpLeft">–</dd></dl>
  <div class="opt"><span style="flex:1">Port<small>GPS: the receiver (X20P, F9P, UM982) or the first F9P of two. GPS2: the second F9P.</small></span><select id="rpPort"><option value="0">GPS</option><option value="1">GPS2</option></select></div>
@@ -338,16 +341,22 @@ p.chk{text-align:right;margin:4px 0 0}
  <div class="row"><button class="act" type="button" id="rpStart" data-lock="m">Start the bridge</button><button class="sec hidden" type="button" id="rpStop">Stop (the Teensy restarts)</button></div>
  <p id="rpMsg" class="note"></p>
  <div id="rpCmdBox">
-  <p class="note"><b>The update command</b> for u-blox's program (it comes with u-center 2), to paste in the Windows Command Prompt (cmd, not PowerShell) while the bridge is on, with no u-center connected.</p>
-  <p class="note rpFor" data-rx="x20p">ZED-X20P: the newest HPG firmware from u-blox's ZED-X20P page (HPG 2.12 on 13 Dec 2026).</p>
+  <p class="note"><b>The update command</b> for u-blox's update program (ubxfwupdate.exe: one file, nothing to install), to paste in the Windows Command Prompt (cmd, not PowerShell) while the bridge is on, with no u-center connected.</p>
+  <p class="note rpFor" data-rx="x20p">ZED-X20P: the newest HPG firmware from <a href="https://www.u-blox.com/en/product/zed-x20p-module" target="_blank" rel="noopener">u-blox's ZED-X20P page</a> (HPG 2.12 on 13 Dec 2026), saved in Downloads.</p>
   <p class="note rpFor" data-rx="f9p">ZED-F9P: HPG 1.13, the firmware AgOpenGPS's settings are made for, the same file for a single F9P and both of a pair: <a href="https://github.com/lansalot/AOGConfigOMatic/raw/main/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener">UBX113.bin</a>. Port GPS: the single F9P or Dual Right; GPS2: Dual Left. One at a time, Stop in between.</p>
   <p class="note rpFor" data-rx="">Receiver not identified: give the file of its firmware.</p>
-  <div class="opt"><span style="flex:1">Firmware file<small>Its name in Downloads, or the whole path.</small></span><input id="rpFile" type="text" spellcheck="false" autocomplete="off" placeholder="firmware .bin"></div>
-  <textarea id="rpCmd" class="mono" rows="5" readonly spellcheck="false"></textarea>
-  <div class="row"><button class="sec" type="button" id="rpCopy">Copy the command</button></div>
+  <div class="opt"><span style="flex:1">Program<small id="rpExeWhere">–</small></span><b class="mono rpName" id="rpExeName">–</b></div>
+  <div class="opt"><span style="flex:1">Firmware file<small id="rpFileWhere">–</small></span><b class="mono rpName" id="rpFileName">–</b></div>
+  <div class="row"><a class="sec" id="rpGetExe" href="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/main/AOGConfigOMatic/ubxfwupdate.exe" download>Download ubxfwupdate.exe</a><a class="sec hidden" id="rpGet" href="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/main/AOGConfigOMatic/UBX113.bin" download>Download UBX113.bin</a></div>
+  <details id="rpWhereDet"><summary class="note">Another folder or another file</summary>
+   <div class="opt"><span style="flex:1">Program<small>Where ubxfwupdate.exe is: its folder or the whole path (u-center 2 has one in %LOCALAPPDATA%\Programs\u-center2\utilities). Empty: Downloads.</small></span><input id="rpExe" type="text" spellcheck="false" autocomplete="off" placeholder="Downloads"></div>
+   <div class="opt"><span style="flex:1">Firmware file<small>Its name in Downloads, or the whole path.</small></span><input id="rpFile" type="text" spellcheck="false" autocomplete="off" placeholder="firmware .bin"></div></details>
+  <div class="row"><button class="act" type="button" id="rpCopy">Copy the command</button></div>
+  <details id="rpCmdDet"><summary class="note">The whole command</summary><textarea id="rpCmd" class="mono" rows="5" readonly spellcheck="false"></textarea></details>
   <ol class="note">
+   <li>The two files in Downloads: «Download ubxfwupdate.exe» (the browser may ask to keep it) and the firmware (F9P: «Download UBX113.bin»; X20P: from u-blox's page). Nothing to install or open: the command finds them there.</li>
    <li>Start the bridge with the receiver's speed (460800 after the Teensy's settings, 38400 from the factory).</li>
-   <li>Paste the command in the Command Prompt (right click) and wait: about 40 s for the X20P, then «Firmware Update SUCCESS».</li>
+   <li>Copy the command, paste it in the Command Prompt (right click) and wait: about 40 s for the X20P, then «Firmware Update SUCCESS».</li>
    <li>Stop. The receiver comes back with its factory settings: the Teensy finds it and loads the AgOpenGPS settings by itself.</li>
    <li>If it fails: download the report (Firmware tab) before Stop. «Version poll failed» at once: the receiver sits in its loader after a failed try; cut the board's power for 10 s, then start again.</li>
   </ol></div>
@@ -355,7 +364,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <details><summary class="note">Other programs</summary><ol class="note">
   <li>u-center 2: Devices, add a device, «TCP connection», address <b class="rpIp">–</b>, port <b>2218</b>, to look at the receiver. Its own firmware update does not work here: it does not use the safe boot (-s 1) the update needs.</li>
   <li>Programs that need a COM port (u-center, AOGConfigOMatic): a program on the PC makes one over the network with RFC 2217 to <b class="rpIp">–</b>, port <b>2217</b>; the speed changes then reach the receiver. Not tried for an update yet.</li>
- </ol></details></div>
+ </ol></details></details></div>
 <form id="fu" class="hidden">
 <div class="card"><h2>Position</h2>
  <div class="opt"><span style="flex:1">Rate<small>AgOpenGPS and AgOpenWeb use 10 Hz.</small></span><select name="rate"><option value="1000">1 Hz</option><option value="500">2 Hz</option><option value="200">5 Hz</option><option value="125">8 Hz</option><option value="100">10 Hz</option><option value="50">20 Hz</option></select></div>
@@ -1275,28 +1284,68 @@ function renderRp(j){
 // (it asks the module for each speed change, GET /goform/setPortConfig in zWeb.ino), safe boot and training (-s 1 -t 1: without them
 // the update stops at "Failed flash retention"), chip erase, restart at the end. Its folder and Downloads through cmd's own variables.
 const RP_FILES={x20p:"UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin",f9p:"UBX113.bin"};
-let rpFileFor=null,rpFileEdited=false;
+let rpFileFor=null,rpFileEdited=false,rpWhereFor=null;
 function rpRx(){            /* the receiver on the chosen port: "x20p", "f9p", "um982" or "" (not identified) */
  const g=gpsJ;if(!g)return "";
  const p1=$("rpPort").value==="1",m=p1?(g.ck&&g.ck.ports&&g.ck.ports[1]&&g.ck.ports[1].model)||"":g.model||"";
  return /X20P/.test(m)?"x20p":/F9P|^u-blox F9$/.test(m)?"f9p":!p1&&g.kind==="um982"?"um982":"";}   /* "u-blox F9": hardware 00190000 without MOD= */
+// The card closed when nothing needs it: every receiver already on the firmware this card would install (F9P: HPG 1.13,
+// X20P: HPG 2.12 or newer) or a UM982 (not u-blox's). Open with a receiver on another firmware, an unknown u-blox, or the
+// bridge on. It opens or closes by itself only when that changes: a tap on its line stays until then.
+const RP_NEWEST={x20p:212};let rpFoldKey="";
+function rpHpg(fw){const m=/HPG\s*(\d+)\.(\d+)/.exec(fw||"");return m?parseInt(m[1],10)*100+parseInt(m[2],10):0;}   /* "HPG 1.13" -> 113 */
+function rpFold(){
+ const g=gpsJ,c=g&&g.ck&&g.ck.ports||[];let key="",txt="Checking the receiver's firmware…",cls="";
+ if(rpJ&&rpJ.on){key="on";txt="Bridge on.";}
+ else if(g&&g.kind==="um982"){key="ok";txt="UM982: u-blox's update program does not update it (the bridge still lets a program on the PC look at it).";}
+ else if(g){
+  const rx=[["GPS",g.model||"",g.fw||(c[0]&&c[0].fw)||""]];
+  if(c[1]&&c[1].on)rx.push(["GPS2",c[1].model||"",c[1].fw||""]);
+  const ok=[],bad=[];let unk=false;
+  for(const [port,m,fw] of rx){
+   const v=rpHpg(fw),x20=/X20P/.test(m),f9=/F9P|^u-blox F9$/.test(m),name=x20?"ZED-X20P":f9?"ZED-F9P":m,at=rx.length>1?" ("+port+" port)":"";
+   if(!m||!v){if(m&&!x20&&!f9)unk=true;continue;}   /* not identified yet, or its version not read: wait for it */
+   if(!x20&&!f9){unk=true;continue;}
+   if(x20?v>=RP_NEWEST.x20p:v===113)ok.push(fw+" on the "+name+at);
+   else bad.push(fw+" on the "+name+at+": "+(x20?"HPG 2.12 is out":"AgOpenGPS uses HPG 1.13"));}
+  if(bad.length){key="bad";txt=bad.join("; ")+". The update command is below.";cls="warn";}
+  else if(unk){key="unk";txt="Receiver not identified: the bridge and the update command.";}
+  else if(ok.length===rx.length){key="ok";txt=ok.join(", ")+": the right firmware, nothing to update.";cls="ok";}}
+ set("rpSum",txt,cls);
+ if(key&&key!==rpFoldKey){rpFoldKey=key;$("rpDet").open=key!=="ok";}}
+// u-blox's update program as AOGConfigOMatic has it (ubxfwupdate 24.11, one file, the same network bridge code as u-center 2's 26.05:
+// "-p <ip>:<port>" and /goform/setPortConfig), downloaded by «Download ubxfwupdate.exe» from AOGConfigOMatic's GitHub with UBX113.bin
+// (u-blox's HPG 1.13 file: its MD5, 7e6e899c..., is in u-blox's name for it). A web page cannot open a folder of the PC.
+const RP_EXE="%USERPROFILE%\\Downloads\\ubxfwupdate.exe";
+function rpClean(v){return v.replace(/"/g,"").trim();}
+function rpSplit(p){const i=Math.max(p.lastIndexOf("\\"),p.lastIndexOf("/"));return i<0?["",p]:[p.slice(0,i),p.slice(i+1)];}   /* folder, name */
+function rpPlace(d){return d.replace(/^%USERPROFILE%\\Downloads$/i,"Downloads").replace(/%USERPROFILE%/gi,"your user's folder").replace(/%LOCALAPPDATA%/gi,"AppData\\Local")||"Downloads";}
 function renderRpCmd(){
+ rpFold();
  const rx=rpRx(),ip=lastS&&lastS.ip;   /* the last address the module told, shown while it is silent too (Copy waits for it) */
  $("rpCmdBox").classList.toggle("hidden",rx==="um982");$("rpCmdUm").classList.toggle("hidden",rx!=="um982");
  for(const e of document.querySelectorAll(".rpFor"))e.classList.toggle("hidden",e.dataset.rx!==rx);
+ $("rpGet").classList.toggle("hidden",rx!=="f9p");
  if(rx!==rpFileFor){rpFileFor=rx;if(!rpFileEdited)$("rpFile").value=RP_FILES[rx]||"";}   /* a name typed in stays */
+ if(gpsJ&&rx!==rpWhereFor){rpWhereFor=rx;$("rpWhereDet").open=rx===""||rpFileEdited||$("rpExe").value.trim()!=="";}   /* open for a receiver the card has no file for, and while something typed there counts */
  // the receiver's speed: while the bridge is on, the one it has (a refused change is not it); the module's address once it told it
  const baud=rpJ&&rpJ.on?rpJ.rawBaud:$("rpSpeed").value;
  $("rpFile").placeholder=RP_FILES[rx]||"firmware .bin";
- const f=$("rpFile").value.replace(/"/g,"").trim()||RP_FILES[rx]||"firmware.bin",path=/[\\/:]/.test(f)?f:"%USERPROFILE%\\Downloads\\"+f;
- $("rpCmd").value=ip?'"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p '+ip+":2218 -b "+baud+':9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "'+path+'"':"";
+ const f=rpClean($("rpFile").value)||RP_FILES[rx]||"firmware.bin",path=/[\\/:]/.test(f)?f:"%USERPROFILE%\\Downloads\\"+f;
+ const ex=rpClean($("rpExe").value),exe=!ex?RP_EXE:/\.exe$/i.test(ex)?ex:ex.replace(/[\\/]+$/,"")+"\\ubxfwupdate.exe";
+ // the two places on their own lines, the way Explorer shows them: the long command itself is folded below the Copy button
+ const [ed,en]=rpSplit(exe),[fd,fn]=rpSplit(path);
+ set("rpExeName",en);set("rpExeWhere",exe===RP_EXE?"in Downloads: «Download ubxfwupdate.exe»":"in "+rpPlace(ed));
+ set("rpFileName",fn);set("rpFileWhere","in "+rpPlace(fd)+(path!=="%USERPROFILE%\\Downloads\\"+fn?"":rx==="f9p"&&fn==="UBX113.bin"?": «Download UBX113.bin»":rx==="x20p"?", from u-blox's ZED-X20P page":""));
+ $("rpCmd").value=ip?'"'+exe+'" -p '+ip+":2218 -b "+baud+':9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "'+path+'"':"";
  $("rpCmd").placeholder="Waiting for the module's address…";$("rpCopy").disabled=!ip||!online||rpSpeedBusy>0;   /* silent module or a speed change on its way: not yet */
 }
 $("rpFile").addEventListener("input",()=>{rpFileEdited=$("rpFile").value.trim()!=="";renderRpCmd();});
+$("rpExe").addEventListener("input",renderRpCmd);
 $("rpCopy").addEventListener("click",async()=>{
  renderRpCmd();const t=$("rpCmd");let ok=false;
  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t.value);ok=true;}}catch(e){}
- if(!ok){t.focus();t.select();try{ok=document.execCommand("copy");}catch(e){}}   /* http: no clipboard API, the old way */
+ if(!ok){$("rpCmdDet").open=true;t.focus();t.select();try{ok=document.execCommand("copy");}catch(e){}}   /* http: no clipboard API, the old way (the box opened to select it) */
  rpSay(ok?"Command copied: paste it in the Command Prompt (right click).":"Not copied: select the command and copy it by hand.",ok?"ok":"warn");});
 $("rpPort").addEventListener("change",()=>{if(rpJ)renderRp(rpJ);else renderRpCmd();});
 $("rpStart").addEventListener("click",async()=>{

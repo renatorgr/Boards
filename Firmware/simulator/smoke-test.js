@@ -540,6 +540,7 @@ async function teensy(browser, port, q, name) {
   for (const id of ["ghInstall", "fileBtn", "revert"])
    if (await pg.locator("#" + id).evaluate(e => e.classList.contains("locked"))) fail.push(what + ": #" + id + " is greyed out before the bridge is on");
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(300);
+  if (!(await pg.evaluate(() => document.getElementById("rpDet").open))) await pg.click("#rpSum");   // closed on the right firmware: opened by a tap
   await pg.click("#rpStart");
   await expectSoon(pg, what, "#rpState", /^ON, GPS port/);
   await pg.click('nav button[data-t="firmware"]');
@@ -562,23 +563,43 @@ async function teensy(browser, port, q, name) {
   let pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=x20p", what);
   await pg.waitForTimeout(6000);
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
-  await has(pg, "X20P", ['"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 ',
+  await has(pg, "X20P", ['"%USERPROFILE%\\Downloads\\ubxfwupdate.exe" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 ',
    '"%USERPROFILE%\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"']);
   if (!/^ZED-X20P: /.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the X20P's");
+  // an X20P on HPG 2.11 (the simulator's): the card open, its line says why; the program and the file on their own lines
+  if (!(await pg.evaluate(() => document.getElementById("rpDet").open))) fail.push(what + ": the card is closed with an X20P on HPG 2.11");
+  await expect(pg, what, "#rpSum", /^HPG 2\.11 on the ZED-X20P: HPG 2\.12 is out\. The update command is below\.$/);
+  await expect(pg, what, "#rpExeName", /^ubxfwupdate\.exe$/);
+  await expect(pg, what, "#rpExeWhere", /^in Downloads: «Download ubxfwupdate\.exe»$/);
+  await expect(pg, what, "#rpFileName", /^UBX_20_HPG212\.5c1b96e8ee887898483da8b094ad196c\.bin$/);
+  await expect(pg, what, "#rpFileWhere", /^in Downloads, from u-blox's ZED-X20P page$/);
+  if (await pg.locator("#rpCmd").isVisible()) fail.push(what + ": the long command is shown before it is asked for");
+  if (!(await pg.locator("#rpGet").isHidden())) fail.push(what + ": «Download UBX113.bin» offered for an X20P");
+  if (await pg.locator("#rpGetExe").isHidden()) fail.push(what + ": no «Download ubxfwupdate.exe»");
   await pg.selectOption("#rpSpeed", "38400");
   await has(pg, "38400", ["-b 38400:9600:460800 "]);
+  await pg.click("#rpWhereDet summary");
   await pg.fill("#rpFile", '"C:\\fw\\new.bin"');
   await has(pg, "a whole path", ['-v 2 "C:\\fw\\new.bin"']);
+  await expect(pg, what, "#rpFileName", /^new\.bin$/);
+  await expect(pg, what, "#rpFileWhere", /^in C:\\fw$/);
+  // u-center 2 somewhere else: its folder (or the whole path to the program); empty again: u-center 2's own folder
+  await pg.fill("#rpExe", "D:\\tools\\u-center2\\utilities\\");
+  await has(pg, "another program folder", ['"D:\\tools\\u-center2\\utilities\\ubxfwupdate.exe" -p 192.168.5.126:2218 ']);
+  await expect(pg, what, "#rpExeWhere", /^in D:\\tools\\u-center2\\utilities$/);
+  await pg.fill("#rpExe", "");
+  await has(pg, "an empty program box", ['"%USERPROFILE%\\Downloads\\ubxfwupdate.exe" -p ']);
   // copied: through the clipboard where the page may use it (127.0.0.1), and the old way on the module's plain http
   await pg.context().grantPermissions(["clipboard-read", "clipboard-write"], {origin: "http://127.0.0.1:" + port});
   await pg.click("#rpCopy");
   await expectSoon(pg, what, "#rpMsg", /^Command copied/);
   if ((await pg.evaluate(() => navigator.clipboard.readText())) !== (await cmd(pg))) fail.push(what + ": the clipboard does not hold the command");
   await shot(pg, "update-command");
-  await pg.evaluate(() => { Object.defineProperty(navigator, "clipboard", {value: undefined});
+  await pg.evaluate(() => { Object.defineProperty(navigator, "clipboard", {value: undefined}); document.getElementById("rpCmdDet").open = false;
    document.execCommand = c => { const t = document.activeElement; window.copied = c === "copy" && t ? t.value.slice(t.selectionStart, t.selectionEnd) : null; return true; }; });
   await pg.click("#rpCopy");
   if ((await pg.evaluate(() => window.copied)) !== (await cmd(pg))) fail.push(what + ": without the clipboard API the whole command is not what is copied");
+  if (!(await pg.locator("#rpCmd").isVisible())) fail.push(what + ": the old way of copying leaves the command folded away");
   // the file name typed stays when the receiver is drawn again; before the module's address is known there is nothing to copy
   await pg.fill("#rpFile", "mine.bin");
   await pg.selectOption("#rpPort", "1"); await pg.selectOption("#rpPort", "0");
@@ -592,10 +613,35 @@ async function teensy(browser, port, q, name) {
   await has(pg, "an empty file box", ['\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"']);
   const early = await pg.evaluate(() => { lastS = null; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
   if (early[0] !== "" || !early[1]) fail.push(what + ": a command to copy before the module's address is known");
+  // the X20P on HPG 2.12: the card closes by itself; opened by hand it stays open; the bridge on opens it
+  const fold = await pg.evaluate(() => { const d = document.getElementById("rpDet"), r = [];
+   gpsJ = Object.assign({}, gpsJ, {fw: "HPG 2.12"}); renderRpCmd(); r.push(d.open, document.getElementById("rpSum").textContent);
+   d.open = true; renderRpCmd(); r.push(d.open);
+   d.open = false; rpJ = Object.assign({}, rpJ || {}, {on: true, rawBaud: 460800}); renderRpCmd(); r.push(d.open); return r; });
+  if (fold[0] || fold[1] !== "HPG 2.12 on the ZED-X20P: the right firmware, nothing to update." || !fold[2] || !fold[3])
+   fail.push(what + ": closed on the right firmware, open by hand, open with the bridge on: " + JSON.stringify(fold));
   await pg.close();
   pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=dualf9p", what);
   await pg.waitForTimeout(6000);
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
+  // both F9P on HPG 1.13: nothing to update, the card closed with its one line
+  await expect(pg, what, "#rpSum", /^HPG 1\.13 on the ZED-F9P \(GPS port\), HPG 1\.13 on the ZED-F9P \(GPS2 port\): the right firmware, nothing to update\.$/);
+  if (await pg.evaluate(() => document.getElementById("rpDet").open)) fail.push(what + ": the card is open with two F9P on HPG 1.13");
+  await shot(pg, "update-card-closed");
+  await pg.click("#rpSum");
+  // the two files from AOGConfigOMatic's GitHub, saved by the browser under their own names in Downloads (GitHub answered by the check)
+  const raw = "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/main/AOGConfigOMatic/";
+  await pg.context().route(new RegExp("^" + raw.replace(/[.\/]/g, "\\$&") + "(ubxfwupdate\\.exe|UBX113\\.bin)$"),
+   r => r.fulfill({status: 200, contentType: "application/octet-stream", body: Buffer.alloc(1000)}));
+  for (const [id, name] of [["rpGetExe", "ubxfwupdate.exe"], ["rpGet", "UBX113.bin"]]) {
+   if (await pg.locator("#" + id).isHidden()) { fail.push(what + ": no «Download " + name + "» with an F9P"); continue; }
+   if ((await pg.locator("#" + id).getAttribute("href")) !== raw + name) fail.push(what + ": «Download " + name + "» does not point to AOGConfigOMatic's file");
+   try {
+    const [dl] = await Promise.all([pg.waitForEvent("download", {timeout: 5000}), pg.click("#" + id)]);
+    if (dl.suggestedFilename() !== name) fail.push(what + ": «Download " + name + "» saves " + dl.suggestedFilename());
+   } catch (e) { fail.push(what + ": «Download " + name + "» downloads nothing"); }
+  }
+  await expect(pg, what, "#rpFileWhere", /^in Downloads: «Download UBX113\.bin»$/);
   await pg.selectOption("#rpPort", "1");
   await has(pg, "Dual Left", ['\\Downloads\\UBX113.bin"']);
   if (!/^ZED-F9P: HPG 1\.13/.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the F9P's on GPS2");
@@ -607,6 +653,9 @@ async function teensy(browser, port, q, name) {
   pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=um982", what);
   await pg.waitForTimeout(6000);
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
+  await expect(pg, what, "#rpSum", /^UM982: u-blox's update program does not update it/);
+  if (await pg.evaluate(() => document.getElementById("rpDet").open)) fail.push(what + ": the card is open with a UM982");
+  await pg.click("#rpSum");
   if (!(await pg.locator("#rpCmdBox").isHidden()) || (await pg.locator("#rpCmdUm").isHidden())) fail.push(what + ": the UM982 gets a u-blox command");
   await pg.close();
  }
