@@ -351,12 +351,12 @@ p.chk{text-align:right;margin:4px 0 0}
   <details id="rpWhereDet"><summary class="note">Another folder or another file</summary>
    <div class="opt"><span style="flex:1">Program<small>Where ubxfwupdate.exe is: its folder or the whole path (u-center 2 has one in %LOCALAPPDATA%\Programs\u-center2\utilities). Empty: Downloads.</small></span><input id="rpExe" type="text" spellcheck="false" autocomplete="off" placeholder="Downloads"></div>
    <div class="opt"><span style="flex:1">Firmware file<small>Its name in Downloads, or the whole path.</small></span><input id="rpFile" type="text" spellcheck="false" autocomplete="off" placeholder="firmware .bin"></div></details>
-  <div class="row"><button class="act" type="button" id="rpCopy">Copy the command</button></div>
+  <div class="row"><button class="act" type="button" id="rpBat">Download the update file (.bat)</button><button class="sec" type="button" id="rpCopy">Copy the command</button></div>
   <details id="rpCmdDet"><summary class="note">The whole command</summary><textarea id="rpCmd" class="mono" rows="5" readonly spellcheck="false"></textarea></details>
   <ol class="note">
    <li>The two files in Downloads: «Download ubxfwupdate.exe» (the browser may ask to keep it) and the firmware (F9P: «Download UBX113.bin»; X20P: from u-blox's page). Nothing to install or open: the command finds them there.</li>
    <li>Start the bridge with the receiver's speed (460800 after the Teensy's settings, 38400 from the factory).</li>
-   <li>Copy the command, paste it in the Command Prompt (right click) and wait: about 40 s for the X20P, then «Firmware Update SUCCESS».</li>
+   <li>«Download the update file (.bat)» and double-click it in Downloads: it fetches the two files if they are not there yet, runs the update and keeps its window open with the result (the first time Windows may say it protected the PC: «More info», «Run anyway»). Or «Copy the command» and paste it in the Command Prompt (right click). About 40 s for the X20P, then «Firmware Update SUCCESS».</li>
    <li>Stop. The receiver comes back with its factory settings: the Teensy finds it and loads the AgOpenGPS settings by itself.</li>
    <li>If it fails: download the report (Firmware tab) before Stop. «Version poll failed» at once: the receiver sits in its loader after a failed try; cut the board's power for 10 s, then start again.</li>
   </ol></div>
@@ -1284,7 +1284,7 @@ function renderRp(j){
 // (it asks the module for each speed change, GET /goform/setPortConfig in zWeb.ino), safe boot and training (-s 1 -t 1: without them
 // the update stops at "Failed flash retention"), chip erase, restart at the end. Its folder and Downloads through cmd's own variables.
 const RP_FILES={x20p:"UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin",f9p:"UBX113.bin"};
-let rpFileFor=null,rpFileEdited=false,rpWhereFor=null;
+let rpFileFor=null,rpFileEdited=false,rpWhereFor=null,rpCmdParts=null;
 function rpRx(){            /* the receiver on the chosen port: "x20p", "f9p", "um982" or "" (not identified) */
  const g=gpsJ;if(!g)return "";
  const p1=$("rpPort").value==="1",m=p1?(g.ck&&g.ck.ports&&g.ck.ports[1]&&g.ck.ports[1].model)||"":g.model||"";
@@ -1338,10 +1338,46 @@ function renderRpCmd(){
  set("rpExeName",en);set("rpExeWhere",exe===RP_EXE?"in Downloads: «Download ubxfwupdate.exe»":"in "+rpPlace(ed));
  set("rpFileName",fn);set("rpFileWhere","in "+rpPlace(fd)+(path!=="%USERPROFILE%\\Downloads\\"+fn?"":rx==="f9p"&&fn==="UBX113.bin"?": «Download UBX113.bin»":rx==="x20p"?", from u-blox's ZED-X20P page":""));
  $("rpCmd").value=ip?'"'+exe+'" -p '+ip+":2218 -b "+baud+':9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "'+path+'"':"";
- $("rpCmd").placeholder="Waiting for the module's address…";$("rpCopy").disabled=!ip||!online||rpSpeedBusy>0;   /* silent module or a speed change on its way: not yet */
+ $("rpCmd").placeholder="Waiting for the module's address…";$("rpCopy").disabled=$("rpBat").disabled=!ip||!online||rpSpeedBusy>0;   /* silent module or a speed change on its way: not yet */
+ rpCmdParts={rx,ip,baud,exe,path,fn,port:$("rpPort").value==="1"?"GPS2":"GPS"};
 }
 $("rpFile").addEventListener("input",()=>{rpFileEdited=$("rpFile").value.trim()!=="";renderRpCmd();});
 $("rpExe").addEventListener("input",renderRpCmd);
+// A web page cannot start a program on the PC: the nearest is a small .bat with the same command, saved in Downloads by the
+// browser and started with a double-click. It works from its own folder (%~dp0, where the browser also saved the two files),
+// fetches ubxfwupdate.exe and UBX113.bin from AOGConfigOMatic's GitHub with Windows' curl when they are not there (a cut download
+// deleted), waits for a key
+// (the bridge on first), runs the update and keeps its window open. ASCII and CRLF, as cmd wants; % only in cmd's own variables.
+const RP_GH="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/main/AOGConfigOMatic/";
+function rpBatText(c){
+ const name={x20p:"ZED-X20P",f9p:"ZED-F9P"}[c.rx]||"the receiver",dl="%USERPROFILE%\\Downloads\\";
+ const exe=c.exe===RP_EXE?"%~dp0ubxfwupdate.exe":c.exe,bin=c.path.indexOf(dl)===0?"%~dp0"+c.path.slice(dl.length):c.path;
+ const getExe=c.exe===RP_EXE,getBin=c.rx==="f9p"&&bin==="%~dp0UBX113.bin";
+ const L=["@echo off",
+  "rem Firmware update of "+name+" through the AiO module's receiver bridge, made by the module's page",
+  "rem (GPS tab, Receiver firmware update over the network) on "+new Date().toISOString().slice(0,10)+". It runs u-blox's ubxfwupdate.",
+  "setlocal","cd /d \"%~dp0\"","set \"EXE="+exe+"\"","set \"BIN="+bin+"\""];
+ if(getExe)L.push("if exist \"%EXE%\" goto haveexe","echo Downloading ubxfwupdate.exe from AOGConfigOMatic on GitHub...","curl -fL -o \"%EXE%\" \""+RP_GH+"ubxfwupdate.exe\" || del /q \"%EXE%\" 2>nul",":haveexe");
+ L.push("if not exist \"%EXE%\" goto noexe");
+ if(getBin)L.push("if exist \"%BIN%\" goto havebin","echo Downloading UBX113.bin from AOGConfigOMatic on GitHub...","curl -fL -o \"%BIN%\" \""+RP_GH+"UBX113.bin\" || del /q \"%BIN%\" 2>nul",":havebin");
+ L.push("if not exist \"%BIN%\" goto nobin","echo.",
+  "echo Receiver: "+name+" on the "+c.port+" port of "+c.ip,"echo Firmware: %BIN%","echo.",
+  "echo First start the bridge on the module's page: GPS tab, port "+c.port+", speed "+c.baud+", Start the bridge.",
+  "echo Tractor parked, autosteer off, no u-center connected. Then press a key here.","pause",
+  "\"%EXE%\" -p "+c.ip+":2218 -b "+c.baud+":9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 \"%BIN%\"","echo.",
+  "echo Firmware Update SUCCESS above: done, press Stop on the module's page.",
+  "echo Failed: download the report on the module's Firmware tab BEFORE Stop.","goto end",
+  ":noexe","echo ubxfwupdate.exe is not there: "+(getExe?"no internet? Download ubxfwupdate.exe on the module's page, next to this file.":"check the program's place on the module's page."),"goto end",
+  ":nobin","echo The firmware file is not there: "+(getBin?"no internet? Download UBX113.bin on the module's page, next to this file.":c.rx==="x20p"?"save it from u-blox's ZED-X20P page next to this file.":"check the firmware file on the module's page."),
+  ":end","echo.","pause");
+ return L.join("\r\n")+"\r\n";}
+$("rpBat").addEventListener("click",()=>{
+ renderRpCmd();const c=rpCmdParts;if(!c||!c.ip)return;
+ const t=rpBatText(c);if(/[^\x20-\x7e\r\n]/.test(t)){rpSay("Not made: the program's or the file's place has a letter cmd may read wrong; use «Copy the command».","warn");return;}
+ const a=document.createElement("a"),n="aio-update-"+({x20p:"x20p",f9p:"f9p"}[c.rx]||"receiver")+"-"+c.port.toLowerCase()+".bat";
+ a.href=URL.createObjectURL(new Blob([t],{type:"application/octet-stream"}));a.download=n;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ rpSay(n+" saved in Downloads: start the bridge, then double-click it (the browser may ask to keep it).","ok");});
 $("rpCopy").addEventListener("click",async()=>{
  renderRpCmd();const t=$("rpCmd");let ok=false;
  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t.value);ok=true;}}catch(e){}

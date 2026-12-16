@@ -110,7 +110,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 16 Dec 2026 | The check: the bridge card closed on the right firmware (two F9P on HPG 1.13, a UM982), open on the X20P's HPG 2.11 and with the bridge on; the program and file lines; the two downloads from AOGConfigOMatic. |
+| 16 Dec 2026 | The check: the bridge card closed on the right firmware (two F9P on HPG 1.13, a UM982), open on the X20P's HPG 2.11 and with the bridge on; program and file lines; the downloads from AOGConfigOMatic; the .bat (ASCII, CRLF, command). |
 | 15 Dec 2026 | **Set up AgOpenGPS from your measures** 2.0: AgOpenWeb's planner makes its own turns now, so the page follows AgOpenGPS: its fields in cm and order, Omega / Wide / K-turn, the K-turn backing up past the turn line ([the page](#set-up-agopengps-from-your-measures)). |
 | 13 Dec 2026 | The check starts the receiver bridge on the Teensy page (GPS tab): the install buttons are then greyed out. It reads the bridge card's update command for an X20P, a second F9P (GPS2) and none for the UM982. |
 | 12 Dec 2026 | The RTCM card's new From row: the program, or for a pretend implement's GPS the tractor's module (its radio's). The pretend tractor has no radio, so Shared on the network shows a dash ([implement](#choosing-the-set-up)). |

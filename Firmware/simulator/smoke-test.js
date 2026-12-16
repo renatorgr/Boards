@@ -598,6 +598,17 @@ async function teensy(browser, port, q, name) {
   const what = "Teensy page, update command";
   const cmd = async pg => (await pg.locator("#rpCmd").inputValue());
   const has = async (pg, where, want) => { const c = await cmd(pg); for (const w of want) if (c.indexOf(w) < 0) fail.push(what + " (" + where + "): the command lacks " + w + ": " + c); };
+  // the .bat the card saves: its name and text (cmd wants ASCII and CRLF)
+  const bat = async (pg, where, name, want, not = []) => {
+   try {
+    const [dl] = await Promise.all([pg.waitForEvent("download", {timeout: 5000}), pg.click("#rpBat")]);
+    if (dl.suggestedFilename() !== name) fail.push(what + " (" + where + "): the .bat is named " + dl.suggestedFilename());
+    const t = fs.readFileSync(await dl.path(), "latin1");
+    if (/[^\x20-\x7e\r\n]/.test(t) || /[^\r]\n/.test(t) || !t.endsWith("\r\n")) fail.push(what + " (" + where + "): the .bat is not ASCII with CRLF");
+    for (const w of want) if (t.indexOf(w) < 0) fail.push(what + " (" + where + "): the .bat lacks " + w);
+    for (const w of not) if (t.indexOf(w) >= 0) fail.push(what + " (" + where + "): the .bat has " + w);
+   } catch (e) { fail.push(what + " (" + where + "): «Download the update file (.bat)» saves nothing: " + e.message); }
+  };
   let pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=x20p", what);
   await pg.waitForTimeout(6000);
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
@@ -614,6 +625,10 @@ async function teensy(browser, port, q, name) {
   if (await pg.locator("#rpCmd").isVisible()) fail.push(what + ": the long command is shown before it is asked for");
   if (!(await pg.locator("#rpGet").isHidden())) fail.push(what + ": «Download UBX113.bin» offered for an X20P");
   if (await pg.locator("#rpGetExe").isHidden()) fail.push(what + ": no «Download ubxfwupdate.exe»");
+  await bat(pg, "X20P", "aio-update-x20p-gps.bat", ['@echo off\r\n', 'set "EXE=%~dp0ubxfwupdate.exe"', 'set "BIN=%~dp0UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"',
+   'curl -fL -o "%EXE%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/main/AOGConfigOMatic/ubxfwupdate.exe"',
+   '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "%BIN%"\r\n', "save it from u-blox's ZED-X20P page", "\r\npause\r\n"], ["UBX113.bin"]);
+  await expectSoon(pg, what, "#rpMsg", /^aio-update-x20p-gps\.bat saved in Downloads/);
   await pg.selectOption("#rpSpeed", "38400");
   await has(pg, "38400", ["-b 38400:9600:460800 "]);
   await pg.click("#rpWhereDet summary");
@@ -680,6 +695,9 @@ async function teensy(browser, port, q, name) {
    } catch (e) { fail.push(what + ": «Download " + name + "» downloads nothing"); }
   }
   await expect(pg, what, "#rpFileWhere", /^in Downloads: «Download UBX113\.bin»$/);
+  await bat(pg, "F9P", "aio-update-f9p-gps.bat", ['set "EXE=%~dp0ubxfwupdate.exe"', 'set "BIN=%~dp0UBX113.bin"',
+   'curl -fL -o "%BIN%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/main/AOGConfigOMatic/UBX113.bin"',
+   'echo Receiver: ZED-F9P on the GPS port of 192.168.5.126', '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 ']);
   await pg.selectOption("#rpPort", "1");
   await has(pg, "Dual Left", ['\\Downloads\\UBX113.bin"']);
   if (!/^ZED-F9P: HPG 1\.13/.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the F9P's on GPS2");
