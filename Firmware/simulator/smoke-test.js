@@ -612,8 +612,9 @@ async function teensy(browser, port, q, name) {
   let pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=x20p", what);
   await pg.waitForTimeout(6000);
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
-  await has(pg, "X20P", ['"%USERPROFILE%\\Downloads\\ubxfwupdate.exe" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 ',
-   '"%USERPROFILE%\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"']);
+  const x20Cmd = '"%USERPROFILE%\\Downloads\\ubxfwupdate.exe" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 ' +
+   '"%USERPROFILE%\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"';
+  if ((await cmd(pg)) !== x20Cmd) fail.push(what + " (X20P): the command is not exactly " + x20Cmd + ": " + (await cmd(pg)));
   if (!/^ZED-X20P: /.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the X20P's");
   // an X20P on HPG 2.11 (the simulator's): the card open, its line says why; the program and the file on their own lines
   if (!(await pg.evaluate(() => document.getElementById("rpDet").open))) fail.push(what + ": the card is closed with an X20P on HPG 2.11");
@@ -626,8 +627,10 @@ async function teensy(browser, port, q, name) {
   if (!(await pg.locator("#rpGet").isHidden())) fail.push(what + ": «Download UBX113.bin» offered for an X20P");
   if (await pg.locator("#rpGetExe").isHidden()) fail.push(what + ": no «Download ubxfwupdate.exe»");
   await bat(pg, "X20P", "aio-update-x20p-gps.bat", ['@echo off\r\n', 'set "EXE=%~dp0ubxfwupdate.exe"', 'set "BIN=%~dp0UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"',
-   'curl -fL -o "%EXE%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/main/AOGConfigOMatic/ubxfwupdate.exe"',
-   '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "%BIN%"\r\n', "save it from u-blox's ZED-X20P page", "\r\npause\r\n"], ["UBX113.bin"]);
+   'curl -fL -o "%EXE%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/ubxfwupdate.exe"',
+   '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "%BIN%"\r\n', "save it from u-blox's ZED-X20P page", "\r\npause\r\n",
+   'certutil -hashfile "%EXE%" SHA256 | find /i "cd9dc0b3584eb3341d1731e05f9dc15a4816193a150d11266059fafff3466f93" >nul || goto badexe',
+   'certutil -hashfile "%BIN%" MD5 | find /i "5c1b96e8ee887898483da8b094ad196c" >nul || goto badbin'], ["UBX113.bin"]);
   await expectSoon(pg, what, "#rpMsg", /^aio-update-x20p-gps\.bat saved in Downloads/);
   await pg.selectOption("#rpSpeed", "38400");
   await has(pg, "38400", ["-b 38400:9600:460800 "]);
@@ -673,6 +676,12 @@ async function teensy(browser, port, q, name) {
    d.open = false; rpJ = Object.assign({}, rpJ || {}, {on: true, rawBaud: 460800}); renderRpCmd(); r.push(d.open); return r; });
   if (fold[0] || fold[1] !== "HPG 2.12 on the ZED-X20P: the right firmware, nothing to update." || !fold[2] || !fold[3])
    fail.push(what + ": closed on the right firmware, open by hand, open with the bridge on: " + JSON.stringify(fold));
+  const fold2 = await pg.evaluate(() => { const d = document.getElementById("rpDet"), r = []; rpJ = Object.assign({}, rpJ, {on: false});
+   gpsJ = Object.assign({}, gpsJ, {fw: "HPG 2.10"}); renderRpCmd(); r.push(d.open); d.open = false;
+   gpsJ = Object.assign({}, gpsJ, {fw: "HPG 2.11"}); renderRpCmd(); r.push(d.open); d.open = false;
+   gpsJ = Object.assign({}, gpsJ, {fw: "EXT CORE 1.00"}); renderRpCmd(); r.push(d.open, document.getElementById("rpSum").textContent); return r; });
+  if (!fold2[0] || !fold2[1] || !fold2[2] || !/^Receiver or firmware not identified/.test(fold2[3]))
+   fail.push(what + ": a wrong firmware, then another wrong one, then an unreadable one should each open the card: " + JSON.stringify(fold2));
   await pg.close();
   pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=dualf9p", what);
   await pg.waitForTimeout(6000);
@@ -683,7 +692,7 @@ async function teensy(browser, port, q, name) {
   await shot(pg, "update-card-closed");
   await pg.click("#rpSum");
   // the two files from AOGConfigOMatic's GitHub, saved by the browser under their own names in Downloads (GitHub answered by the check)
-  const raw = "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/main/AOGConfigOMatic/";
+  const raw = "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/";
   await pg.context().route(new RegExp("^" + raw.replace(/[.\/]/g, "\\$&") + "(ubxfwupdate\\.exe|UBX113\\.bin)$"),
    r => r.fulfill({status: 200, contentType: "application/octet-stream", body: Buffer.alloc(1000)}));
   for (const [id, name] of [["rpGetExe", "ubxfwupdate.exe"], ["rpGet", "UBX113.bin"]]) {
@@ -696,8 +705,9 @@ async function teensy(browser, port, q, name) {
   }
   await expect(pg, what, "#rpFileWhere", /^in Downloads: «Download UBX113\.bin»$/);
   await bat(pg, "F9P", "aio-update-f9p-gps.bat", ['set "EXE=%~dp0ubxfwupdate.exe"', 'set "BIN=%~dp0UBX113.bin"',
-   'curl -fL -o "%BIN%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/main/AOGConfigOMatic/UBX113.bin"',
-   'echo Receiver: ZED-F9P on the GPS port of 192.168.5.126', '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 ']);
+   'curl -fL -o "%BIN%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/UBX113.bin"',
+   'echo Receiver: ZED-F9P on the GPS port of 192.168.5.126', '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 ',
+   'certutil -hashfile "%BIN%" SHA256 | find /i "6a4ba45804f88e60ca61583015c2d792e51f1ba83ec5b4268666fff8b5c94f8f" >nul || goto badbin']);
   await pg.selectOption("#rpPort", "1");
   await has(pg, "Dual Left", ['\\Downloads\\UBX113.bin"']);
   if (!/^ZED-F9P: HPG 1\.13/.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the F9P's on GPS2");
