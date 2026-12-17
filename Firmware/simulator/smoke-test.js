@@ -578,8 +578,20 @@ async function teensy(browser, port, q, name) {
   for (const id of ["ghInstall", "fileBtn", "revert"])
    if (await pg.locator("#" + id).evaluate(e => e.classList.contains("locked"))) fail.push(what + ": #" + id + " is greyed out before the bridge is on");
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(300);
+  if (!(await pg.evaluate(() => document.getElementById("rpDet").open))) await pg.click("#rpSum");   // closed on the right firmware: opened by a tap
   await pg.click("#rpStart");
   await expectSoon(pg, what, "#rpState", /^ON, GPS port/);
+  // Stop while a program on the PC is connected (an update running): it says what it cuts and waits for a tick
+  await pg.evaluate(() => { window.__askHold = 1; const f = window.fetch; window.__fetch0 = f;
+   window.fetch = async (u, o) => { const r = await f(u, o); if (String(u).indexOf("/api/rxpass") < 0 || (o && o.method === "POST")) return r;
+    const j = await r.clone().json(); if (j.on) Object.assign(j, {conn: true, peer: "192.168.5.20"}); return new Response(JSON.stringify(j), {headers: {"Content-Type": "application/json"}}); }; });
+  await pg.click("#rpStop");
+  await pg.waitForFunction(() => !document.getElementById("ask").hidden, null, {timeout: 3000}).catch(() => {});
+  if (!/^A program on the PC is connected to the bridge \(192\.168\.5\.20\): if it is updating the receiver, Stop cuts the update/.test(await pg.locator("#askText").innerText())) fail.push(what + ": Stop with a PC connected does not say it cuts the update");
+  if (await pg.locator("#askForce").isHidden() || !(await pg.locator("#askYes").isDisabled())) fail.push(what + ": Stop with a PC connected does not wait for «Stop it anyway»");
+  await pg.click("#askNo");
+  await pg.evaluate(() => { window.fetch = window.__fetch0; window.__askHold = 0; });
+  await expect(pg, what, "#rpState", /^ON, GPS port/);
   await pg.click('nav button[data-t="firmware"]');
   await pg.waitForFunction(() => document.getElementById("ghInstall").classList.contains("locked"), null, {timeout: 5000}).catch(() => {});
   for (const id of ["ghInstall", "fileBtn", "revert"])
@@ -597,26 +609,69 @@ async function teensy(browser, port, q, name) {
   const what = "Teensy page, update command";
   const cmd = async pg => (await pg.locator("#rpCmd").inputValue());
   const has = async (pg, where, want) => { const c = await cmd(pg); for (const w of want) if (c.indexOf(w) < 0) fail.push(what + " (" + where + "): the command lacks " + w + ": " + c); };
+  // the .bat the card saves: its name and text (cmd wants ASCII and CRLF)
+  const bat = async (pg, where, name, want, not = []) => {
+   try {
+    const [dl] = await Promise.all([pg.waitForEvent("download", {timeout: 5000}), pg.click("#rpBat")]);
+    if (dl.suggestedFilename() !== name) fail.push(what + " (" + where + "): the .bat is named " + dl.suggestedFilename());
+    const t = fs.readFileSync(await dl.path(), "latin1");
+    if (/[^\x20-\x7e\r\n]/.test(t) || /[^\r]\n/.test(t) || !t.endsWith("\r\n")) fail.push(what + " (" + where + "): the .bat is not ASCII with CRLF");
+    for (const w of want) if (t.indexOf(w) < 0) fail.push(what + " (" + where + "): the .bat lacks " + w);
+    for (const w of not) if (t.indexOf(w) >= 0) fail.push(what + " (" + where + "): the .bat has " + w);
+   } catch (e) { fail.push(what + " (" + where + "): «Download the update file (.bat)» saves nothing: " + e.message); }
+  };
   let pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=x20p", what);
   await pg.waitForTimeout(6000);
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
-  await has(pg, "X20P", ['"%LOCALAPPDATA%\\Programs\\u-center2\\utilities\\ubxfwupdate.exe" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 ',
-   '"%USERPROFILE%\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"']);
+  const x20Cmd = '"%USERPROFILE%\\Downloads\\ubxfwupdate.exe" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 ' +
+   '"%USERPROFILE%\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"';
+  if ((await cmd(pg)) !== x20Cmd) fail.push(what + " (X20P): the command is not exactly " + x20Cmd + ": " + (await cmd(pg)));
   if (!/^ZED-X20P: /.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the X20P's");
+  // an X20P on HPG 2.11 (the simulator's): the card open, its line says why; the program and the file on their own lines
+  if (!(await pg.evaluate(() => document.getElementById("rpDet").open))) fail.push(what + ": the card is closed with an X20P on HPG 2.11");
+  await expect(pg, what, "#rpSum", /^HPG 2\.11 on the ZED-X20P: HPG 2\.12 is out\. The update command is below\.$/);
+  await expect(pg, what, "#rpExeName", /^ubxfwupdate\.exe$/);
+  await expect(pg, what, "#rpExeWhere", /^in Downloads: «Download ubxfwupdate\.exe»$/);
+  await expect(pg, what, "#rpFileName", /^UBX_20_HPG212\.5c1b96e8ee887898483da8b094ad196c\.bin$/);
+  await expect(pg, what, "#rpFileWhere", /^in Downloads, from u-blox's ZED-X20P page$/);
+  if (await pg.locator("#rpCmd").isVisible()) fail.push(what + ": the long command is shown before it is asked for");
+  if (!(await pg.locator("#rpGet").isHidden())) fail.push(what + ": «Download UBX113.bin» offered for an X20P");
+  if (await pg.locator("#rpGetExe").isHidden()) fail.push(what + ": no «Download ubxfwupdate.exe»");
+  await bat(pg, "X20P", "aio-update-x20p-gps.bat", ['@echo off\r\n', 'set "EXE=%~dp0ubxfwupdate.exe"', 'set "BIN=%~dp0UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"',
+   'set "SYS=%SystemRoot%\\System32"', '"%SYS%\\curl.exe" -fL --connect-timeout 20 -m 600 -o "%EXE%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/ubxfwupdate.exe"',
+   '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "%BIN%"\r\nif errorlevel 1 goto failed\r\n', "save it from u-blox's ZED-X20P page",
+   '\r\n:ask\r\npause\r\n"%PS%" -NoProfile -Command "try{$j=(Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 \'http://192.168.5.126/api/rxpass\').Content|ConvertFrom-Json}catch{exit 2};if($j.on -and $j.port -eq 0 -and $j.rawBaud -eq 460800){exit 0};exit 1"\r\nif errorlevel 2 goto nomodule\r\nif errorlevel 1 goto nobridge\r\n',
+   '"%PS%" -NoProfile -Command "if((Get-FileHash -Algorithm SHA256 -LiteralPath $env:EXE).Hash -ne \'cd9dc0b3584eb3341d1731e05f9dc15a4816193a150d11266059fafff3466f93\'){exit 1}" || goto badexe',
+   '"%PS%" -NoProfile -Command "if((Get-FileHash -Algorithm MD5 -LiteralPath $env:BIN).Hash -ne \'5c1b96e8ee887898483da8b094ad196c\'){exit 1}" || goto badbin'], ["UBX113.bin", "certutil", "find.exe", "\r\ncurl", "Not checked"]);
+  await expectSoon(pg, what, "#rpMsg", /^aio-update-x20p-gps\.bat saved in Downloads/);
+  // a file named UBX113.bin for an X20P: never the F9P's hash
+  await pg.click("#rpWhereDet summary"); await pg.fill("#rpFile", "UBX113.bin");
+  await bat(pg, "X20P, UBX113.bin", "aio-update-x20p-gps.bat", ["echo Not checked: the firmware file is one of your own"], ["6a4ba458"]);
+  await pg.fill("#rpFile", ""); await pg.click("#rpWhereDet summary");
   await pg.selectOption("#rpSpeed", "38400");
   await has(pg, "38400", ["-b 38400:9600:460800 "]);
+  await pg.click("#rpWhereDet summary");
   await pg.fill("#rpFile", '"C:\\fw\\new.bin"');
   await has(pg, "a whole path", ['-v 2 "C:\\fw\\new.bin"']);
+  await expect(pg, what, "#rpFileName", /^new\.bin$/);
+  await expect(pg, what, "#rpFileWhere", /^in C:\\fw$/);
+  // u-center 2 somewhere else: its folder (or the whole path to the program); empty again: u-center 2's own folder
+  await pg.fill("#rpExe", "D:\\tools\\u-center2\\utilities\\");
+  await has(pg, "another program folder", ['"D:\\tools\\u-center2\\utilities\\ubxfwupdate.exe" -p 192.168.5.126:2218 ']);
+  await expect(pg, what, "#rpExeWhere", /^in D:\\tools\\u-center2\\utilities$/);
+  await pg.fill("#rpExe", "");
+  await has(pg, "an empty program box", ['"%USERPROFILE%\\Downloads\\ubxfwupdate.exe" -p ']);
   // copied: through the clipboard where the page may use it (127.0.0.1), and the old way on the module's plain http
   await pg.context().grantPermissions(["clipboard-read", "clipboard-write"], {origin: "http://127.0.0.1:" + port});
   await pg.click("#rpCopy");
   await expectSoon(pg, what, "#rpMsg", /^Command copied/);
   if ((await pg.evaluate(() => navigator.clipboard.readText())) !== (await cmd(pg))) fail.push(what + ": the clipboard does not hold the command");
   await shot(pg, "update-command");
-  await pg.evaluate(() => { Object.defineProperty(navigator, "clipboard", {value: undefined});
+  await pg.evaluate(() => { Object.defineProperty(navigator, "clipboard", {value: undefined}); document.getElementById("rpCmdDet").open = false;
    document.execCommand = c => { const t = document.activeElement; window.copied = c === "copy" && t ? t.value.slice(t.selectionStart, t.selectionEnd) : null; return true; }; });
   await pg.click("#rpCopy");
   if ((await pg.evaluate(() => window.copied)) !== (await cmd(pg))) fail.push(what + ": without the clipboard API the whole command is not what is copied");
+  if (!(await pg.locator("#rpCmd").isVisible())) fail.push(what + ": the old way of copying leaves the command folded away");
   // the file name typed stays when the receiver is drawn again; before the module's address is known there is nothing to copy
   await pg.fill("#rpFile", "mine.bin");
   await pg.selectOption("#rpPort", "1"); await pg.selectOption("#rpPort", "0");
@@ -630,10 +685,57 @@ async function teensy(browser, port, q, name) {
   await has(pg, "an empty file box", ['\\Downloads\\UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"']);
   const early = await pg.evaluate(() => { lastS = null; renderRpCmd(); return [document.getElementById("rpCmd").value, document.getElementById("rpCopy").disabled]; });
   if (early[0] !== "" || !early[1]) fail.push(what + ": a command to copy before the module's address is known");
+  // the X20P on HPG 2.12: the card closes by itself; opened by hand it stays open; the bridge on opens it
+  const fold = await pg.evaluate(() => { const d = document.getElementById("rpDet"), r = [];
+   gpsJ = Object.assign({}, gpsJ, {fw: "HPG 2.12"}); renderRpCmd(); r.push(d.open, document.getElementById("rpSum").textContent);
+   d.open = true; renderRpCmd(); r.push(d.open);
+   d.open = false; rpJ = Object.assign({}, rpJ || {}, {on: true, rawBaud: 460800}); renderRpCmd(); r.push(d.open); return r; });
+  if (fold[0] || fold[1] !== "HPG 2.12 on the ZED-X20P: the right firmware, nothing to update." || !fold[2] || !fold[3])
+   fail.push(what + ": closed on the right firmware, open by hand, open with the bridge on: " + JSON.stringify(fold));
+  const fold2 = await pg.evaluate(() => { const d = document.getElementById("rpDet"), r = []; rpJ = Object.assign({}, rpJ, {on: false});
+   gpsJ = Object.assign({}, gpsJ, {fw: "HPG 2.10"}); renderRpCmd(); r.push(d.open); d.open = false;
+   gpsJ = Object.assign({}, gpsJ, {fw: "HPG 2.11"}); renderRpCmd(); r.push(d.open); d.open = false;
+   gpsJ = Object.assign({}, gpsJ, {fw: "EXT CORE 1.00"}); renderRpCmd(); r.push(d.open, document.getElementById("rpSum").textContent); return r; });
+  if (!fold2[0] || !fold2[1] || !fold2[2] || !/^Receiver or firmware not identified/.test(fold2[3]))
+   fail.push(what + ": a wrong firmware, then another wrong one, then an unreadable one should each open the card: " + JSON.stringify(fold2));
   await pg.close();
   pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=dualf9p", what);
   await pg.waitForTimeout(6000);
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
+  // both F9P on HPG 1.13: nothing to update, the card closed with its one line
+  await expect(pg, what, "#rpSum", /^HPG 1\.13 on the ZED-F9P \(GPS port\), HPG 1\.13 on the ZED-F9P \(GPS2 port\): the right firmware, nothing to update\.$/);
+  if (await pg.evaluate(() => document.getElementById("rpDet").open)) fail.push(what + ": the card is open with two F9P on HPG 1.13");
+  await shot(pg, "update-card-closed");
+  await pg.click("#rpSum");
+  // the two files from AOGConfigOMatic's GitHub, saved by the browser under their own names in Downloads (GitHub answered by the check)
+  const raw = "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/";
+  await pg.context().route(new RegExp("^" + raw.replace(/[.\/]/g, "\\$&") + "(ubxfwupdate\\.exe|UBX113\\.bin)$"),
+   r => r.fulfill({status: 200, contentType: "application/octet-stream", body: Buffer.alloc(1000)}));
+  for (const [id, name] of [["rpGetExe", "ubxfwupdate.exe"], ["rpGet", "UBX113.bin"]]) {
+   if (await pg.locator("#" + id).isHidden()) { fail.push(what + ": no «Download " + name + "» with an F9P"); continue; }
+   if ((await pg.locator("#" + id).getAttribute("href")) !== raw + name) fail.push(what + ": «Download " + name + "» does not point to AOGConfigOMatic's file");
+   try {
+    const [dl] = await Promise.all([pg.waitForEvent("download", {timeout: 5000}), pg.click("#" + id)]);
+    if (dl.suggestedFilename() !== name) fail.push(what + ": «Download " + name + "» saves " + dl.suggestedFilename());
+   } catch (e) { fail.push(what + ": «Download " + name + "» downloads nothing"); }
+  }
+  await expect(pg, what, "#rpFileWhere", /^in Downloads: «Download UBX113\.bin»$/);
+  await bat(pg, "F9P", "aio-update-f9p-gps.bat", ['set "EXE=%~dp0ubxfwupdate.exe"', 'set "BIN=%~dp0UBX113.bin"',
+   '"%SYS%\\curl.exe" -fL --connect-timeout 20 -m 600 -o "%BIN%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/UBX113.bin"',
+   'echo Receiver: ZED-F9P on the GPS port of 192.168.5.126', '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 ',
+   '"%PS%" -NoProfile -Command "if((Get-FileHash -Algorithm SHA256 -LiteralPath $env:BIN).Hash -ne \'6a4ba45804f88e60ca61583015c2d792e51f1ba83ec5b4268666fff8b5c94f8f\'){exit 1}" || goto badbin'], ["Not checked"]);
+  // UBX113.bin in another folder: not fetched, still checked by its SHA-256; a program of your own: said not checked
+  await pg.click("#rpWhereDet summary");
+  await pg.fill("#rpFile", "C:\\fw\\UBX113.bin"); await pg.fill("#rpExe", "C:\\tools");
+  await bat(pg, "F9P, own places", "aio-update-f9p-gps.bat", ['set "BIN=C:\\fw\\UBX113.bin"', 'set "EXE=C:\\tools\\ubxfwupdate.exe"',
+   '"%PS%" -NoProfile -Command "if((Get-FileHash -Algorithm SHA256 -LiteralPath $env:BIN).Hash -ne \'6a4ba45804f88e60ca61583015c2d792e51f1ba83ec5b4268666fff8b5c94f8f\'){exit 1}" || goto badbin',
+   "echo Not checked: the program is a copy of your own"], ["curl.exe", "cd9dc0b3"]);
+  await pg.fill("#rpFile", "C:\\fw\\mine.bin");
+  await bat(pg, "F9P, own file", "aio-update-f9p-gps.bat", ["echo Not checked: the firmware file is one of your own"], ["$env:BIN"]);
+  await pg.fill("#rpFile", "C:\\a&b\\UBX113.bin");
+  await pg.click("#rpBat"); await expectSoon(pg, what, "#rpMsg", /^Not made: .* \(& \^ < > \|\)/);
+  await pg.fill("#rpFile", ""); await pg.fill("#rpExe", "");
+  if ((await pg.locator('.rpFor[data-rx="f9p"] a').getAttribute("href")) !== raw + "UBX113.bin") fail.push(what + ": the F9P note's UBX113.bin link is not the pinned one");
   await pg.selectOption("#rpPort", "1");
   await has(pg, "Dual Left", ['\\Downloads\\UBX113.bin"']);
   if (!/^ZED-F9P: HPG 1\.13/.test(await pg.locator(".rpFor:not(.hidden)").innerText())) fail.push(what + ": the note is not the F9P's on GPS2");
@@ -645,6 +747,9 @@ async function teensy(browser, port, q, name) {
   pg = await page(browser, "http://127.0.0.1:" + port + "/Boards/teensy/?gps=um982", what);
   await pg.waitForTimeout(6000);
   await pg.click('nav button[data-t="gps"]'); await pg.waitForTimeout(600);
+  await expect(pg, what, "#rpSum", /^UM982: u-blox's update program does not update it/);
+  if (await pg.evaluate(() => document.getElementById("rpDet").open)) fail.push(what + ": the card is open with a UM982");
+  await pg.click("#rpSum");
   if (!(await pg.locator("#rpCmdBox").isHidden()) || (await pg.locator("#rpCmdUm").isHidden())) fail.push(what + ": the UM982 gets a u-blox command");
   await pg.close();
  }
