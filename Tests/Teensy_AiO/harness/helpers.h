@@ -83,6 +83,7 @@ inline std::vector<std::string> wheelImuRows(World& w, int& pieces, bool& ok)
     pieces = 0;
     ok = true;
     unsigned long from = 0;
+    long long expect = -1, lastMs = -1;          // each row the one after the row before, its time later
     for (int i = 0; i < 60; i++)
     {
         const Http h = w.http("GET", "/api/wimu?from=" + std::to_string(from));
@@ -96,6 +97,12 @@ inline std::vector<std::string> wheelImuRows(World& w, int& pieces, bool& ok)
             size_t b = h.body.find('\n', a);
             if (b == std::string::npos) { ok = false; break; }
             rows.push_back(h.body.substr(a, b - a));
+            char* end = nullptr;
+            const long long id = strtoll(rows.back().c_str(), &end, 10);
+            const long long ms = (end && *end == ',') ? strtoll(end + 1, nullptr, 10) : -1;
+            if ((expect >= 0 && id != expect) || (i > 0 && got == 0 && id != (long long)from) || ms <= lastMs) ok = false;
+            expect = id + 1;
+            lastMs = ms;
             a = b + 1;
             got++;
         }

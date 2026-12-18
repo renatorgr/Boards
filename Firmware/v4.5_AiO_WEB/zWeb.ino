@@ -862,11 +862,17 @@ static void apiGpsGet(Client& c)
 FLASHMEM static void apiWimu(Client& c)
 {
     char v[16];
-    long from = 0;
-    if (!formValue(rq.query, "from", v, sizeof(v)) || !parseIntStrict(v, from) || from < 0) from = 0;
+    uint64_t f = 0;                                      // (a row number is unsigned 32-bit, as wimuCsv() counts them)
+    bool good = formValue(rq.query, "from", v, sizeof(v)) && v[0];
+    for (const char* p = v; good && *p; p++)
+    {
+        if (*p < '0' || *p > '9') good = false;
+        else if ((f = f * 10 + (uint64_t)(*p - '0')) > 0xFFFFFFFFull) good = false;
+    }
+    const uint32_t from = good ? (uint32_t)f : 0;
     uint32_t next = 0;
     const size_t head = 16;
-    const size_t n = wimuCsv((uint32_t)from, webBuf + head, sizeof(webBuf) - head, &next);
+    const size_t n = wimuCsv(from, webBuf + head, sizeof(webBuf) - head, &next);
     char first[24];
     snprintf(first, sizeof(first), "next,%010lu\n", (unsigned long)next);
     memcpy(webBuf, first, head);                         // (without its '\0': the rows follow)

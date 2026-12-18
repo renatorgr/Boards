@@ -1010,3 +1010,21 @@ SCENARIO(User::FieldFailures, "wheel-imu-tm171-silent",
          fmt("HTTP %d, %s, zero learned %g s", h.code, st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["zeroS"].num()));
     reportRules(w);
 }
+
+SCENARIO(User::FieldFailures, "wheel-imu-millis-wrap",
+         "The wheel IMU learns and keeps its history through the 49.7-day millis() wrap", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.aio.dev.millisOffset = 0xFFFFFFFFu - 40000u;    // the wrap 40 s after power-on, in the middle of the learning
+    wheelImuReady(w);
+    Json st = w.status();
+    must("ready", st["steer"]["wimu"]["state"].str() == "ready" && fabsf((float)st["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg) < 0.5f,
+         "Ready after the wrap, within 0.5 deg of the wheels",
+         fmt("%s, %.2f deg, wheels %.2f", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["angle"].num(), w.tractor.wheelDeg));
+    int pieces = 0;
+    bool ok = false;
+    const auto rows = wheelImuRows(w, pieces, ok);
+    must("csv-time", ok && rows.size() >= 300, "Its CSV goes through the wrap: row after row, the time always counting up",
+         fmt("%zu rows%s", rows.size(), ok ? "" : ", a row out of order or its time going back"));
+    reportRules(w);
+}

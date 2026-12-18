@@ -129,7 +129,7 @@ static bool imuByte(uint8_t b)
 
 // ---------------------------------------------------------------- the CAN bus (the ESP32's TWAI controller)
 static bool     canUp = false;
-static uint32_t canSent = 0, canFail = 0, canFailSec = 0, canBusOff = 0, canStarts = 0, canTryMs = 0;
+static uint32_t canQueued = 0, canFail = 0, canFailSec = 0, canBusOff = 0, canStarts = 0, canTryMs = 0;
 static uint8_t  seq = 0;
 
 static bool canStart()
@@ -158,7 +158,8 @@ static void canRetry(uint32_t now)
 }
 
 // A frame into the controller's queue. Never waits: with nobody on the bus to acknowledge (the AiO board off, a wire
-// off) the queue fills and the frame is counted as not sent; the yaw of the next frame is newer anyway.
+// off) the queue fills and the frame is counted as not sent; the yaw of the next frame is newer anyway. A frame
+// queued is not sent yet: it waits for a receiver's acknowledgement (the status line shows how many wait).
 static void canSend(uint32_t id, const uint8_t* d)
 {
     if (!canUp) { canFail++; canFailSec++; return; }
@@ -166,7 +167,7 @@ static void canSend(uint32_t id, const uint8_t* d)
     m.identifier = id;
     m.data_length_code = 8;
     memcpy(m.data, d, 8);
-    if (twai_transmit(&m, 0) == ESP_OK) canSent++;
+    if (twai_transmit(&m, 0) == ESP_OK) canQueued++;      // (queued: sent once a receiver acknowledges it)
     else { canFail++; canFailSec++; }
 }
 
@@ -262,8 +263,11 @@ void loop()
         d[7] = canFailSec > 255 ? 255 : (uint8_t)canFailSec;
         canFailSec = 0;
         canSend(CAN_ID_INFO, d);
-        Serial.printf("yaw %.2f deg, %.2f deg/s, TM171 %lu Hz, QoS %u, bad frames %lu | CAN sent %lu, not sent %lu, bus off %lu\n",
-                      yawDeg, yawRateDps, (unsigned long)rateHz, qos, (unsigned long)imuBad, (unsigned long)canSent,
-                      (unsigned long)canFail, (unsigned long)canBusOff);
+        // queued: into the controller; waiting: not acknowledged yet (8 = the queue full: nobody acknowledges)
+        twai_status_info_t st = {};
+        const uint32_t waiting = (canUp && twai_get_status_info(&st) == ESP_OK) ? st.msgs_to_tx : 0;
+        Serial.printf("yaw %.2f deg, %.2f deg/s, TM171 %lu Hz, QoS %u, bad frames %lu | CAN queued %lu, waiting %lu, not sent %lu, bus off %lu\n",
+                      yawDeg, yawRateDps, (unsigned long)rateHz, qos, (unsigned long)imuBad, (unsigned long)canQueued,
+                      (unsigned long)waiting, (unsigned long)canFail, (unsigned long)canBusOff);
     }
 }

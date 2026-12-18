@@ -1717,7 +1717,7 @@ SCENARIO(User::Careful, "careful-wheel-imu",
         const auto rows = wheelImuRows(w, pieces, ok);
         must("csv", ok && rows.size() >= 1000 && pieces >= (int)((rows.size() + 119) / 120),
              "The page's CSV (GET /api/wimu): the last minutes, in pieces of 120 rows at most (a page never holds the loop)",
-             fmt("%zu rows in %d pieces%s", rows.size(), pieces, ok ? "" : ", a bad piece"));
+             fmt("%zu rows in %d pieces%s", rows.size(), pieces, ok ? "" : ", a bad piece or rows out of order"));
         size_t used = 0;
         const float worst = wheelImuWorst(rows, used);
         note("wheel-imu", fmt("worst |IMU - WAS| %.2f deg over %zu steady rows", worst, used));

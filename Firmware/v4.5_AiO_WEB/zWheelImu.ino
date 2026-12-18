@@ -59,7 +59,7 @@
 #define WIMU_SAY_MS           10000   // the lost / back lines at most this often
 #define WIMU_HIST_N           3000    // the history: 5 minutes...
 #define WIMU_CSV_ROWS         120     // rows in one /api/wimu page (wimuCsv)
-#define WIMU_CSV_LINE         80      // the longest CSV line: 2 x 10 digits, 6 x 7 ("-327.68"), flags 3, 8 commas, \n = 74
+#define WIMU_CSV_LINE         80      // the longest CSV line: row 10, time 13, 6 x 7 ("-327.68"), flags 3, 8 commas, \n = 77
 #define WIMU_HIST_MS          100     // ...at 10 rows a second
 #define WIMU_NONE             INT16_MIN   // a history value not known
 
@@ -129,11 +129,13 @@ struct WimuRow
     uint32_t ms;
     int16_t  was, imu, ref, set, kmh, zero;   // degrees x 100 (kmh x 10, minus in reverse)
     uint8_t  flags;                           // bits: 0 ok, 1 zero learning, 2 scale learning, 3 steering, 4 standing,
-    uint8_t  spare;                           //       5 lost, 6 reference
+    uint8_t  wrap;                            //       5 lost, 6 reference. wrap: millis() wrapped so often before ms
 };
 DMAMEM static WimuRow wHist[WIMU_HIST_N];
 static uint32_t wHistN = 0;               // rows written since start-up (the last WIMU_HIST_N are kept)
 static uint32_t wHistMs = 0;
+static uint32_t wHistLastMs = 0;           // ms of the row before, and how often millis() wrapped (every 49.7 days)
+static uint8_t  wHistWrap = 0;
 
 // (unsigned: an age never reads as negative, even after weeks without a fix)
 FLASHMEM static bool wimuGpsFresh(uint32_t now) { return ggaMs != 0 && (uint32_t)(now - ggaMs) < (uint32_t)WIMU_GPS_FRESH_MS; }
@@ -184,9 +186,10 @@ FLASHMEM static void wimuTractor(uint32_t now)
     float d = wrap180(y - cYaw);
     cYaw = y;
     cUs = cSeen;
-    if (dt <= 0.0f || dt > 0.5f || fabsf(d) > WIMU_JUMP_DEG)
+    if (dt <= 0.0f || dt * 1000.0f > (float)WIMU_TRACTOR_FRESH_MS || fabsf(d) > WIMU_JUMP_DEG)
     {
-        // a gap or a glitch: from here on. The turn in it is not in the sum, and the turn rate is old
+        // a gap (as long as wimuUpdate() calls stale) or a glitch: from here on. The turn in it is not trusted in the
+        // sum, and the turn rate is old
         kAcc = 0;
         cRateH = 0;
         cGoodMs = 0;
@@ -401,6 +404,8 @@ FLASHMEM void wimuLoop(uint32_t now)
     if (now - wHistMs >= WIMU_HIST_MS)
     {
         wHistMs = now;
+        if (now < wHistLastMs) wHistWrap++;            // (the CSV's time goes on counting up, not back to 0)
+        wHistLastMs = now;
         WimuRow& r = wHist[wHistN % WIMU_HIST_N];
         const bool known = wState >= WS_ZERO;
         r.ms    = now;
@@ -412,7 +417,7 @@ FLASHMEM void wimuLoop(uint32_t now)
         r.zero  = known ? wimuCent(zero, 100.0f) : WIMU_NONE;
         r.flags = (wOk ? 1 : 0) | (wLearnZero ? 2 : 0) | (wLearnScale ? 4 : 0) | (watchdogTimer < WATCHDOG_THRESHOLD ? 8 : 0) |
                   (wimuStill(now) ? 16 : 0) | (wLost ? 32 : 0) | (wRefOk ? 64 : 0);
-        r.spare = 0;
+        r.wrap  = wHistWrap;
         wHistN++;
     }
 }
@@ -488,6 +493,18 @@ FLASHMEM static char* wimuPutU(char* p, uint32_t v)
     return p;
 }
 
+// A row's time: ms, plus 2^32 for each time millis() wrapped before it (64-bit sums only then: they are slow)
+FLASHMEM static char* wimuPutMs(char* p, uint8_t wrap, uint32_t ms)
+{
+    if (!wrap) return wimuPutU(p, ms);
+    uint64_t v = ((uint64_t)wrap << 32) | ms;
+    char t[20];
+    int i = 0;
+    do { t[i++] = (char)('0' + (int)(v % 10)); v /= 10; } while (v);
+    while (i) *p++ = t[--i];
+    return p;
+}
+
 // v / div (100: two decimals, 10: one), nothing for WIMU_NONE. By hand, not snprintf: a page of rows is quick
 FLASHMEM static char* wimuPutDec(char* p, int16_t v, int div)
 {
@@ -516,7 +533,7 @@ FLASHMEM size_t wimuCsv(uint32_t from, char* out, size_t cap, uint32_t* next)
         const WimuRow& w = wHist[r % WIMU_HIST_N];
         char* p = out + n;
         p = wimuPutU(p, r);                    *p++ = ',';
-        p = wimuPutU(p, w.ms);                 *p++ = ',';
+        p = wimuPutMs(p, w.wrap, w.ms);        *p++ = ',';
         p = wimuPutDec(p, w.was, 100);         *p++ = ',';
         p = wimuPutDec(p, w.imu, 100);         *p++ = ',';
         p = wimuPutDec(p, w.ref, 100);         *p++ = ',';

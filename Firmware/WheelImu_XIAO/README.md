@@ -86,11 +86,12 @@ the board's default settings, open `WheelImu_XIAO.ino`, Upload. There is no upda
 The XIAO on USB, the Arduino IDE's Serial Monitor at 115200: once a second a line such as
 
 ```
-yaw 12.34 deg, 0.00 deg/s, TM171 100 Hz, QoS 4, bad frames 0 | CAN sent 101, not sent 0, bus off 0
+yaw 12.34 deg, 0.00 deg/s, TM171 100 Hz, QoS 4, bad frames 0 | CAN queued 101, waiting 0, not sent 0, bus off 0
 ```
 
 - **TM171 0 Hz**: nothing from the TM171 (its TXD to D7? its power? its UART at 115200?).
-- **not sent** growing: nobody on the bus acknowledges (the AiO board off, CAN H / L swapped or off, no termination).
+- **waiting** at 8 and **not sent** growing: nobody on the bus acknowledges (the AiO board off, CAN H / L swapped or
+  off, no termination). *Queued* frames are only sent once acknowledged; with the board on, *waiting* stays near 0.
 - **CAN start, try N: NOT STARTED**: the XIAO's CAN part did not start; it tries again every 2 s (the transceiver on
   D4 / D5? its 3.3 V?).
 - On the AiO board's page, Status tab: the card **Wheel IMU (test)** appears with the first frame, about 100 frames a

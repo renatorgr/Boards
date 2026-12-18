@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 18 Dec 2026 | The wheel IMU node on the CAN bus ([The bench](#the-bench)): `careful-wheel-imu`, `wheel-imu-unplugged`, `wheel-imu-tm171-silent`, `wheel-imu-upside-down` ([The users](#the-users)). 89 scenarios, about 1800 checks. |
+| 18 Dec 2026 | The wheel IMU node on the CAN bus ([The bench](#the-bench)): `careful-wheel-imu`, `wheel-imu-unplugged`, `wheel-imu-tm171-silent`, `wheel-imu-upside-down`, `wheel-imu-millis-wrap` ([The users](#the-users)). 90 scenarios, about 1810 checks. |
 | 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; RFC 2217 against pyserial; the training pause; an enabled Keya at speed 0 steers ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1696 checks. |
 | 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
@@ -294,6 +294,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `wheel-imu-unplugged`: its CAN cable off while AgOpenWeb steers: lost on the page and in the Messages, the steering goes on; the wheels
     turned meanwhile, so back on the bus it learns its zero again before its angle counts, then right within 0.5 deg.
   - `wheel-imu-tm171-silent`: its TM171 silent (the node's valid bit off): said, no angle; sending again, the zero learned again first.
+    Also the tractor's IMU silent for 1 s, and its direction changed on the page: learned again.
+  - `wheel-imu-millis-wrap`: learns through the 49.7-day `millis()` wrap; its CSV rows in order, the time counting up.
 - The firmware and power: `firmware-hangs`, `firmware-crash`, `crash-outputs-off`, `power-dip`, `millis-wrap`.
   - `power-cut-role-save`: a module set as an implement's GPS, Tractor chosen on its page and the power gone while the role is written (after 1, half and all but one of its bytes): it starts as the implement's GPS each time, never as a second tractor GPS; a save not cut short is taken.
 - Driving: `too-fast`, `gps-lost`, `rtk-lost`, `imu-frozen`.
