@@ -160,9 +160,12 @@ choose Standard. The IMU (U3) and the module (U5) must be fitted by JLCPCB: the 
 
 ## Before ordering
 
-- **Stock at JLCPCB:** above all the LSM6DSK320X (C53025794; 81 in stock on 6 Oct 2026, about US$8.45) and the
-  ESP32-C3-WROOM-02-N4 (C2934560). Both are "extended" parts (a small fee each). The new v0.2 parts too: the
-  AP63205WU-7 (C2071056), the inductor (C57269) and the terminals (C474892 for J1 and J2, C42400616 for J5).
+- **Stock at JLCPCB:** above all the LSM6DSK320X (C53025794; 153 in stock on 18 Dec 2026, about US$8.45) and the
+  ESP32-C3-WROOM-02-N4 (C2934560; 52 in stock on 18 Dec 2026). Both are "extended" parts (a small fee each). The
+  new v0.2 parts too: the AP63205WU-7 (C2071056) and the inductor (C57269). The LSM6DSK320X makes it a Standard
+  assembly order. Renato solders the terminals and JP1 himself (the `_smd` files): per board two 2-pin and one
+  4-pin 3.5 mm screw terminal (KF350 or any of that pitch; two 2-pin ones joined make the 4-pin one), a 1x2 2.54 mm
+  pin header and a jumper.
 - **The IMU's footprint:** KiCad's LGA-14 2.5x3 mm (the one of the LSM6DSL, same package and pin order). Not yet
   checked against ST's soldering note TN0018 (ST's site cannot be reached from here either).
 - **The box:** the board (56 × 40 mm, four M3 holes 49 × 33 mm apart) in a small IP67 box on the knuckle (about
