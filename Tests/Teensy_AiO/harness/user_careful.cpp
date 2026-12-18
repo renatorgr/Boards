@@ -1754,3 +1754,31 @@ SCENARIO(User::Careful, "careful-wheel-imu",
     w.wimu.driftDps = 0.0f;
     reportRules(w);
 }
+
+SCENARIO(User::Careful, "careful-lsm6dsk320x",
+         "The LSM6DSK320X board (AiO_Micro45_IMU) in the BNO085 slot, SJ1 on I2C-SDA0: found on I2C, set up, its roll on the page, then steers",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.imu.kind = Imu::Lsm;
+    w.startUp();
+    must("found", w.aio.logHas("[boot] IMU: LSM6DSK320X on I2C 0x6A (pins 18 / 19)"), "Found at start-up on I2C 0x6A", w.aio.logLine("IMU"));
+    must("set-up", w.lsm.fusing() && w.lsm.resets == 1 && w.lsm.reservedBitsKept && (w.lsm.main[0x01] & 0x80) == 0,
+         "Reset once, accelerometer, gyro and fusion on, SFLP_ODR's other bits kept, left on the main bank",
+         fmt("fusing %d, resets %u, bits kept %d, FUNC_CFG 0x%02X", (int)w.lsm.fusing(), w.lsm.resets, (int)w.lsm.reservedBitsKept, w.lsm.main[0x01]));
+    w.tractor.rollDeg = 4.0f;
+    w.run(500);
+    Json st = w.status();
+    must("type", st["tm"]["type"].str() == "LSM6DSK320X" && st["tm"]["port"].str() == "I2C 0x6A", "The page says LSM6DSK320X on I2C 0x6A",
+         st["tm"]["type"].str() + " " + st["tm"]["port"].str());
+    must("roll", fabsf((float)st["tm"]["roll"].num() - 4.0f) < 0.15f && st["tm"]["seen"].num() == 1,
+         "Its roll is the tractor's (4 deg, the half-precision quaternion read as the BNO085's)", fmt("%.2f deg", st["tm"]["roll"].num()));
+    must("no-restarts", st["tm"]["crcErr"].num() == 0 && !w.aio.logHas("silent for"), "Never called silent, never started again",
+         w.aio.logLine("LSM6DSK320X ("));
+    w.tractor.rollDeg = -2.5f;
+    steerFor(w, 8, 5000);
+    st = w.status();
+    must("steers", w.engaged() && fabsf((float)st["tm"]["roll"].num() + 2.5f) < 0.15f, "Steers with it, its roll follows the tractor's (-2.5 deg)",
+         fmt("engaged %d, roll %.2f", (int)w.engaged(), st["tm"]["roll"].num()));
+    reportRules(w);
+}

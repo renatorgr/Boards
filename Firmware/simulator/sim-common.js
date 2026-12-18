@@ -29,7 +29,7 @@ const Q = new URLSearchParams(location.search);
 // ---- the choices (bar at the top): what is connected to the module, and what the tractor does
 const CHOICES = {
  gps:   {label: "GPS", dflt: "um982", options: [["um982", "UM982 (two antennas)"], ["x20p", "X20P"], ["f9p", "F9P"], ["dualf9p", "Dual F9P"]]},
- imu:   {label: "IMU", dflt: "tm171", options: [["tm171", "TM171"], ["bno", "BNO085 (I2C)"], ["rvc", "BNO085 (RVC)"], ["none", "none"]]},
+ imu:   {label: "IMU", dflt: "tm171", options: [["tm171", "TM171"], ["bno", "BNO085 (I2C)"], ["rvc", "BNO085 (RVC)"], ["lsm", "LSM6DSK320X (I2C)"], ["none", "none"]]},
  motor: {label: "Steering", dflt: "cytron", options: [["cytron", "Cytron"], ["ibt2", "IBT2"], ["danfoss", "Danfoss"], ["keya", "Keya motor"]]},
  prog:  {label: "Program", dflt: "aow", options: [["aow", "AgOpenWeb"], ["aog", "AgOpenGPS"]]},
  xiao:  {label: "XIAO", check: true, dflt: "1"},
@@ -263,8 +263,8 @@ function latLon(x, y) { return [FIELD.lat + y / 111320, FIELD.lon + x / (111320 
 // key: where its state is kept in this browser tab (sessionStorage), so a reload of the page carries on.
 function Module(key) {
  // what is connected (the choices): GPS, IMU, steering, program, XIAO on the GPS2 port, machine module
- const h = {rx: opt.gps, imu: {tm171: "TM171", bno: "BNO085", rvc: "BNO085", none: ""}[opt.imu],
-  imuPort: {tm171: "Serial5", bno: "I2C 0x4A", rvc: "Serial5 (RVC)", none: ""}[opt.imu],
+ const h = {rx: opt.gps, imu: {tm171: "TM171", bno: "BNO085", rvc: "BNO085", lsm: "LSM6DSK320X", none: ""}[opt.imu],
+  imuPort: {tm171: "Serial5", bno: "I2C 0x4A", rvc: "Serial5 (RVC)", lsm: "I2C 0x6A", none: ""}[opt.imu],
   host: opt.prog === "aog" ? "AgOpenGPS" : "AgOpenWeb", motor: {cytron: "Cytron", ibt2: "IBT2", danfoss: "Danfoss", keya: "Keya"}[opt.motor],
   gps2: 0, xiao: opt.xiao === "1", mach: opt.mach !== "0", nano: opt.mach === "nano" || opt.mach === "two", wimu: opt.wimu === "1"};
  const rx = RX[h.rx], parked = opt.park === "1";
@@ -408,7 +408,9 @@ function Module(key) {
   L.push([1.1, implNow() ? "[boot] Ethernet: UDP ports 5120 positions out (to 9990), 2233 NTRIP in, 8888 the program's hello and subnet in, 9999 machine module in"
    : "[boot] Ethernet: UDP ports 5120 GNSS out, 2233 NTRIP in, 8888 steering in / out, 9999 machine module in"]);
   L.push([1.6, {tm171: "[boot] IMU: TM171 on Serial5", bno: "[boot] IMU: BNO085 on I2C 0x4A (pins 18 / 19)", rvc: "[boot] IMU: BNO085 on Serial5 (RVC mode)",
-   none: "[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 on I2C 0x4A / 0x4B - no roll, no IMU heading (still listening on Serial5)"}[opt.imu]]);
+   lsm: "[boot] IMU: LSM6DSK320X on I2C 0x6A (pins 18 / 19)",
+   none: "[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 or LSM6DSK320X on I2C - no roll, no IMU heading (still listening on Serial5)"}[opt.imu]]);
+  if (opt.imu === "none") L.push([1.6, "[boot] IMU: an I2C IMU in the BNO085 slot needs, on the AiO, SJ1 on I2C-SDA0 (not RVC-RX5) and SLC bridged"]);
   // an implement's GPS does not wait 2 s for a Keya's heartbeat: no motor to choose, and it is ready 2 s sooner
   if (!implNow() && !keya) L.push([3.7, "[boot] No Keya heartbeat: steering by the valve / motor driver set in the program (Cytron, IBT2, Danfoss); a Keya found later will be used"]);
   else if (!implNow()) L.push([2.1, "[status] Keya motor found on the CAN bus (heartbeat): steering by the Keya"]);

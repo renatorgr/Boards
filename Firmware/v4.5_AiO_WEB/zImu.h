@@ -1,4 +1,4 @@
-/* zImu.h - shared names for the IMU detection and the BNO085 (zImu.ino).
+/* zImu.h - shared names for the IMU detection, the BNO085 and the LSM6DSK320X (zImu.ino).
    Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.
    Written 2026 by Claude (Anthropic) for renatorgr.
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
@@ -20,11 +20,12 @@ enum ImuType : uint8_t
     IMU_NONE = 0,
     IMU_TM171,      // TM171 on Serial5 (115200)
     IMU_BNO_RVC,    // BNO085 in RVC mode on Serial5 (115200, 100 Hz)
-    IMU_BNO_I2C     // BNO085 on I2C (Wire, pins 18 / 19, address 0x4A or 0x4B)
+    IMU_BNO_I2C,    // BNO085 on I2C (Wire, pins 18 / 19, address 0x4A or 0x4B)
+    IMU_LSM_I2C     // ST LSM6DSK320X on I2C (Wire, address 0x6A or 0x6B): board AiO_Micro45_IMU in the BNO085 slot
 };
 
 extern uint8_t imuType;
-extern uint8_t imuBnoAddr;
+extern uint8_t imuBnoAddr;  // the I2C IMU's address (BNO085 or LSM6DSK320X)
 extern uint32_t imuYawUs;   // micros() when the IMU's yaw (YawV) was last set (TM171.ino, zImu.ino; used by zWheelImu.ino)
 
 // AiO_WEB: TM171 gyro calibration from the web page (TM171.ino)
@@ -71,9 +72,9 @@ void tm171SettingJson(Json& j);
 
 void        imuSetup();
 void        imuProcess();
-const char* imuName();      // "TM171", "BNO085", "IMU" (none found)
-const char* imuWhere();     // "Serial5", "Serial5 (RVC)", "I2C 0x4A", ""
-uint32_t    imuErrors();    // bad packets (TM171 CRC, BNO085 RVC checksum) or BNO085 restarts (I2C)
+const char* imuName();      // "TM171", "BNO085", "LSM6DSK320X", "IMU" (none found)
+const char* imuWhere();     // "Serial5", "Serial5 (RVC)", "I2C 0x4A", "I2C 0x6A", ""
+uint32_t    imuErrors();    // bad packets (TM171 CRC, BNO085 RVC checksum) or restarts (BNO085 / LSM6DSK320X on I2C)
 // AiO_WEB, 3 Nov 2026: an IMU that keeps sending the same roll and heading while the tractor drives (zImu.ino imuFreezeCheck)
 extern bool     imuFrozen;        // roll and heading unchanged for IMU_FREEZE_MS while moving (web page, zWeb.ino)
 extern uint32_t imuFrozenCount;   // how many times since start-up

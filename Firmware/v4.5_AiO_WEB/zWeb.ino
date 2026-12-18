@@ -442,7 +442,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.close();
 
     j.obj("tm");
-    j.str("type", imuType == IMU_NONE ? "" : imuName());   // TM171 or BNO085 (zImu.ino)
+    j.str("type", imuType == IMU_NONE ? "" : imuName());   // TM171, BNO085 or LSM6DSK320X (zImu.ino)
     j.str("port", imuWhere());
     j.bo("ok", epochTmOk);
     j.bo("seen", TM171DataSeen);

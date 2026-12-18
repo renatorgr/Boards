@@ -23,7 +23,7 @@
 namespace bench
 {
 enum class Gnss { None, UM982, F9P };
-enum class Imu { None, TM171, BnoRvc };
+enum class Imu { None, TM171, BnoRvc, Lsm };   // Lsm: ST LSM6DSK320X on I2C (board AiO_Micro45_IMU in the BNO085 slot)
 enum class Act { Cytron, IBT2, Danfoss, Keya };
 
 // An installation: what is fitted to the AiO board and how AgOpenWeb is set up for it when all is right
@@ -132,6 +132,27 @@ struct Ads1115 : fake::I2cChip
     void write(const uint8_t* d, size_t n) override;
     size_t read(uint8_t* d, size_t n) override;
     void tick();
+};
+
+// ST LSM6DSK320X on Wire (0x6A): the AiO_Micro45_IMU board in the BNO085 slot. Its registers as far as the firmware
+// uses them: WHO_AM_I, the bank switch and software reset (FUNC_CFG_ACCESS), the rates, the sensor fusion (SFLP) on
+// the embedded bank with its quaternion in half-precision floats, from the world's roll and heading.
+struct Lsm6dsk320x : fake::I2cChip
+{
+    uint8_t  main[128] = {}, emb[128] = {};
+    uint8_t  pointer = 0;
+    uint32_t resets = 0;                // software power-on resets the firmware asked for
+    bool     reservedBitsKept = true;   // SFLP_ODR's other bits kept their power-up value (the firmware reads before it writes)
+    bool     powered = false;
+    Lsm6dsk320x() { powerUp(); }
+    void powerUp();                     // every register as at power-up (its 3.3 V back, or the software reset)
+    bool fusing() const;                // accelerometer, gyro and the game rotation vector on
+    void setAttitude(float rollDeg, float pitchDeg, float headingDeg);   // what its fusion gives (heading clockwise)
+    void write(const uint8_t* d, size_t n) override;
+    size_t read(uint8_t* d, size_t n) override;
+private:
+    bool emBank() const { return main[0x01] & 0x80; }
+    void put(uint8_t r, uint8_t v);
 };
 
 // The tractor and its steering
@@ -350,6 +371,7 @@ public:
     bool     adsFitted = true;
     Receiver rx;
     ImuDev   imu;
+    Lsm6dsk320x lsm;                    // on Wire at 0x6A when imu.kind is Imu::Lsm and imu.on (its SDA reaches the Teensy)
     Keya     keya;
     WheelImu wimu;                      // on the CAN bus (not fitted unless a scenario says so)
     Switches sw;

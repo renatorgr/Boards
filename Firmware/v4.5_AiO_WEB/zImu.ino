@@ -1,10 +1,12 @@
-/* zImu.ino - which IMU is there (TM171 or BNO085), and the BNO085.
+/* zImu.ino - which IMU is there (TM171, BNO085 or LSM6DSK320X), the BNO085 and the LSM6DSK320X.
    Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.
    Written 2026 by Claude (Anthropic) for renatorgr. The BNO085 is read as in the AgOpenGPS
    AiO v4 Teensy firmware (AIO_v4_Firmware_Keya_CANBUS_HPR_Dual_27.04.2025, AgOpenGPS project):
    first in RVC mode on Serial5 (BNO_RVC.cpp, frame format of the Adafruit BNO08x RVC library), then
    on I2C with the BNO08x_AOG library (SparkFun BNO080 library), with the same roll / pitch / heading
    conventions.
+   The LSM6DSK320X's registers, set-up steps and half-precision quaternion follow ST's lsm6dsk320x-pid driver
+   (Copyright (c) 2019 / 2025 STMicroelectronics, BSD 3-Clause licence); the code is written anew here.
    The frozen-IMU check (imuFreezeCheck) takes its idea from NikName227's AOG_v4_Firmware_WebConfig firmware
    (no licence there); written anew here.
    The history of changes is in the README changelog and in the git log.
@@ -19,12 +21,14 @@
 //   2. If neither: a TM171 at its other baud rates (tm171ScanBaud, TM171.ino); found, Serial5 stays at
 //      that rate and the web page offers "Fix TM171 setup".
 //   3. If none: a BNO085 on I2C (Wire, pins 18 / 19), address 0x4A then 0x4B.
+//   4. If none: an ST LSM6DSK320X on I2C (the AiO_Micro45_IMU board in the BNO085 slot), 0x6A then 0x6B.
 // Whatever it finds fills the same values (roll, pitch, yaw), so the heading alignment, the yaw
 // direction learning and the output (zHandlers.ino) work the same with any of them.
 // With none found, the firmware keeps listening on Serial5: a TM171 / BNO085 that starts later
 // is picked up then.
 // BNO085 conventions (as in the AiO firmware): RVC: roll = its pitch, pitch = its roll; I2C (game
-// rotation vector): roll about X, pitch about Y; the yaw turns clockwise, like a heading. "Use Y
+// rotation vector): roll about X, pitch about Y; the yaw turns clockwise, like a heading. The LSM6DSK320X's
+// own fusion (SFLP game rotation vector) is read the same way: the board puts its axes where the BNO085's are. "Use Y
 // axis" in the program and "Swap roll and pitch" on the web page swap roll and pitch as with the
 // TM171. The yaw direction is learned (or set on the web page) as with the TM171.
 
@@ -50,6 +54,26 @@ static uint8_t  bnoProbeAddr = 0, bnoRetries = 0;      // I2C address that answe
 static uint32_t bnoRetryMs = 0;
 #define BNO_RETRIES        3       // ...this many, BNO_RESTART_EVERY apart, autosteer off
 
+// LSM6DSK320X registers (ST's lsm6dsk320x_reg.h). FUNC_CFG_ACCESS bit 7 opens the embedded functions' bank, where
+// the sensor fusion (SFLP) has its settings and its quaternion; every other register is in the main bank.
+#define LSM_FUNC_CFG       0x01    // bit 7: embedded bank, bit 2: software power-on reset (then 30 ms)
+#define LSM_WHO_AM_I       0x0F
+#define LSM_ID             0x75    // what WHO_AM_I reads on an LSM6DSK320X
+#define LSM_CTRL1          0x10    // accelerometer: bits 0-3 rate, bits 4-6 mode (0 = high performance)
+#define LSM_CTRL2          0x11    // gyro: the same
+#define LSM_CTRL3          0x12    // bit 6 BDU (both bytes of a value from the same sample), bit 2 IF_INC (address + 1)
+#define LSM_CTRL6          0x15    // bits 0-2: gyro full scale (2 = 500 dps)
+#define LSM_CTRL8          0x17    // bits 0-1: accelerometer full scale (2 = 8 g)
+#define LSM_EMB_EN_A       0x04    // embedded bank: bit 1 SFLP game rotation vector on
+#define LSM_SFLP_ODR       0x5E    // embedded bank: bits 3-5 its rate (3 = 120 Hz); the other bits keep their value
+#define LSM_EMB_INIT_A     0x66    // embedded bank: bit 1 starts the SFLP afresh
+#define LSM_QUAT           0x2A    // embedded bank: W, X, Y, Z, half-precision floats, low byte first (8 bytes)
+#define LSM_ODR_240HZ      0x07
+#define LSM_SFLP_120HZ     3
+#define LSM_READ_MS        10      // polled this often (the fusion gives 120 a second)
+static uint32_t lsmReadMs = 0, lsmRestartMs = 0, lsmRestarts = 0;
+static uint8_t  lsmAddr = 0, lsmWho = 0;
+
 // AiO_WEB: a frozen IMU (imuFreezeCheck)
 #define IMU_FREEZE_MS      3000    // roll and heading unchanged this long while driving = frozen
 #define IMU_FREEZE_KMH     2.0f    // ...driving: above this speed (the program's, or the receiver's with RTK)
@@ -65,7 +89,8 @@ static bool     frzInit = false;
 
 const char* imuName()
 {
-    return imuType == IMU_TM171 ? "TM171" : (imuType == IMU_BNO_RVC || imuType == IMU_BNO_I2C) ? "BNO085" : "IMU";
+    return imuType == IMU_TM171 ? "TM171" : (imuType == IMU_BNO_RVC || imuType == IMU_BNO_I2C) ? "BNO085"
+         : imuType == IMU_LSM_I2C ? "LSM6DSK320X" : "IMU";
 }
 
 const char* imuWhere()
@@ -75,14 +100,15 @@ const char* imuWhere()
     {
         case IMU_TM171:   return "Serial5";
         case IMU_BNO_RVC: return "Serial5 (RVC)";
-        case IMU_BNO_I2C: snprintf(w, sizeof(w), "I2C 0x%02X", imuBnoAddr); return w;
+        case IMU_BNO_I2C:
+        case IMU_LSM_I2C: snprintf(w, sizeof(w), "I2C 0x%02X", imuBnoAddr); return w;
         default:          return "";
     }
 }
 
 uint32_t imuErrors()
 {
-    return imuType == IMU_BNO_RVC ? rvcBad : imuType == IMU_BNO_I2C ? bnoRestarts : TM171crcErrors;
+    return imuType == IMU_BNO_RVC ? rvcBad : imuType == IMU_BNO_I2C ? bnoRestarts : imuType == IMU_LSM_I2C ? lsmRestarts : TM171crcErrors;
 }
 
 // ---------------------------------------------------------------- BNO085, RVC mode (Serial5)
@@ -183,15 +209,9 @@ static void bnoRetry()
                        bnoProbeAddr, (unsigned)BNO_RETRIES);
 }
 
-// Game rotation vector (quaternion) -> roll, pitch, yaw in degrees, as in the AiO firmware
-static void bnoRead()
+// Game rotation vector (quaternion) -> roll, pitch, yaw in degrees, as in the AiO firmware (BNO085 and LSM6DSK320X)
+static void quatToImu(float qw, float qx, float qy, float qz, float norm)
 {
-    if (!bno08x.dataAvailable()) return;
-    float qx, qy, qz, qw, acr;
-    uint8_t ac;
-    bno08x.getQuat(qx, qy, qz, qw, acr, ac);
-    const float norm = sqrtf(qw * qw + qx * qx + qy * qy + qz * qz);
-    if (norm < 0.5f) return;                                 // not a rotation
     qw /= norm; qx /= norm; qy /= norm; qz /= norm;
     const float ysqr = qy * qy;
     const float t3 = 2.0f * (qw * qz + qx * qy);
@@ -209,6 +229,17 @@ static void bnoRead()
     TM171DataSeen = true;
 }
 
+static void bnoRead()
+{
+    if (!bno08x.dataAvailable()) return;
+    float qx, qy, qz, qw, acr;
+    uint8_t ac;
+    bno08x.getQuat(qx, qy, qz, qw, acr, ac);
+    const float norm = sqrtf(qw * qw + qx * qx + qy * qy + qz * qz);
+    if (norm < 0.5f) return;                                 // not a rotation
+    quatToImu(qw, qx, qy, qz, norm);
+}
+
 // A BNO085 that stops reporting (it reset itself, a loose wire) is started again, but only with
 // autosteer off: starting it stops the loop for half a second (up to about a second and a half when it
 // needs the three tries of bnoStart).
@@ -222,6 +253,115 @@ static void bnoWatch()
     const bool ok = bnoStart(imuBnoAddr);
     StatusLog.line("[status] IMU: BNO085 (I2C 0x%02X) silent for %u s, started again: %s", imuBnoAddr, (unsigned)(BNO_RESTART_MS / 1000),
                    ok ? "it answers" : "NO ANSWER (wire? power?)");
+}
+
+// ---------------------------------------------------------------- LSM6DSK320X on I2C
+// The chip fuses its gyro and accelerometer itself (SFLP: a game rotation vector, no magnetometer) and keeps the
+// result as a quaternion in four half-precision floats; the Teensy reads them every LSM_READ_MS.
+static bool lsmWrite(uint8_t reg, uint8_t val)
+{
+    Wire.beginTransmission(lsmAddr);
+    Wire.write(reg);
+    Wire.write(val);
+    return Wire.endTransmission() == 0;
+}
+
+static bool lsmRegs(uint8_t reg, uint8_t* buf, uint8_t n)
+{
+    Wire.beginTransmission(lsmAddr);
+    Wire.write(reg);
+    if (Wire.endTransmission(false) != 0) return false;     // repeated start, then read
+    if (Wire.requestFrom(lsmAddr, n) != n) return false;
+    for (uint8_t k = 0; k < n; k++) buf[k] = (uint8_t)Wire.read();
+    return true;
+}
+
+// Read, change some bits, write back (bits outside mask keep the value the chip has)
+static bool lsmBits(uint8_t reg, uint8_t mask, uint8_t bits)
+{
+    uint8_t v;
+    return lsmRegs(reg, &v, 1) && lsmWrite(reg, (uint8_t)((v & ~mask) | (bits & mask)));
+}
+
+// Half-precision float (1 sign, 5 exponent, 10 fraction bits) -> float; infinity and NaN come back as NaN
+static float lsmHalf(uint16_t h)
+{
+    const int e = (h >> 10) & 0x1F, m = h & 0x3FF;
+    float v = e == 0 ? m * (1.0f / 16777216.0f)                 // tiny: m x 2^-24
+            : e == 31 ? NAN : ldexpf(1.0f + m / 1024.0f, e - 15);
+    return (h & 0x8000) ? -v : v;
+}
+
+// The chip from its power-on state: accelerometer and gyro at 240 Hz (8 g, 500 dps: a tractor's shocks), the fusion
+// at 120 Hz. About 35 ms (the reset's 30 ms wait).
+static bool lsmStart(uint8_t addr)
+{
+    lsmAddr = addr;
+    lsmWho = 0;
+    lsmWrite(LSM_FUNC_CFG, 0x00);                           // the main bank (a Teensy restart between lsmRead's two writes)
+    if (!lsmRegs(LSM_WHO_AM_I, &lsmWho, 1) || lsmWho != LSM_ID) return false;
+    lsmWrite(LSM_FUNC_CFG, 0x04);                           // software power-on reset: every register as from power-up
+    wdtFeed();
+    delay(30);
+    wdtFeed();
+    uint8_t who = 0;
+    bool ok = lsmRegs(LSM_WHO_AM_I, &who, 1) && who == LSM_ID
+           && lsmWrite(LSM_CTRL3, 0x44)                     // BDU, IF_INC
+           && lsmBits(LSM_CTRL6, 0x07, 2)                   // 500 dps
+           && lsmBits(LSM_CTRL8, 0x03, 2)                   // 8 g
+           && lsmWrite(LSM_CTRL1, LSM_ODR_240HZ)            // high performance, 240 Hz
+           && lsmWrite(LSM_CTRL2, LSM_ODR_240HZ)
+           && lsmWrite(LSM_FUNC_CFG, 0x80)                  // the embedded bank
+           && lsmBits(LSM_SFLP_ODR, 0x38, LSM_SFLP_120HZ << 3)
+           && lsmBits(LSM_EMB_EN_A, 0x02, 0x02)             // game rotation vector on
+           && lsmBits(LSM_EMB_INIT_A, 0x02, 0x02);          // ...from a fresh start
+    ok = lsmWrite(LSM_FUNC_CFG, 0x00) && ok;                // back to the main bank, whatever happened
+    if (!ok) return false;
+    Wire.setClock(400000);
+    lsmReadMs = millis();
+    TM171lastData = 0;                                      // "silent for 3 s" counts from now (lsmWatch)
+    return true;
+}
+
+static bool lsmProbe()
+{
+    Wire.begin();
+    static const uint8_t ADDR[] = {0x6A, 0x6B};
+    for (uint8_t a : ADDR)
+    {
+        Wire.beginTransmission(a);
+        if (Wire.endTransmission() != 0) continue;          // nothing answers there
+        if (lsmStart(a)) { imuType = IMU_LSM_I2C; imuBnoAddr = a; return true; }
+        StatusLog.line("[boot] IMU: something answers on I2C 0x%02X (pins 18 / 19), but not as an LSM6DSK320X (WHO_AM_I 0x%02X, not 0x%02X)",
+                       a, lsmWho, LSM_ID);
+    }
+    return false;
+}
+
+static void lsmRead()
+{
+    uint8_t b[8];
+    const bool ok = lsmWrite(LSM_FUNC_CFG, 0x80) && lsmRegs(LSM_QUAT, b, sizeof(b));
+    lsmWrite(LSM_FUNC_CFG, 0x00);                           // always back to the main bank
+    if (!ok) return;                                        // no answer: lsmWatch starts it again after 3 s
+    float q[4];
+    for (uint8_t k = 0; k < 4; k++) q[k] = lsmHalf((uint16_t)(b[2 * k] | (b[2 * k + 1] << 8)));
+    const float norm = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    if (!(norm > 0.9f && norm < 1.1f)) return;              // not a rotation (all zero after a reset of the chip; NaN)
+    quatToImu(q[0], q[1], q[2], q[3], norm);
+}
+
+// Silent (no answer, or zeros: it lost its settings in a power dip) for BNO_RESTART_MS with autosteer off: set up again
+static void lsmWatch()
+{
+    const uint32_t now = millis();
+    if (TM171lastData < BNO_RESTART_MS || watchdogTimer < WATCHDOG_THRESHOLD) return;
+    if (lsmRestartMs && now - lsmRestartMs < BNO_RESTART_EVERY) return;
+    lsmRestartMs = msStamp(now);
+    lsmRestarts++;
+    const bool ok = lsmStart(imuBnoAddr);
+    StatusLog.line("[status] IMU: LSM6DSK320X (I2C 0x%02X) silent for %u s, started again: %s", imuBnoAddr, (unsigned)(BNO_RESTART_MS / 1000),
+                   ok ? "it answers" : "NO ANSWER (wire? power? SJ1 on I2C-SDA0?)");
 }
 
 // ---------------------------------------------------------------- frozen IMU
@@ -308,6 +448,7 @@ void imuSetup()
     }
     if (imuType == IMU_NONE && tm171ScanBaud()) imuType = IMU_TM171;   // a TM171 at another baud rate (TM171.ino)
     if (imuType == IMU_NONE) bnoProbe();
+    if (imuType == IMU_NONE) lsmProbe();
     switch (imuType)
     {
         case IMU_TM171:
@@ -316,7 +457,10 @@ void imuSetup()
             break;
         case IMU_BNO_RVC: StatusLog.println("[boot] IMU: BNO085 on Serial5 (RVC mode)"); break;
         case IMU_BNO_I2C: StatusLog.line("[boot] IMU: BNO085 on I2C 0x%02X (pins 18 / 19)", imuBnoAddr); bnoReadMs = millis(); break;
-        default:          StatusLog.println("[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 on I2C 0x4A / 0x4B - no roll, no IMU heading (still listening on Serial5)");
+        case IMU_LSM_I2C: StatusLog.line("[boot] IMU: LSM6DSK320X on I2C 0x%02X (pins 18 / 19)", imuBnoAddr); break;
+        default:
+            StatusLog.println("[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 or LSM6DSK320X on I2C - no roll, no IMU heading (still listening on Serial5)");
+            StatusLog.println("[boot] IMU: an I2C IMU in the BNO085 slot needs, on the AiO, SJ1 on I2C-SDA0 (not RVC-RX5) and SLC bridged");
     }
 }
 
@@ -336,6 +480,10 @@ void imuProcess()
         case IMU_BNO_I2C:
             if (millis() - bnoReadMs >= BNO_READ_MS) { bnoReadMs = millis(); bnoRead(); }
             bnoWatch();
+            break;
+        case IMU_LSM_I2C:
+            if (millis() - lsmReadMs >= LSM_READ_MS) { lsmReadMs = millis(); lsmRead(); }
+            lsmWatch();
             break;
         default:                                            // none yet: one may start later on Serial5, or answer on I2C
             imuListen();

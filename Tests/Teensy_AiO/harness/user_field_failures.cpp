@@ -1053,3 +1053,51 @@ SCENARIO(User::FieldFailures, "wheel-imu-silent-first-turn",
          fmt("direction %g, state %s", st["steer"]["wimu"]["dir"].num(), st["steer"]["wimu"]["state"].str().c_str()));
     reportRules(w);
 }
+
+SCENARIO(User::FieldFailures, "lsm6dsk320x-unplugged",
+         "The LSM6DSK320X board loses its contact (a loose pin), parked; it is pushed back in; then the chip alone loses power for a moment (its settings gone)",
+         { Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.imu.kind = Imu::Lsm;
+    w.startUp();
+    w.tractor.rollDeg = 3.0f;
+    w.run(1000);
+    size_t mark = w.aio.logMark();
+    w.imu.on = false;                                  // off the bus: no answer at 0x6A
+    w.run(4500);
+    must("silent", w.aio.logHas("[status] IMU: LSM6DSK320X (I2C 0x6A) silent for 3 s, started again: NO ANSWER", mark),
+         "After 3 s silent (autosteer off) it tries to start it again and says it does not answer", logSince(w, mark, 400));
+    Json st = w.status();
+    must("no-data", st["tm"]["ok"].num() == 0, "The page shows the IMU without data");
+    w.imu.on = true;                                   // back in: it comes up from power-on
+    w.run(11000);
+    st = w.status();
+    must("back", w.aio.logHas("started again: it answers", mark) && fabsf((float)st["tm"]["roll"].num() - 3.0f) < 0.15f && st["tm"]["ok"].num() == 1,
+         "Pushed back in, the next try (10 s apart) sets it up again and its roll comes back", fmt("roll %.2f, %s", st["tm"]["roll"].num(), logSince(w, mark, 300).c_str()));
+    // its 3.3 V dips: the chip comes back on its power-up settings, the fusion off, the quaternion all zero
+    mark = w.aio.logMark();
+    w.tractor.rollDeg = -1.0f;
+    w.lsm.powerUp();
+    w.run(12000);
+    st = w.status();
+    must("after-dip", w.aio.logHas("started again: it answers", mark) && fabsf((float)st["tm"]["roll"].num() + 1.0f) < 0.15f,
+         "Zeros for 3 s count as silent: set up again, the roll right", fmt("roll %.2f, %s", st["tm"]["roll"].num(), logSince(w, mark, 300).c_str()));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "lsm6dsk320x-lost-steering",
+         "The LSM6DSK320X board loses its contact while autosteer steers: it is not started again while steering (that would hold the loop)",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.imu.kind = Imu::Lsm;
+    w.startUp();
+    steerFor(w, 8, 3000);
+    const size_t mark = w.aio.logMark();
+    w.imu.on = false;
+    w.run(6000);
+    must("no-restart-steering", !w.aio.logHas("started again", mark), "No restart try while autosteer is on", logSince(w, mark, 300));
+    must("steering-on", w.engaged(), "AutoSteer goes on (the program decides what it does without roll)");
+    reportRules(w);
+}

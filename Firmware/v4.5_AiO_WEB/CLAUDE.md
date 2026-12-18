@@ -14,7 +14,7 @@ other pins, PCA9685 outputs, QNEthernet, so its code cannot be copied here as it
 
 It provides:
 - GNSS: UM982 (dual antenna, HPR), u-blox F9P / X20P (single), or dual F9P (second F9P on the GPS2 port)
-- IMU: TM171 or BNO085 (RVC on Serial5, or I2C), roll always, heading when there is no dual heading
+- IMU: TM171, BNO085 (RVC on Serial5, or I2C) or LSM6DSK320X (I2C), roll always, heading when there is no dual heading
 - Output to the program on UDP 9999: AgOpenWeb "standard set" or AgOpenGPS "classic" `$PAOGI` / `$PANDA`
 - Autosteer: Cytron / IBT2 / Danfoss through the PWM outputs, or a Keya motor on CAN3
 - Autosteer safety: WAS check, angle / speed cut-offs, Keya heartbeat, hardware watchdog, crash report
@@ -125,7 +125,7 @@ The files are flat, but they group into modules like the AiO 26 `lib/aio_*` fold
 ### IMU
 | File | Purpose |
 |------|---------|
-| `zImu.ino` / `.h` | Which IMU is there (TM171, BNO085 RVC, BNO085 I2C), BNO085 reading; frozen-IMU check (`imuFreezeCheck`: the same roll and heading for 3 s while driving → PGN 221 warning, `imuFrozen`) |
+| `zImu.ino` / `.h` | Which IMU is there (TM171, BNO085 RVC, BNO085 I2C, LSM6DSK320X I2C), BNO085 and LSM6DSK320X reading; frozen-IMU check (`imuFreezeCheck`: the same roll and heading for 3 s while driving → PGN 221 warning, `imuFrozen`) |
 | `TM171.ino` | TM171 on Serial5: reading, and the gyro calibration from the web page (commands on TX5, pin 20: needs a wire to the TM171 RXD) |
 | `BNO08x_AOG.cpp` / `.h` | SparkFun BNO080 library (MIT), AgOpenGPS version |
 
@@ -329,7 +329,7 @@ The addresses must not move: settings must survive a firmware update.
 |------------|----------|
 | Serial7 (28 RX / 29 TX) | GNSS receiver, 460800 |
 | Serial5 | TM171 or BNO085 RVC, 115200. TX5 (pin 20) is not wired on the board: the TM171 calibration needs a wire to the TM171 RXD |
-| Wire (18 / 19) | BNO085 on I2C |
+| Wire (18 / 19) | BNO085 (0x4A / 0x4B) or LSM6DSK320X (0x6A / 0x6B) on I2C |
 | Wire1 | ADS1115 (WAS) |
 | Serial3 | correction radio (XBee), 115200 |
 | Serial2 (7 RX / 8 TX) | GPS2 port: second F9P or XIAO, 460800 |
