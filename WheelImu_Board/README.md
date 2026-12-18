@@ -35,7 +35,8 @@ The same as a PDF: [`WheelImu_Board_schematic.pdf`](WheelImu_Board_schematic.pdf
 - **Two "ideal diodes" (LM66100):** U2 lets the buck feed the board's 5 V, U8 lets the USB-C feed it. The higher one
   feeds the board and nothing flows back into the other. So on the bench the USB-C alone runs the whole board, CAN and
   TM171 included. The same part as the XIAO adapter board.
-- **3.3 V (U6, AMS1117-3.3):** from the 5 V, for the ESP32-C3, the IMU and the CAN chip's logic side.
+- **3.3 V (U6, ME6211):** from the 5 V, for the ESP32-C3, the IMU and the CAN chip's logic side. A regulator made to
+  work with ceramic capacitors (the common AMS1117 wants a tantalum one to stay steady).
 - **The ESP32-C3 module (U5):** ESP32-C3-WROOM-02-N4, 4 MB flash, pins on its edges (it can be soldered by hand if
   ever needed). Wired as Espressif's datasheet asks: R9 and C12 on EN, GPIO2, GPIO8 and GPIO9 held high at start-up
   (R10, R8, R6). SW1 is BOOT, SW2 is RESET. WiFi is not used.
@@ -88,7 +89,7 @@ press RESET, let go of BOOT, and try again.
 | R1, LED1 | 2.2 kΩ 0603, green LED 0603 | C4190, C965805 | 12 V present |
 | U2, U8 | TI LM66100DCKR ideal diode, SC-70-6 | C2869734 | CE tied to VOUT; U2 the buck, U8 the USB-C |
 | C3, C6, C9 | Capacitor 0805 10 µF 25 V | C15850 | |
-| U6 | AMS1117-3.3 regulator, SOT-223 | C6186 | 5 V to 3.3 V |
+| U6 | Microne ME6211C33M5G-N regulator 3.3 V 500 mA, SOT-23-5 | C82942 | 5 V to 3.3 V, stable with ceramic capacitors |
 | C10 | Capacitor 0805 22 µF 25 V (Samsung CL21A226MAQNNNE) | C45783 | 3.3 V, near the module |
 | U5 | Espressif ESP32-C3-WROOM-02-N4, 18x20 mm | C2934560 | the node's computer |
 | R9, R10 | 10 kΩ 0603 | C25804 | EN pull-up; GPIO2 held high |

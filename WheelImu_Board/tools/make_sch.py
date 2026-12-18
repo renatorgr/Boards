@@ -1,22 +1,15 @@
 #!/usr/bin/env python3
 """
-Writes the KiCad 7 schematic of WheelImu_Board from design.py, then checks it.
-
-Purpose: one A3 sheet, drawn the way Relay24_ESP32's schematic is (its tools/make_sch.py does the
-drawing: every pin gets a short wire and a global label with its net, a power symbol or a
-no-connect cross). This file only adds the symbols KiCad 7's libraries do not have: the LM66100,
-copied from AiO_Micro45_XIAO_C3's library; the ESP32-C3-WROOM-02, drawn here as a box with the pins
-of Espressif's datasheet (KiCad 7 has its footprint, not its symbol); and the LSM6DSK320X, which is
-KiCad's LSM6DSL with the pin names of ST's datasheet DS15060 (same LGA-14L package and pin order).
-Check: kicad-cli exports the netlist and every net must hold exactly the pins design.py gives it.
+Writes the KiCad 7 schematic of WheelImu_Board from design.py, then checks it against design.py.
+Credits: the drawing code is Relay24_ESP32's (tools/make_sch.py); the LM66100 symbol is
+AiO_Micro45_XIAO_C3's; the LSM6DSK320X is KiCad's LSM6DSL with the pin names of ST's DS15060.
 History: ../README.md changelog and the git log.
 Written 2026 by Claude (Anthropic) for renatorgr. SPDX-License-Identifier: GPL-3.0-or-later
-
-Usage: python3 make_sch.py [output folder]   (default: the board folder, ..)
 """
 import copy
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -35,6 +28,18 @@ M = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(M)
 
 ADAPTER_LIB = os.path.join(REPO, "AiO_Micro45_XIAO_C3", "AiO_XIAO_Adapter.kicad_sym")
+
+# KiCad 7's symbol libraries and kicad-cli: KICAD7_SYMBOL_DIR / KICAD_CLI if set, else where Linux,
+# Windows and macOS put them.
+for _d in (os.environ.get("KICAD7_SYMBOL_DIR", ""), M.SYMDIR, "C:/Program Files/KiCad/7.0/share/kicad/symbols",
+           "/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols"):
+    if _d and os.path.isdir(_d):
+        M.SYMDIR = os.path.join(_d, "")
+        break
+KICAD_CLI = (os.environ.get("KICAD_CLI") or shutil.which("kicad-cli")
+             or next((p for p in ("C:/Program Files/KiCad/7.0/bin/kicad-cli.exe",
+                                  "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli") if os.path.isfile(p)),
+                     "kicad-cli"))
 LSM_PIN_NAMES = {"1": "SDO/SA0", "2": "SDx", "3": "SCx", "10": "OCS_AUX", "11": "SDO_AUX"}
 # ESP32-C3-WROOM-02 pins (datasheet table 3-1): left side top to bottom, right side, None = a gap
 WROOM02_LEFT = [("2", "EN", "input"), ("8", "IO9", "bidirectional"), ("7", "IO8", "bidirectional"),
@@ -85,7 +90,10 @@ def rename_units(node, old, new):
 
 
 def custom_symbol(name):
-    """The symbols KiCad's libraries lack, named 'WheelImu_Board:name' as lib_symbols wants."""
+    """The symbols KiCad 7's libraries lack, named 'WheelImu_Board:name' as lib_symbols wants: the
+    ESP32-C3-WROOM-02 drawn as a box with the pins of Espressif's datasheet (KiCad 7 has its footprint,
+    not its symbol), the LSM6DSK320X from KiCad's LSM6DSL (same LGA-14L package and pin order), and
+    the LM66100 copied from AiO_Micro45_XIAO_C3's library."""
     if name == "ESP32-C3-WROOM-02":
         node = box_symbol(name, WROOM02_LEFT, WROOM02_RIGHT, [("1", "3V3", "power_in")],
                           [("9", "GND", "power_in"), ("19", "GND/EPAD", "power_in")], 15.24,
@@ -208,7 +216,7 @@ def check(folder):
     sch = os.path.join(folder, D.PROJECT + ".kicad_sch")
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "net.net")
-        subprocess.run(["kicad-cli", "sch", "export", "netlist", "--format", "kicadsexpr", "-o", out, sch],
+        subprocess.run([KICAD_CLI, "sch", "export", "netlist", "--format", "kicadsexpr", "-o", out, sch],
                        check=True, capture_output=True)
         with open(out) as f:
             top = sexp.parse(f.read())[0]
@@ -236,6 +244,7 @@ def check(folder):
 
 
 def main(folder):
+    """python3 make_sch.py [output folder]   (default: the board folder, ..)"""
     os.makedirs(folder, exist_ok=True)
     root = Sheet(D.PROJECT, "A3", D.TITLE)
     path = "/" + root.uuid
@@ -243,8 +252,14 @@ def main(folder):
         root.part(p, path)
     for text, x, y in D.NOTES:
         root.text(text, x, y, 1.5)
-    root.write(folder)
-    write_project(folder)
+    tmp = tempfile.mkdtemp(prefix=".make_sch-", dir=folder)   # written whole first, then swapped in
+    try:
+        root.write(tmp)
+        write_project(tmp)
+        for ext in (".kicad_sch", ".kicad_pro"):
+            os.replace(os.path.join(tmp, D.PROJECT + ext), os.path.join(folder, D.PROJECT + ext))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     problems = check(folder)
     for line in problems:
         print("PROBLEM:", line)

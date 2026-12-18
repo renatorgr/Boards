@@ -1,23 +1,11 @@
 #!/usr/bin/env python3
 """
-WheelImu_Board: the parts and nets of the wheel IMU node board (schematic stage).
-
-Purpose: one small board in the node's box on the steered wheel's knuckle. An ESP32-C3 module
-(ESP32-C3-WROOM-02, soldered by JLCPCB) reads an ST LSM6DSK320X IMU soldered beside it (SPI) and puts
-the yaw on the AiO board's CAN bus (TJA1051T/3), fed from the tractor's 12 V (LM2596 buck). The module
-uses the GPIOs a XIAO ESP32-C3 uses for its D pins, so the node's C3 program runs unchanged; a USB-C
-on the board programs it. A TM171 can plug onto the board too (1x5 socket), so the node runs today's
-firmware (WheelImu_XIAO v1) or compares both IMUs.
-Credits: the IMU circuit follows chriskinal's LSM6DSK320X breakout (AgOpenWeb-HAT, CERN-OHL-P) and ST's
-adapter boards; the ESP32-C3 parts (EN, strapping pins, USB) follow Espressif's ESP32-C3-WROOM-02
-datasheet; the 12 V and 5 V parts are the ones of Relay24_ESP32, the LM66100 the one of
-AiO_Micro45_XIAO_C3. History: ../README.md changelog and the git log.
+WheelImu_Board: the parts and nets of the wheel IMU node board (schematic stage). An ESP32-C3 module
+on a XIAO ESP32-C3's GPIOs, an ST LSM6DSK320X IMU on SPI, CAN to the AiO board, 12 V in, a TM171 socket.
+Credits: the IMU circuit follows chriskinal's LSM6DSK320X breakout (AgOpenWeb-HAT, CERN-OHL-P); the
+ESP32-C3 parts follow Espressif's ESP32-C3-WROOM-02 datasheet; the 12 V parts are Relay24_ESP32's.
+History: ../README.md changelog and the git log.
 Written 2026 by Claude (Anthropic) for renatorgr. SPDX-License-Identifier: GPL-3.0-or-later
-
-make_sch.py writes the KiCad 7 schematic from this file. "sym" = (library, symbol): KiCad's standard
-libraries, or "WheelImu_Board" for the symbols make_sch.py draws or copies (ESP32-C3-WROOM-02,
-LM66100, LSM6DSK320X); "pins" = {pin number: net}; "sch" = (sheet, x, y, rotation) in mm on the A3 sheet.
-A pin left out of "pins" gets a no-connect cross.
 """
 
 PROJECT = "WheelImu_Board"
@@ -30,7 +18,7 @@ FP = {
     "wroom02": ("RF_Module", "ESP32-C3-WROOM-02"),
     "usbc": ("Connector_USB", "USB_C_Receptacle_HRO_TYPE-C-31-M-12"),
     "sw5": ("Button_Switch_SMD", "SW_Push_1P1T_XKB_TS-1187A"),
-    "sot223": ("Package_TO_SOT_SMD", "SOT-223-3_TabPin2"),
+    "sot23_5": ("Package_TO_SOT_SMD", "SOT-23-5"),
     "sot23_6": ("Package_TO_SOT_SMD", "SOT-23-6"),
     "sock5": ("Connector_PinSocket_2.54mm", "PinSocket_1x05_P2.54mm_Vertical"),
     "hdr2": ("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical"),
@@ -56,8 +44,10 @@ PARTS = {}
 
 
 def add(ref, sym, fp, value, pins, sch, lcsc="", desc="", val_at=None, ref_at=None):
-    """val_at, ref_at = (dx, dy) from the symbol's origin for its value / reference text, where the
-    default spot is taken."""
+    """One part. sym = (library, symbol): KiCad's standard libraries, or "WheelImu_Board" for the
+    symbols make_sch.py draws or copies. pins = {pin number: net}; a pin left out gets a no-connect
+    cross. sch = (x, y, rotation) in mm on the A3 sheet. val_at, ref_at = (dx, dy) from the
+    symbol's origin for its value / reference text, where the default spot is taken."""
     PARTS[ref] = dict(ref=ref, sym=sym, fp=FP[fp], value=value, pins=pins, sch=("root",) + sch,
                       lcsc=lcsc, desc=desc, val_at=val_at, ref_at=ref_at)
 
@@ -107,12 +97,12 @@ add("U8", ("WheelImu_Board", "LM66100"), "sc70_6", "LM66100",
 add("C3", ("Device", "C"), "c0805", "10uF", {"1": "+5V", "2": "GND"}, (275, 62, 0), **C10U)
 
 # --- 3.3 V for the ESP32-C3, the IMU and the TJA1051's logic side ---------------------------------
-add("U6", ("Regulator_Linear", "AMS1117-3.3"), "sot223", "AMS1117-3.3",
-    {"1": "GND", "2": "+3V3", "3": "+5V"}, (330, 48, 0), val_at=(2, 7.5), ref_at=(-3, -4),
-    lcsc="C6186", desc="Linear regulator 3.3 V 1 A SOT-223 (AMS1117-3.3): +5V to +3V3")
+add("U6", ("Regulator_Linear", "AP2112K-3.3"), "sot23_5", "ME6211C33M5G-N",
+    {"1": "+5V", "2": "GND", "3": "+5V", "5": "+3V3"}, (330, 48, 0), val_at=(2, 9.5), ref_at=(-3, -6.5),
+    lcsc="C82942", desc="LDO 3.3 V 500 mA SOT-23-5 (Microne ME6211C33M5G-N, AP2112K pinout), stable with ceramic capacitors: +5V to +3V3")
 add("C9", ("Device", "C"), "c0805", "10uF", {"1": "+5V", "2": "GND"}, (306, 58, 0), **C10U)
-add("C10", ("Device", "C"), "c0805", "22uF", {"1": "+3V3", "2": "GND"}, (354, 58, 0),
-    lcsc="C45783", desc="Capacitor 0805 22 uF 25 V (Samsung CL21A226MAQNNNE): AMS1117 output, near the module's 3V3 pin")
+add("C10", ("Device", "C"), "c0805", "22uF", {"1": "+3V3", "2": "GND"}, (364, 58, 0),
+    lcsc="C45783", desc="Capacitor 0805 22 uF 25 V (Samsung CL21A226MAQNNNE): LDO output, near the module's 3V3 pin")
 
 # --- USB-C: 5 V for the bench and the ESP32-C3's own USB for programming ------------------------
 add("J6", ("Connector", "USB_C_Receptacle_USB2.0_16P"), "usbc", "USB-C",
