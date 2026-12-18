@@ -10,7 +10,7 @@ steered wheel's knuckle.
 - A **TM171** can be wired to the board on a short cable, beside it on the knuckle. Then the node runs today's firmware
   (v1), or a later one compares both IMUs on the same knuckle.
 
-**Status: schematic and PCB drawn (v0.2, 56 × 40 mm, small enough for the knuckle), with the files for JLCPCB.**
+**Status: schematic and PCB drawn (v0.2, 52 × 38 mm, small enough for the knuckle), with the files for JLCPCB.**
 Nothing ordered or tried yet. The part numbers are JLCPCB's (LCSC), but their stock was not checked: JLCPCB's site
 cannot be reached from where this was drawn.
 
@@ -20,7 +20,7 @@ One row per day, in short; the details are in the sections below. Older changes 
 
 | Date | What changed |
 |---|---|
-| 18 Dec 2026 | First schematic and PCB (v0.1, 85 × 55 mm), then v0.2 at 56 × 40 mm for the knuckle: AP63205 buck, three 3.5 mm screw terminals side by side, BOOT button only; JLCPCB files; [PCB](#pcb), [before ordering](#before-ordering). |
+| 18 Dec 2026 | First schematic and PCB (v0.1, 85 × 55 mm), then v0.2 at 52 × 38 mm for the knuckle: AP63205 buck, three 3.5 mm screw terminals side by side, BOOT button only, 23 part types; JLCPCB files; [PCB](#pcb), [before ordering](#before-ordering). |
 
 ## Schematic
 
@@ -90,9 +90,9 @@ hold BOOT, plug it in again, let go of BOOT, and try again.
 | U1 | Diodes AP63205WU-7, buck 5 V 2 A, TSOT-23-6 | C2071056 | input 3.8 V to 32 V |
 | L1 | Power inductor 4.7 µH 2 A, 4x4x3 mm (Sunlord SWPA4030S4R7MT) | C57269 | |
 | C2, C14 | Capacitor 0805 22 µF 25 V (Samsung CL21A226MAQNNNE) | C45783 | buck output |
-| R1, LED1 | 2.2 kΩ 0603, green LED 0603 | C4190, C965805 | 12 V present |
+| R1, LED1 | 1 kΩ 0603, green LED 0603 | C21190, C965805 | 12 V present (from the buck's 5 V, about 3 mA) |
 | U2, U8 | TI LM66100DCKR ideal diode, SC-70-6 | C2869734 | CE tied to VOUT; U2 the buck, U8 the USB-C |
-| C3, C6, C9 | Capacitor 0805 10 µF 25 V | C15850 | |
+| C3, C6, C9 | Capacitor 0805 22 µF 25 V (Samsung CL21A226MAQNNNE) | C45783 | the same part as C2, C10, C14 |
 | U6 | Microne ME6211C33M5G-N regulator 3.3 V 500 mA, SOT-23-5 | C82942 | 5 V to 3.3 V, stable with ceramic capacitors |
 | C10 | Capacitor 0805 22 µF 25 V (Samsung CL21A226MAQNNNE) | C45783 | 3.3 V, near the module |
 | U5 | Espressif ESP32-C3-WROOM-02-N4, 18x20 mm | C2934560 | the node's computer |
@@ -121,7 +121,7 @@ Most of the others are the parts of Relay24_ESP32, the XIAO adapter board and th
 
 ![PCB, top](pcb_top.png)
 
-56 × 40 mm, two layers, 1.6 mm, every part on the top side. The bottom is a ground plane with a few tracks:
+52 × 38 mm, two layers, 1.6 mm, every part on the top side. The bottom is a ground plane with a few tracks:
 [`pcb_bottom.png`](pcb_bottom.png). The first drawing (v0.1) was 85 × 55 mm, too big for a knuckle; half of it was
 the old LM2596 buck. v0.2 has a small buck, smaller diodes and plugs, and the TM171 on a cable instead of on the board.
 
@@ -134,7 +134,7 @@ the old LM2596 buck. v0.2 has a small buck, smaller diodes and plugs, and the TM
   CAN L, 12V, GND. The buck sits in the bottom right corner.
 - **Right edge:** the USB-C, for the PC and the bench, beside the module's USB pins (short USB tracks).
 - **Left edge:** BOOT, then JP1, the 120 Ω jumper.
-- **Four M3 holes** 3.5 mm from the corners (49 × 33 mm apart).
+- **Four M3 holes** 3.5 mm from the corners (45 × 31 mm apart).
 
 KiCad's checks (DRC): no errors, nothing left unconnected. Thirteen warnings only: the outlines of the module, the
 USB-C and the three terminals on the silkscreen run past the board's edge, as those parts sit on the edge; JLCPCB cuts
@@ -157,6 +157,8 @@ Board options: 2 layers, 1.6 mm, any colour, surface finish LeadFree HASL (or EN
 OSP: with OSP JLCPCB offers only Standard assembly and adds rails to 70 × 70 mm. "PCB Assembly" on the top side.
 Economic assembly is the cheaper one; if JLCPCB says a part needs Standard assembly,
 choose Standard. The IMU (U3) and the module (U5) must be fitted by JLCPCB: the IMU cannot be soldered by hand.
+Standard assembly charges for each kind of part (about US$1.53 each, basic or extended alike), so the board uses as
+few as it can: 23 kinds in the `_smd` BOM (R1 is the same 1 kΩ as R2 to R4; C3, C6 and C9 the same 22 µF as C2).
 
 ## Before ordering
 
@@ -168,7 +170,7 @@ choose Standard. The IMU (U3) and the module (U5) must be fitted by JLCPCB: the 
   pin header and a jumper.
 - **The IMU's footprint:** KiCad's LGA-14 2.5x3 mm (the one of the LSM6DSL, same package and pin order). Not yet
   checked against ST's soldering note TN0018 (ST's site cannot be reached from here either).
-- **The box:** the board (56 × 40 mm, four M3 holes 49 × 33 mm apart) in a small IP67 box on the knuckle (about
+- **The box:** the board (52 × 38 mm, four M3 holes 45 × 31 mm apart) in a small IP67 box on the knuckle (about
   75 × 55 × 30 mm inside), the plugs' side at the cable glands, the USB-C reachable with the lid off.
 - **The TM171 cable** (only to use a TM171): four short wires into J5: GND, 5V, TXD, RXD, in that order from J5's
   pin 1 (marked GND on the silkscreen).

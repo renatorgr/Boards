@@ -53,7 +53,6 @@ def add(ref, sym, fp, value, pins, sch, lcsc="", desc="", val_at=None, ref_at=No
 
 
 C100N = dict(lcsc="C14663", desc="Capacitor 0603 100 nF")
-C10U = dict(lcsc="C15850", desc="Capacitor 0805 10 uF 25 V")
 C22U = dict(lcsc="C45783", desc="Capacitor 0805 22 uF 25 V (Samsung CL21A226MAQNNNE)")
 
 # --- 12 V in, protection, 5 V buck (Diodes' AP63205 datasheet, typical circuit) --------------------
@@ -84,9 +83,9 @@ add("C2", ("Device", "C"), "c0805", "22uF",
     {"1": "5V_BUCK", "2": "GND"}, (190, 62, 0), **C22U)
 add("C14", ("Device", "C"), "c0805", "22uF",
     {"1": "5V_BUCK", "2": "GND"}, (202, 62, 0), **C22U)
-add("R1", ("Device", "R"), "r0603", "2.2k",
+add("R1", ("Device", "R"), "r0603", "1k",
     {"1": "5V_BUCK", "2": "PWR_LED"}, (200, 98, 90),
-    lcsc="C4190", desc="Resistor 0603 2.2 kohm (power LED)")
+    lcsc="C21190", desc="Resistor 0603 1 kohm (power LED; the same part as R2, R3, R4)")
 add("LED1", ("Device", "LED"), "led0603", "green",
     {"1": "GND", "2": "PWR_LED"}, (250, 98, 180),
     lcsc="C965805", desc="LED 0603 green (XINGLIGHT XL-1608SYGC-06): 12 V present (lit from the buck, not from USB)")
@@ -98,13 +97,13 @@ add("U2", ("WheelImu_Board", "LM66100"), "sc70_6", "LM66100",
 add("U8", ("WheelImu_Board", "LM66100"), "sc70_6", "LM66100",
     {"1": "VBUS", "2": "GND", "3": "+5V", "6": "+5V"}, (245, 75, 0), val_at=(2, 9), ref_at=(-2, -6.5),
     lcsc="C2869734", desc="TI LM66100DCKR ideal diode SC-70-6: USB-C 5 V into +5V, off when the buck side is higher")
-add("C3", ("Device", "C"), "c0805", "10uF", {"1": "+5V", "2": "GND"}, (275, 62, 0), **C10U)
+add("C3", ("Device", "C"), "c0805", "22uF", {"1": "+5V", "2": "GND"}, (275, 62, 0), **C22U)
 
 # --- 3.3 V for the ESP32-C3, the IMU and the TJA1051's logic side ---------------------------------
 add("U6", ("Regulator_Linear", "AP2112K-3.3"), "sot23_5", "ME6211C33M5G-N",
     {"1": "+5V", "2": "GND", "3": "+5V", "5": "+3V3"}, (330, 48, 0), val_at=(2, 9.5), ref_at=(-3, -6.5),
     lcsc="C82942", desc="LDO 3.3 V 500 mA SOT-23-5 (Microne ME6211C33M5G-N, AP2112K pinout), stable with ceramic capacitors: +5V to +3V3")
-add("C9", ("Device", "C"), "c0805", "10uF", {"1": "+5V", "2": "GND"}, (306, 58, 0), **C10U)
+add("C9", ("Device", "C"), "c0805", "22uF", {"1": "+5V", "2": "GND"}, (306, 58, 0), **C22U)
 add("C10", ("Device", "C"), "c0805", "22uF", {"1": "+3V3", "2": "GND"}, (364, 58, 0), **C22U)
 
 # --- USB-C: 5 V for the bench and the ESP32-C3's own USB for programming ------------------------
@@ -154,7 +153,7 @@ add("U3", ("WheelImu_Board", "LSM6DSK320X"), "lga14", "LSM6DSK320X",
     lcsc="C53025794", desc="ST LSM6DSK320XTR 6-axis IMU (gyro, +-16 g and +-32 g accel), LGA-14L 2.5x3 mm: JLCPCB fits it")
 add("C4", ("Device", "C"), "c0603", "100nF", {"1": "+3V3", "2": "GND"}, (310, 115, 0), **C100N)
 add("C5", ("Device", "C"), "c0603", "100nF", {"1": "+3V3", "2": "GND"}, (322, 115, 0), **C100N)
-add("C6", ("Device", "C"), "c0805", "10uF", {"1": "+3V3", "2": "GND"}, (334, 115, 0), **C10U)
+add("C6", ("Device", "C"), "c0805", "22uF", {"1": "+3V3", "2": "GND"}, (334, 115, 0), **C22U)
 add("R5", ("Device", "R"), "r0603", "10k",
     {"1": "+3V3", "2": "IMU_CS"}, (372, 115, 0),
     lcsc="C25804", desc="Resistor 0603 10 kohm: CS high until the program drives it")
@@ -208,7 +207,7 @@ NOTES = [   # (text, x, y): the text's bottom-left corner; "\\n" starts a new li
      "No WiFi is used, but on the PCB keep copper away from under the module's antenna end.", 20, 198),
     ("U3 LSM6DSK320X in mode 1: SDx and SCx to GND, OCS_AUX and SDO_AUX on their own pads,\\n"
      "not connected. On SPI: CS low selects it; the program sets I2C_I3C_disable.\\n"
-     "100 nF at VDD and at VDDIO, 10 uF at VDD.", 290, 82),
+     "100 nF at VDD and at VDDIO, 22 uF at VDD.", 290, 82),
     ("On the board: in the middle, on a stiff part, away from the screw terminals and the\\n"
      "mounting holes (MEMS parts read board stress as offset). Axes on the silkscreen.", 290, 92),
     ("CAN 250 kbit/s to AmpSeal 16 (H) / 17 (L) of the AiO board, the Keya's pins (CAN3).\\n"
@@ -218,34 +217,34 @@ NOTES = [   # (text, x, y): the text's bottom-left corner; "\\n" starts a new li
      "firmware (WheelImu_XIAO v1); a v2 can read both IMUs side by side.", 290, 245),
 ]
 
-# --- the PCB: 56 x 40 mm, two layers; (x, y, rotation) of each footprint, y downwards -------------
+# --- the PCB: 52 x 38 mm, two layers; (x, y, rotation) of each footprint, y downwards -------------
 # Antenna of U5 at the top edge (keep-out area of its footprint), the IMU under the module in the
 # middle, the three screw terminals side by side along the bottom edge (CAN, 12 V, TM171), the buck in
 # the bottom right corner, the USB-C on the right edge beside the module's USB pins.
-BOARD_W, BOARD_H = 56.0, 40.0
-HOLES = [(3.5, 3.5), (52.5, 3.5), (3.5, 36.5), (52.5, 36.5)]      # M3
+BOARD_W, BOARD_H = 52.0, 38.0
+HOLES = [(3.5, 3.5), (48.5, 3.5), (3.5, 34.5), (48.5, 34.5)]      # M3
 PCB = {
     # the ESP32-C3 module, antenna up, and its parts
-    "U5": (28.0, 13.1, 0), "C11": (16.0, 7.1, 0), "R9": (12.6, 8.0, 0), "C12": (12.6, 9.8, 0),
-    "SW1": (3.4, 19.5, 270),
-    "R10": (39.5, 8.2, 0), "R2": (39.5, 10.0, 0), "LED2": (42.6, 10.0, 180),
-    # USB-C, right edge
-    "J6": (53.0, 14.0, 90), "U7": (41.0, 13.85, 180), "R12": (46.3, 9.6, 90), "R11": (45.4, 17.6, 90),
-    "U8": (44.4, 21.4, 0),
-    # the IMU under the module
-    "U3": (28.0, 24.5, 0), "C4": (24.0, 23.0, 90), "C5": (22.3, 23.0, 90), "C6": (24.0, 27.0, 90),
-    "R5": (32.5, 22.5, 0), "R6": (32.5, 24.5, 0), "R8": (32.5, 26.5, 0),
+    "U5": (26.0, 13.1, 0), "R9": (11.3, 8.0, 0), "C11": (14.7, 8.0, 0), "C12": (14.7, 9.8, 0),
+    "SW1": (3.4, 12.0, 270),
     # CAN, left
-    "U4": (12.0, 24.5, 270), "C7": (11.4, 19.6, 0), "C8": (7.6, 29.5, 0), "D4": (11.3, 30.2, 0),
-    "JP1": (3.4, 25.5, 0), "R7": (3.4, 31.3, 0),
+    "C7": (11.4, 11.6, 0), "U4": (12.4, 16.4, 270), "C8": (8.0, 21.4, 0), "D4": (11.7, 22.9, 0),
+    "JP1": (3.4, 19.4, 0), "R7": (3.4, 25.6, 0),
     # the three screw terminals, side by side along the bottom edge
-    "J2": (9.5, 35.5, 0), "J1": (17.75, 35.5, 0), "J5": (26.0, 35.5, 0),
-    # 12 V protection above J1, the TM171's 1 k resistors above J5
-    "D1": (19.0, 30.6, 180), "D2": (18.4, 27.6, 180), "R3": (33.0, 30.0, 90), "R4": (36.5, 30.0, 90),
+    "J2": (9.5, 33.5, 0), "J1": (17.75, 33.5, 0), "J5": (26.0, 33.5, 0),
+    # 12 V protection above J1; the IMU under the module; the TM171's 1 k resistors above J5
+    "D2": (18.4, 28.0, 180), "D1": (19.0, 24.6, 180),
+    "U3": (27.0, 24.0, 0), "C4": (23.0, 22.5, 90), "C5": (23.0, 26.2, 90), "C6": (27.0, 27.6, 0),
+    "R5": (31.0, 22.2, 0), "R6": (31.0, 24.0, 0), "R8": (31.0, 25.8, 0),
+    "R3": (33.9, 28.0, 90), "R4": (35.6, 28.0, 90),
+    # status LED and USB-C, right
+    "R10": (36.9, 8.6, 90), "R2": (38.6, 8.6, 90), "LED2": (40.3, 8.6, 270), "R12": (42.4, 8.6, 90),
+    "J6": (49.0, 13.0, 90), "U7": (40.0, 12.85, 180), "R11": (41.4, 16.6, 90),
+    # 5 V and 3.3 V, right
+    "U8": (40.2, 20.4, 0), "U2": (44.4, 20.4, 0), "C3": (47.4, 20.6, 90),
+    "C9": (36.9, 23.0, 90), "U6": (40.1, 24.0, 0), "C10": (43.6, 24.2, 90),
     # the buck, bottom right
-    "U1": (42.0, 33.5, 0), "C1": (42.0, 37.0, 0), "C15": (40.6, 30.3, 0), "C13": (43.8, 29.9, 0),
-    "L1": (46.6, 33.2, 0), "C2": (45.4, 37.6, 270), "C14": (47.4, 37.6, 270),
-    "U2": (48.8, 21.4, 0), "C3": (51.7, 21.6, 90), "R1": (51.6, 26.4, 0), "LED1": (51.6, 28.0, 180),
-    # 3.3 V, right
-    "U6": (41.0, 25.0, 0), "C9": (37.7, 25.0, 90), "C10": (44.4, 25.6, 90),
+    "R1": (38.9, 27.9, 90), "LED1": (37.4, 27.9, 90),
+    "U1": (41.9, 30.4, 90), "C1": (41.8, 34.0, 180), "C15": (41.9, 36.6, 0), "C13": (41.3, 27.55, 0),
+    "L1": (47.45, 27.0, 0), "C2": (46.6, 23.5, 0), "C14": (50.8, 24.6, 90),
 }
