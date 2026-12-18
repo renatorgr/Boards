@@ -16,6 +16,7 @@ Hardware and firmware for the AgOpenGPS **AiO v4.5** autosteer boards (Micro and
 | [`Firmware/simulator`](Firmware/simulator) | The web pages of the Teensy, the XIAO and the ESP32 seed drill and sprayer modules with pretend boards behind them, to try online without a board: **[renatorgr.github.io/Boards](https://renatorgr.github.io/Boards/)**. Rebuilt from the code on every change. |
 | [`AiO_Micro45_XIAO_C3`](AiO_Micro45_XIAO_C3) | Adapter board (KiCad) that plugs a XIAO into the GPS2 socket of the AiO v4.5 Micro. Gerber, BOM and CPL files are ready to order from JLCPCB. |
 | [`AiO_Std45_XIAO_C3`](AiO_Std45_XIAO_C3) | The same adapter for the AiO v4.5 Standard. |
+| [`AiO_Micro45_IMU`](AiO_Micro45_IMU) | Small board (KiCad) with an ST LSM6DSK320X IMU that plugs into the BNO085 slot of the AiO v4.5 Micro, in the Adafruit BNO085's place; the Teensy reads it on I2C. Gerber, BOM and CPL files for JLCPCB. |
 | [`LED_Bezel`](LED_Bezel) | A small 3D-printed comb (OpenSCAD and STL) that slides over the three front LEDs of the AiO v4.5 so each one lights only its own window on the panel. |
 | [`Relay24_ESP32`](Relay24_ESP32) | Relay board (KiCad) for an ESP32 DevKitC: 24 DPDT relays that drive 12 V linear actuators in both directions, a network socket and 12 V in, for the seed drill's sections. Gerber, BOM and CPL files for JLCPCB. |
 | [`WheelImu_Board`](WheelImu_Board) | Board (KiCad, schematic only so far) for the wheel IMU node: an ESP32-C3 module and an ST LSM6DSK320X IMU soldered on by JLCPCB, USB-C to program it, CAN to the AiO board and 12 V in; a TM171 can plug in too. |
@@ -32,6 +33,7 @@ Each folder has its own README with the details.
 
 - **Teensy firmware v4.5:** runs on the bench with a UM982, F9P or X20P and a TM171 or BNO085. The dual F9P, the Keya motor and steering with a BNO085 have not been tried on a tractor yet.
 - **XIAO program v4.5:** must match the Teensy firmware version.
+- **AiO_Micro45_IMU:** schematic and PCB drawn (v0.1) with the JLCPCB files; the Teensy firmware does not read it yet.
 - **Adapter boards and Relay24_ESP32:** designed and checked in KiCad, but not built or tested yet.
 - **WheelImu_Board:** schematic only (v0.1), no PCB yet.
 - **Sprayer ESP32 v0.10:**
