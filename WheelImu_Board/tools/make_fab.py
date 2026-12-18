@@ -8,7 +8,7 @@ Written 2026 by Claude (Anthropic) for renatorgr. SPDX-License-Identifier: GPL-3
 
 Usage: python3 make_fab.py [project folder]     (needs kicad-cli 7 and rsvg-convert; default "..")
 Two BOM/CPL pairs: *_all.csv with every part, *_smd.csv without the parts that are easy to solder by
-hand (the two screw terminals, the TM171 socket and the 120 ohm jumper header).
+hand (the two screw terminals, the TM171 plug and the 120 ohm jumper header).
 """
 import importlib.util
 import os
@@ -27,10 +27,14 @@ F = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(F)
 F.D = D
 
-# KiCad anchors these two away from the middle of the part (the ESP32-C3 module on its pin rows, the
-# TO-263 on its tab); JLCPCB places a part by the middle of its body: the CPL gets the middle of the
-# footprint's outline on the Fab layer for them.
-BODY_CENTRE = {"U1", "U5"}
+# Through-hole parts (CPL at the middle of the courtyard, left out of the *_smd files): this board's
+# screw terminals and TM171 plug come from other KiCad libraries than Relay24's.
+F.THT_REFS = {p["ref"] for p in D.PARTS.values()
+              if p["fp"][0] in ("TerminalBlock_Phoenix", "Connector_JST", "Connector_PinHeader_2.54mm")}
+
+# KiCad anchors the ESP32-C3 module on its pin rows, 3.1 mm from the middle of the part; JLCPCB places
+# a part by the middle of its body: the CPL gets the middle of the footprint's outline on the Fab layer.
+BODY_CENTRE = {"U5"}
 _mid = F.mid
 
 
