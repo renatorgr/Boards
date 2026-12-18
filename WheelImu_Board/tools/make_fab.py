@@ -18,7 +18,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)                                   # design.py: this board's
 
-import pcbnew  # noqa: E402
 
 import design as D  # noqa: E402
 
@@ -32,25 +31,18 @@ F.D = D
 F.THT_REFS = {p["ref"] for p in D.PARTS.values()
               if p["fp"][0] in ("TerminalBlock_Phoenix", "Connector_JST", "Connector_PinHeader_2.54mm")}
 
-# KiCad anchors the ESP32-C3 module on its pin rows, 3.1 mm from the middle of the part; JLCPCB places
-# a part by the middle of its body: the CPL gets the middle of the footprint's outline on the Fab layer.
-BODY_CENTRE = {"U5"}
+# JLCPCB's assembly preview of v0.2 showed where its models sit: the ESP32-C3 module by the
+# middle of its pins (KiCad's anchor, the plain surface-mount rule), the JST plug by its row of pins,
+# not by the middle of its body (the courtyard centre put it about 3 mm past the board's edge).
 _mid = F.mid
 
 
 def mid(fp, tht):
-    if fp.GetReference() not in BODY_CENTRE:
-        return _mid(fp, tht)
-    box = None
-    for item in fp.GraphicalItems():
-        if item.GetLayer() == pcbnew.F_Fab and isinstance(item, pcbnew.FP_SHAPE):
-            bb = item.GetBoundingBox()
-            if box is None:
-                box = bb
-            else:
-                box.Merge(bb)
-    c = box.GetCenter()
-    return c.x / 1e6, c.y / 1e6
+    if D.PARTS[fp.GetReference()]["fp"][0] == "Connector_JST":
+        pads = list(fp.Pads())
+        return (sum(p.GetPosition().x for p in pads) / len(pads) / 1e6,
+                sum(p.GetPosition().y for p in pads) / len(pads) / 1e6)
+    return _mid(fp, tht)
 
 
 F.mid = mid
