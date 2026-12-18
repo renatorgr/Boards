@@ -167,10 +167,10 @@ cannot be soldered by hand.
   75 × 55 × 30 mm inside), the plugs' side at the cable glands, the USB-C reachable with the lid off.
 - **The TM171 cable** (only to use a TM171): a JST PH 4-pin housing (PHR-4) with its crimp contacts, short wires to the
   TM171: GND, 5V, TXD, RXD, in that order from J5's square pin 1.
-- **JLCPCB's assembly preview:** look at each part on the board picture before paying. Above all U5 (the module, its
-  antenna at the board's edge), J6 (the USB-C's mouth at the edge), J1, J2 and J5 (their mouths at the bottom edge, if
-  JLCPCB fits them), U1, the diodes (their stripe) and the LEDs. A part that sits turned or off its pads can be turned
-  or moved right there.
+- **JLCPCB's assembly preview:** look at each part on the board picture before paying. Renato's first preview showed
+  the module and the JST plug 3 mm off and the small chips turned; the CPL files now place and turn them as that preview
+  asked. Check again: U5 on its pads, every chip's dot on the silkscreen's triangle, J6, J1, J2 and J5 with their
+  mouths at the edge, the diodes' stripe and the LEDs. A part that sits turned or off its pads can be fixed right there.
 - **Firmware:** the node v1 reads only a TM171. Reading the LSM6DSK320X needs a v2 (ST's C driver for the sister part,
   `lsm6dsv320x-pid`, is a starting point), with I2C switched off in the chip.
 

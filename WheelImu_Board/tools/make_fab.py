@@ -10,6 +10,7 @@ Usage: python3 make_fab.py [project folder]     (needs kicad-cli 7 and rsvg-conv
 Two BOM/CPL pairs: *_all.csv with every part, *_smd.csv without the parts that are easy to solder by
 hand (the two screw terminals, the TM171 plug and the 120 ohm jumper header).
 """
+import csv
 import importlib.util
 import os
 import sys
@@ -47,6 +48,29 @@ def mid(fp, tht):
 
 F.mid = mid
 
+# The same preview showed the small chips' models turned against their pads: KiCad and JLCPCB start
+# these packages from other sides. Added to the CPL rotation, by footprint (pin 1 on the triangle).
+ROT_BY_FP = {"SOT-23": 180, "SOT-23-5": 270, "SOT-23-6": 270, "TSOT-23-6": 270, "SOT-363_SC-70-6": 270,
+             "SOIC-8_3.9x4.9mm_P1.27mm": 270}
+
+
+def turn_chips(folder):
+    """Add ROT_BY_FP to the rotations in both CPL files written by Relay24's code."""
+    for variant in ("all", "smd"):
+        path = os.path.join(folder, "fabrication_JLCPCB", f"CPL_{D.PROJECT}_{variant}.csv")
+        with open(path, newline="") as f:
+            rows = list(csv.reader(f))
+        for r in rows[1:]:
+            add = ROT_BY_FP.get(D.PARTS[r[0]]["fp"][1], 0)
+            if add:
+                r[4] = f"{(float(r[4]) + add) % 360:.0f}"
+        with open(path, "w", newline="") as f:
+            csv.writer(f).writerows(rows)
+        print("turned the small chips in", path)
+
+
 if __name__ == "__main__":
     # absolute path, so no file argument handed to the tools can start with "-" and pass as an option
-    F.main(os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..")))
+    folder = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, ".."))
+    F.main(folder)
+    turn_chips(folder)
