@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-WheelImu_Board: the parts and nets of the wheel IMU node board (schematic stage). An ESP32-C3 module
+WheelImu_Board: the parts, nets and PCB places of the wheel IMU node board. An ESP32-C3 module
 on a XIAO ESP32-C3's GPIOs, an ST LSM6DSK320X IMU on SPI, CAN to the AiO board, 12 V in, a TM171 socket.
 Credits: the IMU circuit follows chriskinal's LSM6DSK320X breakout (AgOpenWeb-HAT, CERN-OHL-P); the
 ESP32-C3 parts follow Espressif's ESP32-C3-WROOM-02 datasheet; the 12 V parts are Relay24_ESP32's.
@@ -216,3 +216,31 @@ NOTES = [   # (text, x, y): the text's bottom-left corner; "\\n" starts a new li
      "With the TM171 fitted the node runs today's firmware (WheelImu_XIAO v1);\\n"
      "a v2 can read both IMUs side by side.", 290, 245),
 ]
+
+# --- the PCB: 85 x 55 mm, two layers; (x, y, rotation) of each footprint, y downwards -------------
+# Antenna of U5 at the top edge (keep-out area of its footprint), IMU in the middle of the board,
+# power along the bottom, CAN on the left, USB-C and the TM171 socket on the right edge.
+BOARD_W, BOARD_H = 85.0, 55.0
+HOLES = [(3.5, 3.5), (81.5, 3.5), (3.5, 51.5), (81.5, 51.5)]      # M3
+PCB = {
+    # 12 V in and the buck, bottom row
+    "J1": (4.0, 40.0, 270), "D1": (11.8, 40.0, 180), "D2": (11.8, 45.5, 180),
+    "U1": (27.0, 40.0, 180), "C1": (29.0, 50.2, 0), "D3": (39.8, 44.5, 270),
+    "L1": (50.0, 40.0, 0), "C2": (62.5, 40.0, 0), "R1": (52.0, 49.5, 0), "LED1": (55.5, 49.5, 180),
+    "U2": (61.0, 48.5, 0), "C3": (65.5, 48.5, 90),
+    # 3.3 V
+    "U6": (50.0, 31.0, 0), "C9": (46.5, 31.0, 90), "C10": (53.5, 31.0, 90),
+    # the ESP32-C3 module, antenna up, and its parts
+    "U5": (62.0, 13.1, 0), "C11": (50.5, 7.1, 180), "R9": (47.8, 8.75, 0), "C12": (47.8, 10.5, 180),
+    "SW2": (42.5, 9.2, 0), "SW1": (42.5, 16.5, 0), "R10": (73.5, 10.1, 180),
+    "R2": (73.5, 11.75, 0), "LED2": (76.6, 11.75, 180),
+    # the IMU in the middle
+    "U3": (42.0, 24.5, 0), "C4": (38.0, 23.0, 90), "C5": (36.3, 23.0, 90), "C6": (38.0, 27.0, 90),
+    "R5": (46.5, 22.5, 0), "R6": (46.5, 24.5, 0), "R8": (46.5, 26.5, 0),
+    # CAN, top left
+    "J2": (4.0, 12.0, 270), "D4": (10.5, 14.5, 0), "R7": (10.5, 21.0, 0), "JP1": (14.5, 21.0, 90),
+    "U4": (22.0, 14.5, 180), "C7": (27.5, 12.5, 90), "C8": (17.0, 10.0, 0),
+    # USB-C and the TM171 socket, right edge
+    "J6": (82.0, 26.0, 90), "U7": (75.0, 21.0, 90), "R11": (75.25, 28.6, 90), "R12": (79.5, 18.5, 0),
+    "U8": (75.0, 33.0, 0), "J5": (81.5, 35.0, 0), "R3": (76.0, 39.0, 180), "R4": (76.0, 41.0, 0),
+}

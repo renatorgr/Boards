@@ -2,11 +2,12 @@
 _site/
 node_modules/
 
-# KiCad: local display settings, backups and generator report (Relay24_ESP32)
+# KiCad: local display settings, backups and generator reports (Relay24_ESP32, WheelImu_Board)
 *.kicad_prl
 *-backups/
 fp-info-cache
 Relay24_ESP32/drc.rpt
+WheelImu_Board/drc.rpt
 __pycache__/
 
 # Arduino IDE "Export compiled binary" and arduino-cli output inside a sketch folder (got into main once, 2 Nov 2026)
