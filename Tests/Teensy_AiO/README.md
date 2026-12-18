@@ -121,7 +121,7 @@ quaternion in half-precision floats, from the tractor's roll and heading; it can
 
 **The Keya.** Its heartbeat every 20 ms on CAN, the enable / speed commands, its own 0.5 s stop when the commands stop (assumed), faults. Enabled, it counts as steering even at speed 0 (the tractor on its line), as an IBT2 with its enable on.
 
-**The wheel IMU node** (only in the scenarios that fit one; `Firmware/WheelImu_XIAO`): on the CAN bus beside the Keya,
+**The wheel IMU node** (only in the scenarios that fit one; `Firmware/WheelImu_Node`): on the CAN bus beside the Keya,
 its yaw every 10 ms (id 0x300: the tractor's heading plus the wheel angle plus 7.5 deg of crooked mounting, with a
 little noise), its health every second (0x301). It can lose its cable, its TM171 can go silent, it can be fitted upside
 down (its yaw the other way) or drift. The tractor is given the module's default wheelbase (3.20 m: the bench's

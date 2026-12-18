@@ -12775,7 +12775,7 @@
     )
     (uuid "1135b271-8dc6-4ed2-b655-0a1b2abd6fa6")
   )
-  (text "TM171 on J5 (a short cable, one GND wire): 5 V, its TXD must idle at 3.3 V\n(measure it first); 1 k in each line. With a TM171 the node runs today's\nfirmware (WheelImu_XIAO v1); a v2 can read both IMUs side by side."
+  (text "TM171 on J5 (a short cable, one GND wire): 5 V, its TXD must idle at 3.3 V\n(measure it first); 1 k in each line. The node program (WheelImu_Node) reads\nU3, or a TM171 on J5 that sends in its first 3 s."
     (at 290 245 0)
     (effects
       (font (size 1.5 1.5))

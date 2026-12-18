@@ -1,4 +1,4 @@
-/* zWheelImu.ino - the wheel IMU: a TM171 on the steered wheel's knuckle (the node in Firmware/WheelImu_XIAO) as a
+/* zWheelImu.ino - the wheel IMU: an IMU on the steered wheel's knuckle (the node in Firmware/WheelImu_Node) as a
    second wheel angle next to the WAS. Test only ("shadow mode"): shown on the page and kept for 5 minutes, never used
    to steer.
    Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.

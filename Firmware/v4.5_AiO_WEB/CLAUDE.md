@@ -84,8 +84,8 @@ Firmware/
 │   ├── COPYING                   # GPL v3
 │   ├── v4.5_XIAO_ESP32/          # the XIAO ESP32C3 / S3 program (separate Arduino sketch)
 │   └── v4.5_XIAO_ESP32_bin/      # the XIAO program compiled (.bin, also _USB.bin)
-├── WheelImu_XIAO/                # the wheel IMU node (XIAO + TM171 on the knuckle, CAN 0x300; zWheelImu.ino reads it)
-├── WheelImu_XIAO_bin/            # the node compiled (_USB.bin, first install over USB-C)
+├── WheelImu_Node/                # the wheel IMU node (WheelImu_Board on the knuckle, CAN 0x300; zWheelImu.ino reads it)
+├── WheelImu_Node_bin/            # the node compiled (WheelImu_Node.bin, install over USB-C at 0x0)
 ├── simulator/                    # the web pages with a pretend module (GitHub Pages)
 └── *.png                         # screenshots of the web pages
 ```

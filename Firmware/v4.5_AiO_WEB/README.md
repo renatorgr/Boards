@@ -874,8 +874,9 @@ the firmware shows it on the page and keeps the last 5 minutes, but **never stee
 right (within about 0.5° driving straight and 1° in turns), a later version can let it steer, or use it to check the
 WAS (a slipping sensor arm).
 
-**The node** (`Firmware/WheelImu_XIAO`, its README has the parts and the wiring): a TM171 and a XIAO ESP32-C3 in a box
-on the knuckle, on the CAN bus with the Keya (CAN3, 250 kbit/s, AmpSeal 16 CAN H and 17 CAN L). It sends the TM171's yaw
+**The node** (`Firmware/WheelImu_Node`, its README has the parts and the wiring): the wheel IMU board (`WheelImu_Board`)
+in a box on the knuckle, on the CAN bus with the Keya (CAN3, 250 kbit/s, AmpSeal 16 CAN H and 17 CAN L). It sends the yaw
+of the board's own IMU (an LSM6DSK320X), or of a TM171 wired to it,
 100 times a second (id 0x300, the frame of NikName227's firmware) and its health once a second (id 0x301). Nothing to
 set: the firmware finds it by its first frame and says so in the Messages.
 
