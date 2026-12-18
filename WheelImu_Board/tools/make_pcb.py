@@ -11,6 +11,7 @@ fine-pitch IMU by formula, pour ground on both sides, route the rest with the gr
 zones, tidy dangling ends, run the DRC.
 """
 import importlib.util
+import math
 import os
 import sys
 
@@ -42,7 +43,8 @@ PWR_W = 0.4        # 12 V, 5 V, 3.3 V tracks (the board draws about 0.15 A)
 VIA_D, VIA_DRILL = 0.6, 0.3
 POWER_NETS = {"VIN_12V", "+12V", "SW", "5V_BUCK", "+5V", "+3V3"}
 # where tracks may go: the whole board but the antenna keep-out of U5 (its footprint's rule area)
-KEEPOUT = (47.8, 0.0, 76.2, 6.3)
+_U5X = D.PCB["U5"][0]
+KEEPOUT = (_U5X - 14.2, 0.0, _U5X + 14.2, 6.3)
 REGIONS = [(0.0, KEEPOUT[3], D.BOARD_W, D.BOARD_H), (0.0, 0.0, KEEPOUT[0], KEEPOUT[3]),
            (KEEPOUT[2], 0.0, D.BOARD_W, KEEPOUT[3])]
 
@@ -254,8 +256,8 @@ def imu_fanout():
 
 def usb_fanout():
     """USB-C: the two D+ pads joined in front of the pads, the two D- pads behind them (under the
-    receptacle), VBUS into vias, and the vias of U7's VBUS and GND pins between its D+ / D-
-    lines. Positions from the footprint (pads 0.5 mm apart, see design.PCB for J6 and U7)."""
+    receptacle), VBUS into vias, and the vias of U7's VBUS and GND pins (its middle pins, between
+    its D+ / D- lines). Positions from the footprint (pads 0.5 mm apart, see design.PCB for J6 and U7)."""
     w = SIG_W
     b6, a6, a7, b7 = (pad_pos("J6", n) for n in ("B6", "A6", "A7", "B7"))
     xin = b6[0] - 1.055                       # 0.2 mm clear of the inner end of the D- pad between
@@ -269,12 +271,14 @@ def usb_fanout():
     vb2 = pad_pos("J6", "A4")                 # A4 / B9
     polyline([vb2, (xv, vb2[1])], w, F_Cu, "VBUS")
     via(xv, vb2[1], "VBUS")
-    x5, y5 = pad_pos("U7", 5)
-    polyline([(x5, y5), (x5, y5 - 1.26)], w, F_Cu, "VBUS")
-    via(x5, y5 - 1.26, "VBUS")
-    x2, y2 = pad_pos("U7", 2)
-    polyline([(x2, y2), (x2, y2 + 1.26)], w, F_Cu, "GND")
-    via(x2, y2 + 1.26, "GND")
+    c = board.FindFootprintByReference("U7").GetPosition()
+    cx, cy = c.x / 1e6, c.y / 1e6
+    for pin, net in ((5, "VBUS"), (2, "GND")):       # the middle pins: a via just outside the part
+        px, py = pad_pos("U7", pin)
+        d = math.hypot(px - cx, py - cy)
+        vx, vy = px + (px - cx) / d * 1.2, py + (py - cy) / d * 1.2
+        polyline([(px, py), (vx, vy)], w, F_Cu, net)
+        via(vx, vy, net)
 
 
 def zones():
@@ -284,29 +288,26 @@ def zones():
 
 
 def silkscreen():
-    text(f"WheelImu_Board v{D.REV}", 22.0, 2.4, size=1.2, thick=0.2)
-    text("ESP32-C3  LSM6DSK320X  CAN", 22.0, 4.4, size=0.8, thick=0.12)
-    text("antenna: no copper", 62.0, 3.0, size=0.8, thick=0.12)
-    text("12V", 9.0, 36.6, size=0.8, thick=0.15)
-    text("+", 1.2, 37.4, size=1.0, thick=0.2)
-    text("-", 1.2, 47.6, size=1.0, thick=0.2)
-    text("CAN", 9.0, 8.6, size=0.8, thick=0.15)
-    text("H", 1.2, 9.4, size=0.9, thick=0.15)
-    text("L", 1.2, 19.6, size=0.9, thick=0.15)
+    text(f"v{D.REV}", 10.4, 2.6, size=1.0, thick=0.15)
+    text("BOOT", D.PCB["SW1"][0] + 3.6, D.PCB["SW1"][1], size=0.8, thick=0.12, rot=90)
     jx, jy = pad_pos("JP1", 1)
-    text("120R", jx + 1.27, jy + 2.3, size=0.8, thick=0.12)
-    text("RESET", D.PCB["SW2"][0], D.PCB["SW2"][1] - 3.5, size=0.8, thick=0.12)
-    text("BOOT", D.PCB["SW1"][0], D.PCB["SW1"][1] - 3.65, size=0.8, thick=0.12)
-    sx, sy = pad_pos("J5", 1)
-    text("TM171", sx, sy - 2.6, size=0.8, thick=0.12)
-    for i, name in enumerate(("GND", "GND", "5V", "TX", "RX")):
-        text(name, sx - 1.6, sy + 2.54 * i, size=0.8, thick=0.12, h="r")
+    text("120R", jx + 2.6, jy + 1.27, size=0.8, thick=0.12, rot=90)
     ux, uy = D.PCB["U3"][:2]
-    text("IMU  Z up", ux, uy + 3.4, size=0.8, thick=0.12)
-    text("PWR", pad_pos("LED1", 1)[0], pad_pos("LED1", 1)[1] + 1.4, size=0.8, thick=0.12)
-    text("STATUS", pad_pos("LED2", 1)[0] - 1.0, pad_pos("LED2", 1)[1] + 1.4, size=0.8, thick=0.12)
+    text("IMU Z up", ux, uy - 3.2, size=0.8, thick=0.12)
+    # the three screw terminals along the bottom edge: pin names inside each block's outline, group names above it
+    for ref, names in (("J2", ("H", "L")), ("J1", ("12V", "GND")), ("J5", ("GND", "5V", "TX", "RX"))):
+        for i, name in enumerate(names):
+            x, y = pad_pos(ref, i + 1)
+            text(name, x, y - 2.35, size=0.8, thick=0.15)
+    text("CAN", pad_pos("J2", 1)[0] - 3.2, pad_pos("J2", 1)[1] - 3.9, size=0.8, thick=0.15)
+    x2, x3 = pad_pos("J5", 2)[0], pad_pos("J5", 3)[0]
+    text("TM171", (x2 + x3) / 2, pad_pos("J5", 2)[1] - 3.9, size=0.8, thick=0.15)
+    lx, ly = D.PCB["LED1"][:2]
+    text("PWR", lx + 0.75, ly + 1.9, size=0.8, thick=0.12)
+    sx, sy = D.PCB["LED2"][:2]
+    text("STATUS", sx - 1.7, sy - 2.6, size=0.8, thick=0.12)
     text(f"WheelImu_Board v{D.REV}  2026  renatorgr  GPL v3", D.BOARD_W / 2, D.BOARD_H / 2,
-         layer=pcbnew.B_SilkS, size=1.2, thick=0.2)
+         layer=pcbnew.B_SilkS, size=1.0, thick=0.15)
 
 
 class Router(router.Router):
@@ -335,9 +336,37 @@ def dedupe():
         seen.add(key)
 
 
+def merge_close_vias(min_d=0.85):
+    """Two vias of one net closer than min_d mm (holes under 0.5 mm apart: two ground pads side by side
+    each got one): keep the first, move the track ends of the second onto it, drop the second."""
+    vias = [t for t in board.GetTracks() if isinstance(t, pcbnew.PCB_VIA)]
+    gone = set()
+    for i, a in enumerate(vias):
+        if i in gone:
+            continue
+        pa = a.GetPosition()
+        for j in range(i + 1, len(vias)):
+            b = vias[j]
+            if j in gone or b.GetNetCode() != a.GetNetCode():
+                continue
+            pb = b.GetPosition()
+            if math.hypot(pa.x - pb.x, pa.y - pb.y) / 1e6 >= min_d:
+                continue
+            key = (pb.x, pb.y)
+            for t in board.GetTracks():
+                if isinstance(t, pcbnew.PCB_VIA) or t.GetNetCode() != b.GetNetCode():
+                    continue
+                if (t.GetStart().x, t.GetStart().y) == key:
+                    t.SetStart(pa)
+                if (t.GetEnd().x, t.GetEnd().y) == key:
+                    t.SetEnd(pa)
+            print("  via merged:", (pb.x / 1e6, pb.y / 1e6), "->", (pa.x / 1e6, pa.y / 1e6), flush=True)
+            board.Remove(b)
+            gone.add(j)
+
+
 def stub_to_via(p, reach=1.5):
     """A track from a lone top-side ground pad at p to the nearest ground via within reach (mm)."""
-    import math
     best = None
     for t in board.GetTracks():
         if isinstance(t, pcbnew.PCB_VIA) and t.GetNetname() == "GND":
@@ -419,6 +448,9 @@ def main(folder):
     r = Router(board, NETS, track, via, SIG_W, PWR_W, D.BOARD_W, D.BOARD_H)
     failed = r.run(REGIONS, todo, POWER_NETS, gnd)
     dedupe()
+    merge_close_vias()
+    # EN is tied to VIN: join the buck's pins 2 and 3 at the chip (the 0.25 mm grid sees them as one pad)
+    track(*pad_pos("U1", 2), *pad_pos("U1", 3), PWR_W, F_Cu, "+12V")
     board.Save(path)
     print("saved", path, "router failures:", len(failed), flush=True)
     # the zone filler needs a board that belongs to a project: reload the saved file
