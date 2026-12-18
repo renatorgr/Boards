@@ -1718,6 +1718,16 @@ SCENARIO(User::Careful, "careful-wheel-imu",
         must("csv", ok && rows.size() >= 1000 && pieces >= (int)((rows.size() + 119) / 120),
              "The page's CSV (GET /api/wimu): the last minutes, in pieces of 120 rows at most (a page never holds the loop)",
              fmt("%zu rows in %d pieces%s", rows.size(), pieces, ok ? "" : ", a bad piece or rows out of order"));
+        // a row not written yet (as after the module restarted meanwhile): "next" goes back to its last row, no rows;
+        // a "from" that is not a row number: refused
+        const unsigned long beyond = 100000;
+        const Http hb = w.http("GET", "/api/wimu?from=" + std::to_string(beyond));
+        const unsigned long nb = hb.body.size() >= 16 ? strtoul(hb.body.c_str() + 5, nullptr, 10) : beyond;
+        must("csv-restarted", hb.code == 200 && hb.body.size() == 16 && nb < beyond,
+             "Asked from a row not written yet (the module restarted meanwhile), it says where its rows end: the page knows its file is cut short",
+             fmt("HTTP %d, next %lu, %zu bytes", hb.code, nb, hb.body.size()));
+        const Http hx = w.http("GET", "/api/wimu?from=12x");
+        must("csv-bad-from", hx.code == 400, "A \"from\" that is not a row number is refused (400)", fmt("HTTP %d", hx.code));
         size_t used = 0;
         const float worst = wheelImuWorst(rows, used);
         note("wheel-imu", fmt("worst |IMU - WAS| %.2f deg over %zu steady rows", worst, used));
@@ -1730,5 +1740,17 @@ SCENARIO(User::Careful, "careful-wheel-imu",
     st = w.status();
     must("steers", fabsf(w.tractor.x - w.aow.lineX) < 0.15f && w.maxAbsErrDeg < 3.0f, "AgOpenWeb steers as before with the node on the bus",
          fmt("%.2f m off the line, worst wheel error %.1f deg, cut-off '%s'", w.tractor.x - w.aow.lineX, w.maxAbsErrDeg, st["steer"]["off"].str().c_str()));
+    // the wheel IMU made wrong (its gyro drifting 1 deg a second): the wheels still go where AgOpenWeb asks, by the WAS
+    w.wimu.driftDps = 1.0f;
+    w.aow.guide = false;
+    w.aow.setDeg = 5.0f;
+    w.run(8000);
+    st = w.status();
+    const float imuOff = fabsf((float)st["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg);
+    must("steers-by-was", w.engaged() && fabsf(w.tractor.wheelDeg - 5.0f) < 0.5f && (w.ki.imu == Imu::None || imuOff > 2.0f),
+         "With the wheel IMU's angle wrong, the wheels still go to the 5 deg AgOpenWeb asks (the WAS steers, never the wheel IMU)",
+         fmt("wheels %.2f deg, wheel IMU %.2f deg (%.1f off)", w.tractor.wheelDeg, st["steer"]["wimu"]["angle"].num(), imuOff));
+    w.aow.guide = true;
+    w.wimu.driftDps = 0.0f;
     reportRules(w);
 }

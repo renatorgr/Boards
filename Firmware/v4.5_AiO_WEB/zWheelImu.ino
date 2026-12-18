@@ -162,7 +162,11 @@ FLASHMEM static void wimuForget()
     fHave = false;
     wOk = false;
     wRefOk = wLearnZero = wLearnScale = false;
+    if (wState == WS_READY) wState = WS_ZERO;
 }
+
+// The angle means something: the zero learned at least once since the sums were last forgotten (page, history)
+FLASHMEM static bool wimuKnown() { return wState >= WS_ZERO && kHave && zeroS > 0.0f; }
 
 // The tractor IMU's direction changed (learned, or set on the Settings page): everything learned went with the old one
 // (its right and left too). All of it is learned again.
@@ -203,8 +207,9 @@ FLASHMEM static void wimuTractor(uint32_t now)
     cRateH += (dH / dt - cRateH) * fminf(1.0f, dt / 0.2f);
     if (knRel != 0 && yawSignLocked) zero += (dH >= 0.0f ? eR : eL) * dH;           // the drift per turn, as learned
     turnAcc += dH;
-    // the node's direction: in a turn the wheel IMU turns with the tractor (the wheels' own turn is small beside it)
-    if (knRel == 0 && lastSpeedKmh > 1.0f && fabsf(d) >= 0.02f)
+    // the node's direction: in a turn the wheel IMU turns with the tractor (the wheels' own turn is small beside it).
+    // Only intervals the node measured count (its TM171 sending, on the bus): a silent node is no vote against
+    if (knRel == 0 && lastSpeedKmh > 1.0f && fabsf(d) >= 0.02f && kAcc != 0.0 && wValid && !wLost && kHave)
     {
         sCorr += (kAcc * d > 0) ? fabsf(d) : -fabsf(d);
         sMag  += fabsf(d);
@@ -407,7 +412,7 @@ FLASHMEM void wimuLoop(uint32_t now)
         if (now < wHistLastMs) wHistWrap++;            // (the CSV's time goes on counting up, not back to 0)
         wHistLastMs = now;
         WimuRow& r = wHist[wHistN % WIMU_HIST_N];
-        const bool known = wState >= WS_ZERO;
+        const bool known = wimuKnown();
         r.ms    = now;
         r.was   = wimuCent(steerAngleActual, 100.0f);
         r.imu   = known ? wimuCent(wAngle, 100.0f) : WIMU_NONE;
@@ -447,6 +452,7 @@ FLASHMEM void wimuJson(Json& j, uint32_t now)
         j.bo("lost", wLost);
         j.i("ago", (long)(now - wLastMs));
         j.str("state", wimuStateName(wState));
+        j.bo("known", wimuKnown());
         j.num("angle", wAngle, 2);
         j.bo("ok", wOk);
         j.num("diff", wAngle - steerAngleActual, 2);   // against the WAS (or the Keya's angle) as Autosteer.ino has it
@@ -525,6 +531,12 @@ FLASHMEM size_t wimuCsv(uint32_t from, char* out, size_t cap, uint32_t* next)
 {
     const uint32_t oldest = wHistN > WIMU_HIST_N ? wHistN - WIMU_HIST_N : 0;
     if (from < oldest) from = oldest;
+    if (from > wHistN)                       // a row not written yet: the module restarted since it gave that number.
+    {                                        // "next" goes back to its last row: the page knows its file is cut short
+        if (cap) out[0] = '\0';
+        *next = wHistN;
+        return 0;
+    }
     size_t n = 0;
     uint32_t r = from;
     for (; r < wHistN && r - from < WIMU_CSV_ROWS; r++)

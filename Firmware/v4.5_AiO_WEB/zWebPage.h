@@ -713,7 +713,7 @@ function render(s){
  const w=st.wimu;   /* the wheel IMU node on the CAN bus, test only (zWheelImu.ino) */
  $("wimuCard").classList.toggle("hidden",!w||!w.heard||!!w.impl);
  if(w&&w.heard&&!w.impl){
-  const has=w.state==="zero"||w.state==="ready";
+  const has=!!w.known;   /* the zero learned at least once since the sums were last forgotten */
   set("wimuAng",has?fmt(w.angle,1,"°"):"–",has&&!w.ok?"warn":"");
   set("wimuWas",fmt(st.was,1,"°"));
   set("wimuDiff",w.ok?fmt(w.diff,1,"°"):"–",w.ok&&Math.abs(w.diff)>2?"warn":"");
@@ -1031,8 +1031,11 @@ function renderTmSet(s){
 $("wimuCsv").addEventListener("click",async()=>{
  const b=$("wimuCsv");b.disabled=true;set("wimuCsvNote","reading…");
  try{let from=0,lost=0;const parts=[];
+  let cut=false;
   for(let i=0;i<60;i++){const r=await fetch("/api/wimu?from="+from,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
    const t=await r.text(),nl=t.indexOf("\n"),next=nl>5?parseInt(t.slice(5,nl),10):NaN,body=nl<0?"":t.slice(nl+1);
+   if(isNaN(next))throw new Error("not the module's answer");
+   if(i>0&&next<from){cut=true;break;}   /* its rows end before the one asked for: the module restarted meanwhile */
    if(body&&i>0){const first=parseInt(body,10);if(first>from)lost+=first-from;}   /* rows the module's 5 minutes let go of meanwhile */
    if(body)parts.push(body);if(!body||!(next>from))break;from=next;}
   const n=parts.join("").split("\n").filter(x=>x).length;
@@ -1040,7 +1043,7 @@ $("wimuCsv").addEventListener("click",async()=>{
   const d=new Date(),p=x=>String(x).padStart(2,"0"),name="wheel-imu-"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())+".csv";
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["row,time_ms,was_deg,imu_deg,gps_deg,set_deg,speed_kmh,zero_deg,flags\n"].concat(parts),{type:"text/csv"}));
   a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-  set("wimuCsvNote",n+" rows saved in Downloads ("+name+")"+(lost?" · "+lost+" rows missing: the module's history moved on while it was read":""),lost?"warn":"ok");
+  set("wimuCsvNote",n+" rows saved in Downloads ("+name+")"+(lost?" · "+lost+" rows missing: the module's history moved on while it was read":"")+(cut?" · cut short: the module restarted while it was read":""),lost||cut?"warn":"ok");
  }catch(e){set("wimuCsvNote","not saved: "+e.message,"bad");}
  finally{b.disabled=false;}});
 $("tsRead").addEventListener("click",()=>{tsSeen=null;delete $("tsMsg").dataset.err;tmCalPost("setread");});

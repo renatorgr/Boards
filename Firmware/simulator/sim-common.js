@@ -364,7 +364,7 @@ function Module(key) {
   for (let k = 0; w.known && turnsEnd(k) + 6 <= t; k++) if (w.zeroS >= 20 + (t - turnsEnd(k))) { dN++; if (k % 2) dL = 0.62; else dR = -0.85; }
   const j = {heard: true, impl: implNow()};
   if (j.impl) return j;
-  return Object.assign(j, {lost: false, ago: up % 10, state: w.state, angle: r2(w.known ? w.angle : 0, 2), ok: w.ok, diff: r2(w.known ? w.angle - was : 0, 2),
+  return Object.assign(j, {lost: false, ago: up % 10, state: w.state, known: w.known, angle: r2(w.known ? w.angle : 0, 2), ok: w.ok, diff: r2(w.known ? w.angle - was : 0, 2),
    ref: r2(w.refOk ? w.ref : 0, 2), refOk: w.refOk, zero: r2(w.known ? w.zero : 0, 2), zeroS: Math.round(w.zeroS), kL: 1, kR: 1, kLs: 0, kRs: 0,
    dL: dL, dR: dR, dN: dN, dir: t >= WIMU_DIR && !parked ? 1 : 0, fps: 100, frames: Math.floor(sinceHeard * 100), missed: sinceHeard > 60 ? 2 : 0, jumps: 0, lostN: 0,
    short: 0, qos: t < 20 ? 3 : 4, ver: 1, imuHz: 100, imuBad: 0, upMin: Math.floor(t / 60), txFail: 0, infoAgo: Math.round((t % 1) * 1000),

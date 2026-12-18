@@ -1028,3 +1028,28 @@ SCENARIO(User::FieldFailures, "wheel-imu-millis-wrap",
          fmt("%zu rows%s", rows.size(), ok ? "" : ", a row out of order or its time going back"));
     reportRules(w);
 }
+
+SCENARIO(User::FieldFailures, "wheel-imu-silent-first-turn",
+         "The wheel IMU node's TM171 silent through the first U-turn (its direction not learned yet), then sending: that turn is no vote, the next one teaches the direction right",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.wimu.fitted = true;
+    w.wimu.imuOk = false;
+    w.tractor.wheelbase = 3.20f;
+    w.startUp();
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 5000);
+    driveWheels(w, 25, 9700);           // about 180 degrees, the node silent
+    driveWheels(w, 0, 3000);
+    Json st = w.status();
+    must("no-direction", st["steer"]["wimu"]["dir"].num() == 0, "No direction learned from a turn the node did not measure",
+         fmt("direction %g, state %s", st["steer"]["wimu"]["dir"].num(), st["steer"]["wimu"]["state"].str().c_str()));
+    w.wimu.imuOk = true;
+    wheelImuLearn(w);
+    st = w.status();
+    must("direction-right", st["steer"]["wimu"]["dir"].num() == 1 && st["steer"]["wimu"]["state"].str() == "ready",
+         "Sending again: the next U-turn teaches the direction right (+1), then ready",
+         fmt("direction %g, state %s", st["steer"]["wimu"]["dir"].num(), st["steer"]["wimu"]["state"].str().c_str()));
+    reportRules(w);
+}

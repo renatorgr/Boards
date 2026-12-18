@@ -284,7 +284,7 @@ One page (`/`) with tabs, drawn by JavaScript from JSON endpoints:
 | `/api/revert` | POST | `apiRevert`: back to the previous firmware kept in the flash (zOTA.ino) |
 | `/api/rxpass` | GET / POST | `apiRxPassGet` / `apiRxPassPost`: the receiver bridge (act=start port=0/1 baud=N, act=baud, act=stop = restart); while it is on every other POST but `/api/reboot` and `/goform/setPortConfig` (the bridge's speed, below) is refused (409), and `/api/ota` too |
 | `/goform/setPortConfig` | GET / POST | `apiSetPortConfig`: u-blox's `ubxfwupdate` given `-p <address>:2218` takes the module for a u-blox network serial server and asks for each speed here (`portNum=17&baudRate=N`): the plain TCP speed, as act=baud; fields in the query or a POST form body; portNum missing or not 17 refused (400), the bridge off 409, another device than the bridge's PC 409 (`rxPassIsPc`, `webFrom`); a speed asked while the one before still waits for the PC's bytes is queued after it (`nextBaud`, `rxPassRawBaud`), a third one refused (409) |
-| `/api/wimu` | GET | `apiWimu`: the wheel IMU's history as CSV rows from `?from=` (`wimuCsv`), first line `next,<10 digits>` = the row to ask from next; 120 rows at most (`WIMU_CSV_ROWS`, written by hand: a page never holds the loop) |
+| `/api/wimu` | GET | `apiWimu`: the wheel IMU's history as CSV rows from `?from=` (`wimuCsv`), first line `next,<10 digits>` = the row to ask from next (below `from`: the module restarted, the page says the file is cut short); 120 rows at most (`WIMU_CSV_ROWS`, written by hand: a page never holds the loop); a bad `from` 400 |
 | `/api/reboot` | POST | restart |
 | `/api/ota` | POST | firmware upload (zOTA.ino) |
 

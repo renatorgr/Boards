@@ -858,18 +858,23 @@ static void apiGpsGet(Client& c)
 
 // GET /api/wimu?from=N: the wheel IMU's history (zWheelImu.ino) as CSV lines, from row N on, 120 at most. The
 // first line, "next,<row>" (always 16 bytes), says which row to ask for next: the page asks until no line comes and
-// saves them as one file. Through the XIAO too (webBuf goes out in pieces from webLoop()).
+// saves them as one file; a "next" below the row it asked for means the module restarted meanwhile (the file is cut
+// short). A "from" that is not a row number: 400. Through the XIAO too (webBuf goes out in pieces from webLoop()).
 FLASHMEM static void apiWimu(Client& c)
 {
     char v[16];
     uint64_t f = 0;                                      // (a row number is unsigned 32-bit, as wimuCsv() counts them)
-    bool good = formValue(rq.query, "from", v, sizeof(v)) && v[0];
-    for (const char* p = v; good && *p; p++)
+    if (formValue(rq.query, "from", v, sizeof(v)))      // (no "from": from the oldest row)
     {
-        if (*p < '0' || *p > '9') good = false;
-        else if ((f = f * 10 + (uint64_t)(*p - '0')) > 0xFFFFFFFFull) good = false;
+        bool good = v[0] != '\0';
+        for (const char* p = v; good && *p; p++)
+        {
+            if (*p < '0' || *p > '9') good = false;
+            else if ((f = f * 10 + (uint64_t)(*p - '0')) > 0xFFFFFFFFull) good = false;
+        }
+        if (!good) { webSendError(c, 400, "invalid value for from"); return; }
     }
-    const uint32_t from = good ? (uint32_t)f : 0;
+    const uint32_t from = (uint32_t)f;
     uint32_t next = 0;
     const size_t head = 16;
     const size_t n = wimuCsv(from, webBuf + head, sizeof(webBuf) - head, &next);
