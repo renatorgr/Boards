@@ -153,9 +153,10 @@ The files are in [`fabrication_JLCPCB/`](fabrication_JLCPCB):
 | `BOM_WheelImu_Board_all.csv`, `CPL_WheelImu_Board_all.csv` | JLCPCB fits every part |
 | `BOM_WheelImu_Board_smd.csv`, `CPL_WheelImu_Board_smd.csv` | JLCPCB fits all but J1, J2, J5 and JP1 (through-hole, easy to solder by hand) |
 
-Board options: 2 layers, 1.6 mm, any colour, "PCB Assembly" on the top side. Economic assembly is the cheaper one; if
-JLCPCB says a part needs Standard assembly, choose Standard. The IMU (U3) and the module (U5) must be fitted by JLCPCB: the IMU
-cannot be soldered by hand.
+Board options: 2 layers, 1.6 mm, any colour, surface finish LeadFree HASL (or ENIG, flatter for the IMU) but not
+OSP: with OSP JLCPCB offers only Standard assembly and adds rails to 70 × 70 mm. "PCB Assembly" on the top side.
+Economic assembly is the cheaper one; if JLCPCB says a part needs Standard assembly,
+choose Standard. The IMU (U3) and the module (U5) must be fitted by JLCPCB: the IMU cannot be soldered by hand.
 
 ## Before ordering
 
