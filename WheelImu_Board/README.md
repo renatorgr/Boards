@@ -1,15 +1,14 @@
 # Wheel IMU board
 
-A small board for the box of the **wheel IMU node** ([`Firmware/WheelImu_XIAO`](../Firmware/WheelImu_XIAO)) on the
-steered wheel's knuckle.
+A small board for the box of the **wheel IMU node** ([`Firmware/WheelImu_Node`](../Firmware/WheelImu_Node), its program) on
+the steered wheel's knuckle.
 
 - An **ESP32-C3 chip** (ESP32-C3FH4, 5 × 5 mm, the flash inside) is soldered on the board by JLCPCB. It uses the
-  same GPIOs as a XIAO ESP32-C3 for CAN and the TM171, so the node's C3 program runs on it unchanged. A **USB-C** on
-  the board programs it.
+  same GPIOs as a XIAO ESP32-C3 for CAN and the TM171. A **USB-C** on the board programs it.
 - It reads an **ST LSM6DSK320X** IMU soldered beside it, the cheap IMU chriskinal is testing for AgOpenWeb.
 - It puts the yaw on the AiO board's **CAN bus**, fed from the tractor's **12 V**.
-- A **TM171** can be wired to the board on a short cable, beside it on the knuckle. Then the node runs today's firmware
-  (v1), or a later one compares both IMUs on the same knuckle.
+- A **TM171** can be wired to the board on a short cable, beside it on the knuckle. The program uses it instead of the
+  board's IMU when it sends at power-up.
 
 **Status: schematic and PCB drawn (v0.4, 43 × 38 mm, about the size of a TM171), with the files for JLCPCB.**
 Nothing ordered or tried yet. The part numbers are JLCPCB's (LCSC), but their stock was not checked: JLCPCB's site
@@ -58,13 +57,12 @@ The same as a PDF: [`WheelImu_Board_schematic.pdf`](WheelImu_Board_schematic.pdf
 
 ## ESP32-C3 pins
 
-Each pin is the one a XIAO ESP32-C3 has behind its D pin. The CAN and TM171 pins are the ones of the node v1, so its
-firmware for the C3 (`WheelImu_XIAO_C3_USB.bin`) runs on this board unchanged, with a TM171 in J5. The S3 version does
-not fit this board.
+Each pin is the one a XIAO ESP32-C3 has behind its D pin, and the CAN and TM171 pins are the ones of the first test node
+(a XIAO in a box). The program is [`Firmware/WheelImu_Node`](../Firmware/WheelImu_Node) (`WheelImu_Node.bin`).
 
 The IMU's SPI pins are new in v0.4: MISO, MOSI and SCK are GPIO8, GPIO9 and GPIO10 in another order than the XIAO's
 labels (SCK, MISO, MOSI). The ESP32-C3 can put SPI on any pins, and this order is the IMU's own, so the three lines
-reach it without crossing. No firmware reads the LSM6DSK320X on the node yet; the one that does sets these pins.
+reach it without crossing. The node program (v2) reads the LSM6DSK320X on these pins, with the chip's I2C switched off.
 
 | GPIO | Goes to | XIAO C3 pin |
 |---|---|---|
@@ -196,11 +194,10 @@ crystal and its 22 pF are the two new ones of v0.4).
   the module 3 mm off, the USB-C 1.5 mm out and the small chips turned; the CPL files now place and turn them as that
   preview asked. Check again: U5's dot on the silkscreen's triangle (top right corner of the chip) and its pins on the
   pads, Y1's four pads, every chip's dot on its triangle, J6 with its mouth at the edge, the diodes' stripe and the
-  LEDs. JLCPCB's footprints of U5 and Y1 start from the same corner as KiCad's, so no turn was added for them (not yet
-  seen in a preview). A part that sits turned or off its pads can be fixed right there.
-- **Firmware:** the node v1 reads only a TM171. Reading the LSM6DSK320X needs a v2 (ST's C driver for the sister part,
-  `lsm6dsv320x-pid`, is a starting point), with I2C switched off in the chip and SPI on GPIO10 SCK, GPIO8 MISO,
-  GPIO9 MOSI, GPIO5 CS.
+  LEDs. JLCPCB's footprints of U5 and Y1 start from the same corner as KiCad's, so no turn was added for them; Renato's
+  v0.4 preview (18 Dec) showed every part on its pads. A part that sits turned or off its pads can be fixed right there.
+- **Firmware:** the node program v2 ([`Firmware/WheelImu_Node`](../Firmware/WheelImu_Node)) reads the LSM6DSK320X, or a
+  TM171 on J5; tried on a pretend chip only, so the first real board is its test.
 
 ## Files
 

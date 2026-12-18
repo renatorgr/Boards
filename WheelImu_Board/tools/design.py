@@ -237,8 +237,8 @@ NOTES = [   # (text, x, y): the text's bottom-left corner; "\\n" starts a new li
     ("CAN 250 kbit/s to AmpSeal 16 (H) / 17 (L) of the AiO board, the Keya's pins (CAN3).\\n"
      "JP1 on = 120 ohm at this end. Everything off: about 60 ohm between CAN H and CAN L.", 20, 278),
     ("TM171 on J5 (a short cable, one GND wire): 5 V, its TXD must idle at 3.3 V\\n"
-     "(measure it first); 1 k in each line. With a TM171 the node runs today's\\n"
-     "firmware (WheelImu_XIAO v1); a v2 can read both IMUs side by side.", 290, 245),
+     "(measure it first); 1 k in each line. The node program (WheelImu_Node) reads\\n"
+     "U3, or a TM171 on J5 that sends in its first 3 s.", 290, 245),
 ]
 
 # --- the PCB: 43 x 38 mm, two layers; (x, y, rotation) of each footprint, y downwards -------------

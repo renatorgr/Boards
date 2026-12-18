@@ -237,7 +237,7 @@ struct Keya
     uint32_t enables = 0, speedCmds = 0;
 };
 
-// The wheel IMU node (Firmware/WheelImu_XIAO): a TM171 on the steered wheel's knuckle and a XIAO that puts its yaw on
+// The wheel IMU node (Firmware/WheelImu_Node): an IMU on the steered wheel's knuckle and a board that puts its yaw on
 // the CAN bus beside the Keya (id 0x300, 100 a second: yaw and rate x 100, valid bit, counter, QoS) and its health once
 // a second (id 0x301). Its yaw is the tractor's heading plus the wheel angle, plus how crooked it sits, plus its drift.
 struct WheelImu
