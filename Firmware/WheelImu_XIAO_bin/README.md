@@ -3,7 +3,7 @@
 The program in [`../WheelImu_XIAO`](../WheelImu_XIAO) (node v1), compiled for both XIAO boards: each chip needs its own
 file. How to install it: that folder's README, [Install (USB-C)](../WheelImu_XIAO/README.md#install-usb-c).
 
-**Built:** 18 Dec 2026, 00:25 UTC, with the ESP32 core 3.3.12 (arduino-cli, the board's default settings).
+**Built:** 18 Dec 2026, 00:58 UTC, with the ESP32 core 3.3.12 (arduino-cli, the board's default settings).
 
 | File | What for |
 |---|---|

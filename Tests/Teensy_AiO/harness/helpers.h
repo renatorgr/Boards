@@ -83,7 +83,7 @@ inline std::vector<std::string> wheelImuRows(World& w, int& pieces, bool& ok)
     pieces = 0;
     ok = true;
     unsigned long from = 0;
-    for (int i = 0; i < 40; i++)
+    for (int i = 0; i < 60; i++)
     {
         const Http h = w.http("GET", "/api/wimu?from=" + std::to_string(from));
         if (h.code != 200 || h.body.compare(0, 5, "next,") != 0) { ok = false; break; }

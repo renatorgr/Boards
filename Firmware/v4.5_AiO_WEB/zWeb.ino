@@ -856,7 +856,7 @@ static void apiGpsGet(Client& c)
     webSendJson(c, 200, webBuf);
 }
 
-// GET /api/wimu?from=N: the wheel IMU's history (zWheelImu.ino) as CSV lines, from row N on, as many as fit webBuf. The
+// GET /api/wimu?from=N: the wheel IMU's history (zWheelImu.ino) as CSV lines, from row N on, 120 at most. The
 // first line, "next,<row>" (always 16 bytes), says which row to ask for next: the page asks until no line comes and
 // saves them as one file. Through the XIAO too (webBuf goes out in pieces from webLoop()).
 FLASHMEM static void apiWimu(Client& c)

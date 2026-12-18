@@ -141,6 +141,8 @@ static bool canStart()
     const twai_timing_config_t t = TWAI_TIMING_CONFIG_250KBITS();
     const twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();
     canStarts++;
+    twai_status_info_t st;
+    if (twai_get_status_info(&st) == ESP_OK) { twai_stop(); twai_driver_uninstall(); }   // (still installed: a failed restart)
     if (twai_driver_install(&g, &t, &f) != ESP_OK) return false;
     if (twai_start() != ESP_OK) { twai_driver_uninstall(); return false; }
     return true;
@@ -168,15 +170,29 @@ static void canSend(uint32_t id, const uint8_t* d)
     else { canFail++; canFailSec++; }
 }
 
+// The controller would not go on (its recovery or its start refused): stopped, and started again by canRetry() in 2 s.
+static void canStop(const char* why)
+{
+    twai_stop();                    // (refused when it is not running: bus off or stopped already)
+    twai_driver_uninstall();        // (refused while it recovers: canStart() tries again)
+    canUp = false;
+    canTryMs = millis();
+    Serial.printf("CAN %s: started again in 2 s\n", why);
+}
+
 // Bus off (too many errors: a wire touching another, no termination): the controller stops itself. Start the
-// recovery, and start it again once it has recovered.
+// recovery, and start it again once it has recovered; if either is refused, it is started from scratch.
 static void canWatch()
 {
     if (!canUp) return;
     uint32_t a = 0;
     if (twai_read_alerts(&a, 0) != ESP_OK) return;
-    if (a & TWAI_ALERT_BUS_OFF) { canBusOff++; twai_initiate_recovery(); }
-    if (a & TWAI_ALERT_BUS_RECOVERED) twai_start();
+    if (a & TWAI_ALERT_BUS_OFF)
+    {
+        canBusOff++;
+        if (twai_initiate_recovery() != ESP_OK) { canStop("bus off, recovery refused"); return; }
+    }
+    if ((a & TWAI_ALERT_BUS_RECOVERED) && twai_start() != ESP_OK) { canStop("recovered, start refused"); return; }
     twai_message_t m;
     while (twai_receive(&m, 0) == ESP_OK) {}                // nothing for the node on the bus: emptied, not read
 }

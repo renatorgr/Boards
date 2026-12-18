@@ -370,20 +370,19 @@ function Module(key) {
    short: 0, qos: t < 20 ? 3 : 4, ver: 1, imuHz: 100, imuBad: 0, upMin: Math.floor(t / 60), txFail: 0, infoAgo: Math.round((t % 1) * 1000),
    rows: Math.min(3000, Math.floor(sinceHeard * 10))});
  }
- // GET /api/wimu?from=: the history, 10 rows a second, the last 3000 (zWheelImu.ino wimuCsv), in pieces that fit
- // the module's 16 kB buffer; the first line says where the next piece starts
+ // GET /api/wimu?from=: the history, 10 rows a second, the last 3000 (zWheelImu.ino wimuCsv), in pieces of
+ // 120 rows at most (WIMU_CSV_ROWS); the first line says where the next piece starts
  function wimuCsv(from) {
   const t = Math.max(0, T());
   if (!h.wimu || implNow() || t < WIMU_HEARD) return "next," + "0".padStart(10, "0") + "\n";
   const n = Math.floor((t - WIMU_HEARD) * 10), oldest = Math.max(0, n - 3000), d = (v, k) => v === null ? "" : v.toFixed(k);
   let r = Math.max(oldest, from), out = "";
-  for (; r < n; r++) {
+  for (; r < n && r - Math.max(oldest, from) < 120; r++) {
    const x = WIMU_HEARD + r / 10, w = wimuAt(x), tr = w.tr, eng = autosteerOn(x);
    const set = eng ? tractor(x + 0.25, parked).steer : 0;
    const flags = (w.ok ? 1 : 0) | (w.learnZero ? 2 : 0) | (eng ? 8 : 0) | (tr.kmh < 0.5 ? 16 : 0) | (w.refOk ? 64 : 0);
    const line = r + "," + Math.round(x * 1000) + "," + d(w.was, 2) + "," + d(w.known ? w.angle : null, 2) + "," + d(w.refOk ? w.ref : null, 2) + "," +
     d(set, 2) + "," + d(tr.kmh, 1) + "," + d(w.known ? w.zero : null, 2) + "," + flags + "\n";
-   if (out.length + line.length + 1 > 16384 - 16) break;
    out += line;
   }
   return "next," + String(r).padStart(10, "0") + "\n" + out;

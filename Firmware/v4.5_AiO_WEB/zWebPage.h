@@ -1031,7 +1031,7 @@ function renderTmSet(s){
 $("wimuCsv").addEventListener("click",async()=>{
  const b=$("wimuCsv");b.disabled=true;set("wimuCsvNote","reading…");
  try{let from=0,lost=0;const parts=[];
-  for(let i=0;i<40;i++){const r=await fetch("/api/wimu?from="+from,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
+  for(let i=0;i<60;i++){const r=await fetch("/api/wimu?from="+from,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
    const t=await r.text(),nl=t.indexOf("\n"),next=nl>5?parseInt(t.slice(5,nl),10):NaN,body=nl<0?"":t.slice(nl+1);
    if(body&&i>0){const first=parseInt(body,10);if(first>from)lost+=first-from;}   /* rows the module's 5 minutes let go of meanwhile */
    if(body)parts.push(body);if(!body||!(next>from))break;from=next;}

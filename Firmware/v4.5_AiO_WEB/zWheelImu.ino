@@ -58,6 +58,8 @@
 #define WIMU_RATE_SETTLE_MS   500     // after a gap in the tractor IMU's yaw, its turn rate is used again after this
 #define WIMU_SAY_MS           10000   // the lost / back lines at most this often
 #define WIMU_HIST_N           3000    // the history: 5 minutes...
+#define WIMU_CSV_ROWS         120     // rows in one /api/wimu page (wimuCsv)
+#define WIMU_CSV_LINE         80      // the longest CSV line: 2 x 10 digits, 6 x 7 ("-327.68"), flags 3, 8 commas, \n = 74
 #define WIMU_HIST_MS          100     // ...at 10 rows a second
 #define WIMU_NONE             INT16_MIN   // a history value not known
 
@@ -154,6 +156,7 @@ FLASHMEM static void wimuForget()
     zeroEver = false;
     zeroS = 0;
     drMeas = false;
+    turnAcc = 0;                                    // (a turn made meanwhile is not measured for its drift)
     fHave = false;
     wOk = false;
     wRefOk = wLearnZero = wLearnScale = false;
@@ -168,7 +171,6 @@ FLASHMEM static void wimuRelearn()
     kLs = kRs = 0;
     eL = eR = 0;
     driftN = 0;
-    turnAcc = 0;
 }
 
 // The tractor IMU's new yaw (any IMU: TM171.ino and zImu.ino stamp imuYawUs when they set YawV)
@@ -221,7 +223,9 @@ FLASHMEM static void wimuTractor(uint32_t now)
 FLASHMEM static void wimuUpdate(uint32_t now, float dt)
 {
     wLearnZero = wLearnScale = false;
-    const bool tractorOk = cHave && TM171DataSeen && TM171lastData < WIMU_TRACTOR_FRESH_MS && yawSignLocked;
+    // (its yaw itself fresh: a TM171 sending only its status frames keeps TM171lastData fresh, not the yaw)
+    const bool tractorOk = cHave && TM171DataSeen && TM171lastData < WIMU_TRACTOR_FRESH_MS && yawSignLocked &&
+                           (uint32_t)(micros() - cUs) < (uint32_t)WIMU_TRACTOR_FRESH_MS * 1000u;
     if (!tractorOk) { wState = WS_TRACTOR_IMU; wOk = false; fHave = false; wRefOk = false; return; }
     if (yawSign != cSign) { if (cSign != 0) wimuRelearn(); cSign = yawSign; }
     if (knRel == 0) { wState = WS_DIRECTION; wOk = false; fHave = false; wRefOk = false; return; }
@@ -268,7 +272,9 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
             }
             turnAcc = 0;
             const bool fast = zeroS < WIMU_ZERO_SURE_S || (afterTurnMs != 0 && now - afterTurnMs < 10000);
-            zero += (yF - refF / kNow - zero) * fminf(1.0f, dt / (fast ? WIMU_ZERO_FAST_S : WIMU_ZERO_TAU_S));
+            if (zeroS <= 0.0f) zero = yF - refF / kNow;    // learned from scratch (start, or after a lost yaw): from
+            else                                              // here, not from the old zero (it can be the whole missed turn off)
+                zero += (yF - refF / kNow - zero) * fminf(1.0f, dt / (fast ? WIMU_ZERO_FAST_S : WIMU_ZERO_TAU_S));
             zeroS = fminf(zeroS + dt, 3600.0f);
             if (zeroS >= WIMU_ZERO_USE_S && !zeroEver)
             {
@@ -473,32 +479,52 @@ FLASHMEM void wimuJson(Json& j, uint32_t now)
 }
 
 // "12.34" from hundredths, "" when not known
-FLASHMEM static char* wimuDec(char* p, int16_t v, int div)
+FLASHMEM static char* wimuPutU(char* p, uint32_t v)
 {
-    if (v == WIMU_NONE) { *p = '\0'; return p; }
-    const int a = v < 0 ? -v : v;
-    if (div == 100) snprintf(p, 12, "%s%d.%02d", v < 0 ? "-" : "", a / 100, a % 100);
-    else            snprintf(p, 12, "%s%d.%d", v < 0 ? "-" : "", a / 10, a % 10);
+    char t[10];
+    int i = 0;
+    do { t[i++] = (char)('0' + v % 10); v /= 10; } while (v);
+    while (i) *p++ = t[--i];
     return p;
 }
 
-// The history from row `from` on, one CSV line each: row, ms, was, imu, gps, set, kmh, zero, flags
+// v / div (100: two decimals, 10: one), nothing for WIMU_NONE. By hand, not snprintf: a page of rows is quick
+FLASHMEM static char* wimuPutDec(char* p, int16_t v, int div)
+{
+    if (v == WIMU_NONE) return p;
+    int a = v;
+    if (a < 0) { *p++ = '-'; a = -a; }
+    p = wimuPutU(p, (uint32_t)(a / div));
+    *p++ = '.';
+    const int f = a % div;
+    if (div == 100) { *p++ = (char)('0' + f / 10); *p++ = (char)('0' + f % 10); }
+    else *p++ = (char)('0' + f);
+    return p;
+}
+
+// The history from row `from` on, one CSV line each: row, ms, was, imu, gps, set, kmh, zero, flags. At most
+// WIMU_CSV_ROWS a call (about 5 kB, a fraction of a millisecond), so a page asked while steering never holds the loop
 FLASHMEM size_t wimuCsv(uint32_t from, char* out, size_t cap, uint32_t* next)
 {
     const uint32_t oldest = wHistN > WIMU_HIST_N ? wHistN - WIMU_HIST_N : 0;
     if (from < oldest) from = oldest;
     size_t n = 0;
     uint32_t r = from;
-    for (; r < wHistN; r++)
+    for (; r < wHistN && r - from < WIMU_CSV_ROWS; r++)
     {
+        if (n + WIMU_CSV_LINE + 1 > cap) break;                 // (a line is never longer)
         const WimuRow& w = wHist[r % WIMU_HIST_N];
-        char a[12], b[12], c[12], d[12], e[12], f[12], line[112];
-        const int k = snprintf(line, sizeof(line), "%lu,%lu,%s,%s,%s,%s,%s,%s,%u\n", (unsigned long)r, (unsigned long)w.ms,
-                               wimuDec(a, w.was, 100), wimuDec(b, w.imu, 100), wimuDec(c, w.ref, 100), wimuDec(d, w.set, 100),
-                               wimuDec(e, w.kmh, 10), wimuDec(f, w.zero, 100), (unsigned)w.flags);
-        if (k <= 0 || n + (size_t)k + 1 > cap) break;
-        memcpy(out + n, line, (size_t)k);
-        n += (size_t)k;
+        char* p = out + n;
+        p = wimuPutU(p, r);                    *p++ = ',';
+        p = wimuPutU(p, w.ms);                 *p++ = ',';
+        p = wimuPutDec(p, w.was, 100);         *p++ = ',';
+        p = wimuPutDec(p, w.imu, 100);         *p++ = ',';
+        p = wimuPutDec(p, w.ref, 100);         *p++ = ',';
+        p = wimuPutDec(p, w.set, 100);         *p++ = ',';
+        p = wimuPutDec(p, w.kmh, 10);          *p++ = ',';
+        p = wimuPutDec(p, w.zero, 100);        *p++ = ',';
+        p = wimuPutU(p, (uint32_t)w.flags);    *p++ = '\n';
+        n = (size_t)(p - out);
     }
     if (cap) out[n] = '\0';
     *next = r;

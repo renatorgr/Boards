@@ -1715,7 +1715,8 @@ SCENARIO(User::Careful, "careful-wheel-imu",
         int pieces = 0;
         bool ok = false;
         const auto rows = wheelImuRows(w, pieces, ok);
-        must("csv", ok && rows.size() >= 1000 && pieces >= 2, "The page's CSV (GET /api/wimu): the last minutes, in pieces",
+        must("csv", ok && rows.size() >= 1000 && pieces >= (int)((rows.size() + 119) / 120),
+             "The page's CSV (GET /api/wimu): the last minutes, in pieces of 120 rows at most (a page never holds the loop)",
              fmt("%zu rows in %d pieces%s", rows.size(), pieces, ok ? "" : ", a bad piece"));
         size_t used = 0;
         const float worst = wheelImuWorst(rows, used);

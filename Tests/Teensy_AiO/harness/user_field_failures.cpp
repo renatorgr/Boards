@@ -937,6 +937,15 @@ SCENARIO(User::FieldFailures, "wheel-imu-unplugged",
          "The page shows the node lost, no angle", st["steer"]["wimu"]["state"].str());
     tell("says-lost", w.aio.logHas("[status] Wheel IMU node lost (no frame for 0.2 s)", mark), "Says the node is lost (its Messages)", w.aio.logLine("Wheel IMU node", mark));
     must("steering-on", w.engaged(), "AutoSteer goes on steering (the wheel IMU is test only)");
+    // and really steers: the wheels go where AgOpenWeb asks, with the node lost
+    w.aow.guide = false;
+    w.aow.setDeg = 6.0f;
+    w.runUntil([&] { return fabsf(w.tractor.wheelDeg - 6.0f) < 0.5f; }, 3000);
+    w.run(500);
+    must("steers-while-lost", w.engaged() && fabsf(w.tractor.wheelDeg - 6.0f) < 0.5f,
+         "With the node lost the wheels still go to the angle AgOpenWeb asks (6 deg) and stay there", fmt("wheels %.2f deg", w.tractor.wheelDeg));
+    w.aow.setDeg = 0.0f;
+    w.aow.guide = true;
     // the driver takes over and turns while the cable is off: the node's sum misses that turn
     engage(w, false);
     w.run(500);
