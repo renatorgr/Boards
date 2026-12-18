@@ -17,6 +17,8 @@ One row per day, in short; the details are in the sections below. Older changes 
 
 ## Parts
 
+A board for the node is being drawn: [`WheelImu_Board`](../../WheelImu_Board) (schematic only). The ESP32-C3 and a cheaper IMU are soldered on, on the XIAO C3 pins, so the C3 `.bin` runs on it; this TM171 can plug in too.
+
 | Part | Notes |
 |---|---|
 | XIAO ESP32-C3 | the S3 works the same (same pins); the C3 is enough |
