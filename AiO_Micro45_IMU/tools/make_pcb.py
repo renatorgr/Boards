@@ -122,6 +122,25 @@ def edge(x1, y1, x2, y2):
     board.Add(s)
 
 
+def silk_line(x1, y1, x2, y2, w=0.15):
+    s = pcbnew.PCB_SHAPE(board)
+    s.SetShape(pcbnew.SHAPE_T_SEGMENT)
+    s.SetStart(mm(x1, y1))
+    s.SetEnd(mm(x2, y2))
+    s.SetLayer(pcbnew.F_SilkS)
+    s.SetWidth(FromMM(w))
+    board.Add(s)
+
+
+def arrow(x1, y1, x2, y2, head=0.6):
+    """A silkscreen arrow from (x1, y1) to (x2, y2), the head at (x2, y2)."""
+    silk_line(x1, y1, x2, y2)
+    L = math.hypot(x2 - x1, y2 - y1)
+    ux, uy = (x2 - x1) / L, (y2 - y1) / L
+    for side in (1, -1):
+        silk_line(x2, y2, x2 - head * ux + side * head * 0.6 * uy, y2 - head * uy - side * head * 0.6 * ux)
+
+
 def pad_pos(ref, num):
     p = board.FindFootprintByReference(ref).FindPadByNumber(str(num)).GetPosition()
     return p.x / 1e6, p.y / 1e6
@@ -232,7 +251,8 @@ def imu_fanout():
     polyline([(xm, y6), (xm, y6 + k * 1.1)], w, F_Cu, "GND")
     via(xm, y6 + k * 1.1, "GND")
     line(5, [(0.0, 0.6), (-0.75, 1.35)], "+3V3")             # VDDIO
-    line(8, [(0.85, 0.0)], "+3V3")                          # VDD
+    (x8, y8), (cx, cy) = p(8), pad_pos("C1", 1)               # VDD straight to its capacitor
+    polyline([(x8, y8), (cx, y8), (cx, cy)], w, F_Cu, "+3V3")
     line(14, [(0.0, -0.6), (-0.5, -1.1)], "SDA")
     line(13, [(0.0, -1.1)], "SCL")
     line(12, [(0.0, -0.6), (0.5, -1.1)], "+3V3")             # CS high: I2C
@@ -246,8 +266,15 @@ def zones():
 
 def silkscreen():
     text(f"IMU v{D.REV}", D.BOARD_W / 2, 6.6, size=0.9, thick=0.15)
-    ux, uy = D.PCB["U1"][:2]
-    text("Z up", ux, uy + 3.0, size=0.8, thick=0.12)
+    # the IMU's axes, as the Adafruit BNO085 shows its own: X along the VIN..INT row towards INT, Y towards
+    # the BT..CS row, Z up out of the board (the chip is not turned: design.py)
+    assert D.PCB["U1"][2] % 360 == 0, "the axes drawn here are those of the chip at 0 degrees"
+    ox, oy = D.AXES
+    arrow(ox, oy, ox + 3.0, oy)
+    arrow(ox, oy, ox, oy - 3.0)
+    text("X", ox + 2.6, oy + 1.0, size=0.8, thick=0.12)
+    text("Y", ox - 0.9, oy - 2.6, size=0.8, thick=0.12)
+    text("Z up", ox + 1.4, oy + 2.1, size=0.8, thick=0.12)
     # the pins' names as on the AiO's silkscreen, inside the rows (the headers' plastic is underneath)
     for ref, names, dy in (("J1", ("VIN", "3V3", "GND", "SCL", "SDA", "INT"), -2.0),
                            ("J2", ("BT", "P0", "P1", "RST", "DI", "CS"), 2.0)):

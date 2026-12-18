@@ -71,6 +71,8 @@ BOARD_W, BOARD_H = 25.4, 22.86
 HOLES = [(2.54, 2.54), (22.86, 2.54), (2.54, 20.32), (22.86, 20.32)]      # 3.2 mm: M2.5 or M3
 PCB = {
     "J2": (6.35, 2.54, 90), "J1": (6.35, 20.32, 90),
-    # the IMU turned so that its SCL / SDA pins face the row they go to, INT on the INT side
-    "U1": (12.7, 11.43, 180), "C1": (9.9, 11.4, 270), "C2": (15.6, 9.2, 0), "C3": (8.0, 15.5, 0),
+    # the IMU not turned: its X and Y axes point the same way as the Adafruit BNO085's (X along the
+    # VIN..INT row towards INT, Y towards the BT..CS row), so the firmware reads it as a BNO085
+    "U1": (12.7, 11.43, 0), "C1": (15.4, 11.405, 90), "C2": (9.8, 13.66, 180), "C3": (8.0, 15.5, 0),
 }
+AXES = (18.8, 14.4)        # where the silkscreen draws the IMU's X and Y arrows (they start here)

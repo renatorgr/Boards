@@ -18,7 +18,7 @@ One row per day, in short; the details are in the sections below. Older changes 
 
 | Date | What changed |
 |---|---|
-| 18 Dec 2026 | First schematic and PCB (v0.1): LSM6DSK320X on I2C on the Adafruit BNO085's outline, pins and holes; JLCPCB files; [solder jumpers on the AiO](#solder-jumpers-on-the-aio), [PCB](#pcb), [ordering](#ordering-at-jlcpcb). |
+| 18 Dec 2026 | First schematic and PCB (v0.1): LSM6DSK320X on I2C on the Adafruit BNO085's outline, pins and holes; JLCPCB files; the IMU's axes as the BNO085's, arrows X / Y; [solder jumpers](#solder-jumpers-on-the-aio), [PCB](#pcb), [ordering](#ordering-at-jlcpcb). |
 
 ## Solder jumpers on the AiO
 
@@ -68,6 +68,12 @@ are ground with the few tracks between: [`pcb_bottom.png`](pcb_bottom.png).
 - **Seen from the top it lies as the AiO's silkscreen shows the slot:** BT P0 P1 RST DI CS along one long edge, VIN
   3V3 GND SCL SDA INT along the other, each pin named on the board. The IMU in the middle, its silkscreen says
   "Z up": the board lies flat, like the AiO.
+- **The IMU's axes are the BNO085's.** The chip is placed so that its X axis points along the VIN … INT row
+  towards INT and its Y axis towards the BT … CS row, as the arrows on the Adafruit BNO085 show; the arrows X and Y
+  on this board say the same. The firmware reads it as it reads a BNO085 on I2C (roll about X, pitch about Y), so an
+  AiO set up for a BNO085 gives the same roll sign. Roll is right when the VIN … INT row lies along the direction of
+  travel (Renato's AiO: the VIN / BT side to the front); check the sign once on the bench (tilt it to the right)
+  and use the program's roll invert if it comes out the other way.
 - **The pin headers go in from the top with their plastic UNDER the board,** pins pointing down into the AiO's
   sockets, then are soldered on the top (as on the Adafruit board). Turned the wrong way round, VIN lands on a free
   pin: nothing powers up, nothing is harmed.
