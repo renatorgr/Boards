@@ -33,7 +33,10 @@
 // touches the steering: Autosteer.ino still steers by the WAS (or the Keya), as without the node.
 
 #define WIMU_LOST_MS          200     // no frame from the node for this long: lost
-#define WIMU_JUMP_DEG         45.0f   // a yaw step no wheel turns in one frame (the TM171 restarted): a new start
+#define WIMU_JUMP_DEG         45.0f   // a tractor IMU yaw step no tractor turns between two samples: a new start
+#define WIMU_KN_JUMP_DEG      2.0f    // the wheel IMU's yaw may change by this...
+#define WIMU_KN_JUMP_DPS      120.0f  // ...plus this much a second (the tractor's turn and the wheels' together): more
+                                      // is no turn (its TM171 restarted, a bad frame): a new start
 #define WIMU_STILL_KMH        0.5f    // slower than this (GPS speed): standing
 #define WIMU_TURNING_DPS      0.5f    // standing, the wheel IMU turning faster than this: the wheels are being turned
 #define WIMU_TRACTOR_FRESH_MS 300     // the tractor IMU's yaw (as zHandlers.ino, TM171_FRESH_MS)
@@ -52,6 +55,7 @@
 #define WIMU_DRIFT_WAIT_S     6.0f    // ...from the zero's change in the first 6 s of learning after it
 #define WIMU_DRIFT_MAX        0.01f   // degrees of angle per degree of turn (3.6 deg per 360 deg)
 #define WIMU_SIGN_DEG         60.0f   // degrees of turn before the node's direction is decided
+#define WIMU_RATE_SETTLE_MS   500     // after a gap in the tractor IMU's yaw, its turn rate is used again after this
 #define WIMU_SAY_MS           10000   // the lost / back lines at most this often
 #define WIMU_HIST_N           3000    // the history: 5 minutes...
 #define WIMU_HIST_MS          100     // ...at 10 rows a second
@@ -94,6 +98,8 @@ static bool     cHave = false;
 static float    cYaw = 0;
 static uint32_t cUs = 0, cSeen = 0;       // the tractor IMU's last yaw: when (micros), and imuYawUs then
 static float    cRateH = 0;               // the tractor's turn rate, + = to the right (deg/s), smoothed
+static uint32_t cGoodMs = 0;              // stamp: its yaw has come without a gap since then (0 = not since the last gap)
+static float    cSign = 0;                // the tractor IMU's direction (yawSign) the learned values go with (0 = none yet)
 static int8_t   knRel = 0;                // +1 the node turns the same way as the tractor IMU, -1 the other way, 0 not known
 static float    sCorr = 0, sMag = 0;
 
@@ -127,8 +133,9 @@ DMAMEM static WimuRow wHist[WIMU_HIST_N];
 static uint32_t wHistN = 0;               // rows written since start-up (the last WIMU_HIST_N are kept)
 static uint32_t wHistMs = 0;
 
-static bool wimuGpsFresh(uint32_t now) { return ggaMs != 0 && (int32_t)(now - ggaMs) < WIMU_GPS_FRESH_MS; }
-static bool wimuStill(uint32_t now)    { return wimuGpsFresh(now) && lastSpeedKmh < WIMU_STILL_KMH; }
+// (unsigned: an age never reads as negative, even after weeks without a fix)
+FLASHMEM static bool wimuGpsFresh(uint32_t now) { return ggaMs != 0 && (uint32_t)(now - ggaMs) < (uint32_t)WIMU_GPS_FRESH_MS; }
+FLASHMEM static bool wimuStill(uint32_t now)    { return wimuGpsFresh(now) && lastSpeedKmh < WIMU_STILL_KMH; }
 
 FLASHMEM static void wimuSay(const char* text, bool always)
 {
@@ -138,8 +145,9 @@ FLASHMEM static void wimuSay(const char* text, bool always)
     StatusLog.line("%s", text);
 }
 
-// The node's yaw was lost (no frames, its TM171 silent, a jump): the wheels may have turned meanwhile, so its sum is
-// off by that much. The zero is learned again (quickly) before the angle counts as known.
+// A yaw was lost (the node's: no frames, its TM171 silent, a jump; or the tractor IMU's: a gap, a jump): the wheels or
+// the tractor may have turned meanwhile, so the sums are off by that much. The zero is learned again (quickly) before
+// the angle counts as known; nothing old is shown as current meanwhile.
 FLASHMEM static void wimuForget()
 {
     kHave = false;
@@ -148,6 +156,19 @@ FLASHMEM static void wimuForget()
     drMeas = false;
     fHave = false;
     wOk = false;
+    wRefOk = wLearnZero = wLearnScale = false;
+}
+
+// The tractor IMU's direction changed (learned, or set on the Settings page): everything learned went with the old one
+// (its right and left too). All of it is learned again.
+FLASHMEM static void wimuRelearn()
+{
+    wimuForget();
+    kL = kR = 1.0f;
+    kLs = kRs = 0;
+    eL = eR = 0;
+    driftN = 0;
+    turnAcc = 0;
 }
 
 // The tractor IMU's new yaw (any IMU: TM171.ino and zImu.ino stamp imuYawUs when they set YawV)
@@ -161,7 +182,16 @@ FLASHMEM static void wimuTractor(uint32_t now)
     float d = wrap180(y - cYaw);
     cYaw = y;
     cUs = cSeen;
-    if (dt <= 0.0f || dt > 0.5f || fabsf(d) > WIMU_JUMP_DEG) { kAcc = 0; return; }   // a gap or a glitch: from here on
+    if (dt <= 0.0f || dt > 0.5f || fabsf(d) > WIMU_JUMP_DEG)
+    {
+        // a gap or a glitch: from here on. The turn in it is not in the sum, and the turn rate is old
+        kAcc = 0;
+        cRateH = 0;
+        cGoodMs = 0;
+        wimuForget();
+        return;
+    }
+    if (cGoodMs == 0) cGoodMs = msStamp(now);
     if (wimuStill(now)) d = 0.0f;                                                    // standing: drift, not a turn
     cSum += d;
     const float dH = yawSign * d;                                                    // + = to the right
@@ -192,8 +222,9 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
 {
     wLearnZero = wLearnScale = false;
     const bool tractorOk = cHave && TM171DataSeen && TM171lastData < WIMU_TRACTOR_FRESH_MS && yawSignLocked;
-    if (!tractorOk) { wState = WS_TRACTOR_IMU; wOk = false; fHave = false; return; }
-    if (knRel == 0) { wState = WS_DIRECTION; wOk = false; fHave = false; return; }
+    if (!tractorOk) { wState = WS_TRACTOR_IMU; wOk = false; fHave = false; wRefOk = false; return; }
+    if (yawSign != cSign) { if (cSign != 0) wimuRelearn(); cSign = yawSign; }
+    if (knRel == 0) { wState = WS_DIRECTION; wOk = false; fHave = false; wRefOk = false; return; }
 
     // the angle before the zero, + = right; the tractor IMU's yaw can be 40 ms old (25 Hz): its turn since then is
     // taken from its rate, or the angle would wobble in a turn
@@ -205,7 +236,8 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
     wAngle = x * (x >= 0.0f ? kR : kL);
 
     // the GPS reference: the wheel angle the tractor's turn rate gives at its speed (forward, steady, not too sharp)
-    wRefOk = wimuGpsFresh(now) && lastSpeedKmh >= WIMU_LEARN_KMH && workingDir > 0 && wheelbaseM > 0.5f;
+    wRefOk = wimuGpsFresh(now) && lastSpeedKmh >= WIMU_LEARN_KMH && workingDir > 0 && wheelbaseM > 0.5f &&
+             cGoodMs != 0 && now - cGoodMs >= WIMU_RATE_SETTLE_MS;          // (its turn rate settled after a gap)
     if (wRefOk)
     {
         wRef = atanf(cRateH * (float)DEG_TO_RAD * wheelbaseM / (lastSpeedKmh / 3.6f)) * (float)RAD_TO_DEG;
@@ -297,7 +329,8 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
     wLastMs = msStamp(now);
     wFrames++;
     wFramesSec++;
-    if (wSeqHave) { const uint8_t gap = (uint8_t)(b[5] - wSeq - 1); if (gap != 0 && gap < 128) wMissed += gap; }
+    uint8_t gap = 0;                    // frames missed just before this one
+    if (wSeqHave) { gap = (uint8_t)(b[5] - wSeq - 1); if (gap >= 128) gap = 0; wMissed += gap; }
     wSeq = b[5];
     wSeqHave = true;
     wQos = b[6] & 7;
@@ -323,7 +356,9 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
     {
         dt = (float)(now - kMs) * 0.001f;
         float d = wrap180(yaw - kYaw);
-        if (fabsf(d) > WIMU_JUMP_DEG) { wJumps++; wimuForget(); d = 0.0f; dt = 0; }   // from the new yaw on
+        // (the time the change took: at least 20 ms a frame, missed ones too, as frames can wait in the CAN controller)
+        const float took = fmaxf(dt, 0.02f * (float)(gap + 1));
+        if (fabsf(d) > WIMU_KN_JUMP_DEG + WIMU_KN_JUMP_DPS * took) { wJumps++; wimuForget(); d = 0.0f; dt = 0; }   // from the new yaw on
         else if (wimuStill(now) && fabsf(kRate) < WIMU_TURNING_DPS) d = 0.0f;         // standing, wheels still: drift
         kSum += d;
         kAcc += d;
@@ -344,7 +379,7 @@ FLASHMEM static int16_t wimuCent(float v, float scale)
     return (int16_t)lroundf(s);
 }
 
-void wimuLoop(uint32_t now)
+FLASHMEM void wimuLoop(uint32_t now)
 {
     if (!wHeard || implementMode()) return;
     if (imuYawUs != cSeen) wimuTractor(now);   // (a new tractor IMU yaw: the work is in the flash, RAM1 is short)

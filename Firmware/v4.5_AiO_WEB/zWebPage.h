@@ -723,8 +723,9 @@ function render(s){
   const ks=(k,s)=>s?fmt(k,3)+" ("+dur(s)+")":"–";
   set("wimuScale",!w.kLs&&!w.kRs?"not learned yet":ks(w.kL,w.kLs)+" / "+ks(w.kR,w.kRs));
   set("wimuDrift",!w.dN?"not measured yet":fmt(w.dL,2,"°")+" / "+fmt(w.dR,2,"°")+" per 360° turned · from "+w.dN+(w.dN===1?" turn":" turns"));
-  set("wimuNode",(w.lost?"LOST · ":"")+w.fps+" frames/s"+(w.missed?" · "+w.missed+" missed":"")+(w.lostN?" · lost "+w.lostN+"×":"")+(w.jumps?" · "+w.jumps+" jumps":"")+(w.ver!==undefined?" · node v"+w.ver+(w.txFail?" · "+w.txFail+" not sent/s":""):""),w.lost?"bad":w.fps<40?"warn":"");
-  set("wimuImu",(w.imuHz!==undefined?w.imuHz+" Hz · ":"")+"QoS "+(w.qos>5?"–":w.qos+" of 5")+(w.imuBad?" · "+w.imuBad+" bad frames":""),w.imuHz!==undefined&&w.imuHz<50?"warn":"");}
+  const hz=w.ver!==undefined&&w.infoAgo<3000;   /* its health frame (once a second): only a fresh one is shown as now */
+  set("wimuNode",(w.lost?"LOST · ":"")+w.fps+" frames/s"+(w.missed?" · "+w.missed+" missed":"")+(w.lostN?" · lost "+w.lostN+"×":"")+(w.jumps?" · "+w.jumps+" jumps":"")+(hz?" · node v"+w.ver+(w.txFail?" · "+w.txFail+" not sent/s":""):w.ver!==undefined?" · its last health frame "+ago(Math.round(w.infoAgo/1000)):""),w.lost?"bad":w.fps<40||(w.ver!==undefined&&!hz)?"warn":"");
+  set("wimuImu",(hz?w.imuHz+" Hz · ":"")+"QoS "+(w.qos>5?"–":w.qos+" of 5")+(hz&&w.imuBad?" · "+w.imuBad+" bad frames":""),hz&&w.imuHz<50?"warn":"");}
  if(sc){
   set("scGot",sc.got252>=0?ago(sc.got252):"not yet (saved in the Teensy)");
   set("scKp",String(sc.kp));set("scHi",String(sc.hiPwm));set("scMin",String(sc.minPwm));set("scLow",String(sc.lowPwm));
@@ -1029,16 +1030,17 @@ function renderTmSet(s){
 // the wheel IMU's last 5 minutes as one CSV file: /api/wimu gives the rows in pieces (zWheelImu.ino, zWeb.ino apiWimu)
 $("wimuCsv").addEventListener("click",async()=>{
  const b=$("wimuCsv");b.disabled=true;set("wimuCsvNote","reading…");
- try{let from=0;const parts=[];
+ try{let from=0,lost=0;const parts=[];
   for(let i=0;i<40;i++){const r=await fetch("/api/wimu?from="+from,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
    const t=await r.text(),nl=t.indexOf("\n"),next=nl>5?parseInt(t.slice(5,nl),10):NaN,body=nl<0?"":t.slice(nl+1);
+   if(body&&i>0){const first=parseInt(body,10);if(first>from)lost+=first-from;}   /* rows the module's 5 minutes let go of meanwhile */
    if(body)parts.push(body);if(!body||!(next>from))break;from=next;}
   const n=parts.join("").split("\n").filter(x=>x).length;
   if(!n){set("wimuCsvNote","no rows yet","warn");return;}
   const d=new Date(),p=x=>String(x).padStart(2,"0"),name="wheel-imu-"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())+".csv";
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["row,time_ms,was_deg,imu_deg,gps_deg,set_deg,speed_kmh,zero_deg,flags\n"].concat(parts),{type:"text/csv"}));
   a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-  set("wimuCsvNote",n+" rows saved in Downloads ("+name+")","ok");
+  set("wimuCsvNote",n+" rows saved in Downloads ("+name+")"+(lost?" · "+lost+" rows missing: the module's history moved on while it was read":""),lost?"warn":"ok");
  }catch(e){set("wimuCsvNote","not saved: "+e.message,"bad");}
  finally{b.disabled=false;}});
 $("tsRead").addEventListener("click",()=>{tsSeen=null;delete $("tsMsg").dataset.err;tmCalPost("setread");});

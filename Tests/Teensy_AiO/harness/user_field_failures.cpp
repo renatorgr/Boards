@@ -957,7 +957,8 @@ SCENARIO(User::FieldFailures, "wheel-imu-unplugged",
     reportRules(w);
 }
 
-SCENARIO(User::FieldFailures, "wheel-imu-tm171-silent", "The wheel IMU node's TM171 stops sending (its wire), then sends again", { Kit::PumaCytron })
+SCENARIO(User::FieldFailures, "wheel-imu-tm171-silent",
+         "The wheel IMU node's TM171 stops sending (its wire), then sends again; the tractor's IMU stops for 1 s; its direction is changed on the page", { Kit::PumaCytron })
 {
     World w(kit);
     wheelImuReady(w);
@@ -979,5 +980,24 @@ SCENARIO(User::FieldFailures, "wheel-imu-tm171-silent", "The wheel IMU node's TM
     must("right-again", st["steer"]["wimu"]["state"].str() == "ready" && fabsf((float)st["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg) < 0.5f,
          "After 12 s straight it is ready again, within 0.5 deg of the wheels",
          fmt("%s, %.2f deg", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["angle"].num()));
+    // the tractor's own IMU silent for 1 s while the wheels turn: that turn is missing from the sums
+    w.imu.on = false;
+    driveWheels(w, 6, 1000);
+    w.imu.on = true;
+    driveWheels(w, 0, 300);
+    st = w.status();
+    must("tractor-imu-gap", st["steer"]["wimu"]["state"].str() == "zero" && st["steer"]["wimu"]["ok"].num() == 0 && st["steer"]["wimu"]["refOk"].num() == 0,
+         "After a gap in the tractor IMU's yaw: the zero is learned again, its old turn rate not used as the GPS angle", st["steer"]["wimu"]["state"].str());
+    driveWheels(w, 0, 12000);
+    st = w.status();
+    must("right-after-gap", st["steer"]["wimu"]["state"].str() == "ready" && fabsf((float)st["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg) < 0.5f,
+         "... then ready again, within 0.5 deg of the wheels", fmt("%s, %.2f deg", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["angle"].num()));
+    // the tractor IMU's direction set the other way on the Settings page: all that was learned went with the old one
+    const Http h = w.http("POST", "/api/settings", "tm171YawSign=-1");
+    w.run(300);
+    st = w.status();
+    must("direction-set", h.code == 200 && st["steer"]["wimu"]["state"].str() != "ready" && st["steer"]["wimu"]["zeroS"].num() < 1,
+         "The tractor IMU's direction changed on the page: learned again, not ready at once",
+         fmt("HTTP %d, %s, zero learned %g s", h.code, st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["zeroS"].num()));
     reportRules(w);
 }

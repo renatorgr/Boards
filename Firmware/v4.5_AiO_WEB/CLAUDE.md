@@ -178,7 +178,8 @@ choose) → `gnssFlushAfterSetup` → `wdtStart` (2 s hardware watchdog).
 | Step | Part |
 |------|------|
 | 14 | `netPoll()` network stack |
-| 1 | `KeyaBus_Receive()` (Keya, wheel IMU frames), `wimuLoop()` |
+| 1 | `KeyaBus_Receive()` (Keya, wheel IMU frames) |
+| 16 | `wimuLoop()`: the wheel IMU's tractor yaw, lost node, history (zWheelImu.ino, test only) |
 | 2 | USB serial (`!AOGR1` / `!AOGED`, bytes to the receiver) |
 | 3 | receiver bytes → UBX / NMEA parser |
 | 4 | `udpNtrip()` |

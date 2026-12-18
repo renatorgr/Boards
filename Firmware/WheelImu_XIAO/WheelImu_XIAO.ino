@@ -129,7 +129,7 @@ static bool imuByte(uint8_t b)
 
 // ---------------------------------------------------------------- the CAN bus (the ESP32's TWAI controller)
 static bool     canUp = false;
-static uint32_t canSent = 0, canFail = 0, canFailSec = 0, canBusOff = 0;
+static uint32_t canSent = 0, canFail = 0, canFailSec = 0, canBusOff = 0, canStarts = 0, canTryMs = 0;
 static uint8_t  seq = 0;
 
 static bool canStart()
@@ -140,9 +140,19 @@ static bool canStart()
     g.alerts_enabled = TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_RECOVERED;
     const twai_timing_config_t t = TWAI_TIMING_CONFIG_250KBITS();
     const twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();
+    canStarts++;
     if (twai_driver_install(&g, &t, &f) != ESP_OK) return false;
     if (twai_start() != ESP_OK) { twai_driver_uninstall(); return false; }
     return true;
+}
+
+// The controller did not start (canStart false): tried again every 2 s, and said on the USB serial each time.
+static void canRetry(uint32_t now)
+{
+    if (canUp || now - canTryMs < 2000) return;
+    canTryMs = now;
+    canUp = canStart();
+    Serial.printf("CAN start, try %lu: %s\n", (unsigned long)canStarts, canUp ? "started" : "NOT STARTED: check the pins (D4 / D5)");
 }
 
 // A frame into the controller's queue. Never waits: with nobody on the bus to acknowledge (the AiO board off, a wire
@@ -199,6 +209,7 @@ void setup()
     Serial.begin(115200);                                   // USB: one status line a second, for the bench
     Serial1.begin(IMU_BAUD, SERIAL_8N1, IMU_RX_PIN, IMU_TX_PIN);
     canUp = canStart();
+    canTryMs = millis();
     enableLoopWDT();                                        // the core restarts the node if loop() stops for 5 s
     Serial.printf("Wheel IMU node v%d: TM171 on D7 at %d baud, CAN on D4 / D5 at 250 kbit/s (%s)\n", NODE_VERSION, IMU_BAUD,
                   canUp ? "started" : "NOT STARTED: check the pins");
@@ -217,6 +228,7 @@ void loop()
         sendYaw(now);
     }
     canWatch();
+    canRetry(now);
     if (now - lastInfoMs >= INFO_EVERY_MS)
     {
         lastInfoMs = now;

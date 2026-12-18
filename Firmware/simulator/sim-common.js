@@ -1016,7 +1016,7 @@ function Module(key) {
    loop: {n: Math.floor(t * 41000), maxUs: 2950, max5sUs: 610, hz: 41000,
     steps: [{s: 14, name: "Ethernet stack", avgUs: 9, maxUs: 410}, {s: 3, name: "receiver", avgUs: 2, maxUs: 95}, {s: 6, name: "IMU", avgUs: 1, maxUs: 180},
      {s: 7, name: "GPS2 port (second F9P / XIAO)", avgUs: 1, maxUs: 60}, {s: 8, name: "GNSS output", avgUs: 1, maxUs: 120}, {s: 10, name: "web page", avgUs: 3, maxUs: 610},
-     {s: 11, name: "steering", avgUs: 4, maxUs: 300}, {s: 13, name: "GPS receiver", avgUs: 1, maxUs: 40}]}, web: {req: Math.floor(t * 1.2), err: 0, drop: 0, lastErr: ""}, logLines: st.logNext - 1};
+     {s: 11, name: "steering", avgUs: 4, maxUs: 300}, {s: 13, name: "GPS receiver", avgUs: 1, maxUs: 40}].concat(h.wimu ? [{s: 16, name: "wheel IMU", avgUs: 1, maxUs: 25}] : [])}, web: {req: Math.floor(t * 1.2), err: 0, drop: 0, lastErr: ""}, logLines: st.logNext - 1};
  }
 
  // ---- the firmware update (zWeb.ino apiOta, zOTA.ino): the file is read here as the Teensy checks it. From the Teensy's

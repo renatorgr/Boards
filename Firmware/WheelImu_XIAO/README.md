@@ -91,6 +91,8 @@ yaw 12.34 deg, 0.00 deg/s, TM171 100 Hz, QoS 4, bad frames 0 | CAN sent 101, not
 
 - **TM171 0 Hz**: nothing from the TM171 (its TXD to D7? its power? its UART at 115200?).
 - **not sent** growing: nobody on the bus acknowledges (the AiO board off, CAN H / L swapped or off, no termination).
+- **CAN start, try N: NOT STARTED**: the XIAO's CAN part did not start; it tries again every 2 s (the transceiver on
+  D4 / D5? its 3.3 V?).
 - On the AiO board's page, Status tab: the card **Wheel IMU (test)** appears with the first frame, about 100 frames a
   second and the TM171's rate.
 

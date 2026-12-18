@@ -318,6 +318,7 @@ void loop()
 
     loopAt(1);
     KeyaBus_Receive();
+    loopAt(16);
     wimuLoop(millis());                           // the wheel IMU: lost node, history (zWheelImu.ino; test only)
 
     // Forward incoming bytes from AgIO/NTRIP to the receiver (RTCM corrections)
