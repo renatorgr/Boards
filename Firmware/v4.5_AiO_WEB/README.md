@@ -4,7 +4,7 @@ Teensy 4.1 firmware for the **AiO v4.5 boards** (Micro and Standard; both wire t
 
 It is the official AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBUS_HPR_Dual_27.04.2025`) with the additions below.
 
-> **Not tried on a tractor yet:** the dual F9P, the Keya motor, steering with a BNO085. Check them on the bench first.
+> **Not tried on a tractor yet:** the dual F9P, the Keya motor, steering with a BNO085 or the LSM6DSK320X board. Check them on the bench first.
 
 **Contents:** [What it adds](#what-it-adds-to-the-official-aio-v4-firmware) · [Changelog](#changelog) · [Compiling and first install](#compiling-and-first-install) · [Web page](#web-page) · [GPS receiver](#gps-receiver) · [IMU](#imu-tm171-or-bno085) · [Dual F9P](#dual-f9p-second-f9p-on-the-gps2-port) · [Steering](#steering) · [Autosteer safety](#autosteer-safety) · [Network stack](#network-stack) · [Main loop](#main-loop) · [Inputs](#inputs) · [Output to the program](#output-to-the-program-udp-9999) · [Setting up](#setting-up) · [Compile-time settings](#compile-time-settings-top-of-zhandlersino) · [Messages](#messages) · [LEDs](#leds) · [Files](#files) · [XIAO ESP32C3 / ESP32S3](#xiao-esp32c3--esp32s3) · [Credits and licence](#credits-and-licence)
 
@@ -15,7 +15,7 @@ It is the official AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBU
 | **Web page on the module** | none | `http://192.168.5.126/`: status, messages, settings, GPS, IMU, Machine and Firmware tabs; refreshes once a second, never holds the Teensy up. |
 | **Firmware update** | over USB | from the page: a `.hex` file, or straight from GitHub. The running firmware stays if anything fails. |
 | **GPS receiver** | set up with AOGConfigOMatic on a PC | the Teensy finds the receiver's baud rate, identifies it (F9P, X20P, UM982, a second F9P), checks what it needs and loads the AgOpenGPS settings itself; u-blox and UM982 settings and a UM982 console on the page. |
-| **IMU** | BNO085 | TM171 or BNO085 (RVC or I2C), found at start-up. TM171: gyro and new-install calibration, set-up check with one-click fix, and its settings, all from the page. |
+| **IMU** | BNO085 | TM171, BNO085 (RVC or I2C) or LSM6DSK320X (I2C), found at start-up. TM171: gyro and new-install calibration, set-up check with one-click fix, and its settings, all from the page. |
 | **Output to the program** | `$PAOGI` / `$PANDA` | the same, plus the standard sentence set AgOpenWeb reads (`GGA`, `VTG`, `THS`, `HPR`), chosen automatically from the program's hello. |
 | **Autosteer safety** | kickouts | WAS voltage check (broken wire = autosteer blocked), a Keya cut by its own current when the wheel is held, Keya heartbeat lost = autosteer off, outputs off at once on a crash or a watchdog restart, and the reason autosteer went off on the program's screen. |
 | **Steering settings** | fixed in the code | on the page: minimum and maximum speed, soft start, kickout delay (pressure or current sensor). The wheelbase comes from AgOpenWeb; its maximum wheel angle and minimum steering speed are shown. |
@@ -28,7 +28,7 @@ It is the official AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBU
 The board accepts:
 
 - **GPS**: UM982 (dual antenna), u-blox F9P / X20P (single antenna), or a second F9P on the GPS2 port
-- **IMU**: TM171 or BNO085
+- **IMU**: TM171, BNO085 or LSM6DSK320X
 - **steering**: hydraulic valve or motor through a Cytron or IBT2 driver, Danfoss valve, or Keya motor on CAN
 - **optional**: a Seeed XIAO ESP32C3 / ESP32S3 on the GPS2 port (the port takes the XIAO or the second F9P, one at a time)
 
@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 18 Dec 2026 | [Wheel IMU (test)](#wheel-imu-test): a TM171 on the knuckle (node `Firmware/WheelImu_XIAO`, CAN 0x300) gives a second wheel angle, zero and scale learned from the GPS; on the page and in a 5-minute CSV, never used to steer. |
+| 18 Dec 2026 | [Wheel IMU (test)](#wheel-imu-test): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
 | 16 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): the card closed on the right firmware; program and file on their own lines; ubxfwupdate.exe and UBX113.bin from AOGConfigOMatic, no u-center 2; a .bat to double-click that checks the files and the bridge. |
 | 13 Dec 2026 | [Receiver firmware update over the network](#receiver-firmware-update-over-the-network-gps-tab): u-blox's `ubxfwupdate` on a PC updates the receiver through the module (TCP 2218, safeboot: X20P 2.11 to 2.12 in 38 s); the card gives the command; UBX messages in the Messages. |
 | 12 Dec 2026 | The tractor's module shares its radio's RTCM on the network (UDP 2233) for the implement's GPS, not while NTRIP arrives too ([radio corrections](#radio-corrections-for-an-implements-gps)). [Settings](#settings): Module role card just before Board LEDs. Title: Tractor or Implement ([Web page](#web-page)). |
@@ -578,7 +578,8 @@ At start-up the firmware looks for:
 1. **Serial5** at 115200 for 1.5 s: a **TM171** or a **BNO085 in RVC mode** (jumper SJ1).
 2. Then a **BNO085 on I2C** (pins 18 / 19), at 0x4A or 0x4B; up to 3 tries.
    - When something answers there but not as a BNO085 (a BNO085 that kept running while the Teensy restarted by software): 3 more tries from the loop, 10 s apart, with autosteer off (since 3 Nov 2026).
-3. Nothing: `[boot] IMU NOT detected`. Serial5 is still listened to, so an IMU that starts later is picked up then.
+3. Then an **LSM6DSK320X on I2C** at 0x6A or 0x6B: the `AiO_Micro45_IMU` board in the BNO085 slot (since 18 Dec 2026, see below).
+4. Nothing: `[boot] IMU NOT detected`, and a second line: an I2C IMU in the slot needs SJ1 on I2C-SDA0 and SLC bridged. Serial5 is still listened to, so an IMU that starts later is picked up then.
 
 **Axes**
 
@@ -591,6 +592,14 @@ At start-up the firmware looks for:
 
 - Counted from its own start since 3 Nov 2026.
 - Before, it was started again once at every boot for nothing ("silent for 3 s" right after being found), which held the loop for up to 1.5 s.
+
+**LSM6DSK320X on I2C** (since 18 Dec 2026): the small board [`AiO_Micro45_IMU`](../../AiO_Micro45_IMU/README.md) in the AiO v4.5 Micro's BNO085 slot.
+
+- On the AiO, as for a BNO085 on I2C: SJ1 on I2C-SDA0 (not RVC-RX5) and SLC bridged. An AiO changed for a TM171 must be changed back.
+- The chip does its own sensor fusion (ST's SFLP: gyro and accelerometer, a game rotation vector, no magnetometer). At start-up the Teensy resets it, sets the accelerometer and gyro to 240 Hz (8 g and 500 dps, for a tractor's shocks) and the fusion to 120 Hz, and reads its quaternion (four half-precision floats) every 10 ms.
+- Roll, pitch and yaw as from a BNO085 on I2C: the board puts the chip's X and Y axes where the Adafruit BNO085 has its own (arrows on the board). Check the roll's sign once on the bench.
+- Silent for 3 s (no answer, or zeros after a dip in its power) with autosteer off: set up again, at most every 10 s; the IMU card counts these restarts.
+- The registers and steps follow ST's `lsm6dsk320x-pid` driver. **Not tried with a real chip yet**; the Teensy harness has a pretend one (`careful-lsm6dsk320x`, `lsm6dsk320x-unplugged`, `lsm6dsk320x-lost-steering`, `lsm6dsk320x-sj1-on-rvc`).
 
 **A frozen IMU** (since 3 Nov 2026): roll and heading stay **exactly the same for 3 s while the tractor drives above 2 km/h**. That is a hung sensor that still sends packets, which the "no data" checks cannot see.
 
@@ -1104,7 +1113,7 @@ The Firmware tab shows the longest pass. The diagnostic report has the passes pe
 - In that millisecond a "once a second" job could run twice, a message be said twice, "heard lately" read no, or a time on the page read 49 days.
 - The steering's own timers had it fixed on 17 Nov 2026 (see WAS check).
 
-**BNO085 on I2C**: found at start-up (up to 1.5 s of waiting, before the loop starts). From then on it is started again only after 3 s of silence, with autosteer off (see IMU).
+**BNO085 on I2C**: found at start-up (up to 1.5 s of waiting, before the loop starts). From then on it is started again only after 3 s of silence, with autosteer off (see IMU). The LSM6DSK320X the same way (its start takes about 35 ms; each read about 0.4 ms).
 
 ## Inputs
 
@@ -1112,7 +1121,7 @@ The Firmware tab shows the longest pass. The diagnostic report has the passes pe
   - UM982: GGA + VTG + HPR.
   - F9P / X20P: GGA + VTG (the HPR is not waited for).
   - Dual F9P: GGA + VTG, and the second F9P's RELPOSNED.
-- **IMU**: Serial5 (TM171, BNO085 RVC) or I2C (BNO085).
+- **IMU**: Serial5 (TM171, BNO085 RVC) or I2C (BNO085, LSM6DSK320X).
 - **GPS2 port**: Serial2, 460800: the XIAO or the second F9P.
 - **Keya**: CAN3.
 - **Correction radio**: Serial3 RX, 115200 (XBee on the Micro, radio header on the Standard), passed to the receiver.
@@ -1514,6 +1523,7 @@ This firmware is built on other people's work:
 | TM171, Danfoss and IBT2 output, the version of the AgOpenGPS files used here | Balázs Gunics, fork of the AgOpenGPS boards (github.com/gunicsba/agopengps_boards, firmware V4.1) |
 | Reading the TM171 (origin) | Paulius a.k.a. babtai |
 | BNO085 reading, RVC on Serial5 and I2C, with their roll / pitch / heading conventions | the AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBUS_HPR_Dual_27.04.2025`, its `BNO_RVC.cpp` from the Adafruit BNO08x RVC library) |
+| LSM6DSK320X registers, set-up steps and half-precision quaternion (written anew in `zImu.ino`) | ST's `lsm6dsk320x-pid` driver (github.com/STMicroelectronics/lsm6dsk320x-pid, Copyright 2019 / 2025 STMicroelectronics, BSD 3-Clause) |
 | BNO080 / BNO085 I2C library (`BNO08x_AOG.*`) | Nathan Seidle, SparkFun Electronics (SparkFun_BNO080_Arduino_Library, MIT License), in the AgOpenGPS version |
 | u-blox messages and configuration keys, UBX-NAV-RELPOSNED | the u-blox ZED-F9P / ZED-X20P interface descriptions (key IDs checked against the list of SparkFun's u-blox GNSS library v3) |
 | UM982 commands (`VERSIONA`, `CONFIG`, `MASK`, `UNMASK`, `UNILOGLIST`, `MODE`, `UNLOG`, `SAVECONFIG`, the log commands) | the Unicore N4 high precision commands and logs reference |

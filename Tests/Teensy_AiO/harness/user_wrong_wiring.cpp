@@ -183,3 +183,16 @@ SCENARIO(User::WrongWiring, "wheel-imu-upside-down", "The wheel IMU node fitted 
          fmt("%.2f deg", st["steer"]["wimu"]["angle"].num()));
     reportRules(w);
 }
+
+SCENARIO(User::WrongWiring, "lsm6dsk320x-sj1-on-rvc",
+         "The LSM6DSK320X board in the BNO085 slot of an AiO still set up for a TM171 (SJ1 on RVC-RX5): the chip's SDA does not reach the Teensy",
+         { Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.imu.kind = Imu::Lsm;
+    w.imu.on = false;                                  // nothing answers on I2C
+    w.startUp();
+    must("not-found", w.aio.logHas("[boot] IMU NOT detected"), "Says no IMU was found", w.aio.logLine("IMU"));
+    tell("says-sj1", w.aio.logHas("SJ1 on I2C-SDA0 (not RVC-RX5) and SLC bridged"), "Says what to solder on the AiO for an I2C IMU", w.aio.logLine("SJ1"));
+    reportRules(w);
+}

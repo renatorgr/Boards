@@ -292,6 +292,88 @@ size_t Ads1115::read(uint8_t* d, size_t n)
     return n < 2 ? n : 2;
 }
 
+// ---------------------------------------------------------------- LSM6DSK320X
+void Lsm6dsk320x::powerUp()
+{
+    memset(main, 0, sizeof(main));
+    memset(emb, 0, sizeof(emb));
+    main[0x0F] = 0x75;                  // WHO_AM_I
+    main[0x12] = 0x44;                  // CTRL3: BDU, IF_INC
+    emb[0x5E]  = 0x43;                  // SFLP_ODR: 15 Hz, its other bits set as the chip comes up
+    pointer = 0;
+}
+
+bool Lsm6dsk320x::fusing() const
+{
+    return (main[0x10] & 0x0F) && (main[0x11] & 0x0F) && (emb[0x04] & 0x02);
+}
+
+// float -> half-precision float (round to nearest)
+static uint16_t toHalf(float f)
+{
+    const uint16_t sign = std::signbit(f) ? 0x8000 : 0;
+    const float a = fabsf(f);
+    if (a < 6.1035156e-05f) return (uint16_t)(sign | lroundf(a * 16777216.0f));   // tiny: steps of 2^-24
+    int e;
+    const float m = frexpf(a, &e);      // a = m x 2^e, m from 0.5 to 1
+    int E = e - 1 + 15, frac = (int)lroundf((2.0f * m - 1.0f) * 1024.0f);
+    if (frac == 1024) { frac = 0; E++; }
+    if (E >= 31) return (uint16_t)(sign | 0x7C00);
+    return (uint16_t)(sign | E << 10 | frac);
+}
+
+void Lsm6dsk320x::setAttitude(float rollDeg, float pitchDeg, float headingDeg)
+{
+    if (!fusing()) return;
+    const float d = (float)M_PI / 360.0f;   // half angles in radians
+    const float cr = cosf(rollDeg * d), sr = sinf(rollDeg * d), cp = cosf(pitchDeg * d), sp = sinf(pitchDeg * d);
+    const float cy = cosf(-headingDeg * d), sy = sinf(-headingDeg * d);    // its yaw turns anticlockwise
+    const float q[4] = { cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy };
+    for (int k = 0; k < 4; k++)
+    {
+        const uint16_t h = toHalf(q[k]);
+        emb[0x2A + 2 * k] = (uint8_t)h;
+        emb[0x2B + 2 * k] = (uint8_t)(h >> 8);
+    }
+}
+
+void Lsm6dsk320x::put(uint8_t r, uint8_t v)
+{
+    r &= 0x7F;
+    if (r == 0x01)                                  // FUNC_CFG_ACCESS: in every bank
+    {
+        if (v & 0x04) { powerUp(); resets++; return; }
+        main[0x01] = v;
+        return;
+    }
+    if (!emBank()) { if (r != 0x0F) main[r] = v; return; }
+    if (r == 0x5E && (v & 0xC7) != 0x43) reservedBitsKept = false;
+    if (r == 0x66 && (v & 0x02))                    // EMB_FUNC_INIT_A: the fusion starts afresh (the bit clears itself)
+    {
+        memset(emb + 0x2A, 0, 8);
+        v &= (uint8_t)~0x02;
+    }
+    emb[r] = v;
+}
+
+void Lsm6dsk320x::write(const uint8_t* d, size_t n)
+{
+    if (n < 1) return;
+    pointer = d[0];
+    for (size_t k = 1; k < n; k++) { put(pointer, d[k]); if (main[0x12] & 0x04) pointer++; }
+}
+
+size_t Lsm6dsk320x::read(uint8_t* d, size_t n)
+{
+    for (size_t k = 0; k < n; k++)
+    {
+        const uint8_t r = pointer & 0x7F;
+        d[k] = r == 0x01 ? main[0x01] : emBank() ? emb[r] : main[r];
+        if (main[0x12] & 0x04) pointer++;
+    }
+    return n;
+}
+
 float Was::volts(float wheelDeg, uint32_t& seed) const
 {
     if (shortToGround) return 0.0f;
@@ -647,8 +729,18 @@ void World::tickImu(uint64_t ms)
             f.push_back(sum);
             for (uint8_t b : f) m.wire.push_back(b);
         }
+        if (m.kind == Imu::Lsm && ms - m.lastMs >= 8)          // its fusion: 120 Hz
+        {
+            m.lastMs = ms;
+            lsm.setAttitude(roll, 0.3f, yaw);
+        }
         if (m.wire.size() > 8000) m.wire.erase(m.wire.begin(), m.wire.begin() + 4000);
     }
+    // the LSM6DSK320X on I2C: on the bus while it has power (the module's 3.3 V) and its wires reach the Teensy
+    const bool lsmOn = m.kind == Imu::Lsm && m.on && aio.on();
+    if (lsmOn && !lsm.powered) lsm.powerUp();
+    lsm.powered = lsmOn;
+    aio.dev.i2c[0][0x6A] = lsmOn ? &lsm : nullptr;
     m.credit += m.baud / 10000.0;
     auto& port = aio.dev.serial[5];
     while (m.credit >= 1 && !m.wire.empty())

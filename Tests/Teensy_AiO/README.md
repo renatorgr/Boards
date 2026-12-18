@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 18 Dec 2026 | The wheel IMU node on the CAN bus ([The bench](#the-bench)): `careful-wheel-imu`, `wheel-imu-unplugged`, `wheel-imu-tm171-silent`, `wheel-imu-upside-down`, `wheel-imu-millis-wrap`, `wheel-imu-silent-first-turn` ([The users](#the-users)). 91 scenarios, about 1830 checks. |
+| 18 Dec 2026 | The wheel IMU node on the CAN bus (6 scenarios, `careful-wheel-imu` and `wheel-imu-*`) and the LSM6DSK320X board on I2C (4, `*lsm6dsk320x*`) ([The bench](#the-bench), [The users](#the-users)). 95 scenarios, about 1870 checks. |
 | 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; RFC 2217 against pyserial; the training pause; an enabled Keya at speed 0 steers ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1696 checks. |
 | 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
@@ -115,7 +115,9 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - A UM982 (GGA, VTG, HPR at 10 Hz) or an F9P (GGA, VTG), bytes at the baud rate it is set to.
 - The wrong baud gives garbage; the receiver follows a baud change the module sends it.
 
-**The IMU.** A TM171 (Serial5) or a BNO085 in RVC mode; it can freeze.
+**The IMU.** A TM171 (Serial5) or a BNO085 in RVC mode; it can freeze. In the scenarios that fit one, an ST LSM6DSK320X
+on I2C (0x6A, the `AiO_Micro45_IMU` board): WHO_AM_I, the bank switch, the software reset, the rates and the fusion with its
+quaternion in half-precision floats, from the tractor's roll and heading; it can lose its contact or its settings.
 
 **The Keya.** Its heartbeat every 20 ms on CAN, the enable / speed commands, its own 0.5 s stop when the commands stop (assumed), faults. Enabled, it counts as steering even at speed 0 (the tractor on its line), as an IBT2 with its enable on.
 
@@ -257,6 +259,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   pieces) within 1 deg of the WAS on every steady row (0.15 deg found). Then AgOpenWeb steers on its line as before,
   and with the wheel IMU made wrong (its gyro drifting) the wheels still go where AgOpenWeb asks: the WAS steers.
   Without a tractor IMU (the Keya kit) it waits for one and gives no angle.
+- `careful-lsm6dsk320x`: the LSM6DSK320X board in the BNO085 slot: found on I2C 0x6A, reset once, accelerometer, gyro and
+  fusion on with SFLP_ODR's other bits kept, left on the main bank; the page says LSM6DSK320X, its roll is the tractor's
+  within 0.15 deg, no restarts; it steers with it.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**
@@ -283,6 +288,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - `was-not-connected`, `was-signal-to-ground`, `was-3wire-differential`.
 - `keya-can-unplugged`, `keya-powered-late`, `tablet-other-subnet`.
 - `wheel-imu-upside-down`: the node fitted the other way up: it says so and its angle is right all the same.
+- `lsm6dsk320x-sj1-on-rvc`: the LSM6DSK320X board on an AiO still set up for a TM171: no IMU, and it says to put SJ1 on I2C-SDA0 and bridge SLC.
 - `keya-no-was-powered-late`: a Keya as the wheel angle (no WAS, Differential) powered 10 s after the module: found, it steers, and the fault the open WAS input gave until then is over (no WAS on the page, the program's screen or the "Autosteer OFF" lines).
 
 **Failures in the field**
@@ -300,6 +306,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `wheel-imu-silent-first-turn`: its TM171 silent through the first U-turn: that turn teaches no direction; the next one does, right.
 - The firmware and power: `firmware-hangs`, `firmware-crash`, `crash-outputs-off`, `power-dip`, `millis-wrap`.
   - `power-cut-role-save`: a module set as an implement's GPS, Tractor chosen on its page and the power gone while the role is written (after 1, half and all but one of its bytes): it starts as the implement's GPS each time, never as a second tractor GPS; a save not cut short is taken.
+- The LSM6DSK320X board:
+  - `lsm6dsk320x-unplugged`: parked, its contact lost: after 3 s a restart try that says NO ANSWER; pushed back in, the next try (10 s on) sets it up and the roll is back; its power dips (settings gone, zeros): set up again, the roll right.
+  - `lsm6dsk320x-lost-steering`: its contact lost while autosteer steers: no restart try (it would hold the loop), autosteer goes on.
 - Driving: `too-fast`, `gps-lost`, `rtk-lost`, `imu-frozen`.
   - `imu-still-parked`: the program closed at 8 km/h, the tractor parked, the IMU still: not "frozen"; frozen again once it drives.
   - `closed-while-driving`: the same, on the page: not "moving", no old speed or line, a TM171 calibration is taken.
