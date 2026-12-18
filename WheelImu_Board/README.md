@@ -1,4 +1,4 @@
-# Wheel IMU board (schematic)
+# Wheel IMU board
 
 A small board for the box of the **wheel IMU node** ([`Firmware/WheelImu_XIAO`](../Firmware/WheelImu_XIAO)) on the
 steered wheel's knuckle.
@@ -10,8 +10,8 @@ steered wheel's knuckle.
 - A **TM171** can plug onto the board too. Then the node runs today's firmware (v1), or a later one compares both IMUs
   on the same knuckle.
 
-**Status: schematic only (v0.1).** No PCB yet, nothing ordered or tried. The part numbers are JLCPCB's (LCSC), but their
-stock was not checked: JLCPCB's site cannot be reached from where this was drawn.
+**Status: schematic and PCB drawn (v0.1), with the files for JLCPCB.** Nothing ordered or tried yet. The part numbers are
+JLCPCB's (LCSC), but their stock was not checked: JLCPCB's site cannot be reached from where this was drawn.
 
 ## Changelog
 
@@ -19,7 +19,7 @@ One row per day, in short; the details are in the sections below. Older changes 
 
 | Date | What changed |
 |---|---|
-| 18 Dec 2026 | First schematic (v0.1): ESP32-C3 module soldered on (XIAO C3 pins) with USB-C, LSM6DSK320X on SPI, TJA1051 CAN, LM2596 from 12 V, TM171 socket; [parts](#parts), [ESP32-C3 pins](#esp32-c3-pins), [before the PCB](#before-the-pcb). |
+| 18 Dec 2026 | First schematic and PCB (v0.1, 85 × 55 mm, 2 layers): ESP32-C3 module on XIAO C3 pins, USB-C, LSM6DSK320X, CAN, 12 V, TM171 socket; JLCPCB files; [PCB](#pcb), [ordering](#ordering-at-jlcpcb), [before ordering](#before-ordering). |
 
 ## Schematic
 
@@ -113,17 +113,54 @@ press RESET, let go of BOOT, and try again.
 
 Most of these are the parts of Relay24_ESP32, the XIAO adapter board and the AiO v26 Micro.
 
-## Before the PCB
+## PCB
+
+![PCB, top](pcb_top.png)
+
+85 × 55 mm, two layers, 1.6 mm, every part on the top side. The bottom is a ground plane with a few short tracks:
+[`pcb_bottom.png`](pcb_bottom.png).
+
+- **Top edge:** the ESP32-C3 module, its antenna end at the board's edge with no copper under it (a keep-out, as
+  Espressif asks). WiFi is not used, but nothing is in its way.
+- **Middle:** the IMU (U3), on a stiff part of the board, away from the screw terminals and the holes. Its silkscreen
+  says "Z up": the IMU's Z axis points out of the board, so the board lies flat on the knuckle.
+- **Left edge:** CAN H / CAN L (J2) at the top, 12 V in (J1) at the bottom, "+" and "-" on the silkscreen. JP1 (the
+  120 Ω jumper) beside the CAN terminal.
+- **Right edge:** the USB-C, then the TM171 socket (J5) with GND, GND, 5V, TX, RX written beside its pins.
+- **Bottom:** the 12 V to 5 V buck and its big parts.
+- **Four M3 holes** 3.5 mm from the corners.
+
+KiCad's checks (DRC): no errors, nothing left unconnected. Four warnings only: the outlines of the module and the
+USB-C on the silkscreen run past the board's edge, as those parts sit on the edge; JLCPCB cuts them off.
+
+Tracks 0.25 mm, 0.4 mm for the 12 V, 5 V and 3.3 V (the board draws about 0.15 A), vias 0.6 / 0.3 mm, at least 0.2 mm
+between copper (0.15 mm between the IMU's own pads), all inside JLCPCB's standard rules.
+
+## Ordering at JLCPCB
+
+The files are in [`fabrication_JLCPCB/`](fabrication_JLCPCB):
+
+| File | What |
+|---|---|
+| `Gerber_WheelImu_Board.zip` | the board: upload it first |
+| `BOM_WheelImu_Board_all.csv`, `CPL_WheelImu_Board_all.csv` | JLCPCB fits every part |
+| `BOM_WheelImu_Board_smd.csv`, `CPL_WheelImu_Board_smd.csv` | JLCPCB fits all but J1, J2, J5 and JP1, easy to solder by hand |
+
+Board options: 2 layers, 1.6 mm, any colour, "PCB Assembly" on the top side. Economic assembly is the cheaper one; if
+JLCPCB says a part needs Standard assembly, choose Standard. The IMU (U3) and the module (U5) must be fitted by JLCPCB: the IMU
+cannot be soldered by hand.
+
+## Before ordering
 
 - **Stock at JLCPCB:** above all the LSM6DSK320X (C53025794; 81 in stock on 6 Oct 2026, about US$8.45) and the
   ESP32-C3-WROOM-02-N4 (C2934560). Both are "extended" parts (a small fee each).
-- **The TM171's pin order** on J5 (GND, GND, 5V, TXD, RXD) against the TM171 that goes in, and its 4 M2 holes.
-- **The IMU's footprint:** KiCad's LGA-14 2.5x3 mm (the one of the LSM6DSL, same package and pin order), checked against
-  ST's soldering note TN0018 when the PCB is drawn.
-- **The box:** the board must fit the node's IP67 box (about 100 × 65 × 35 mm) with the two screw terminals at the cable
-  glands and the USB-C reachable with the lid off.
-- **The module's antenna:** WiFi is not used, but the module's antenna end goes at the board's edge with no copper under
-  it, as Espressif asks.
+- **The IMU's footprint:** KiCad's LGA-14 2.5x3 mm (the one of the LSM6DSL, same package and pin order). Not yet
+  checked against ST's soldering note TN0018 (ST's site cannot be reached from here either).
+- **The box:** the board (85 × 55 mm, four M3 holes 78 × 48 mm apart) must fit the node's IP67 box (about
+  100 × 65 × 35 mm), the two screw terminals at the cable glands, the USB-C reachable with the lid off.
+- **JLCPCB's assembly preview:** look at each part on the board picture before paying. Above all U5 (the module, its
+  antenna at the board's edge), U1, J6 (the USB-C's mouth at the edge), the diodes, the LEDs and the two electrolytic
+  capacitors (their stripe or "+" side). A part that sits turned or off its pads can be turned or moved right there.
 - **Firmware:** the node v1 reads only a TM171. Reading the LSM6DSK320X needs a v2 (ST's C driver for the sister part,
   `lsm6dsv320x-pid`, is a starting point), with I2C switched off in the chip.
 
@@ -133,12 +170,19 @@ Most of these are the parts of Relay24_ESP32, the XIAO adapter board and the AiO
 |---|---|
 | `WheelImu_Board.kicad_sch`, `.kicad_pro` | the KiCad 7 schematic, written by `tools/make_sch.py` |
 | `WheelImu_Board_schematic.pdf`, `.png` | the same, to read without KiCad |
-| `tools/design.py` | the parts and their connections: the one place to change the design |
-| `tools/make_sch.py` | writes the schematic from `design.py`, then checks it |
+| `WheelImu_Board.kicad_pcb` | the KiCad 7 PCB, written by `tools/make_pcb.py` |
+| `fabrication_JLCPCB/` | Gerber zip, BOM and CPL for JLCPCB, written by `tools/make_fab.py` |
+| `pcb_top.png`, `pcb_bottom.png`, `pcb_copper_*.png` | pictures of the PCB |
+| `tools/design.py` | the parts, their connections and their places on the PCB: the one place to change the design |
+| `tools/make_sch.py`, `make_pcb.py`, `make_fab.py` | write the schematic, the PCB and the JLCPCB files from `design.py` |
 
-To change the board: edit `tools/design.py`, then `python3 tools/make_sch.py` (needs KiCad 7's `kicad-cli`). It draws the
-sheet with the code of `Relay24_ESP32/tools`, then exports the netlist and checks that every connection is the one
-`design.py` asks for. The pictures: `kicad-cli sch export pdf` and `kicad-cli sch export svg` (then `rsvg-convert` to PNG).
+To change the board: edit `tools/design.py`, then run (with KiCad 7's `python3` and `kicad-cli`):
+
+1. `python3 tools/make_sch.py`: draws the sheet with the code of `Relay24_ESP32/tools`, exports the netlist and checks
+   that every connection is the one `design.py` asks for. The pictures: `kicad-cli sch export pdf` and `svg`.
+2. `python3 tools/make_pcb.py`: places the parts, routes the tracks with Relay24's router and runs KiCad's checks (about
+   a minute and a half). It ends with `DRC: [... 'DRC violations', '0', 'unconnected pads' ...]`.
+3. `python3 tools/make_fab.py`: the Gerber zip, the BOM and CPL files and the pictures.
 
 ## Credits
 
