@@ -10,7 +10,7 @@ steered wheel's knuckle.
 - A **TM171** can be wired to the board on a short cable, beside it on the knuckle. Then the node runs today's firmware
   (v1), or a later one compares both IMUs on the same knuckle.
 
-**Status: schematic and PCB drawn (v0.2, 52 × 38 mm, small enough for the knuckle), with the files for JLCPCB.**
+**Status: schematic and PCB drawn (v0.3, 48.5 × 38 mm, small enough for the knuckle), with the files for JLCPCB.**
 Nothing ordered or tried yet. The part numbers are JLCPCB's (LCSC), but their stock was not checked: JLCPCB's site
 cannot be reached from where this was drawn.
 
@@ -20,7 +20,7 @@ One row per day, in short; the details are in the sections below. Older changes 
 
 | Date | What changed |
 |---|---|
-| 18 Dec 2026 | First schematic and PCB (v0.1, 85 × 55 mm), then v0.2 at 52 × 38 mm for the knuckle: AP63205 buck, three 3.5 mm screw terminals side by side, BOOT button only, 23 part types; JLCPCB files; [PCB](#pcb), [before ordering](#before-ordering). |
+| 18 Dec 2026 | Schematic and PCB: v0.1 85 × 55 mm; v0.2 52 × 38 mm (AP63205 buck, BOOT only, 23 part types); v0.3 48.5 × 38 mm (2.54 mm KF128 screw terminals, small B3U BOOT); JLCPCB files; [PCB](#pcb), [before ordering](#before-ordering). |
 
 ## Schematic
 
@@ -82,7 +82,7 @@ hold BOOT, plug it in again, let go of BOOT, and try again.
 
 | Ref | Part | LCSC | Note |
 |---|---|---|---|
-| J1 | Screw terminal 2 pins 3.5 mm KF350-3.5-2P | C474892 | 12 V switched with the ignition (2 A fuse in the wire), GND of the AiO board |
+| J1 | Screw terminal 2 pins 2.54 mm KF128-2.54-2P (wires up to 0.5 mm²) | C474920 | 12 V switched with the ignition (2 A fuse in the wire), GND of the AiO board |
 | D1 | Schottky B5819W, 1 A 40 V, SOD-123 | C8598 | reverse polarity protection |
 | D2 | TVS SMAJ18A, 18 V standoff, 400 W, SMA (Littelfuse) | C148219 | spikes from the tractor |
 | C1 | Capacitor 1206 10 µF 50 V (Samsung CL31A106KBHNNNE) | C13585 | buck input |
@@ -99,7 +99,7 @@ hold BOOT, plug it in again, let go of BOOT, and try again.
 | R9, R10 | 10 kΩ 0603 | C25804 | EN pull-up; GPIO2 held high |
 | C12 | Capacitor 0603 1 µF (Samsung CL10A105KB8NNNC) | C15849 | EN delay at power-up |
 | C11 | Capacitor 0603 100 nF | C14663 | at the module's 3V3 |
-| SW1 | Tactile switch 5.1x5.1 mm SMD (XKB TS-1187A-B-A-B) | C318884 | BOOT |
+| SW1 | Tactile switch 3x2.5 mm SMD (Omron B3U-1000P) | C231329 | BOOT (a pen tip presses it) |
 | J6 | USB-C receptacle 16 pins (HRO TYPE-C-31-M-12) | C165948 | program it, 5 V on the bench |
 | R11, R12 | 5.1 kΩ 0603 | C23186 | CC1, CC2: ask for 5 V |
 | U7 | ST USBLC6-2SC6, SOT-23-6 | C7519 | static on the USB lines |
@@ -111,8 +111,8 @@ hold BOOT, plug it in again, let go of BOOT, and try again.
 | D4 | Nexperia PESD2CAN, SOT-23 | C75176 | static on CAN H / CAN L |
 | R7 | 120 Ω 0805 1 % | C17437 | CAN termination, in with JP1 |
 | JP1 | Pin header 1x2 2.54 mm (PZ254-1-02-Z-8.5) | C2894925 | jumper on = 120 Ω at this end |
-| J2 | Screw terminal 2 pins 3.5 mm KF350-3.5-2P | C474892 | CAN H, CAN L |
-| J5 | Screw terminal 4 pins 3.5 mm KF350-3.5-4P | C42400616 | TM171: GND, 5V, TXD, RXD. If out of stock: XINLAIYA XY350V-3.5-4P, C557656 |
+| J2 | Screw terminal 2 pins 2.54 mm KF128-2.54-2P (wires up to 0.5 mm²) | C474920 | CAN H, CAN L |
+| J5 | Screw terminal 4 pins 2.54 mm KF128-2.54-4P | C474922 | TM171: GND, 5V, TXD, RXD. Two 2-pin ones side by side do the same |
 | R3, R4 | 1 kΩ 0603 | C21190 | TM171 TXD to GPIO20, GPIO21 to TM171 RXD |
 
 Most of the others are the parts of Relay24_ESP32, the XIAO adapter board and the AiO v26 Micro.
@@ -121,24 +121,26 @@ Most of the others are the parts of Relay24_ESP32, the XIAO adapter board and th
 
 ![PCB, top](pcb_top.png)
 
-52 × 38 mm, two layers, 1.6 mm, every part on the top side. The bottom is a ground plane with a few tracks:
+48.5 × 38 mm, two layers, 1.6 mm, every part on the top side. The bottom is a ground plane with a few tracks:
 [`pcb_bottom.png`](pcb_bottom.png). The first drawing (v0.1) was 85 × 55 mm, too big for a knuckle; half of it was
-the old LM2596 buck. v0.2 has a small buck, smaller diodes and plugs, and the TM171 on a cable instead of on the board.
+the old LM2596 buck. v0.2 (52 × 38 mm) has a small buck, smaller diodes and plugs, and the TM171 on a cable instead of
+on the board. v0.3 is 3.5 mm shorter with the same circuit: the screw terminals are the 2.54 mm kind (Kefa
+KF128, wires up to 0.5 mm², enough for CAN, the 12 V of this small board and the TM171) and BOOT is a 3 × 2.5 mm
+button (Omron B3U) instead of the 5 × 5 mm one.
 
 - **Top edge:** the ESP32-C3 module, its antenna end at the board's edge with no copper under it (a keep-out, as
   Espressif asks). WiFi is not used, but nothing is in its way.
 - **Under the module, in the middle:** the IMU (U3), away from the plugs and the holes. Its silkscreen says
   "IMU Z up": the IMU's Z axis points out of the board, so the board lies flat on the knuckle.
 - **Bottom edge, the three screw terminals side by side, all of one kind, facing out:** CAN (J2: H, L), 12 V (J1:
-  12V, GND), the TM171 (J5: GND, 5V, TX, RX). So the 4-wire cable from the cab lands on J2 and J1 side by side: CAN H,
+  +, −), the TM171 (J5: GND, 5V, TX, RX). So the 4-wire cable from the cab lands on J2 and J1 side by side: CAN H,
   CAN L, 12V, GND. The buck sits in the bottom right corner.
 - **Right edge:** the USB-C, for the PC and the bench, beside the module's USB pins (short USB tracks).
 - **Left edge:** BOOT, then JP1, the 120 Ω jumper.
-- **Four M3 holes** 3.5 mm from the corners (45 × 31 mm apart).
+- **Four M3 holes** 3.5 mm from the corners (41.5 × 31 mm apart).
 
-KiCad's checks (DRC): no errors, nothing left unconnected. Thirteen warnings only: the outlines of the module, the
-USB-C and the three terminals on the silkscreen run past the board's edge, as those parts sit on the edge; JLCPCB cuts
-them off.
+KiCad's checks (DRC): no errors, nothing left unconnected. Four warnings only: the outlines of the module and the
+USB-C on the silkscreen run past the board's edge, as those parts sit on the edge; JLCPCB cuts them off.
 
 Tracks 0.25 mm, 0.4 mm for the 12 V, 5 V and 3.3 V, vias 0.6 / 0.3 mm, at least 0.2 mm between copper (0.15 mm
 between the IMU's own pads), all inside JLCPCB's standard rules.
@@ -166,11 +168,12 @@ few as it can: 23 kinds in the `_smd` BOM (R1 is the same 1 kΩ as R2 to R4; C3,
   ESP32-C3-WROOM-02-N4 (C2934560; 52 in stock on 18 Dec 2026). Both are "extended" parts (a small fee each). The
   new v0.2 parts too: the AP63205WU-7 (C2071056) and the inductor (C57269). The LSM6DSK320X makes it a Standard
   assembly order. Renato solders the terminals and JP1 himself (the `_smd` files): per board two 2-pin and one
-  4-pin 3.5 mm screw terminal (KF350 or any of that pitch; two 2-pin ones joined make the 4-pin one), a 1x2 2.54 mm
-  pin header and a jumper.
+  4-pin 2.54 mm screw terminal (KF128-2.54-2P C474920 and -4P C474922, or any 2.54 mm one with 1 row of pins; two
+  2-pin ones side by side make the 4-pin one), a 1x2 2.54 mm pin header and a jumper. The BOOT button (C231329) is
+  new in v0.3: check its stock too.
 - **The IMU's footprint:** KiCad's LGA-14 2.5x3 mm (the one of the LSM6DSL, same package and pin order). Not yet
   checked against ST's soldering note TN0018 (ST's site cannot be reached from here either).
-- **The box:** the board (52 × 38 mm, four M3 holes 45 × 31 mm apart) in a small IP67 box on the knuckle (about
+- **The box:** the board (48.5 × 38 mm, four M3 holes 41.5 × 31 mm apart) in a small IP67 box on the knuckle (about
   75 × 55 × 30 mm inside), the plugs' side at the cable glands, the USB-C reachable with the lid off.
 - **The TM171 cable** (only to use a TM171): four short wires into J5: GND, 5V, TXD, RXD, in that order from J5's
   pin 1 (marked GND on the silkscreen).
