@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 WheelImu_Board: the parts, nets and PCB places of the wheel IMU node board. An ESP32-C3 module
-on a XIAO ESP32-C3's GPIOs, an ST LSM6DSK320X IMU on SPI, CAN to the AiO board, 12 V in, a TM171 plug.
+on a XIAO ESP32-C3's GPIOs, an ST LSM6DSK320X IMU on SPI, CAN to the AiO board, 12 V in, a TM171 terminal.
 Credits: the IMU circuit follows chriskinal's LSM6DSK320X breakout (AgOpenWeb-HAT, CERN-OHL-P); the
 ESP32-C3 parts follow Espressif's ESP32-C3-WROOM-02 datasheet; the buck follows Diodes' AP63205 datasheet.
 History: ../README.md changelog and the git log.
@@ -15,13 +15,13 @@ DATE = "2026-12-18"
 
 FP = {
     "term2": ("TerminalBlock_Phoenix", "TerminalBlock_Phoenix_PT-1,5-2-3.5-H_1x02_P3.50mm_Horizontal"),
+    "term4": ("TerminalBlock_Phoenix", "TerminalBlock_Phoenix_PT-1,5-4-3.5-H_1x04_P3.50mm_Horizontal"),
     "wroom02": ("RF_Module", "ESP32-C3-WROOM-02"),
     "usbc": ("Connector_USB", "USB_C_Receptacle_HRO_TYPE-C-31-M-12"),
     "sw5": ("Button_Switch_SMD", "SW_Push_1P1T_XKB_TS-1187A"),
     "sot23_5": ("Package_TO_SOT_SMD", "SOT-23-5"),
     "sot23_6": ("Package_TO_SOT_SMD", "SOT-23-6"),
     "tsot23_6": ("Package_TO_SOT_SMD", "TSOT-23-6"),
-    "jst4": ("Connector_JST", "JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal"),
     "hdr2": ("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical"),
     "lga14": ("Package_LGA", "LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y"),
     "soic8": ("Package_SO", "SOIC-8_3.9x4.9mm_P1.27mm"),
@@ -134,13 +134,11 @@ add("R9", ("Device", "R"), "r0603", "10k", {"1": "+3V3", "2": "ESP_EN"}, (128, 1
     lcsc="C25804", desc="Resistor 0603 10 kohm: EN pull-up (with C12, Espressif's 10 k / 1 uF)")
 add("C12", ("Device", "C"), "c0603", "1uF", {"1": "ESP_EN", "2": "GND"}, (140, 128, 0),
     lcsc="C15849", desc="Capacitor 0603 1 uF (Samsung CL10A105KB8NNNC): EN delay at power-up")
-add("SW2", ("Switch", "SW_Push"), "sw5", "RESET", {"1": "ESP_EN", "2": "GND"}, (152, 128, 270),
-    lcsc="C318884", desc="Tactile switch 5.1x5.1 mm SMD (XKB TS-1187A-B-A-B): RESET, EN to GND")
 add("R10", ("Device", "R"), "r0603", "10k", {"1": "+3V3", "2": "ESP_IO2"}, (128, 165, 0),
     lcsc="C25804", desc="Resistor 0603 10 kohm: GPIO2 high at power-up (a strapping pin, D0 on the XIAO C3)")
 add("C11", ("Device", "C"), "c0603", "100nF", {"1": "+3V3", "2": "GND"}, (140, 165, 0), **C100N)
 add("SW1", ("Switch", "SW_Push"), "sw5", "BOOT", {"1": "IMU_MISO", "2": "GND"}, (152, 165, 270),
-    lcsc="C318884", desc="Tactile switch 5.1x5.1 mm SMD (XKB TS-1187A-B-A-B): BOOT, GPIO9 to GND (hold it, press RESET)")
+    lcsc="C318884", desc="Tactile switch 5.1x5.1 mm SMD (XKB TS-1187A-B-A-B): BOOT, GPIO9 to GND (hold it while the USB-C goes in)")
 add("R2", ("Device", "R"), "r0603", "1k",
     {"1": "LED_STATUS", "2": "STATUS_A"}, (245, 122, 90),
     lcsc="C21190", desc="Resistor 0603 1 kohm (status LED)")
@@ -187,10 +185,10 @@ add("J2", ("Connector", "Screw_Terminal_01x02"), "term2", "CAN",
     {"1": "CANH", "2": "CANL"}, (225, 250, 0), ref_at=(2.5, -3.2),
     lcsc="C474892", desc="Screw terminal 2 pins 3.5 mm KF350-3.5-2P: CAN H, CAN L (AmpSeal 16 / 17 of the AiO board)")
 
-# --- TM171 plug: a TM171 on a short cable, beside the board (today's firmware, or both IMUs side by side)
-add("J5", ("Connector_Generic", "Conn_01x04"), "jst4", "TM171",
+# --- TM171 terminal: a TM171 on a short cable, beside the board (today's firmware, or both IMUs side by side)
+add("J5", ("Connector", "Screw_Terminal_01x04"), "term4", "TM171",
     {"1": "GND", "2": "+5V", "3": "TM_TXD", "4": "TM_RXD"}, (360, 210, 0), ref_at=(2.5, -5.7),
-    lcsc="C157926", desc="JST PH 4 pins 2.0 mm right angle S4B-PH-K-S: TM171 GND, 5V, TXD, RXD (one GND wire is enough)")
+    lcsc="C42400616", desc="Screw terminal 4 pins 3.5 mm KF350-3.5-4P, the same kind as J1 / J2: TM171 GND, 5V, TXD, RXD (one GND wire is enough)")
 add("R3", ("Device", "R"), "r0603", "1k",
     {"1": "TM_TXD", "2": "ESP_RX"}, (305, 202, 90),
     lcsc="C21190", desc="Resistor 0603 1 kohm: TM171 TXD to GPIO20 (limits the current if it is not 3.3 V)")
@@ -206,7 +204,7 @@ NOTES = [   # (text, x, y): the text's bottom-left corner; "\\n" starts a new li
     ("U5 ESP32-C3-WROOM-02, soldered by JLCPCB, wired to the GPIOs a XIAO ESP32-C3 uses for its D pins,\\n"
      "so the node's C3 program runs unchanged: GPIO6 CAN TX, GPIO7 CAN RX; SPI to the IMU GPIO8 SCK,\\n"
      "GPIO9 MISO, GPIO10 MOSI, GPIO5 CS, GPIO4 INT1; GPIO20 / GPIO21 the TM171; GPIO3 the status LED.\\n"
-     "Program it over the USB-C (the C3's own USB). If it will not take it: hold BOOT, press RESET.\\n"
+     "Program it over the USB-C (the C3's own USB). If it will not take it: hold BOOT while the USB-C goes in.\\n"
      "No WiFi is used, but on the PCB keep copper away from under the module's antenna end.", 20, 198),
     ("U3 LSM6DSK320X in mode 1: SDx and SCx to GND, OCS_AUX and SDO_AUX on their own pads,\\n"
      "not connected. On SPI: CS low selects it; the program sets I2C_I3C_disable.\\n"
@@ -222,29 +220,32 @@ NOTES = [   # (text, x, y): the text's bottom-left corner; "\\n" starts a new li
 
 # --- the PCB: 56 x 40 mm, two layers; (x, y, rotation) of each footprint, y downwards -------------
 # Antenna of U5 at the top edge (keep-out area of its footprint), the IMU under the module in the
-# middle, the three plugs along the bottom edge (CAN, 12 V, TM171), the USB-C on the right edge.
+# middle, the three screw terminals side by side along the bottom edge (CAN, 12 V, TM171), the buck in
+# the bottom right corner, the USB-C on the right edge beside the module's USB pins.
 BOARD_W, BOARD_H = 56.0, 40.0
 HOLES = [(3.5, 3.5), (52.5, 3.5), (3.5, 36.5), (52.5, 36.5)]      # M3
 PCB = {
     # the ESP32-C3 module, antenna up, and its parts
     "U5": (28.0, 13.1, 0), "C11": (16.0, 7.1, 0), "R9": (12.6, 8.0, 0), "C12": (12.6, 9.8, 0),
-    "SW2": (3.4, 11.5, 270), "SW1": (3.4, 19.5, 270),
+    "SW1": (3.4, 19.5, 270),
     "R10": (39.5, 8.2, 0), "R2": (39.5, 10.0, 0), "LED2": (42.6, 10.0, 180),
     # USB-C, right edge
     "J6": (53.0, 14.0, 90), "U7": (41.0, 13.85, 180), "R12": (46.3, 9.6, 90), "R11": (45.4, 17.6, 90),
-    "U8": (45.5, 21.8, 0),
+    "U8": (44.4, 21.4, 0),
     # the IMU under the module
     "U3": (28.0, 24.5, 0), "C4": (24.0, 23.0, 90), "C5": (22.3, 23.0, 90), "C6": (24.0, 27.0, 90),
     "R5": (32.5, 22.5, 0), "R6": (32.5, 24.5, 0), "R8": (32.5, 26.5, 0),
     # CAN, left
     "U4": (12.0, 24.5, 270), "C7": (11.4, 19.6, 0), "C8": (7.6, 29.5, 0), "D4": (11.3, 30.2, 0),
-    "JP1": (3.4, 25.5, 0), "R7": (3.4, 31.3, 0), "J2": (9.5, 35.5, 0),
-    # 12 V in and the buck, bottom
-    "J1": (17.75, 35.5, 0), "D1": (19.0, 30.6, 180), "D2": (18.4, 27.6, 180),
-    "C15": (25.2, 32.0, 90), "U1": (28.5, 31.0, 0), "C1": (28.5, 34.0, 0), "C13": (30.3, 28.05, 0),
-    "L1": (33.7, 31.2, 0), "C2": (32.5, 35.6, 90), "C14": (34.6, 35.6, 90),
-    "R1": (25.0, 37.5, 0), "LED1": (28.3, 37.5, 180),
-    # 5 V, 3.3 V and the TM171 plug, right
-    "U2": (38.6, 29.0, 0), "C3": (41.2, 28.9, 90), "U6": (41.5, 24.3, 0), "C9": (38.2, 24.3, 90),
-    "C10": (45.0, 25.6, 90), "J5": (38.5, 33.9, 0), "R3": (43.0, 29.6, 90), "R4": (44.8, 29.6, 270),
+    "JP1": (3.4, 25.5, 0), "R7": (3.4, 31.3, 0),
+    # the three screw terminals, side by side along the bottom edge
+    "J2": (9.5, 35.5, 0), "J1": (17.75, 35.5, 0), "J5": (26.0, 35.5, 0),
+    # 12 V protection above J1, the TM171's 1 k resistors above J5
+    "D1": (19.0, 30.6, 180), "D2": (18.4, 27.6, 180), "R3": (33.0, 30.0, 90), "R4": (36.5, 30.0, 90),
+    # the buck, bottom right
+    "U1": (42.0, 33.5, 0), "C1": (42.0, 37.0, 0), "C15": (40.6, 30.3, 0), "C13": (43.8, 29.9, 0),
+    "L1": (46.6, 33.2, 0), "C2": (45.4, 37.6, 270), "C14": (47.4, 37.6, 270),
+    "U2": (48.8, 21.4, 0), "C3": (51.7, 21.6, 90), "R1": (51.6, 26.4, 0), "LED1": (51.6, 28.0, 180),
+    # 3.3 V, right
+    "U6": (41.0, 25.0, 0), "C9": (37.7, 25.0, 90), "C10": (44.4, 25.6, 90),
 }

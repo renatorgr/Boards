@@ -8,10 +8,11 @@ Written 2026 by Claude (Anthropic) for renatorgr. SPDX-License-Identifier: GPL-3
 
 Usage: python3 make_fab.py [project folder]     (needs kicad-cli 7 and rsvg-convert; default "..")
 Two BOM/CPL pairs: *_all.csv with every part, *_smd.csv without the parts that are easy to solder by
-hand (the two screw terminals, the TM171 plug and the 120 ohm jumper header).
+hand (the three screw terminals and the 120 ohm jumper header).
 """
 import csv
 import importlib.util
+import math
 import os
 import sys
 
@@ -28,22 +29,22 @@ _spec.loader.exec_module(F)
 F.D = D
 
 # Through-hole parts (CPL at the middle of the courtyard, left out of the *_smd files): this board's
-# screw terminals and TM171 plug come from other KiCad libraries than Relay24's.
+# screw terminals come from another KiCad library than Relay24's.
 F.THT_REFS = {p["ref"] for p in D.PARTS.values()
-              if p["fp"][0] in ("TerminalBlock_Phoenix", "Connector_JST", "Connector_PinHeader_2.54mm")}
+              if p["fp"][0] in ("TerminalBlock_Phoenix", "Connector_PinHeader_2.54mm")}
 
-# JLCPCB's assembly preview of v0.2 showed where its models sit: the ESP32-C3 module by the
-# middle of its pins (KiCad's anchor, the plain surface-mount rule), the JST plug by its row of pins,
-# not by the middle of its body (the courtyard centre put it about 3 mm past the board's edge).
+# JLCPCB's assembly preview of v0.2 showed where its models sit. The ESP32-C3 module goes by the
+# middle of its pins (KiCad's anchor, the plain surface-mount rule). The USB-C receptacle's model sat
+# 1.5 mm towards its opening, its legs off the pads: move it back by that much, along the part.
+SHIFT_BY_FP = {"USB_C_Receptacle_HRO_TYPE-C-31-M-12": (0.0, -1.5)}   # mm, in the footprint's own axes
 _mid = F.mid
 
 
 def mid(fp, tht):
-    if D.PARTS[fp.GetReference()]["fp"][0] == "Connector_JST":
-        pads = list(fp.Pads())
-        return (sum(p.GetPosition().x for p in pads) / len(pads) / 1e6,
-                sum(p.GetPosition().y for p in pads) / len(pads) / 1e6)
-    return _mid(fp, tht)
+    x, y = _mid(fp, tht)
+    dx, dy = SHIFT_BY_FP.get(D.PARTS[fp.GetReference()]["fp"][1], (0.0, 0.0))
+    a = math.radians(fp.GetOrientationDegrees())   # KiCad turns counter-clockwise on screen, y down
+    return x + dx * math.cos(a) + dy * math.sin(a), y - dx * math.sin(a) + dy * math.cos(a)
 
 
 F.mid = mid

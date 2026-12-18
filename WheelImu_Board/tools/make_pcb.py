@@ -289,24 +289,20 @@ def zones():
 
 def silkscreen():
     text(f"v{D.REV}", 10.4, 2.6, size=1.0, thick=0.15)
-    text("RESET", D.PCB["SW2"][0] + 3.6, D.PCB["SW2"][1], size=0.8, thick=0.12, rot=90)
     text("BOOT", D.PCB["SW1"][0] + 3.6, D.PCB["SW1"][1], size=0.8, thick=0.12, rot=90)
     jx, jy = pad_pos("JP1", 1)
     text("120R", jx + 2.6, jy + 1.27, size=0.8, thick=0.12, rot=90)
     ux, uy = D.PCB["U3"][:2]
     text("IMU Z up", ux, uy - 3.2, size=0.8, thick=0.12)
-    # the plugs along the bottom edge: names just above their pins
-    for ref, names in (("J2", ("H", "L")), ("J1", ("12V", "GND"))):
+    # the three screw terminals along the bottom edge: names just above their pins
+    for ref, names in (("J2", ("H", "L")), ("J1", ("12V", "GND")), ("J5", ("GND", "5V", "TX", "RX"))):
         for i, name in enumerate(names):
             x, y = pad_pos(ref, i + 1)
             text(name, x - (0.9 if name == "H" else 0.0), y - 3.75, size=0.8, thick=0.15)
     text("CAN", pad_pos("J2", 1)[0] - 3.2, pad_pos("J2", 1)[1] - 3.75, size=0.8, thick=0.15)
-    for i, name in enumerate(("G", "5V", "TX", "RX")):
-        x, y = pad_pos("J5", i + 1)
-        text(name, x, y - 2.0, size=0.8, thick=0.12)
-    text("TM171", pad_pos("J5", 4)[0] + 3.1, pad_pos("J5", 4)[1] + 1.0, size=0.8, thick=0.12, rot=90)
+    text("TM171", pad_pos("J5", 2)[0], pad_pos("J5", 2)[1] - 5.0, size=0.8, thick=0.15)
     lx, ly = D.PCB["LED1"][:2]
-    text("PWR", lx + 2.6, ly + 1.1, size=0.8, thick=0.12)
+    text("PWR", lx, ly + 1.4, size=0.8, thick=0.12)
     sx, sy = D.PCB["LED2"][:2]
     text("STATUS", sx, sy + 1.35, size=0.8, thick=0.12)
     text(f"WheelImu_Board v{D.REV}  2026  renatorgr  GPL v3", D.BOARD_W / 2, D.BOARD_H / 2,
