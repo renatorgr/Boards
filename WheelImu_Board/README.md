@@ -3,14 +3,15 @@
 A small board for the box of the **wheel IMU node** ([`Firmware/WheelImu_XIAO`](../Firmware/WheelImu_XIAO)) on the
 steered wheel's knuckle.
 
-- An **ESP32-C3 module** (ESP32-C3-WROOM-02) is soldered on the board by JLCPCB. It uses the same GPIOs as a XIAO
-  ESP32-C3, so the node's C3 program runs on it unchanged. A **USB-C** on the board programs it.
+- An **ESP32-C3 chip** (ESP32-C3FH4, 5 × 5 mm, the flash inside) is soldered on the board by JLCPCB. It uses the
+  same GPIOs as a XIAO ESP32-C3 for CAN and the TM171, so the node's C3 program runs on it unchanged. A **USB-C** on
+  the board programs it.
 - It reads an **ST LSM6DSK320X** IMU soldered beside it, the cheap IMU chriskinal is testing for AgOpenWeb.
 - It puts the yaw on the AiO board's **CAN bus**, fed from the tractor's **12 V**.
 - A **TM171** can be wired to the board on a short cable, beside it on the knuckle. Then the node runs today's firmware
   (v1), or a later one compares both IMUs on the same knuckle.
 
-**Status: schematic and PCB drawn (v0.3, 48.5 × 38 mm, small enough for the knuckle), with the files for JLCPCB.**
+**Status: schematic and PCB drawn (v0.4, 43 × 38 mm, about the size of a TM171), with the files for JLCPCB.**
 Nothing ordered or tried yet. The part numbers are JLCPCB's (LCSC), but their stock was not checked: JLCPCB's site
 cannot be reached from where this was drawn.
 
@@ -20,7 +21,7 @@ One row per day, in short; the details are in the sections below. Older changes 
 
 | Date | What changed |
 |---|---|
-| 18 Dec 2026 | Schematic and PCB: v0.1 85 × 55 mm; v0.2 52 × 38 mm (AP63205 buck, BOOT only, 23 part types); v0.3 48.5 × 38 mm (2.54 mm KF128 screw terminals, small B3U BOOT); JLCPCB files; [PCB](#pcb), [before ordering](#before-ordering). |
+| 18 Dec 2026 | v0.1 85 × 55 mm; v0.2 52 × 38 (small buck); v0.3 48.5 × 38 (2.54 mm terminals); v0.4 43 × 38: the bare ESP32-C3 chip instead of the module, IMU SPI pins in the order of the IMU's; JLCPCB files; [PCB](#pcb), [pins](#esp32-c3-pins). |
 
 ## Schematic
 
@@ -40,13 +41,16 @@ The same as a PDF: [`WheelImu_Board_schematic.pdf`](WheelImu_Board_schematic.pdf
   TM171 included. The same part as the XIAO adapter board.
 - **3.3 V (U6, ME6211):** from the 5 V, for the ESP32-C3, the IMU and the CAN chip's logic side. A regulator made to
   work with ceramic capacitors (the common AMS1117 wants a tantalum one to stay steady).
-- **The ESP32-C3 module (U5):** ESP32-C3-WROOM-02-N4, 4 MB flash, pins on its edges (it can be soldered by hand if
-  ever needed). Wired as Espressif's datasheet asks: R9 and C12 on EN, GPIO2, GPIO8 and GPIO9 held high at start-up
-  (R10, R8, R6). SW1 is BOOT. No RESET button: unplugging the board does the same. WiFi is not used.
+- **The ESP32-C3 chip (U5):** ESP32-C3FH4, QFN-32 5 × 5 mm, 4 MB flash inside. No module: the node has no WiFi, so it
+  needs no antenna, and the chip alone is much smaller. Wired as Espressif's schematic checklist asks: Y1 40 MHz
+  crystal (±10 ppm) with C20 and C21, 100 nF at each supply pin (C11, C16, C17, C18), 1 µF at VDD_SPI (C19), 22 µF
+  near it (C10), R9 and C12 on EN, GPIO2, GPIO8 and GPIO9 held high at start-up (R10, R6, R8). Left out, as the
+  radio is not used: the antenna and its matching parts, the filter on VDD3P3. SW1 is BOOT. No RESET button:
+  unplugging the board does the same. JLCPCB must solder it (pins under the chip).
 - **USB-C (J6):** the ESP32-C3's own USB (GPIO18 / GPIO19), so a plain cable programs it, as with the XIAO. R11 and R12
   ask any charger or PC for 5 V; U7 protects the data lines against static.
 - **The IMU (U3):** on SPI, 3.3 V. Wired as on chriskinal's breakout: "mode 1", the auxiliary pins not used. R5, R6 and
-  R8 hold CS, MISO and SCK high while the ESP32-C3 starts.
+  R8 hold CS, MISO and MOSI high while the ESP32-C3 starts.
 - **CAN (U4, TJA1051T/3):** the AiO board's CAN3 (AmpSeal 16 CAN H, 17 CAN L), the Keya's pins, 250 kbit/s. Its bus pins
   take ±58 V, so a wrong wire on the tractor does not kill it. D4 against static. JP1 puts 120 Ω across the bus.
 - **TM171 terminal (J5):** a 4-pin screw terminal, the same kind as J1 and J2: GND, 5V, TXD, RXD (one GND wire is
@@ -58,6 +62,10 @@ Each pin is the one a XIAO ESP32-C3 has behind its D pin. The CAN and TM171 pins
 firmware for the C3 (`WheelImu_XIAO_C3_USB.bin`) runs on this board unchanged, with a TM171 in J5. The S3 version does
 not fit this board.
 
+The IMU's SPI pins are new in v0.4: MISO, MOSI and SCK are GPIO8, GPIO9 and GPIO10 in another order than the XIAO's
+labels (SCK, MISO, MOSI). The ESP32-C3 can put SPI on any pins, and this order is the IMU's own, so the three lines
+reach it without crossing. No firmware reads the LSM6DSK320X on the node yet; the one that does sets these pins.
+
 | GPIO | Goes to | XIAO C3 pin |
 |---|---|---|
 | GPIO2 | free, held high by R10 (a strapping pin) | D0 |
@@ -68,9 +76,9 @@ not fit this board.
 | GPIO7 | CAN RX (TJA1051 RXD) | D5 |
 | GPIO21 | TM171 RXD (settings only) | D6 |
 | GPIO20 | TM171 TXD (its data) | D7 |
-| GPIO8 | IMU SCK (held high by R8: a strapping pin) | D8 |
-| GPIO9 | IMU MISO (SDO), BOOT button (held high by R6) | D9 |
-| GPIO10 | IMU MOSI (SDA) | D10 |
+| GPIO8 | IMU MISO (SDO), held high by R6 (a strapping pin) | D8 |
+| GPIO9 | IMU MOSI (SDA), BOOT button, held high by R8 | D9 |
+| GPIO10 | IMU SCK (SCL) | D10 |
 | GPIO18, GPIO19 | USB-C D−, D+ | (the XIAO's USB-C) |
 | GPIO0, GPIO1 | free | |
 | EN | R9, C12 (no RESET button) | |
@@ -94,11 +102,13 @@ hold BOOT, plug it in again, let go of BOOT, and try again.
 | U2, U8 | TI LM66100DCKR ideal diode, SC-70-6 | C2869734 | CE tied to VOUT; U2 the buck, U8 the USB-C |
 | C3, C6, C9 | Capacitor 0805 22 µF 25 V (Samsung CL21A226MAQNNNE) | C45783 | the same part as C2, C10, C14 |
 | U6 | Microne ME6211C33M5G-N regulator 3.3 V 500 mA, SOT-23-5 | C82942 | 5 V to 3.3 V, stable with ceramic capacitors |
-| C10 | Capacitor 0805 22 µF 25 V (Samsung CL21A226MAQNNNE) | C45783 | 3.3 V, near the module |
-| U5 | Espressif ESP32-C3-WROOM-02-N4, 18x20 mm | C2934560 | the node's computer |
+| C10 | Capacitor 0805 22 µF 25 V (Samsung CL21A226MAQNNNE) | C45783 | 3.3 V, near the chip |
+| U5 | Espressif ESP32-C3FH4, QFN-32 5x5 mm, 4 MB flash inside | C2858491 | the node's computer (also fits: ESP32-C3FN4 C5143572, ESP32-C3FH4AZ C20417906) |
+| Y1 | Crystal 40 MHz 15 pF ±10 ppm, SMD 3225 (YXC X322540MPB4SI) | C9010 | the ESP32-C3's clock |
+| C20, C21 | Capacitor 0603 22 pF C0G | C1653 | the crystal's load |
 | R9, R10 | 10 kΩ 0603 | C25804 | EN pull-up; GPIO2 held high |
-| C12 | Capacitor 0603 1 µF (Samsung CL10A105KB8NNNC) | C15849 | EN delay at power-up |
-| C11 | Capacitor 0603 100 nF | C14663 | at the module's 3V3 |
+| C12, C19 | Capacitor 0603 1 µF (Samsung CL10A105KB8NNNC) | C15849 | EN delay at power-up; VDD_SPI |
+| C11, C16, C17, C18 | Capacitor 0603 100 nF | C14663 | at the chip's supply pins (VDD3P3, VDDA, VDD3P3_RTC, VDD3P3_CPU) |
 | SW1 | Tactile switch 3x2.5 mm SMD (Omron B3U-1000P) | C231329 | BOOT (a pen tip presses it) |
 | J6 | USB-C receptacle 16 pins (HRO TYPE-C-31-M-12) | C165948 | program it, 5 V on the bench |
 | R11, R12 | 5.1 kΩ 0603 | C23186 | CC1, CC2: ask for 5 V |
@@ -106,7 +116,7 @@ hold BOOT, plug it in again, let go of BOOT, and try again.
 | R2, LED2 | 1 kΩ 0603, yellow LED 0603 | C21190, C965802 | status, driven by GPIO3 |
 | U3 | ST LSM6DSK320XTR IMU, LGA-14L 2.5x3 mm | C53025794 | JLCPCB fits it (not hand-solderable) |
 | C4, C5, C7, C8 | Capacitor 0603 100 nF | C14663 | |
-| R5, R6, R8 | 10 kΩ 0603 | C25804 | CS, MISO, SCK held high at start-up |
+| R5, R6, R8 | 10 kΩ 0603 | C25804 | CS, MISO, MOSI held high at start-up |
 | U4 | NXP TJA1051T/3 CAN transceiver, SOIC-8 | C58988 | |
 | D4 | Nexperia PESD2CAN, SOT-23 | C75176 | static on CAN H / CAN L |
 | R7 | 120 Ω 0805 1 % | C17437 | CAN termination, in with JP1 |
@@ -121,29 +131,32 @@ Most of the others are the parts of Relay24_ESP32, the XIAO adapter board and th
 
 ![PCB, top](pcb_top.png)
 
-48.5 × 38 mm, two layers, 1.6 mm, every part on the top side. The bottom is a ground plane with a few tracks:
+43 × 38 mm, two layers, 1.6 mm, every part on the top side. The bottom is a ground plane with a few tracks:
 [`pcb_bottom.png`](pcb_bottom.png). The first drawing (v0.1) was 85 × 55 mm, too big for a knuckle; half of it was
 the old LM2596 buck. v0.2 (52 × 38 mm) has a small buck, smaller diodes and plugs, and the TM171 on a cable instead of
-on the board. v0.3 is 3.5 mm shorter with the same circuit: the screw terminals are the 2.54 mm kind (Kefa
-KF128, wires up to 0.5 mm², enough for CAN, the 12 V of this small board and the TM171) and BOOT is a 3 × 2.5 mm
-button (Omron B3U) instead of the 5 × 5 mm one.
+on the board. v0.3 (48.5 × 38 mm) has the 2.54 mm screw terminals (Kefa KF128, wires up to 0.5 mm², enough for CAN,
+the 12 V of this small board and the TM171) and a 3 × 2.5 mm BOOT button (Omron B3U). v0.4 is 5.5 mm shorter again:
+the 18 × 20 mm module is now the bare ESP32-C3 chip (5 × 5 mm) with its crystal and capacitors.
 
-- **Top edge:** the ESP32-C3 module, its antenna end at the board's edge with no copper under it (a keep-out, as
-  Espressif asks). WiFi is not used, but nothing is in its way.
-- **Under the module, in the middle:** the IMU (U3), away from the plugs and the holes. Its silkscreen says
-  "IMU Z up": the IMU's Z axis points out of the board, so the board lies flat on the knuckle.
+- **Top, in the middle:** the ESP32-C3 chip, turned so that its SPI and CAN pins face left and its USB, TM171 and
+  crystal pins face right. Its pins are 0.5 mm apart, so the first millimetres of each track are drawn by
+  `make_pcb.py` (thin 0.2 mm tracks fanning out), then the router goes on. Five vias in its ground pad.
+- **Left of the chip:** the IMU (U3), turned so that its pins meet the chip's in the same order; only CS crosses, on
+  the bottom layer. Its silkscreen says "IMU Z up": the IMU's Z axis points out of the board, so the board lies flat
+  on the knuckle.
 - **Bottom edge, the three screw terminals side by side, all of one kind, facing out:** CAN (J2: H, L), 12 V (J1:
   +, −), the TM171 (J5: GND, 5V, TX, RX). So the 4-wire cable from the cab lands on J2 and J1 side by side: CAN H,
   CAN L, 12V, GND. The buck sits in the bottom right corner.
-- **Right edge:** the USB-C, for the PC and the bench, beside the module's USB pins (short USB tracks).
-- **Left edge:** BOOT, then JP1, the 120 Ω jumper.
+- **Right edge:** the USB-C, for the PC and the bench, beside the chip's USB pins (short USB tracks).
+- **Left side:** BOOT, the CAN chip (U4) above J2, JP1 (the 120 Ω jumper).
 - **Four M3 holes** 3.5 mm from the corners (41.5 × 31 mm apart).
 
-KiCad's checks (DRC): no errors, nothing left unconnected. Four warnings only: the outlines of the module and the
-USB-C on the silkscreen run past the board's edge, as those parts sit on the edge; JLCPCB cuts them off.
+KiCad's checks (DRC): no errors, nothing left unconnected. Two warnings only: the USB-C's outline on the silkscreen
+runs past the board's edge, as it sits on the edge; JLCPCB cuts it off.
 
-Tracks 0.25 mm, 0.4 mm for the 12 V, 5 V and 3.3 V, vias 0.6 / 0.3 mm, at least 0.2 mm between copper (0.15 mm
-between the IMU's own pads), all inside JLCPCB's standard rules.
+Tracks 0.25 mm (0.2 mm at the chip's and the IMU's pins), 0.4 mm for the 12 V and 5 V, 0.25 mm for the 3.3 V (a few
+tens of mA), vias 0.6 / 0.3 mm, at least 0.2 mm between copper (0.15 mm between the IMU's own pads), all inside
+JLCPCB's standard rules.
 
 ## Ordering at JLCPCB
 
@@ -158,31 +171,36 @@ The files are in [`fabrication_JLCPCB/`](fabrication_JLCPCB):
 Board options: 2 layers, 1.6 mm, any colour, surface finish LeadFree HASL (or ENIG, flatter for the IMU) but not
 OSP: with OSP JLCPCB offers only Standard assembly and adds rails to 70 × 70 mm. "PCB Assembly" on the top side.
 Economic assembly is the cheaper one; if JLCPCB says a part needs Standard assembly,
-choose Standard. The IMU (U3) and the module (U5) must be fitted by JLCPCB: the IMU cannot be soldered by hand.
+choose Standard. The IMU (U3) and the ESP32-C3 (U5) must be fitted by JLCPCB: neither can be soldered by hand.
 Standard assembly charges for each kind of part (about US$1.53 each, basic or extended alike), so the board uses as
-few as it can: 23 kinds in the `_smd` BOM (R1 is the same 1 kΩ as R2 to R4; C3, C6 and C9 the same 22 µF as C2).
+few as it can: 25 kinds in the `_smd` BOM (R1 is the same 1 kΩ as R2 to R4; C3, C6 and C9 the same 22 µF as C2; the
+crystal and its 22 pF are the two new ones of v0.4).
 
 ## Before ordering
 
 - **Stock at JLCPCB:** above all the LSM6DSK320X (C53025794; 153 in stock on 18 Dec 2026, about US$8.45) and the
-  ESP32-C3-WROOM-02-N4 (C2934560; 52 in stock on 18 Dec 2026). Both are "extended" parts (a small fee each). The
-  new v0.2 parts too: the AP63205WU-7 (C2071056) and the inductor (C57269). The LSM6DSK320X makes it a Standard
+  ESP32-C3FH4 (C2858491; if out of stock, the ESP32-C3FN4 C5143572 or the ESP32-C3FH4AZ C20417906 fit the same
+  pads: change U5's LCSC number in the BOM). The crystal (C9010) and its 22 pF (C1653) are new in v0.4. The
+  AP63205WU-7 (C2071056) and the inductor (C57269) too. The LSM6DSK320X makes it a Standard
   assembly order. Renato solders the terminals and JP1 himself (the `_smd` files): per board two 2-pin and one
   4-pin 2.54 mm screw terminal (KF128-2.54-2P C474920 and -4P C474922, or any 2.54 mm one with 1 row of pins; two
   2-pin ones side by side make the 4-pin one), a 1x2 2.54 mm pin header and a jumper. The BOOT button (C231329) is
   new in v0.3: check its stock too.
 - **The IMU's footprint:** KiCad's LGA-14 2.5x3 mm (the one of the LSM6DSL, same package and pin order). Not yet
   checked against ST's soldering note TN0018 (ST's site cannot be reached from here either).
-- **The box:** the board (48.5 × 38 mm, four M3 holes 41.5 × 31 mm apart) in a small IP67 box on the knuckle (about
+- **The box:** the board (43 × 38 mm, four M3 holes 36 × 31 mm apart) in a small IP67 box on the knuckle (about
   75 × 55 × 30 mm inside), the plugs' side at the cable glands, the USB-C reachable with the lid off.
 - **The TM171 cable** (only to use a TM171): four short wires into J5: GND, 5V, TXD, RXD, in that order from J5's
   pin 1 (marked GND on the silkscreen).
 - **JLCPCB's assembly preview:** look at each part on the board picture before paying. Renato's first preview showed
   the module 3 mm off, the USB-C 1.5 mm out and the small chips turned; the CPL files now place and turn them as that
-  preview asked. Check again: U5 on its pads, every chip's dot on the silkscreen's triangle, J6, J1, J2 and J5 with their
-  mouths at the edge, the diodes' stripe and the LEDs. A part that sits turned or off its pads can be fixed right there.
+  preview asked. Check again: U5's dot on the silkscreen's triangle (top right corner of the chip) and its pins on the
+  pads, Y1's four pads, every chip's dot on its triangle, J6 with its mouth at the edge, the diodes' stripe and the
+  LEDs. JLCPCB's footprints of U5 and Y1 start from the same corner as KiCad's, so no turn was added for them (not yet
+  seen in a preview). A part that sits turned or off its pads can be fixed right there.
 - **Firmware:** the node v1 reads only a TM171. Reading the LSM6DSK320X needs a v2 (ST's C driver for the sister part,
-  `lsm6dsv320x-pid`, is a starting point), with I2C switched off in the chip.
+  `lsm6dsv320x-pid`, is a starting point), with I2C switched off in the chip and SPI on GPIO10 SCK, GPIO8 MISO,
+  GPIO9 MOSI, GPIO5 CS.
 
 ## Files
 
