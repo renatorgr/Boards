@@ -47,7 +47,7 @@ extern volatile uint8_t loopStep;     // which part of loop() runs (for the watc
 void  wdtFeed();
 void  loopTick();                     // top of loop(): how long the loops take (the report, web page Firmware tab)
 extern uint32_t loopCount, loopMaxUs, loopMax5Us;
-#define LOOP_STEPS 16                 // buckets 0..15 for the parts of loop() (stepName; 20 firmware update, 21 receiver bridge: in 0)
+#define LOOP_STEPS 17                 // buckets 0..16 for the parts of loop() (stepName; 20 firmware update, 21 receiver bridge: in 0)
 void  loopAt(uint8_t step);           // loop(): the part that starts now (the time of each part, for the report)
 extern uint32_t loopHz, loopStepAvgUs[LOOP_STEPS], loopStepMaxUs[LOOP_STEPS];
 extern uint32_t steerLoopHz;          // steering loops per second (40 or 100, Autosteer.ino), last whole 5 s window

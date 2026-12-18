@@ -700,6 +700,71 @@ void World::tickKeya(uint64_t ms)
     }
 }
 
+// ---------------------------------------------------------------- the wheel IMU node
+static void putBe16(uint8_t* b, float v)
+{
+    const long x = lroundf(v);
+    const int16_t i = (int16_t)(x > 32767 ? 32767 : x < -32767 ? -32767 : x);
+    b[0] = (uint8_t)(i >> 8);
+    b[1] = (uint8_t)i;
+}
+
+void World::tickWheelImu(uint64_t ms)
+{
+    WheelImu& n = wimu;
+    auto& d = aio.dev;
+    if (!n.fitted || !n.powered) return;
+    n.driftDeg += n.driftDps * 0.001f;
+    const bool bus = n.canWired && d.canBegun && d.canBaud == 250000 && aio.on();
+    if (ms - n.lastMs >= 10)
+    {
+        float yaw = tractor.headingDeg + tractor.wheelDeg + n.mountDeg + n.driftDeg + 0.02f * frand(seed_);
+        if (n.upsideDown) yaw = -yaw;
+        yaw = fmodf(yaw, 360.0f);
+        if (yaw > 180.0f) yaw -= 360.0f;
+        if (yaw <= -180.0f) yaw += 360.0f;
+        float dy = yaw - n.lastYaw;
+        if (dy > 180.0f) dy -= 360.0f;
+        if (dy < -180.0f) dy += 360.0f;
+        const float rate = n.lastMs ? dy / ((ms - n.lastMs) * 0.001f) : 0.0f;
+        n.lastYaw = yaw;
+        n.lastMs = ms;
+        if (bus && d.canRx.size() < 256)
+        {
+            fake::CanFrame f;
+            f.id = 0x300;
+            f.ext = false;
+            f.len = 8;
+            putBe16(f.buf, n.imuOk ? yaw * 100.0f : 0.0f);
+            putBe16(f.buf + 2, n.imuOk ? rate * 100.0f : 0.0f);
+            f.buf[4] = n.imuOk ? 1 : 0;
+            f.buf[5] = n.counter++;
+            f.buf[6] = n.imuOk ? 4 : 7;
+            f.buf[7] = 0;
+            d.canRx.push_back(f);
+            n.sent++;
+        }
+    }
+    if (ms - n.lastInfoMs >= 1000)
+    {
+        n.lastInfoMs = ms;
+        if (bus && d.canRx.size() < 256)
+        {
+            fake::CanFrame f;
+            f.id = 0x301;
+            f.ext = false;
+            f.len = 8;
+            f.buf[0] = 1;                                   // its program's version
+            f.buf[1] = n.imuOk ? 100 : 0;                   // TM171 frames a second
+            f.buf[4] = n.imuOk ? 4 : 7;
+            const uint16_t up = (uint16_t)(ms / 60000);
+            f.buf[5] = (uint8_t)(up >> 8);
+            f.buf[6] = (uint8_t)up;
+            d.canRx.push_back(f);
+        }
+    }
+}
+
 // ---------------------------------------------------------------- the network
 static bool reaches(const IPAddress& dst, const IPAddress& host)
 {
@@ -1093,6 +1158,7 @@ void World::tick(uint64_t ms)
 {
     tickSteering(ms);
     tickKeya(ms);
+    tickWheelImu(ms);
     tickGnss(ms);
     tickImu(ms);
     // the switches (closed = LOW), the sensors

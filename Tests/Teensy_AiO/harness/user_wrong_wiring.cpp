@@ -163,3 +163,23 @@ SCENARIO(User::WrongWiring, "tablet-other-subnet", "The tablet on 192.168.1.x, t
     must("heard", !w.aow.heardPgn(126, w.now() - 3000).empty(), "AgOpenWeb hears it after the change");
     reportRules(w);
 }
+
+SCENARIO(User::WrongWiring, "wheel-imu-upside-down", "The wheel IMU node fitted upside down on the knuckle (its yaw turns the other way)", { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.wimu.fitted = true;
+    w.wimu.upsideDown = true;
+    w.tractor.wheelbase = 3.20f;
+    w.startUp();
+    wheelImuLearn(w);
+    tell("says-other-way", w.aio.logHas("[status] Wheel IMU: the node turns the other way from the tractor's IMU"), "Says the node turns the other way (and takes it into account)",
+         w.aio.logLine("Wheel IMU:"));
+    Json st = w.status();
+    must("ready", st["steer"]["wimu"]["state"].str() == "ready" && st["steer"]["wimu"]["dir"].num() == -1, "Ready, with the node's direction -1",
+         fmt("%s, dir %g", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["dir"].num()));
+    driveWheels(w, 8, 25000);
+    st = w.status();
+    must("curve", fabsf((float)st["steer"]["wimu"]["angle"].num() - 8.0f) < 1.0f, "Its angle right all the same: a gentle curve right (8 deg) within 1 deg",
+         fmt("%.2f deg", st["steer"]["wimu"]["angle"].num()));
+    reportRules(w);
+}

@@ -480,9 +480,11 @@ async function teensy(browser, port, q, name) {
   await expect(pg, what, "#problems", /^Fill in Drawbar width: empty or not a number\.$/);
   await pg.close();
  }
- for (const [q, name] of [["", "um982"], ["?gps=x20p&xiao=0&mach=0", "x20p"], ["?gps=f9p&imu=bno&motor=keya&prog=aog&mach=aog", "f9p"],
+ for (const [q, name] of [["", "um982"], ["?gps=x20p&xiao=0&mach=0", "x20p"], ["?gps=f9p&imu=bno&motor=keya&prog=aog&mach=aog&wimu=1", "f9p"],
   ["?gps=dualf9p&imu=rvc&motor=ibt2&prog=aog&mach=v26", "dualf9p"], ["?imu=none&motor=danfoss&impl=sprayer&mach=two", "noimu"], ["?mach=two", "two"]]) {
   const pg = await teensy(browser, port, q, name);
+  // a wheel IMU node on the CAN bus beside the Keya (zWheelImu.ino): its card on Status, waiting for the tractor IMU's direction
+  if (/wimu=1/.test(q)) { await pg.click('nav button[data-t="status"]'); await expect(pg, "Teensy page " + q, "#wimuState", /^waiting for the tractor's IMU/); }
   await pg.close();
  }
  // a restart with an X20P (Renato, 8 Dec 2026): until the receiver is identified again (its UBX-MON-VER answer), the GPS tab

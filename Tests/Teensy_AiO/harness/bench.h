@@ -216,6 +216,25 @@ struct Keya
     uint32_t enables = 0, speedCmds = 0;
 };
 
+// The wheel IMU node (Firmware/WheelImu_XIAO): a TM171 on the steered wheel's knuckle and a XIAO that puts its yaw on
+// the CAN bus beside the Keya (id 0x300, 100 a second: yaw and rate x 100, valid bit, counter, QoS) and its health once
+// a second (id 0x301). Its yaw is the tractor's heading plus the wheel angle, plus how crooked it sits, plus its drift.
+struct WheelImu
+{
+    bool     fitted = false;
+    bool     powered = true;            // its 12 V
+    bool     canWired = true;           // CAN H / L right and plugged in
+    bool     imuOk = true;              // its TM171 sends (else the valid bit is off)
+    bool     upsideDown = false;        // fitted the other way up: its yaw turns the other way from the tractor's IMU
+    float    mountDeg = 7.5f;           // its yaw against the tractor's heading with the wheels straight
+    float    driftDps = 0;              // its gyro's drift, degrees a second
+    float    driftDeg = 0;
+    uint8_t  counter = 0;
+    uint64_t lastMs = 0, lastInfoMs = 0;
+    float    lastYaw = 0;
+    uint32_t sent = 0;
+};
+
 struct Switches
 {
     bool steerClosed = false;           // the steer switch / button (pin 32): closed = LOW
@@ -332,6 +351,7 @@ public:
     Receiver rx;
     ImuDev   imu;
     Keya     keya;
+    WheelImu wimu;                      // on the CAN bus (not fitted unless a scenario says so)
     Switches sw;
     Program  aow;
     Xiao     xiao;                      // on the GPS2 port (not fitted unless a scenario says so)
@@ -403,6 +423,7 @@ private:
     void tickGnss(uint64_t ms);
     void tickImu(uint64_t ms);
     void tickKeya(uint64_t ms);
+    void tickWheelImu(uint64_t ms);
     void tickNetwork(uint64_t ms);
     void tickXiao(uint64_t ms);
     void xiaoHears(const uint8_t* b, size_t n, uint64_t ms);

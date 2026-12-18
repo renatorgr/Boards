@@ -8,7 +8,10 @@
 #pragma once
 #include "checks.h"
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
 
 namespace bench
 {
@@ -45,6 +48,68 @@ inline void steerFor(World& w, float kmh, uint32_t ms)
     w.tractor.kmh = kmh;
     engage(w, true);
     w.run(ms);
+}
+
+// The driver turns the wheels to wheelDeg at 25 degrees a second (a WAS faster than wheels turn is a fault: the jump
+// check) and holds them there (autosteer off), ms in all
+inline void driveWheels(World& w, float wheelDeg, uint32_t ms)
+{
+    uint32_t used = 0;
+    while (fabsf(w.tractor.wheelDeg - wheelDeg) > 0.25f && used < ms)
+    {
+        w.tractor.wheelDeg += w.tractor.wheelDeg < wheelDeg ? 0.25f : -0.25f;
+        w.run(10);
+        used += 10;
+    }
+    w.tractor.wheelDeg = wheelDeg;
+    if (used < ms) w.run(ms - used);
+}
+
+// A wheel IMU node on the CAN bus (zWheelImu.ino) learns from a drive: a U-turn to the right at 8 km/h (which way the
+// node turns, the tractor IMU's yaw direction), then a straight pass (its zero from the GPS). The tractor's wheelbase
+// is the module's own default (3.20 m): the harness's AgOpenWeb sends no vehicle geometry (PGN 247)
+inline void wheelImuLearn(World& w)
+{
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 5000);
+    driveWheels(w, 25, 9700);           // about 180 degrees
+    driveWheels(w, 0, 20000);
+}
+
+// The wheel IMU's history from the module's page (GET /api/wimu, in pieces as the page reads it): its CSV rows
+inline std::vector<std::string> wheelImuRows(World& w, int& pieces, bool& ok)
+{
+    std::vector<std::string> rows;
+    pieces = 0;
+    ok = true;
+    unsigned long from = 0;
+    long long expect = -1, lastMs = -1;          // each row the one after the row before, its time later
+    for (int i = 0; i < 60; i++)
+    {
+        const Http h = w.http("GET", "/api/wimu?from=" + std::to_string(from));
+        if (h.code != 200 || h.body.compare(0, 5, "next,") != 0) { ok = false; break; }
+        pieces++;
+        const size_t nl = h.body.find('\n');
+        const unsigned long next = strtoul(h.body.c_str() + 5, nullptr, 10);
+        size_t a = nl + 1, got = 0;
+        while (a < h.body.size())
+        {
+            size_t b = h.body.find('\n', a);
+            if (b == std::string::npos) { ok = false; break; }
+            rows.push_back(h.body.substr(a, b - a));
+            char* end = nullptr;
+            const long long id = strtoll(rows.back().c_str(), &end, 10);
+            const long long ms = (end && *end == ',') ? strtoll(end + 1, nullptr, 10) : -1;
+            if ((expect >= 0 && id != expect) || (i > 0 && got == 0 && id != (long long)from) || ms <= lastMs) ok = false;
+            expect = id + 1;
+            lastMs = ms;
+            a = b + 1;
+            got++;
+        }
+        if (!got || next <= from) break;
+        from = next;
+    }
+    return rows;
 }
 
 // How long until the outputs are off (ms), at most maxMs

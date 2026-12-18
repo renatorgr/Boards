@@ -906,3 +906,150 @@ SCENARIO(User::FieldFailures, "power-cut-role-save", "A spare module set as the 
          "A save not cut short is taken: a tractor's module again (IP .126)", w.aio.dev.ip.str());
     reportRules(w);
 }
+
+// ---------------------------------------------------------------- the wheel IMU node (zWheelImu.ino), test only
+// Fitted, learned (a U-turn and a straight pass), round again to head north for AgOpenWeb's line
+static void wheelImuReady(World& w)
+{
+    w.wimu.fitted = true;
+    w.tractor.wheelbase = 3.20f;         // the module's own default (no PGN 247 from the harness's AgOpenWeb)
+    w.startUp();
+    wheelImuLearn(w);
+    driveWheels(w, 25, 9700);
+    driveWheels(w, 0, 10000);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-unplugged",
+         "The wheel IMU node's CAN cable comes off while steering, the wheels turn meanwhile, it is plugged back: its zero is learned again, the steering never minds",
+         { Kit::PumaCytron, Kit::F9pDanfoss })
+{
+    World w(kit);
+    wheelImuReady(w);
+    Json st = w.status();
+    must("ready", st["steer"]["wimu"]["state"].str() == "ready", "Ready before the cable comes off", st["steer"]["wimu"]["state"].str());
+    w.aow.lineX = w.tractor.x + 0.3f;
+    steerFor(w, 8, 5000);
+    const size_t mark = w.aio.logMark();
+    w.wimu.canWired = false;
+    w.run(1000);
+    st = w.status();
+    must("lost", st["steer"]["wimu"]["lost"].num() == 1 && st["steer"]["wimu"]["state"].str() == "lost" && st["steer"]["wimu"]["ok"].num() == 0,
+         "The page shows the node lost, no angle", st["steer"]["wimu"]["state"].str());
+    tell("says-lost", w.aio.logHas("[status] Wheel IMU node lost (no frame for 0.2 s)", mark), "Says the node is lost (its Messages)", w.aio.logLine("Wheel IMU node", mark));
+    must("steering-on", w.engaged(), "AutoSteer goes on steering (the wheel IMU is test only)");
+    // and really steers: the wheels go where AgOpenWeb asks, with the node lost
+    w.aow.guide = false;
+    w.aow.setDeg = 6.0f;
+    w.runUntil([&] { return fabsf(w.tractor.wheelDeg - 6.0f) < 0.5f; }, 3000);
+    w.run(500);
+    must("steers-while-lost", w.engaged() && fabsf(w.tractor.wheelDeg - 6.0f) < 0.5f,
+         "With the node lost the wheels still go to the angle AgOpenWeb asks (6 deg) and stay there", fmt("wheels %.2f deg", w.tractor.wheelDeg));
+    w.aow.setDeg = 0.0f;
+    w.aow.guide = true;
+    // the driver takes over and turns while the cable is off: the node's sum misses that turn
+    engage(w, false);
+    w.run(500);
+    driveWheels(w, 10, 4000);
+    driveWheels(w, 0, 2000);
+    w.wimu.canWired = true;
+    w.run(300);
+    st = w.status();
+    must("learns-again", st["steer"]["wimu"]["state"].str() == "zero" && st["steer"]["wimu"]["ok"].num() == 0,
+         "Back on the bus: the zero is learned again before its angle counts (the wheels may have turned meanwhile)", st["steer"]["wimu"]["state"].str());
+    tell("says-back", w.aio.logHas("[status] Wheel IMU node back on the CAN bus", mark), "Says the node is back");
+    driveWheels(w, 0, 12000);
+    st = w.status();
+    must("right-again", st["steer"]["wimu"]["state"].str() == "ready" && fabsf((float)st["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg) < 0.5f,
+         "After 12 s straight it is ready again, within 0.5 deg of the wheels",
+         fmt("%s, %.2f deg, wheels %.2f", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["angle"].num(), w.tractor.wheelDeg));
+    must("lost-count", st["steer"]["wimu"]["lostN"].num() == 1, "Counts the loss once", fmt("%g", st["steer"]["wimu"]["lostN"].num()));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-tm171-silent",
+         "The wheel IMU node's TM171 stops sending (its wire), then sends again; the tractor's IMU stops for 1 s; its direction is changed on the page", { Kit::PumaCytron })
+{
+    World w(kit);
+    wheelImuReady(w);
+    const size_t mark = w.aio.logMark();
+    w.wimu.imuOk = false;
+    w.run(1000);
+    Json st = w.status();
+    must("node-imu", st["steer"]["wimu"]["state"].str() == "nodeImu" && st["steer"]["wimu"]["ok"].num() == 0, "The page says the node's TM171 sends nothing, no angle",
+         st["steer"]["wimu"]["state"].str());
+    tell("says-silent", w.aio.logHas("[status] Wheel IMU node: its TM171 sends nothing", mark), "Says so in its Messages", w.aio.logLine("Wheel IMU node", mark));
+    driveWheels(w, 6, 3000);
+    driveWheels(w, 0, 2000);
+    w.wimu.imuOk = true;
+    w.run(300);
+    st = w.status();
+    must("learns-again", st["steer"]["wimu"]["state"].str() == "zero", "Sending again: the zero is learned again first", st["steer"]["wimu"]["state"].str());
+    driveWheels(w, 0, 12000);
+    st = w.status();
+    must("right-again", st["steer"]["wimu"]["state"].str() == "ready" && fabsf((float)st["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg) < 0.5f,
+         "After 12 s straight it is ready again, within 0.5 deg of the wheels",
+         fmt("%s, %.2f deg", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["angle"].num()));
+    // the tractor's own IMU silent for 1 s while the wheels turn: that turn is missing from the sums
+    w.imu.on = false;
+    driveWheels(w, 6, 1000);
+    w.imu.on = true;
+    driveWheels(w, 0, 300);
+    st = w.status();
+    must("tractor-imu-gap", st["steer"]["wimu"]["state"].str() == "zero" && st["steer"]["wimu"]["ok"].num() == 0 && st["steer"]["wimu"]["refOk"].num() == 0,
+         "After a gap in the tractor IMU's yaw: the zero is learned again, its old turn rate not used as the GPS angle", st["steer"]["wimu"]["state"].str());
+    driveWheels(w, 0, 12000);
+    st = w.status();
+    must("right-after-gap", st["steer"]["wimu"]["state"].str() == "ready" && fabsf((float)st["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg) < 0.5f,
+         "... then ready again, within 0.5 deg of the wheels", fmt("%s, %.2f deg", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["angle"].num()));
+    // the tractor IMU's direction set the other way on the Settings page: all that was learned went with the old one
+    const Http h = w.http("POST", "/api/settings", "tm171YawSign=-1");
+    w.run(300);
+    st = w.status();
+    must("direction-set", h.code == 200 && st["steer"]["wimu"]["state"].str() != "ready" && st["steer"]["wimu"]["zeroS"].num() < 1,
+         "The tractor IMU's direction changed on the page: learned again, not ready at once",
+         fmt("HTTP %d, %s, zero learned %g s", h.code, st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["zeroS"].num()));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-millis-wrap",
+         "The wheel IMU learns and keeps its history through the 49.7-day millis() wrap", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.aio.dev.millisOffset = 0xFFFFFFFFu - 40000u;    // the wrap 40 s after power-on, in the middle of the learning
+    wheelImuReady(w);
+    Json st = w.status();
+    must("ready", st["steer"]["wimu"]["state"].str() == "ready" && fabsf((float)st["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg) < 0.5f,
+         "Ready after the wrap, within 0.5 deg of the wheels",
+         fmt("%s, %.2f deg, wheels %.2f", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["angle"].num(), w.tractor.wheelDeg));
+    int pieces = 0;
+    bool ok = false;
+    const auto rows = wheelImuRows(w, pieces, ok);
+    must("csv-time", ok && rows.size() >= 300, "Its CSV goes through the wrap: row after row, the time always counting up",
+         fmt("%zu rows%s", rows.size(), ok ? "" : ", a row out of order or its time going back"));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-silent-first-turn",
+         "The wheel IMU node's TM171 silent through the first U-turn (its direction not learned yet), then sending: that turn is no vote, the next one teaches the direction right",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.wimu.fitted = true;
+    w.wimu.imuOk = false;
+    w.tractor.wheelbase = 3.20f;
+    w.startUp();
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 5000);
+    driveWheels(w, 25, 9700);           // about 180 degrees, the node silent
+    driveWheels(w, 0, 3000);
+    Json st = w.status();
+    must("no-direction", st["steer"]["wimu"]["dir"].num() == 0, "No direction learned from a turn the node did not measure",
+         fmt("direction %g, state %s", st["steer"]["wimu"]["dir"].num(), st["steer"]["wimu"]["state"].str().c_str()));
+    w.wimu.imuOk = true;
+    wheelImuLearn(w);
+    st = w.status();
+    must("direction-right", st["steer"]["wimu"]["dir"].num() == 1 && st["steer"]["wimu"]["state"].str() == "ready",
+         "Sending again: the next U-turn teaches the direction right (+1), then ready",
+         fmt("direction %g, state %s", st["steer"]["wimu"]["dir"].num(), st["steer"]["wimu"]["state"].str().c_str()));
+    reportRules(w);
+}

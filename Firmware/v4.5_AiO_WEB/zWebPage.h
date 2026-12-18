@@ -190,6 +190,13 @@ p.chk{text-align:right;margin:4px 0 0}
    <dt>Max wheel angle</dt><dd id="scMaxDeg">–</dd><dt>Min steer speed</dt><dd id="scMinKmh">–</dd><dt>Left / right</dt><dd id="scSide">–</dd></dl>
   <p class="note">Max wheel angle and min steer speed are the program's own limits (AgOpenWeb sends them), shown only: the firmware cuts beyond ±50° and uses the speeds of its Settings.</p>
   </details></div>
+ <div class="card noImpl hidden" id="wimuCard"><h2>Wheel IMU (test)</h2>
+  <div class="big" id="wimuAng">–</div>
+  <dl style="margin-top:6px"><dt>WAS now</dt><dd id="wimuWas">–</dd><dt>Difference</dt><dd id="wimuDiff">–</dd><dt>State</dt><dd id="wimuState">–</dd>
+   <dt>Angle from the GPS</dt><dd id="wimuRef">–</dd><dt>Zero</dt><dd id="wimuZero">–</dd><dt>Scale left / right</dt><dd id="wimuScale">–</dd>
+   <dt>Drift per turn (left / right)</dt><dd id="wimuDrift">–</dd><dt>Node (CAN)</dt><dd id="wimuNode">–</dd><dt>Its TM171</dt><dd id="wimuImu">–</dd></dl>
+  <p class="note">Test only: this angle is never used to steer. It is learned from the GPS while driving, again after every restart: the zero on straight stretches, each side's scale in gentle curves (4° to 15°), the drift after U-turns.</p>
+  <div class="row"><button class="sec" type="button" id="wimuCsv">Save the last 5 minutes (CSV)</button><span class="note" id="wimuCsvNote"></span></div></div>
  <div class="card hidden" id="dualCard"><h2>Dual-antenna heading</h2>
   <div class="big" id="dualHdg">–</div>
   <dl style="margin-top:6px"><dt>Status</dt><dd id="dualState">–</dd><dt>Source</dt><dd id="dualSrc">–</dd><dt>Quality (QF)</dt><dd id="qf">–</dd><dt>Antenna roll</dt><dd id="antRoll">–</dd><dt>Antenna distance</dt><dd id="dualBase">–</dd>
@@ -553,6 +560,7 @@ const WHYF={1:"no RELPOSNED from the second F9P (GPS2 port: UART1 at 460800, UBX
 const WHY={1:"no HPR from the receiver (single antenna, or HPR off in the UM982)",2:"the HPR does not arrive with the GGA",3:"the UM982 has no heading solution from its two antennas",4:"empty heading in the HPR"};
 
 const ago=s=>(dur(s)+" ago");
+const WIMU={lost:"node lost: no frame on the CAN bus",nodeImu:"the node's TM171 sends nothing",tractorImu:"waiting for the tractor's IMU and its direction (drive with a heading)",direction:"drive a turn: learning which way the node turns",zero:"drive straight above 2 km/h: learning the zero",ready:"ready (test only)"};
 
 // ---- light / dark: the device's setting until the header button is used, then this browser's choice
 function themeNow(){return document.documentElement.dataset.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");}
@@ -702,6 +710,22 @@ function render(s){
  else{const live=k.ago>=0&&k.ago<1000;
   set("keya",(k.lost?"NOT RESPONDING"+" · ":live?"":"no heartbeat"+" · ")+(k.lostCount?"lost "+k.lostCount+"× · ":"")+"position "+k.pos+" · "+"current "+(k.amps===undefined?k.current+" A":fmt(k.amps,1," A"))+" · "+"slip "+fmt(k.slip,0," rpm")+(k.faults?" · "+k.faults:""),k.faults||!live?"bad":"");
   set("gpsWas",k.gpsWasOk?fmt(k.gpsWas,1,"°"):"only above 1 km/h, with a heading");}
+ const w=st.wimu;   /* the wheel IMU node on the CAN bus, test only (zWheelImu.ino) */
+ $("wimuCard").classList.toggle("hidden",!w||!w.heard||!!w.impl);
+ if(w&&w.heard&&!w.impl){
+  const has=!!w.known;   /* the zero learned at least once since the sums were last forgotten */
+  set("wimuAng",has?fmt(w.angle,1,"°"):"–",has&&!w.ok?"warn":"");
+  set("wimuWas",fmt(st.was,1,"°"));
+  set("wimuDiff",w.ok?fmt(w.diff,1,"°"):"–",w.ok&&Math.abs(w.diff)>2?"warn":"");
+  set("wimuState",WIMU[w.state]||w.state,w.state==="ready"?"ok":w.state==="lost"||w.state==="nodeImu"?"bad":"warn");
+  set("wimuRef",w.refOk?fmt(w.ref,1,"°"):"only forward above 2 km/h, under 15°");
+  set("wimuZero",has?fmt(w.zero,2,"°")+" · learned "+dur(w.zeroS):"–");
+  const ks=(k,s)=>s?fmt(k,3)+" ("+dur(s)+")":"–";
+  set("wimuScale",!w.kLs&&!w.kRs?"not learned yet":ks(w.kL,w.kLs)+" / "+ks(w.kR,w.kRs));
+  set("wimuDrift",!w.dN?"not measured yet":fmt(w.dL,2,"°")+" / "+fmt(w.dR,2,"°")+" per 360° turned · from "+w.dN+(w.dN===1?" turn":" turns"));
+  const hz=w.ver!==undefined&&w.infoAgo<3000;   /* its health frame (once a second): only a fresh one is shown as now */
+  set("wimuNode",(w.lost?"LOST · ":"")+w.fps+" frames/s"+(w.missed?" · "+w.missed+" missed":"")+(w.lostN?" · lost "+w.lostN+"×":"")+(w.jumps?" · "+w.jumps+" jumps":"")+(hz?" · node v"+w.ver+(w.txFail?" · "+w.txFail+" not sent/s":""):w.ver!==undefined?" · its last health frame "+ago(Math.round(w.infoAgo/1000)):""),w.lost?"bad":w.fps<40||(w.ver!==undefined&&!hz)?"warn":"");
+  set("wimuImu",(hz?w.imuHz+" Hz · ":"")+"QoS "+(w.qos>5?"–":w.qos+" of 5")+(hz&&w.imuBad?" · "+w.imuBad+" bad frames":""),hz&&w.imuHz<50?"warn":"");}
  if(sc){
   set("scGot",sc.got252>=0?ago(sc.got252):"not yet (saved in the Teensy)");
   set("scKp",String(sc.kp));set("scHi",String(sc.hiPwm));set("scMin",String(sc.minPwm));set("scLow",String(sc.lowPwm));
@@ -1003,6 +1027,25 @@ function renderTmSet(s){
  if(!$("tsMsg").dataset.err)set("tsMsg",m,cls);
  $("tsWrite").disabled=!s.valid||s.pending;$("tsAog").disabled=!s.valid;$("tsRead").disabled=!!s.pending;
  for(const e of $("tmSetDet").querySelectorAll("input,select"))e.disabled=!s.valid;}   /* nothing read: nothing to choose from */
+// the wheel IMU's last 5 minutes as one CSV file: /api/wimu gives the rows in pieces (zWheelImu.ino, zWeb.ino apiWimu)
+$("wimuCsv").addEventListener("click",async()=>{
+ const b=$("wimuCsv");b.disabled=true;set("wimuCsvNote","reading…");
+ try{let from=0,lost=0;const parts=[];
+  let cut=false;
+  for(let i=0;i<60;i++){const r=await fetch("/api/wimu?from="+from,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
+   const t=await r.text(),nl=t.indexOf("\n"),next=nl>5?parseInt(t.slice(5,nl),10):NaN,body=nl<0?"":t.slice(nl+1);
+   if(isNaN(next))throw new Error("not the module's answer");
+   if(i>0&&next<from){cut=true;break;}   /* its rows end before the one asked for: the module restarted meanwhile */
+   if(body&&i>0){const first=parseInt(body,10);if(first>from)lost+=first-from;}   /* rows the module's 5 minutes let go of meanwhile */
+   if(body)parts.push(body);if(!body||!(next>from))break;from=next;}
+  const n=parts.join("").split("\n").filter(x=>x).length;
+  if(!n){set("wimuCsvNote","no rows yet","warn");return;}
+  const d=new Date(),p=x=>String(x).padStart(2,"0"),name="wheel-imu-"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())+".csv";
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["row,time_ms,was_deg,imu_deg,gps_deg,set_deg,speed_kmh,zero_deg,flags\n"].concat(parts),{type:"text/csv"}));
+  a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  set("wimuCsvNote",n+" rows saved in Downloads ("+name+")"+(lost?" · "+lost+" rows missing: the module's history moved on while it was read":"")+(cut?" · cut short: the module restarted while it was read":""),lost||cut?"warn":"ok");
+ }catch(e){set("wimuCsvNote","not saved: "+e.message,"bad");}
+ finally{b.disabled=false;}});
 $("tsRead").addEventListener("click",()=>{tsSeen=null;delete $("tsMsg").dataset.err;tmCalPost("setread");});
 $("tsAog").addEventListener("click",()=>{tsFill({mag:0,gyroErr:1,selfAdapt:1,status:1,boot:0,accGain:350,magGain:100,odr:25});set("tsMsg","AgOpenGPS defaults loaded into the form (magnetometer off, GyroErrFilter 3.50, Self-Adapt 1.00, RPY + Status, 25 Hz, Auto boot). Click \"Write to TM171\" to apply.","warn");$("tsMsg").dataset.err="1";});
 $("tsWrite").addEventListener("click",async()=>{

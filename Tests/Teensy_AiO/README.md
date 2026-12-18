@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 18 Dec 2026 | The wheel IMU node on the CAN bus ([The bench](#the-bench)): `careful-wheel-imu`, `wheel-imu-unplugged`, `wheel-imu-tm171-silent`, `wheel-imu-upside-down`, `wheel-imu-millis-wrap`, `wheel-imu-silent-first-turn` ([The users](#the-users)). 91 scenarios, about 1830 checks. |
 | 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; RFC 2217 against pyserial; the training pause; an enabled Keya at speed 0 steers ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1696 checks. |
 | 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
@@ -117,6 +118,12 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 **The IMU.** A TM171 (Serial5) or a BNO085 in RVC mode; it can freeze.
 
 **The Keya.** Its heartbeat every 20 ms on CAN, the enable / speed commands, its own 0.5 s stop when the commands stop (assumed), faults. Enabled, it counts as steering even at speed 0 (the tractor on its line), as an IBT2 with its enable on.
+
+**The wheel IMU node** (only in the scenarios that fit one; `Firmware/WheelImu_XIAO`): on the CAN bus beside the Keya,
+its yaw every 10 ms (id 0x300: the tractor's heading plus the wheel angle plus 7.5 deg of crooked mounting, with a
+little noise), its health every second (0x301). It can lose its cable, its TM171 can go silent, it can be fitted upside
+down (its yaw the other way) or drift. The tractor is given the module's default wheelbase (3.20 m: the bench's
+AgOpenWeb sends no PGN 247), so the GPS angle the firmware learns from is the tractor's own.
 
 **A logger on the tablet.** What the module sends to UDP 9990 (implement mode), with the address it went to.
 
@@ -244,6 +251,12 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - Stop restarts the Teensy: no bridge, the ports closed, the GPS to the program and autosteer as before.
 - `careful-receiver-bridge-gps2`: not in the first seconds after start-up, then on the GPS2 port at 38400 (the bytes go there), the page's speed changed while it is
   on (the PC's 900 bytes sent before it still leave at 38400), an odd speed refused, and a PC that says nothing for 15 min: the Teensy restarts by itself.
+- `careful-wheel-imu`: a wheel IMU node on the CAN bus (test only). The driver drives a U-turn, a straight pass, gentle
+  curves of 8 deg both ways and a U-turn back: it learns which way the node turns, its zero, each side's scale; ready
+  after the U-turn and 20 s straight; within 0.5 deg straight and 1 deg in the curves; the page's CSV (`/api/wimu`, in
+  pieces) within 1 deg of the WAS on every steady row (0.15 deg found). Then AgOpenWeb steers on its line as before,
+  and with the wheel IMU made wrong (its gyro drifting) the wheels still go where AgOpenWeb asks: the WAS steers.
+  Without a tractor IMU (the Keya kit) it waits for one and gives no angle.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**
@@ -269,6 +282,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - `gps-on-gps2-port`, `gps-wrong-baud`, `imu-other-baud`.
 - `was-not-connected`, `was-signal-to-ground`, `was-3wire-differential`.
 - `keya-can-unplugged`, `keya-powered-late`, `tablet-other-subnet`.
+- `wheel-imu-upside-down`: the node fitted the other way up: it says so and its angle is right all the same.
 - `keya-no-was-powered-late`: a Keya as the wheel angle (no WAS, Differential) powered 10 s after the module: found, it steers, and the fault the open WAS input gave until then is over (no WAS on the page, the program's screen or the "Autosteer OFF" lines).
 
 **Failures in the field**
@@ -277,6 +291,13 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `was-unplugged-spike`: the plug passes 4.95 V for 50 ms before the open input settles at 3.93 V: the jump is still seen, autosteer off within 0.3 s (0.6 s before, by *wheels that do not follow*).
   - `was-unplugged-reengage`: the driver engages twice with the plug still out after the 3 s block (each time only a test push of 0.7 s, a few degrees), then once more with the speed below the module's minimum in the middle (the test pauses, 0.7 s of push in all), then puts the plug back: standing still no push, driving the wheels follow the test push and autosteer steers on.
 - The Keya: `keya-lost`, `keya-fault`, `keya-lost-was-back` (the Keya still silent when the WAS is back: the screen says the Keya).
+- The wheel IMU node (test only):
+  - `wheel-imu-unplugged`: its CAN cable off while AgOpenWeb steers: lost on the page and in the Messages, the steering goes on; the wheels
+    turned meanwhile, so back on the bus it learns its zero again before its angle counts, then right within 0.5 deg.
+  - `wheel-imu-tm171-silent`: its TM171 silent (the node's valid bit off): said, no angle; sending again, the zero learned again first.
+    Also the tractor's IMU silent for 1 s, and its direction changed on the page: learned again.
+  - `wheel-imu-millis-wrap`: learns through the 49.7-day `millis()` wrap; its CSV rows in order, the time counting up.
+  - `wheel-imu-silent-first-turn`: its TM171 silent through the first U-turn: that turn teaches no direction; the next one does, right.
 - The firmware and power: `firmware-hangs`, `firmware-crash`, `crash-outputs-off`, `power-dip`, `millis-wrap`.
   - `power-cut-role-save`: a module set as an implement's GPS, Tractor chosen on its page and the power gone while the role is written (after 1, half and all but one of its bytes): it starts as the implement's GPS each time, never as a second tractor GPS; a save not cut short is taken.
 - Driving: `too-fast`, `gps-lost`, `rtk-lost`, `imu-frozen`.

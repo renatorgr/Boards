@@ -65,7 +65,8 @@ files in alphabetical order, generates prototypes for the functions, and compile
   why most files start with `z` (they come after `Autosteer.ino`, `AutosteerPID.ino`, `KeyaCANBUS.ino`,
   `TM171.ino`).
 - When an earlier file needs a name from a later one, declare it in the matching `z*.h` header (e.g.
-  `keyaLost` is declared `extern` in `zSafety.h`) and include that header at the top of `v4.5_AiO_WEB.ino`.
+  `keyaLost` is declared `extern` in `zSafety.h`, `wimuFrame` / `wimuJson` in `zWheelImu.h` for `KeyaCANBUS.ino` and
+  `zWeb.ino`) and include that header at the top of `v4.5_AiO_WEB.ino`.
 - The `.cpp` / `.c` files (`BNO08x_AOG.cpp`, `zADS1115.cpp`, `FlashTxx.c`) are compiled separately and see
   only what they include.
 - Do not add a `.cpp` that uses globals from the `.ino` files without `extern` declarations in a header.
@@ -83,6 +84,9 @@ Firmware/
 │   ├── COPYING                   # GPL v3
 │   ├── v4.5_XIAO_ESP32/          # the XIAO ESP32C3 / S3 program (separate Arduino sketch)
 │   └── v4.5_XIAO_ESP32_bin/      # the XIAO program compiled (.bin, also _USB.bin)
+├── WheelImu_XIAO/                # the wheel IMU node (XIAO + TM171 on the knuckle, CAN 0x300; zWheelImu.ino reads it)
+├── WheelImu_XIAO_bin/            # the node compiled (_USB.bin, first install over USB-C)
+├── simulator/                    # the web pages with a pretend module (GitHub Pages)
 └── *.png                         # screenshots of the web pages
 ```
 
@@ -101,7 +105,8 @@ The files are flat, but they group into modules like the AiO 26 `lib/aio_*` fold
 |------|---------|
 | `Autosteer.ino` | Pins, steer settings / config (EEPROM 10 / 40 / 60), WAS (ADS1115) and WAS map, switches, min / max speed, UDP 8888 PGNs (`ReceiveUdp`), 40 / 100 Hz `autosteerLoop()` (`steerLoopApply`), PGN 253 / 250 |
 | `AutosteerPID.ino` | PID and output: Cytron, IBT2, Danfoss, Keya; soft start |
-| `KeyaCANBUS.ino` | Keya on CAN3 (250 kbit/s): heartbeat, enable / speed commands, its current smoothed (`keyaAmps`, the kickout sensor), slip |
+| `KeyaCANBUS.ino` | Keya on CAN3 (250 kbit/s): heartbeat, enable / speed commands, its current smoothed (`keyaAmps`, the kickout sensor), slip; up to 4 frames a pass, the standard (11-bit) ones to `wimuFrame` |
+| `zWheelImu.ino` / `.h` | the wheel IMU node on CAN3 (id 0x300 yaw, 0x301 health), **test only, never steers**: wheel angle = the node's yaw changes minus the tractor IMU's (`imuYawUs` stamps each new tractor yaw in TM171.ino / zImu.ino), zero / scale / drift per turn learned from the GPS (bicycle model, `wheelbaseM`), 5-minute history in DMAMEM, JSON `steer.wimu`, `/api/wimu` |
 | `zSafety.ino` / `.h` | WAS check, why autosteer went off, PGN 221 text to the program, watchdog, crash hook, boot reason, `loopStep` names, the chip's temperature (`cpuTempTick`) |
 | `zADS1115.cpp` / `.h` | ADS1115-Lite (WAS on I2C, Wire1) |
 
@@ -155,6 +160,7 @@ Receiver (Serial7, 460800) ──► parser (GGA, VTG, HPR) + ubxFeed() ──�
 IMU (Serial5 or I2C) ──► imuProcess() ──► roll, heading
 GPS2 port (Serial2, 460800) ──► dualF9pProcess() or xiaoProcess()
 Keya (CAN3) ◄──► KeyaBus_Receive() / AutosteerPID.ino
+Wheel IMU node (CAN3, id 0x300) ──► KeyaBus_Receive() ──► wimuFrame() (zWheelImu.ino; page only)
 Machine module .123 ──► UDP 9999 in ──► machineLoop() ──► web page Machine tab
 Browser ──► port 80 ──► webLoop() (zWeb.ino)
 ```
@@ -172,7 +178,8 @@ choose) → `gnssFlushAfterSetup` → `wdtStart` (2 s hardware watchdog).
 | Step | Part |
 |------|------|
 | 14 | `netPoll()` network stack |
-| 1 | `KeyaBus_Receive()` |
+| 1 | `KeyaBus_Receive()` (Keya, wheel IMU frames) |
+| 16 | `wimuLoop()`: the wheel IMU's tractor yaw, lost node, history (zWheelImu.ino, test only) |
 | 2 | USB serial (`!AOGR1` / `!AOGED`, bytes to the receiver) |
 | 3 | receiver bytes → UBX / NMEA parser |
 | 4 | `udpNtrip()` |
@@ -277,6 +284,7 @@ One page (`/`) with tabs, drawn by JavaScript from JSON endpoints:
 | `/api/revert` | POST | `apiRevert`: back to the previous firmware kept in the flash (zOTA.ino) |
 | `/api/rxpass` | GET / POST | `apiRxPassGet` / `apiRxPassPost`: the receiver bridge (act=start port=0/1 baud=N, act=baud, act=stop = restart); while it is on every other POST but `/api/reboot` and `/goform/setPortConfig` (the bridge's speed, below) is refused (409), and `/api/ota` too |
 | `/goform/setPortConfig` | GET / POST | `apiSetPortConfig`: u-blox's `ubxfwupdate` given `-p <address>:2218` takes the module for a u-blox network serial server and asks for each speed here (`portNum=17&baudRate=N`): the plain TCP speed, as act=baud; fields in the query or a POST form body; portNum missing or not 17 refused (400), the bridge off 409, another device than the bridge's PC 409 (`rxPassIsPc`, `webFrom`); a speed asked while the one before still waits for the PC's bytes is queued after it (`nextBaud`, `rxPassRawBaud`), a third one refused (409) |
+| `/api/wimu` | GET | `apiWimu`: the wheel IMU's history as CSV rows from `?from=` (`wimuCsv`), first line `next,<10 digits>` = the row to ask from next (below `from`: the module restarted, the page says the file is cut short); 120 rows at most (`WIMU_CSV_ROWS`, written by hand: a page never holds the loop); a bad `from` 400 |
 | `/api/reboot` | POST | restart |
 | `/api/ota` | POST | firmware upload (zOTA.ino) |
 
@@ -325,7 +333,7 @@ The addresses must not move: settings must survive a firmware update.
 | Wire1 | ADS1115 (WAS) |
 | Serial3 | correction radio (XBee), 115200 |
 | Serial2 (7 RX / 8 TX) | GPS2 port: second F9P or XIAO, 460800 |
-| CAN3 (30 / 31) | Keya, 250 kbit/s |
+| CAN3 (30 / 31) | Keya and the wheel IMU node, 250 kbit/s |
 | 2 / 3 / 4 | PWM1 (Cytron PWM, IBT2 LPWM) / PWM2 (IBT2 RPWM) / DIR1 (Cytron DIR, IBT2 enable) |
 | 32 / 34 / 37 | steer switch / work switch / remote |
 | A17 / A10 | current sensor / pressure sensor |

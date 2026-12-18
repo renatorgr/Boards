@@ -510,6 +510,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.bo("keyaLost", keyaLost);        // AiO_WEB: no Keya heartbeat (KeyaCANBUS.ino)
     j.bo("keyaBlock", keyaBlock);
     if (full) keyaJson(j);
+    if (full) wimuJson(j, now);        // AiO_WEB: the wheel IMU node, test only (zWheelImu.ino)
     j.close();
 
     if (full)
@@ -853,6 +854,34 @@ static void apiGpsGet(Client& c)
     Json j(webBuf, sizeof(webBuf));
     receiverJson(j);
     webSendJson(c, 200, webBuf);
+}
+
+// GET /api/wimu?from=N: the wheel IMU's history (zWheelImu.ino) as CSV lines, from row N on, 120 at most. The
+// first line, "next,<row>" (always 16 bytes), says which row to ask for next: the page asks until no line comes and
+// saves them as one file; a "next" below the row it asked for means the module restarted meanwhile (the file is cut
+// short). A "from" that is not a row number: 400. Through the XIAO too (webBuf goes out in pieces from webLoop()).
+FLASHMEM static void apiWimu(Client& c)
+{
+    char v[16];
+    uint64_t f = 0;                                      // (a row number is unsigned 32-bit, as wimuCsv() counts them)
+    if (formValue(rq.query, "from", v, sizeof(v)))      // (no "from": from the oldest row)
+    {
+        bool good = v[0] != '\0';
+        for (const char* p = v; good && *p; p++)
+        {
+            if (*p < '0' || *p > '9') good = false;
+            else if ((f = f * 10 + (uint64_t)(*p - '0')) > 0xFFFFFFFFull) good = false;
+        }
+        if (!good) { webSendError(c, 400, "invalid value for from"); return; }
+    }
+    const uint32_t from = (uint32_t)f;
+    uint32_t next = 0;
+    const size_t head = 16;
+    const size_t n = wimuCsv(from, webBuf + head, sizeof(webBuf) - head, &next);
+    char first[24];
+    snprintf(first, sizeof(first), "next,%010lu\n", (unsigned long)next);
+    memcpy(webBuf, first, head);                         // (without its '\0': the rows follow)
+    webSend(c, 200, "text/plain; charset=utf-8", webBuf, head + n);
 }
 
 // GET /api/rxdump: the settings "Read all settings" found different from the factory defaults, as a u-center
@@ -1367,6 +1396,7 @@ static void webDispatch()
     else if (get  && !strcmp(rq.path, "/api/gps"))      apiGpsGet(c);
     else if (post && !strcmp(rq.path, "/api/gps"))      apiGpsPost(c, body);
     else if (get  && !strcmp(rq.path, "/api/rxdump"))   apiRxDump(c);
+    else if (get  && !strcmp(rq.path, "/api/wimu"))     apiWimu(c);              // the wheel IMU's history (zWheelImu.ino)
     else if (get  && !strcmp(rq.path, "/api/rxpass"))   apiRxPassGet(c);         // the receiver bridge (zRxPass.ino)
     else if (post && !strcmp(rq.path, "/api/rxpass"))   apiRxPassPost(c, body);
     else if ((get || post) && !strcmp(rq.path, "/goform/setPortConfig")) apiSetPortConfig(c, body);   // ubxfwupdate's speed (2218)

@@ -46,6 +46,7 @@ union Onion
 Onion YawV;
 Onion RollV;
 Onion PitchV;
+uint32_t imuYawUs = 0;         // AiO_WEB: micros() when YawV was last set, by any IMU (the wheel IMU's sums, zWheelImu.ino)
 
 Onion TemperatureV;
 uint32_t tm171TempMs = 0;      // AiO_WEB 4 Nov 2026: when the last Status Output (function 22, with the temperature) came
@@ -160,6 +161,7 @@ bool TM171byte(uint8_t temp)
           YawV.fBytes[1] = ImuData[20];
           YawV.fBytes[2] = ImuData[21];
           YawV.fBytes[3] = ImuData[22];
+          imuYawUs = micros();
       
 #ifdef TM171DEBUG
           Serial.print("[tm171] yaw=");

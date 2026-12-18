@@ -712,7 +712,7 @@ const char* stepName(uint8_t s)
 {
     switch (s)
     {
-        case 1:  return "Keya CAN";
+        case 1:  return "CAN bus (Keya, wheel IMU)";
         case 2:  return "USB serial";
         case 3:  return "receiver";
         case 4:  return "NTRIP";
@@ -727,6 +727,7 @@ const char* stepName(uint8_t s)
         case 13: return "GPS receiver";
         case 14: return "Ethernet stack";
         case 15: return "machine module";
+        case 16: return "wheel IMU";
         case 20: return "firmware update";
         case 21: return "receiver bridge";
         default: return "?";

@@ -33,6 +33,7 @@ const CHOICES = {
  motor: {label: "Steering", dflt: "cytron", options: [["cytron", "Cytron"], ["ibt2", "IBT2"], ["danfoss", "Danfoss"], ["keya", "Keya motor"]]},
  prog:  {label: "Program", dflt: "aow", options: [["aow", "AgOpenWeb"], ["aog", "AgOpenGPS"]]},
  xiao:  {label: "XIAO", check: true, dflt: "1"},
+ wimu:  {label: "Wheel IMU (test)", check: true, dflt: "0"},   // a wheel IMU node on the CAN bus (zWheelImu.ino)
  mach:  {label: "Machine module", dflt: "nano", options: [["nano", "our module (Sprayer_ESP32 or Seeder_ESP32)"], ["two", "two of our modules (.123 and .124)"],
   ["v26", "AgOpenGPS AiO v26 (its machine part)"], ["aog", "official Machine_UDP_v5"], ["0", "none"]]},
  impl:  {label: "Implement", dflt: "seeder", options: [["seeder", "no-till seed drill, 19 sections"], ["sprayer", "sprayer, 8 m, 8 sections"]]},
@@ -265,7 +266,7 @@ function Module(key) {
  const h = {rx: opt.gps, imu: {tm171: "TM171", bno: "BNO085", rvc: "BNO085", none: ""}[opt.imu],
   imuPort: {tm171: "Serial5", bno: "I2C 0x4A", rvc: "Serial5 (RVC)", none: ""}[opt.imu],
   host: opt.prog === "aog" ? "AgOpenGPS" : "AgOpenWeb", motor: {cytron: "Cytron", ibt2: "IBT2", danfoss: "Danfoss", keya: "Keya"}[opt.motor],
-  gps2: 0, xiao: opt.xiao === "1", mach: opt.mach !== "0", nano: opt.mach === "nano" || opt.mach === "two"};
+  gps2: 0, xiao: opt.xiao === "1", mach: opt.mach !== "0", nano: opt.mach === "nano" || opt.mach === "two", wimu: opt.wimu === "1"};
  const rx = RX[h.rx], parked = opt.park === "1";
  const fresh = () => ({
   t0: Date.now() - RUNNING * 1000, boot: "power", bootN: 1, net: "192.168.5", role: 0, roleNow: 0,
@@ -334,6 +335,59 @@ function Module(key) {
   return {hpr: true, ok: qf === 4 || (qf === 5 && !!cfg.hprAcceptFloat), qf: qf, why: qf ? 0 : 3};
  }
 
+ // ---- the wheel IMU node on the CAN bus, test only (zWheelImu.ino): heard at once; learns which way it turns in the
+ // first U-turn (60 degrees into it), waits for the tractor IMU's yaw direction (learned at the end of that U-turn, or
+ // set on the Settings page), then learns its zero from the GPS on the next straight pass (5 s of it)
+ const WIMU_HEARD = 2.0, WIMU_DIR = START + PASS + 4, WIMU_ZERO = 7;
+ function wimuYawAt() {   // when the tractor IMU's yaw direction is known (-1 never)
+  if (!hasImu) return -1;
+  if (cfg.tm171YawSign) return 0;
+  return parked ? -1 : START + PASS + TURN + 1;
+ }
+ // the node's state at t, and its angle (the wheels' own, from the pretend tractor, plus a small error)
+ function wimuAt(t) {
+  const tr = tractor(t, parked), was = tr.steer + wob(t, 0.08, 2.1), yawAt = wimuYawAt();
+  const dir = !parked && t >= WIMU_DIR, yawOk = yawAt >= 0 && t >= yawAt;
+  const state = !yawOk ? "tractorImu" : !dir ? "direction" : t < Math.max(yawAt, WIMU_DIR) + WIMU_ZERO ? "zero" : "ready";
+  const known = state === "zero" || state === "ready";
+  const refOk = known && tr.moving && tr.kmh >= 2 && Math.abs(tr.steer) <= 15;
+  const zeroS = known ? Math.min(3600, Math.max(0, t - Math.max(yawAt, WIMU_DIR) - (tr.straight ? 0 : 1))) : 0;
+  return {state: state, known: known, ok: state === "ready", angle: was + wob(t, 0.35, 0.7) + 0.1, ref: tr.steer + wob(t, 0.4, 0.5), refOk: refOk,
+   zero: 1.37 + wob(t, 0.04, 0.05), zeroS: zeroS, learnZero: refOk && Math.abs(tr.steer) < 3, was: was, tr: tr};
+ }
+ function wimuJson(t, up, was) {
+  if (!h.wimu || t < WIMU_HEARD) return {heard: false};
+  const w = wimuAt(t), sinceHeard = t - WIMU_HEARD;
+  // a drift is measured on each U-turn after the zero is sure (20 s of learning), 6 s into the straight pass after it
+  const turnsEnd = k => START + (k + 1) * (PASS + TURN);
+  let dN = 0, dL = 0, dR = 0;
+  for (let k = 0; w.known && turnsEnd(k) + 6 <= t; k++) if (w.zeroS >= 20 + (t - turnsEnd(k))) { dN++; if (k % 2) dL = 0.62; else dR = -0.85; }
+  const j = {heard: true, impl: implNow()};
+  if (j.impl) return j;
+  return Object.assign(j, {lost: false, ago: up % 10, state: w.state, known: w.known, angle: r2(w.known ? w.angle : 0, 2), ok: w.ok, diff: r2(w.known ? w.angle - was : 0, 2),
+   ref: r2(w.refOk ? w.ref : 0, 2), refOk: w.refOk, zero: r2(w.known ? w.zero : 0, 2), zeroS: Math.round(w.zeroS), kL: 1, kR: 1, kLs: 0, kRs: 0,
+   dL: dL, dR: dR, dN: dN, dir: t >= WIMU_DIR && !parked ? 1 : 0, fps: 100, frames: Math.floor(sinceHeard * 100), missed: sinceHeard > 60 ? 2 : 0, jumps: 0, lostN: 0,
+   short: 0, qos: t < 20 ? 3 : 4, ver: 1, imuHz: 100, imuBad: 0, upMin: Math.floor(t / 60), txFail: 0, infoAgo: Math.round((t % 1) * 1000),
+   rows: Math.min(3000, Math.floor(sinceHeard * 10))});
+ }
+ // GET /api/wimu?from=: the history, 10 rows a second, the last 3000 (zWheelImu.ino wimuCsv), in pieces of
+ // 120 rows at most (WIMU_CSV_ROWS); the first line says where the next piece starts
+ function wimuCsv(from) {
+  const t = Math.max(0, T());
+  if (!h.wimu || implNow() || t < WIMU_HEARD) return "next," + "0".padStart(10, "0") + "\n";
+  const n = Math.floor((t - WIMU_HEARD) * 10), oldest = Math.max(0, n - 3000), d = (v, k) => v === null ? "" : v.toFixed(k);
+  let r = Math.max(oldest, from), out = "";
+  for (; r < n && r - Math.max(oldest, from) < 120; r++) {
+   const x = WIMU_HEARD + r / 10, w = wimuAt(x), tr = w.tr, eng = autosteerOn(x);
+   const set = eng ? tractor(x + 0.25, parked).steer : 0;
+   const flags = (w.ok ? 1 : 0) | (w.learnZero ? 2 : 0) | (eng ? 8 : 0) | (tr.kmh < 0.5 ? 16 : 0) | (w.refOk ? 64 : 0);
+   const line = r + "," + Math.round(x * 1000) + "," + d(w.was, 2) + "," + d(w.known ? w.angle : null, 2) + "," + d(w.refOk ? w.ref : null, 2) + "," +
+    d(set, 2) + "," + d(tr.kmh, 1) + "," + d(w.known ? w.zero : null, 2) + "," + flags + "\n";
+   out += line;
+  }
+  return "next," + String(r).padStart(10, "0") + "\n" + out;
+ }
+
  // ---- the timeline of messages: start-up, then the receiver and the program coming in
  function timeline() {
   const L = [], dual = dualRx(), um = rx.kind === "um982";
@@ -363,6 +417,10 @@ function Module(key) {
   if (st.wdt) L.push([done, "[boot] Watchdog on: the Teensy restarts if the firmware stops for 2 s"]);
   // the implement's GPS hears the Keya in loop(), after the setup (the list is told in its order)
   if (implNow() && keya) L.push([1.9, "[status] Keya motor heard on the CAN bus: not used, this module is an implement's GPS (no steering)"]);
+  if (h.wimu) L.push([WIMU_HEARD, implNow() ? "[status] Wheel IMU node heard on the CAN bus: not used, this module is an implement's GPS (no steering)"
+   : "[status] Wheel IMU node heard on the CAN bus (id 0x300): test only, its wheel angle is shown on the page, not used to steer"]);
+  if (h.wimu && !implNow() && !parked) L.push([WIMU_DIR, "[status] Wheel IMU: the node turns the same way as the tractor's IMU"]);
+  if (h.wimu && !implNow() && !parked && wimuYawAt() >= 0) L.push([Math.max(wimuYawAt(), WIMU_DIR) + WIMU_ZERO, "[status] Wheel IMU: zero learned from the GPS (test only: not used to steer)"]);
   L.push([4.1, "[status] Ethernet: link up, module IP " + ip() + " (web page http://" + ip() + "/), " + (implNow() ? "positions to UDP 9990" : "sending to " + st.net + ".255:9999")]);
   L.push([4.5, "[status] GPS receiver: " + rx.maker + " " + rx.model + ", firmware " + rx.fw]);
   if (isTm) L.push([4.6, "[status] TM171: settings read from ID 1 (switches 0x" + (st.tm.sw >>> 0).toString(16).toUpperCase().padStart(8, "0") + ", UART 115200 bps, inhibit " + st.tm.inhibit + " ms, " + st.tm.odr + " Hz; bytes " + tmRaw() + ")"]);
@@ -608,6 +666,7 @@ function Module(key) {
    set: engaged ? Math.round((sp - was) * 22) : 0, current: Math.round(keyaAmps), amps: r2(keyaAmps, 1), slip: 0, faults: "",
    gpsWas: r2(tr.steer + wob(t, 0.4, 0.5), 1), gpsWasOk: tr.kmh > 1}
    : {found: false, lost: false, block: false, lostCount: 0, ago: -1, pos: 0, speed: 0, set: 0, current: 0, amps: 0, slip: 0, faults: "", gpsWas: 0, gpsWasOk: false};
+  if (full) j.steer.wimu = wimuJson(t, up, was);
   if (full) {
    const got = t >= 6.5 ? Math.floor(t - 6.5) : -1;
    j.steerCfg = Object.assign({got252: got, got251: got, got247: hostName === "AgOpenWeb" ? got : -1, wheelbase: hostName === "AgOpenWeb" && got >= 0 ? 2.85 : 3.2,
@@ -956,7 +1015,7 @@ function Module(key) {
    loop: {n: Math.floor(t * 41000), maxUs: 2950, max5sUs: 610, hz: 41000,
     steps: [{s: 14, name: "Ethernet stack", avgUs: 9, maxUs: 410}, {s: 3, name: "receiver", avgUs: 2, maxUs: 95}, {s: 6, name: "IMU", avgUs: 1, maxUs: 180},
      {s: 7, name: "GPS2 port (second F9P / XIAO)", avgUs: 1, maxUs: 60}, {s: 8, name: "GNSS output", avgUs: 1, maxUs: 120}, {s: 10, name: "web page", avgUs: 3, maxUs: 610},
-     {s: 11, name: "steering", avgUs: 4, maxUs: 300}, {s: 13, name: "GPS receiver", avgUs: 1, maxUs: 40}]}, web: {req: Math.floor(t * 1.2), err: 0, drop: 0, lastErr: ""}, logLines: st.logNext - 1};
+     {s: 11, name: "steering", avgUs: 4, maxUs: 300}, {s: 13, name: "GPS receiver", avgUs: 1, maxUs: 40}].concat(h.wimu ? [{s: 16, name: "wheel IMU", avgUs: 1, maxUs: 25}] : [])}, web: {req: Math.floor(t * 1.2), err: 0, drop: 0, lastErr: ""}, logLines: st.logNext - 1};
  }
 
  // ---- the firmware update (zWeb.ino apiOta, zOTA.ino): the file is read here as the Teensy checks it. From the Teensy's
@@ -1028,7 +1087,7 @@ function Module(key) {
   st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < setupDone(),
   status: status, log: log, settingsJson: settingsJson, settingsPost: settingsPost, gps: gps, gpsPost: gpsPost, umPost: umPost, umGet: umGet,
   imuPost: imuPost, diag: diag, ota: ota, revert: revert, restart: restart, setSubnet: setSubnet, xiaoInfo: xiaoInfo,
-  noteJson: noteJson, notePost: notePost, rxPassGet: rxPassGet, rxPassPost: rxPassPost,
+  noteJson: noteJson, notePost: notePost, rxPassGet: rxPassGet, rxPassPost: rxPassPost, wimuCsv: wimuCsv,
   tractor: t => tractor(t, parked), engaged: steering, machineCmd: () => sprayerAt().cmd & 0xFFFF, machineCmd64: () => hex16(sprayerAt().cmd), sprayerAt: sprayerAt,
  };
 }
