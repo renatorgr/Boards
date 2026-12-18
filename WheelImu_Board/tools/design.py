@@ -10,15 +10,15 @@ Written 2026 by Claude (Anthropic) for renatorgr. SPDX-License-Identifier: GPL-3
 
 PROJECT = "WheelImu_Board"
 TITLE = "WheelImu_Board: ESP32-C3, LSM6DSK320X, CAN, 12 V"
-REV = "0.2"
+REV = "0.3"
 DATE = "2026-12-18"
 
 FP = {
-    "term2": ("TerminalBlock_Phoenix", "TerminalBlock_Phoenix_PT-1,5-2-3.5-H_1x02_P3.50mm_Horizontal"),
-    "term4": ("TerminalBlock_Phoenix", "TerminalBlock_Phoenix_PT-1,5-4-3.5-H_1x04_P3.50mm_Horizontal"),
+    "term2": ("TerminalBlock_Phoenix", "TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"),
+    "term4": ("TerminalBlock_Phoenix", "TerminalBlock_Phoenix_MPT-0,5-4-2.54_1x04_P2.54mm_Horizontal"),
     "wroom02": ("RF_Module", "ESP32-C3-WROOM-02"),
     "usbc": ("Connector_USB", "USB_C_Receptacle_HRO_TYPE-C-31-M-12"),
-    "sw5": ("Button_Switch_SMD", "SW_Push_1P1T_XKB_TS-1187A"),
+    "sw3": ("Button_Switch_SMD", "SW_SPST_B3U-1000P"),
     "sot23_5": ("Package_TO_SOT_SMD", "SOT-23-5"),
     "sot23_6": ("Package_TO_SOT_SMD", "SOT-23-6"),
     "tsot23_6": ("Package_TO_SOT_SMD", "TSOT-23-6"),
@@ -58,7 +58,7 @@ C22U = dict(lcsc="C45783", desc="Capacitor 0805 22 uF 25 V (Samsung CL21A226MAQN
 # --- 12 V in, protection, 5 V buck (Diodes' AP63205 datasheet, typical circuit) --------------------
 add("J1", ("Connector", "Screw_Terminal_01x02"), "term2", "12V IN",
     {"1": "VIN_12V", "2": "GND"}, (25, 45, 0), ref_at=(2.5, -3.2),
-    lcsc="C474892", desc="Screw terminal 2 pins 3.5 mm KF350-3.5-2P: 12 V switched with the ignition (2 A fuse in the wire), GND of the AiO board")
+    lcsc="C474920", desc="Screw terminal 2 pins 2.54 mm KF128-2.54-2P (wires up to 0.5 mm2): 12 V switched with the ignition (2 A fuse in the wire), GND of the AiO board")
 add("D1", ("Device", "D_Schottky"), "sod123", "B5819W",
     {"1": "+12V", "2": "VIN_12V"}, (52, 45, 180),
     lcsc="C8598", desc="Schottky 1 A 40 V SOD-123 (JSCJ B5819W SL): reverse polarity protection")
@@ -136,8 +136,8 @@ add("C12", ("Device", "C"), "c0603", "1uF", {"1": "ESP_EN", "2": "GND"}, (140, 1
 add("R10", ("Device", "R"), "r0603", "10k", {"1": "+3V3", "2": "ESP_IO2"}, (128, 165, 0),
     lcsc="C25804", desc="Resistor 0603 10 kohm: GPIO2 high at power-up (a strapping pin, D0 on the XIAO C3)")
 add("C11", ("Device", "C"), "c0603", "100nF", {"1": "+3V3", "2": "GND"}, (140, 165, 0), **C100N)
-add("SW1", ("Switch", "SW_Push"), "sw5", "BOOT", {"1": "IMU_MISO", "2": "GND"}, (152, 165, 270),
-    lcsc="C318884", desc="Tactile switch 5.1x5.1 mm SMD (XKB TS-1187A-B-A-B): BOOT, GPIO9 to GND (hold it while the USB-C goes in)")
+add("SW1", ("Switch", "SW_Push"), "sw3", "BOOT", {"1": "IMU_MISO", "2": "GND"}, (152, 165, 270),
+    lcsc="C231329", desc="Tactile switch 3x2.5 mm SMD (Omron B3U-1000P): BOOT, GPIO9 to GND (hold it while the USB-C goes in; a pen tip presses it)")
 add("R2", ("Device", "R"), "r0603", "1k",
     {"1": "LED_STATUS", "2": "STATUS_A"}, (245, 122, 90),
     lcsc="C21190", desc="Resistor 0603 1 kohm (status LED)")
@@ -182,12 +182,12 @@ add("JP1", ("Connector_Generic", "Conn_01x02"), "hdr2", "120R ON",
     lcsc="C2894925", desc="Pin header 1x2 2.54 mm PZ254-1-02-Z-8.5: jumper on = 120 ohm across the bus (this end)")
 add("J2", ("Connector", "Screw_Terminal_01x02"), "term2", "CAN",
     {"1": "CANH", "2": "CANL"}, (225, 250, 0), ref_at=(2.5, -3.2),
-    lcsc="C474892", desc="Screw terminal 2 pins 3.5 mm KF350-3.5-2P: CAN H, CAN L (AmpSeal 16 / 17 of the AiO board)")
+    lcsc="C474920", desc="Screw terminal 2 pins 2.54 mm KF128-2.54-2P (wires up to 0.5 mm2): CAN H, CAN L (AmpSeal 16 / 17 of the AiO board)")
 
 # --- TM171 terminal: a TM171 on a short cable, beside the board (today's firmware, or both IMUs side by side)
 add("J5", ("Connector", "Screw_Terminal_01x04"), "term4", "TM171",
     {"1": "GND", "2": "+5V", "3": "TM_TXD", "4": "TM_RXD"}, (360, 210, 0), ref_at=(2.5, -5.7),
-    lcsc="C42400616", desc="Screw terminal 4 pins 3.5 mm KF350-3.5-4P, the same kind as J1 / J2: TM171 GND, 5V, TXD, RXD (one GND wire is enough)")
+    lcsc="C474922", desc="Screw terminal 4 pins 2.54 mm KF128-2.54-4P, the same kind as J1 / J2: TM171 GND, 5V, TXD, RXD (one GND wire is enough)")
 add("R3", ("Device", "R"), "r0603", "1k",
     {"1": "TM_TXD", "2": "ESP_RX"}, (305, 202, 90),
     lcsc="C21190", desc="Resistor 0603 1 kohm: TM171 TXD to GPIO20 (limits the current if it is not 3.3 V)")
@@ -221,30 +221,30 @@ NOTES = [   # (text, x, y): the text's bottom-left corner; "\\n" starts a new li
 # Antenna of U5 at the top edge (keep-out area of its footprint), the IMU under the module in the
 # middle, the three screw terminals side by side along the bottom edge (CAN, 12 V, TM171), the buck in
 # the bottom right corner, the USB-C on the right edge beside the module's USB pins.
-BOARD_W, BOARD_H = 52.0, 38.0
-HOLES = [(3.5, 3.5), (48.5, 3.5), (3.5, 34.5), (48.5, 34.5)]      # M3
+BOARD_W, BOARD_H = 48.5, 38.0
+HOLES = [(3.5, 3.5), (45.0, 3.5), (3.5, 34.5), (45.0, 34.5)]      # M3
 PCB = {
     # the ESP32-C3 module, antenna up, and its parts
-    "U5": (26.0, 13.1, 0), "R9": (11.3, 8.0, 0), "C11": (14.7, 8.0, 0), "C12": (14.7, 9.8, 0),
-    "SW1": (3.4, 12.0, 270),
+    "U5": (22.5, 13.1, 0), "R9": (7.8, 8.0, 0), "C11": (11.2, 8.0, 0), "C12": (11.2, 9.8, 0),
+    "SW1": (2.9, 12.0, 270),
     # CAN, left
-    "C7": (11.4, 11.6, 0), "U4": (12.4, 16.4, 270), "C8": (8.0, 21.4, 0), "D4": (11.7, 22.9, 0),
+    "C7": (7.9, 11.6, 0), "U4": (8.9, 16.4, 270), "C8": (7.4, 20.9, 0), "D4": (8.2, 23.4, 0),
     "JP1": (3.4, 19.4, 0), "R7": (3.4, 25.6, 0),
-    # the three screw terminals, side by side along the bottom edge
-    "J2": (9.5, 33.5, 0), "J1": (17.75, 33.5, 0), "J5": (26.0, 33.5, 0),
+    # the three 2.54 mm screw terminals, side by side along the bottom edge (courtyards 1.46 mm apart)
+    "J2": (9.0, 34.4, 0), "J1": (15.54, 34.4, 0), "J5": (22.08, 34.4, 0),
     # 12 V protection above J1; the IMU under the module; the TM171's 1 k resistors above J5
-    "D2": (18.4, 28.0, 180), "D1": (19.0, 24.6, 180),
-    "U3": (27.0, 24.0, 0), "C4": (23.0, 22.5, 90), "C5": (23.0, 26.2, 90), "C6": (27.0, 27.6, 0),
-    "R5": (31.0, 22.2, 0), "R6": (31.0, 24.0, 0), "R8": (31.0, 25.8, 0),
-    "R3": (33.9, 28.0, 90), "R4": (35.6, 28.0, 90),
+    "D2": (14.9, 28.0, 180), "D1": (15.5, 24.6, 180),
+    "U3": (23.5, 24.0, 0), "C4": (19.5, 22.5, 90), "C5": (19.5, 26.2, 90), "C6": (23.5, 27.6, 0),
+    "R5": (27.5, 22.2, 0), "R6": (27.5, 24.0, 0), "R8": (27.5, 25.8, 0),
+    "R3": (30.4, 28.0, 90), "R4": (32.1, 28.0, 90),
     # status LED and USB-C, right
-    "R10": (36.9, 8.6, 90), "R2": (38.6, 8.6, 90), "LED2": (40.3, 8.6, 270), "R12": (42.4, 8.6, 90),
-    "J6": (49.0, 13.0, 90), "U7": (40.0, 12.85, 180), "R11": (41.4, 16.6, 90),
+    "R10": (33.4, 8.6, 90), "R2": (35.1, 8.6, 90), "LED2": (36.8, 8.6, 270), "R12": (38.9, 8.6, 90),
+    "J6": (45.5, 13.0, 90), "U7": (36.5, 12.85, 180), "R11": (37.9, 16.6, 270),
     # 5 V and 3.3 V, right
-    "U8": (40.2, 20.4, 0), "U2": (44.4, 20.4, 0), "C3": (47.4, 20.6, 90),
-    "C9": (36.9, 23.0, 90), "U6": (40.1, 24.0, 0), "C10": (43.6, 24.2, 90),
+    "U8": (36.7, 20.4, 0), "U2": (40.9, 20.4, 0), "C3": (43.9, 20.6, 90),
+    "C9": (33.4, 23.0, 90), "U6": (36.6, 24.0, 0), "C10": (40.1, 24.2, 90),
     # the buck, bottom right
-    "R1": (38.9, 27.9, 90), "LED1": (37.4, 27.9, 90),
-    "U1": (41.9, 30.4, 90), "C1": (41.8, 34.0, 180), "C15": (41.9, 36.6, 0), "C13": (41.3, 27.55, 0),
-    "L1": (47.45, 27.0, 0), "C2": (46.6, 23.5, 0), "C14": (50.8, 24.6, 90),
+    "R1": (35.4, 27.9, 90), "LED1": (33.9, 27.9, 90),
+    "U1": (38.4, 30.4, 90), "C1": (38.3, 34.0, 180), "C15": (38.4, 36.6, 0), "C13": (37.8, 27.55, 0),
+    "L1": (43.95, 27.0, 0), "C2": (43.1, 23.5, 0), "C14": (47.3, 24.6, 90),
 }

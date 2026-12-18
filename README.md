@@ -19,7 +19,7 @@ Hardware and firmware for the AgOpenGPS **AiO v4.5** autosteer boards (Micro and
 | [`AiO_Micro45_IMU`](AiO_Micro45_IMU) | Small board (KiCad) with an ST LSM6DSK320X IMU that plugs into the BNO085 slot of the AiO v4.5 Micro, in the Adafruit BNO085's place; the Teensy reads it on I2C. Gerber, BOM and CPL files for JLCPCB. |
 | [`LED_Bezel`](LED_Bezel) | A small 3D-printed comb (OpenSCAD and STL) that slides over the three front LEDs of the AiO v4.5 so each one lights only its own window on the panel. |
 | [`Relay24_ESP32`](Relay24_ESP32) | Relay board (KiCad) for an ESP32 DevKitC: 24 DPDT relays that drive 12 V linear actuators in both directions, a network socket and 12 V in, for the seed drill's sections. Gerber, BOM and CPL files for JLCPCB. |
-| [`WheelImu_Board`](WheelImu_Board) | Board (KiCad, schematic and PCB, JLCPCB files) for the wheel IMU node: an ESP32-C3 module and an ST LSM6DSK320X IMU soldered on by JLCPCB, USB-C to program it, CAN to the AiO board and 12 V in, 52 × 38 mm for the knuckle; a TM171 can be wired in on a short cable. |
+| [`WheelImu_Board`](WheelImu_Board) | Board (KiCad, schematic and PCB, JLCPCB files) for the wheel IMU node: an ESP32-C3 module and an ST LSM6DSK320X IMU soldered on by JLCPCB, USB-C to program it, CAN to the AiO board and 12 V in, 48.5 × 38 mm for the knuckle; a TM171 can be wired in on a short cable. |
 | [`Seeder/Seeder_ESP32`](Seeder/Seeder_ESP32) | Program for the Relay24_ESP32 board (or a KinCony KC868-A32: ESP32, 32 relays, network cable) that runs the 19 sections of the no-till seed drill, one linear actuator each, on command from AgOpenWeb or AgOpenGPS (the official machine-module messages, PGN 229 for sections 17–64). Has its own web page for setup and updates. |
 | [`Sprayer/Sprayer_ESP32`](Sprayer/Sprayer_ESP32) | Program for an ESP32 relay board (the ESP32_Relay_X8, or a plain ESP32 with relay modules, up to 16 relays) that runs the sprayer sections over Wi-Fi. Opens and closes the section valves on command from AgOpenWeb or AgOpenGPS (the official machine-module messages), reports boom pressure and flow, and has its own web page for setup and updates. |
 | [`Sprayer/Sprayer_Nano`](Sprayer/Sprayer_Nano) | The earlier Arduino Nano + Ethernet version of the same sprayer controller. |
@@ -35,7 +35,7 @@ Each folder has its own README with the details.
 - **XIAO program v4.5:** must match the Teensy firmware version.
 - **AiO_Micro45_IMU:** schematic and PCB drawn (v0.1) with the JLCPCB files; the Teensy firmware does not read it yet.
 - **Adapter boards and Relay24_ESP32:** designed and checked in KiCad, but not built or tested yet.
-- **WheelImu_Board:** schematic and PCB drawn (v0.2, 52 × 38 mm) with the JLCPCB files; not ordered or built yet.
+- **WheelImu_Board:** schematic and PCB drawn (v0.3, 48.5 × 38 mm) with the JLCPCB files; not ordered or built yet.
 - **Sprayer ESP32 v0.10:**
   - Runs on the bench (page, Wi-Fi), and was first used on the sprayer on 22 Nov 2026.
   - Also builds for a plain ESP32 with relay modules (up to 16 relays).

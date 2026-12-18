@@ -187,6 +187,8 @@ def place_parts():
             n = p["pins"].get(pad.GetNumber())
             if n:
                 pad.SetNet(NETS[n])
+        if fpname.startswith("TerminalBlock_Phoenix_MPT"):
+            kf128_pads(fp)
         if ref == "U5":
             thermal_vias(fp)
         if ref == "U3":
@@ -198,6 +200,17 @@ def place_parts():
         fp.Reference().SetVisible(False)
         fp.Value().SetVisible(False)
         board.Add(fp)
+
+
+def kf128_pads(fp):
+    """The 2.54 mm screw terminals are Kefa KF128 (LCSC footprint CONN-TH_xP-P2.54_KF128): one row of
+    pins, holes 1.3 mm, no plastic pegs. Phoenix's MPT outline fits, so keep it, open its holes to
+    1.3 mm and drop its two peg holes."""
+    for pad in list(fp.Pads()):
+        if pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
+            fp.Remove(pad)
+        else:
+            pad.SetDrillSize(VECTOR2I(FromMM(1.3), FromMM(1.3)))
 
 
 def thermal_vias(fp):
@@ -289,17 +302,19 @@ def zones():
 
 def silkscreen():
     text(f"v{D.REV}", 10.4, 2.6, size=1.0, thick=0.15)
-    text("BOOT", D.PCB["SW1"][0] + 3.6, D.PCB["SW1"][1], size=0.8, thick=0.12, rot=90)
+    text("BOOT", D.PCB["SW1"][0] + 2.5, D.PCB["SW1"][1], size=0.8, thick=0.12, rot=90)
     jx, jy = pad_pos("JP1", 1)
-    text("120R", jx + 2.6, jy + 1.27, size=0.8, thick=0.12, rot=90)
+    text("120R", jx + 2.05, jy + 1.27, size=0.8, thick=0.12, rot=90)
     ux, uy = D.PCB["U3"][:2]
     text("IMU Z up", ux, uy - 3.2, size=0.8, thick=0.12)
     # the three screw terminals along the bottom edge: pin names inside each block's outline, group names above it
-    for ref, names in (("J2", ("H", "L")), ("J1", ("12V", "GND")), ("J5", ("GND", "5V", "TX", "RX"))):
+    for ref, names in (("J2", ("H", "L")), ("J1", ("+", "-")), ("J5", ("GND", "5V", "TX", "RX"))):
         for i, name in enumerate(names):
             x, y = pad_pos(ref, i + 1)
-            text(name, x, y - 2.35, size=0.8, thick=0.15)
+            text(name, x, y - 1.85, size=0.8, thick=0.15)
     text("CAN", pad_pos("J2", 1)[0] - 3.2, pad_pos("J2", 1)[1] - 3.9, size=0.8, thick=0.15)
+    x1, x2 = pad_pos("J1", 1)[0], pad_pos("J1", 2)[0]
+    text("12V", (x1 + x2) / 2, pad_pos("J1", 1)[1] - 3.9, size=0.8, thick=0.15)
     x2, x3 = pad_pos("J5", 2)[0], pad_pos("J5", 3)[0]
     text("TM171", (x2 + x3) / 2, pad_pos("J5", 2)[1] - 3.9, size=0.8, thick=0.15)
     lx, ly = D.PCB["LED1"][:2]
