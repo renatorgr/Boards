@@ -25,6 +25,7 @@ enum ImuType : uint8_t
 
 extern uint8_t imuType;
 extern uint8_t imuBnoAddr;
+extern uint32_t imuYawUs;   // micros() when the IMU's yaw (YawV) was last set (TM171.ino, zImu.ino; used by zWheelImu.ino)
 
 // AiO_WEB: TM171 gyro calibration from the web page (TM171.ino)
 enum TmCalib : uint8_t

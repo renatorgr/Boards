@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 18 Dec 2026 | [Wheel IMU (test)](#wheel-imu-test): a TM171 on the knuckle (node `Firmware/WheelImu_XIAO`, CAN 0x300) gives a second wheel angle, zero and scale learned from the GPS; on the page and in a 5-minute CSV, never used to steer. |
 | 16 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): the card closed on the right firmware; program and file on their own lines; ubxfwupdate.exe and UBX113.bin from AOGConfigOMatic, no u-center 2; a .bat to double-click that checks the files and the bridge. |
 | 13 Dec 2026 | [Receiver firmware update over the network](#receiver-firmware-update-over-the-network-gps-tab): u-blox's `ubxfwupdate` on a PC updates the receiver through the module (TCP 2218, safeboot: X20P 2.11 to 2.12 in 38 s); the card gives the command; UBX messages in the Messages. |
 | 12 Dec 2026 | The tractor's module shares its radio's RTCM on the network (UDP 2233) for the implement's GPS, not while NTRIP arrives too ([radio corrections](#radio-corrections-for-an-implements-gps)). [Settings](#settings): Module role card just before Board LEDs. Title: Tractor or Implement ([Web page](#web-page)). |
@@ -857,6 +858,49 @@ At the top of `Autosteer.ino`:
 - `PWM_Frequency` 1 = **122 Hz** (0 = 490 Hz, 2 = 3921 Hz). On a proportional valve 122 Hz acts as dither; a DC motor runs smoother at 490 Hz.
 - `LOW_HIGH_DEGREES` **1.5**: within 1.5° of the requested angle the highest PWM drops towards the program's "low PWM". If the steering snakes, lower Kp or the maximum PWM, or go back to 3.0.
 
+### Wheel IMU (test)
+
+A second wheel angle, from an IMU on the steered wheel's knuckle, next to the WAS. **Test only** (since 18 Dec 2026):
+the firmware shows it on the page and keeps the last 5 minutes, but **never steers with it**. If the tests show it
+right (within about 0.5° driving straight and 1° in turns), a later version can let it steer, or use it to check the
+WAS (a slipping sensor arm).
+
+**The node** (`Firmware/WheelImu_XIAO`, its README has the parts and the wiring): a TM171 and a XIAO ESP32-C3 in a box
+on the knuckle, on the CAN bus with the Keya (CAN3, 250 kbit/s, AmpSeal 16 CAN H and 17 CAN L). It sends the TM171's yaw
+100 times a second (id 0x300, the frame of NikName227's firmware) and its health once a second (id 0x301). Nothing to
+set: the firmware finds it by its first frame and says so in the Messages.
+
+**How the angle is found** (`zWheelImu.ino`): the wheel IMU turns with the tractor and with the wheels, the tractor's own
+IMU (TM171 or BNO085) only with the tractor. Their changes are added up: the difference is the wheel angle plus a constant
+(the zero) plus the two gyros' drift. It needs, after every start:
+
+1. **The tractor IMU's direction** against the heading, the one the IMU card already learns in the first turn (or set on
+   the Settings page). Without a tractor IMU it waits for one.
+2. **Which way the node turns** (it may be fitted upside down): learned in the first turn (60° of it).
+3. **The zero**, from the GPS: driving steadily forward above 2 km/h, the tractor's turn rate at its speed gives the
+   wheel angle (wheelbase × turn rate / speed, the wheelbase from AgOpenWeb's vehicle, PGN 247,
+   3.20 m until it arrives). Driving straight (under
+   3°) that is the zero: learned quickly in the first 20 s, then slowly. After 5 s the angle is shown as ready.
+4. **Each side's scale**, from the same reference in gentle curves (4° to 15°, the wheels steady): the IMU is on one
+   wheel, which turns more inside a turn than the middle of the axle (Ackermann). Sharp U-turns do not teach it.
+5. **The drift per turn**: the two gyros never agree exactly, and a U-turn moves the zero. After each turn of 90° or
+   more, the zero's change on the next straight pass gives the drift per 360° turned, each way; it is then put in as
+   the tractor turns.
+
+Standing (GPS under 0.5 km/h) the changes are drift and are left out, unless the wheels are being turned. A frame lost
+for 0.2 s (cable, power), the node's TM171 silent, or a jump of its yaw: the wheels may have turned meanwhile, so the
+zero is learned again before the angle counts. A U-turn's 25 Hz chassis lag is made up from the turn rate; set the
+tractor's TM171 to 100 Hz (IMU tab) for the best result.
+
+**On the page** (Status tab, card *Wheel IMU (test)*, only when a node is heard): its angle, the WAS beside it and the
+difference, what it is learning (with the reason it waits), the GPS angle, the zero, each side's scale and the drift,
+the node's frames a second and its TM171's rate and quality. **Save the last 5 minutes (CSV)** downloads 10 rows a
+second (`GET /api/wimu`, in pieces): time, WAS, IMU, GPS angle, the set angle, speed, zero and flags (1 the IMU angle
+counts, 2 learning the zero, 4 learning the scale, 8 autosteer on, 16 standing, 32 node lost, 64 GPS angle known).
+Drive a few passes and U-turns, save it, and send it: that is the test.
+
+An implement's GPS (implement mode) notes the node and does nothing with it.
+
 ## Autosteer safety
 
 Everything here acts only on the module's own outputs (valve, Danfoss, Keya), like the steer switch. The tractor's own steering is never touched.
@@ -1354,7 +1398,8 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `zRxPass.ino`, `zRfc2217.h` | the receiver bridge: u-center on a PC talks to the receiver over the network (firmware update) |
 | `zDualF9P.ino` | GPS2 port, second F9P |
 | `zImu.ino` / `.h`, `TM171.ino`, `BNO08x_AOG.*` | IMU detection and reading |
-| `KeyaCANBUS.ino` | Keya motor |
+| `KeyaCANBUS.ino` | Keya motor; hands the wheel IMU's frames on (CAN3) |
+| `zWheelImu.ino` / `.h` | [wheel IMU](#wheel-imu-test): the second wheel angle from a node on the knuckle, test only |
 | `zSafety.ino` / `.h` | WAS check, autosteer off, program's screen messages, watchdog, crash, start reason, the chip's temperature |
 | `zNet.h`, `zEthernet.ino` | Ethernet, network stack run from the loop, mDNS (`aio.local`) |
 | `zRtcm.h` | RTCM counter |

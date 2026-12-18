@@ -9,7 +9,8 @@
    the motor current smoothed as the kickout sensor (the scale of the AiO 26 firmware, GPL v3),
    the faults reported once in the [status] messages and as the reason autosteer went off
    (zSafety.ino) instead of being printed on every heartbeat; no prints on the USB serial while steering;
-   the fault name "less phase" written "phase loss".
+   the fault name "less phase" written "phase loss"; up to 4 frames read a pass, the standard (11-bit) ones handed to
+   the wheel IMU (zWheelImu.ino).
    The history of changes is in the README changelog and in the git log.
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
@@ -98,8 +99,15 @@ static void keyaFaultText(uint16_t f, char* out, size_t n)
 void KeyaBus_Receive()
 {
     CAN_message_t KeyaBusReceiveData;
-    if (Keya_Bus.read(KeyaBusReceiveData))
+    // AiO_WEB: up to 4 frames a pass: the bus may carry the wheel IMU node too (100 frames a second next to the Keya's
+    // 50; zWheelImu.ino), whose standard 11-bit frames go there
+    for (uint8_t f = 0; f < 4 && Keya_Bus.read(KeyaBusReceiveData); f++)
     {
+        if (!KeyaBusReceiveData.flags.extended)
+        {
+            wimuFrame(KeyaBusReceiveData.id, KeyaBusReceiveData.buf, KeyaBusReceiveData.len, millis());
+            continue;
+        }
         // Heatbeat
         if (KeyaBusReceiveData.id == 0x07000001)
         {

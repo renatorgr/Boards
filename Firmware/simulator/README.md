@@ -29,12 +29,21 @@ A strip at the top of each page chooses the set-up:
 | Steering | Cytron, IBT2, Danfoss, Keya motor |
 | Program | AgOpenWeb, AgOpenGPS |
 | XIAO | on the GPS2 port, or not (a dual F9P takes that port, so no XIAO then) |
+| Wheel IMU (test) | Teensy page only: a wheel IMU node on the CAN bus, or not (not by default); see below |
 | Machine module | see the list below |
 | Implement | Teensy page only: the seed drill or the sprayer, see below |
 | Tractor | driving with autosteer on, or parked |
 | XIAO chip | ESP32-C3 or ESP32-S3 (XIAO page only) |
 | Wi-Fi | module pages only, see below |
 | Other modules | module pages only, see below |
+
+**Wheel IMU (test)** ([firmware README](../v4.5_AiO_WEB/README.md#wheel-imu-test)): the node is heard 2 s after the
+start and its card shows on the Status tab. As on the tractor, it learns which way it turns 60° into the first U-turn
+(about 110 s after the start), waits for the tractor IMU's yaw direction (learned at the end of that U-turn; at once
+when it is set on the Settings page), then its zero on the next straight pass: ready about 125 s after the start.
+Parked, or with no IMU, it waits. Its angle is the pretend WAS's plus a small error; the pretend field has no gentle
+curves, so the scale stays "not learned", and a drift is shown after each later U-turn. **Save the last 5 minutes
+(CSV)** gets the pretend history in pieces, as from the module.
 
 **Machine module**:
 
@@ -110,6 +119,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 18 Dec 2026 | The choice [Wheel IMU (test)](#choosing-the-set-up): a pretend wheel IMU node with its card, its learning, its messages and the CSV (`/api/wimu`). The check opens the Teensy page with it (F9P + BNO085 + Keya) and reads its state. |
 | 16 Dec 2026 | The check: the bridge card closed on the right firmware (two F9P on HPG 1.13, a UM982), open on the X20P's HPG 2.11 and with the bridge on; program and file lines; the downloads from AOGConfigOMatic; the .bat (ASCII, CRLF, command, checks). |
 | 15 Dec 2026 | **Set up AgOpenGPS from your measures** 2.0: AgOpenWeb's planner makes its own turns now, so the page follows AgOpenGPS: its fields in cm and order, Omega / Wide / K-turn, the K-turn backing up past the turn line ([the page](#set-up-agopengps-from-your-measures)). |
 | 13 Dec 2026 | The check starts the receiver bridge on the Teensy page (GPS tab): the install buttons are then greyed out. It reads the bridge card's update command for an X20P, a second F9P (GPS2) and none for the UM982. |

@@ -107,6 +107,7 @@ static bool rvcByte(uint8_t b, bool use)
         YawV.fValue   = yaw * 0.01f;
         RollV.fValue  = pitch * 0.01f;        // the AiO firmware: roll = the RVC pitch (X axis mounting)
         PitchV.fValue = roll * 0.01f;
+        imuYawUs      = micros();
         TM171lastData = 0;
         TM171DataSeen = true;
     }
@@ -203,6 +204,7 @@ static void bnoRead()
     YawV.fValue   = -atan2f(t3, t4) * (float)RAD_TO_DEG;      // clockwise, like a heading
     RollV.fValue  = atan2f(t0, t1) * (float)RAD_TO_DEG;       // about X
     PitchV.fValue = asinf(t2) * (float)RAD_TO_DEG;            // about Y
+    imuYawUs      = micros();
     TM171lastData = 0;
     TM171DataSeen = true;
 }

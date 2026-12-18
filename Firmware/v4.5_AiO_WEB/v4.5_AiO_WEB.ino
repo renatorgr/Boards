@@ -136,6 +136,7 @@ byte velocityPWM_Pin = 36;
 #include "zRtcm.h"                      // RTCM messages counted (radio, NTRIP), zStatus.ino
 #include "zReceiver.h"                  // receiver identification, u-blox settings (zReceiver.ino)
 #include "zImu.h"                       // TM171 or BNO085 (zImu.ino)
+#include "zWheelImu.h"                  // the wheel IMU node on the CAN bus, test only (zWheelImu.ino)
 #include "zVersion.h"                    // FW_NAME, FW_VERSION
 #include <Wire.h>
 
@@ -317,6 +318,7 @@ void loop()
 
     loopAt(1);
     KeyaBus_Receive();
+    wimuLoop(millis());                           // the wheel IMU: lost node, history (zWheelImu.ino; test only)
 
     // Forward incoming bytes from AgIO/NTRIP to the receiver (RTCM corrections)
     loopAt(2);

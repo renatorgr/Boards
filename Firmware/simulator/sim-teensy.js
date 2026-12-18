@@ -11,7 +11,7 @@
 (function () {
 const S = window.AioSim, KEY = "aiosim.teensy", M = S.Module(KEY);
 S.bar("Made-up values, no module behind this page. Park the tractor to try the update and the calibrations.",
- ["gps", "imu", "motor", "prog", "xiao", "mach", "impl", "park"], [KEY]);
+ ["gps", "imu", "motor", "prog", "xiao", "wimu", "mach", "impl", "park"], [KEY]);
 // Our machine modules have a page of their own (the seed drill's, the sprayer's): a link to the one of the chosen
 // implement at the end of the Machine tab's card, the way its IP on the Machine tab would open it on the tractor.
 // Not with the official module (no page).
@@ -49,6 +49,7 @@ S.hook((method, path, q, body) => {
  else if (post && path === "/api/imu") r = M.imuPost(b);
  else if (get && path === "/api/note") r = S.ok(M.noteJson());
  else if (post && path === "/api/note") r = M.notePost(typeof body === "string" ? body : "");
+ else if (get && path === "/api/wimu") r = {text: M.wimuCsv(Math.max(0, parseInt(q.get("from") || "0", 10) || 0))};
  else if (get && path === "/api/rxdump") r = {code: 404, text: "No settings read yet"};
  else if (get && path === "/api/rxpass") r = S.ok(M.rxPassGet());
  else if (post && path === "/api/rxpass") r = M.rxPassPost(b);

@@ -1632,3 +1632,102 @@ SCENARIO(User::Careful, "careful-receiver-bridge-gps2", "Starts the bridge on th
     must("idle-after", w.status()["rxPass"].num() == 0, "... and works as before");
     reportRules(w);
 }
+
+// ---------------------------------------------------------------- the wheel IMU node (zWheelImu.ino), test only
+// The worst |wheel IMU - WAS| over the history's rows where the IMU angle counts (flag 1) and the wheels were steady
+// (the WAS moved under 0.1 degree from the row before and to the row after: a WAS read 25 ms late is no IMU error)
+static float wheelImuWorst(const std::vector<std::string>& rows, size_t& used)
+{
+    struct R { float was, imu; int flags; bool imuKnown; };
+    std::vector<R> v;
+    for (const auto& line : rows)
+    {
+        std::vector<std::string> c;
+        size_t a = 0;
+        for (;;) { size_t b = line.find(',', a); c.push_back(line.substr(a, b == std::string::npos ? std::string::npos : b - a)); if (b == std::string::npos) break; a = b + 1; }
+        if (c.size() != 9) { v.push_back({ 0, 0, -1, false }); continue; }
+        v.push_back({ strtof(c[2].c_str(), nullptr), strtof(c[3].c_str(), nullptr), atoi(c[8].c_str()), !c[3].empty() });
+    }
+    float worst = 0;
+    used = 0;
+    for (size_t i = 1; i + 1 < v.size(); i++)
+    {
+        const R& r = v[i];
+        if (r.flags < 0 || !(r.flags & 1) || !r.imuKnown) continue;
+        if (fabsf(r.was - v[i - 1].was) >= 0.1f || fabsf(v[i + 1].was - r.was) >= 0.1f) continue;
+        used++;
+        worst = std::max(worst, fabsf(r.imu - r.was));
+    }
+    return worst;
+}
+
+SCENARIO(User::Careful, "careful-wheel-imu",
+         "A wheel IMU node on the CAN bus (test only): drives a U-turn, a straight pass and gentle curves; its angle follows the wheels, the steering is the WAS's", allKits())
+{
+    World w(kit);
+    w.wimu.fitted = true;
+    w.tractor.wheelbase = 3.20f;
+    w.startUp();
+    must("heard", w.aio.logHas("[status] Wheel IMU node heard on the CAN bus (id 0x300): test only"), "Says it hears the wheel IMU node, test only",
+         w.aio.logLine("Wheel IMU"));
+    Json st = w.status();
+    must("card", st["steer"]["wimu"]["heard"].num() == 1 && st["steer"]["wimu"]["fps"].num() >= 90, "Its card on the page: the node heard, about 100 frames a second",
+         fmt("heard %g, %g frames/s", st["steer"]["wimu"]["heard"].num(), st["steer"]["wimu"]["fps"].num()));
+
+    if (w.ki.imu == Imu::None)
+    {
+        // no tractor IMU: nothing to take the tractor's turns away with; the page says what it waits for
+        wheelImuLearn(w);
+        st = w.status();
+        must("no-tractor-imu", st["steer"]["wimu"]["state"].str() == "tractorImu" && st["steer"]["wimu"]["ok"].num() == 0,
+             "Without a tractor IMU it waits for one (state tractorImu), no angle given", st["steer"]["wimu"]["state"].str());
+        driveWheels(w, 25, 9700);       // round again, northwards for the line below
+        driveWheels(w, 0, 3000);
+    }
+    else
+    {
+        wheelImuLearn(w);
+        must("direction", w.aio.logHas("[status] Wheel IMU: the node turns the same way as the tractor's IMU"), "Learns which way the node turns in the U-turn",
+             w.aio.logLine("Wheel IMU:"));
+        must("zero-said", w.aio.logHas("[status] Wheel IMU: zero learned from the GPS (test only: not used to steer)"), "Learns its zero on the straight pass and says so");
+        st = w.status();
+        const Json& wi = st["steer"]["wimu"];
+        must("ready", wi["state"].str() == "ready" && wi["ok"].num() == 1, "Ready after a U-turn and 20 s straight", wi["state"].str());
+        must("straight", fabsf((float)wi["angle"].num() - w.tractor.wheelDeg) < 0.5f, "Straight: its angle within 0.5 deg of the wheels",
+             fmt("%.2f deg, wheels %.2f", wi["angle"].num(), w.tractor.wheelDeg));
+        // gentle curves both ways (the scale is learned there), a straight pass after each
+        driveWheels(w, 8, 25000);
+        st = w.status();
+        must("curve-right", fabsf((float)st["steer"]["wimu"]["angle"].num() - 8.0f) < 1.0f, "A gentle curve right (8 deg): within 1 deg",
+             fmt("%.2f deg, scale right %.3f learned %g s", st["steer"]["wimu"]["angle"].num(), st["steer"]["wimu"]["kR"].num(), st["steer"]["wimu"]["kRs"].num()));
+        driveWheels(w, 0, 15000);
+        driveWheels(w, -8, 25000);
+        st = w.status();
+        must("curve-left", fabsf((float)st["steer"]["wimu"]["angle"].num() + 8.0f) < 1.0f, "A gentle curve left (-8 deg): within 1 deg",
+             fmt("%.2f deg, scale left %.3f learned %g s", st["steer"]["wimu"]["angle"].num(), st["steer"]["wimu"]["kL"].num(), st["steer"]["wimu"]["kLs"].num()));
+        driveWheels(w, 0, 15000);
+        driveWheels(w, -25, 9700);      // a U-turn to the left
+        driveWheels(w, 0, 15000);
+        st = w.status();
+        must("after-turns", fabsf((float)st["steer"]["wimu"]["angle"].num()) < 0.5f, "Straight again after the turns: within 0.5 deg",
+             fmt("%.2f deg; drift L %.2f R %.2f deg per 360 from %g turns", st["steer"]["wimu"]["angle"].num(), st["steer"]["wimu"]["dL"].num(),
+                 st["steer"]["wimu"]["dR"].num(), st["steer"]["wimu"]["dN"].num()));
+        int pieces = 0;
+        bool ok = false;
+        const auto rows = wheelImuRows(w, pieces, ok);
+        must("csv", ok && rows.size() >= 1000 && pieces >= 2, "The page's CSV (GET /api/wimu): the last minutes, in pieces",
+             fmt("%zu rows in %d pieces%s", rows.size(), pieces, ok ? "" : ", a bad piece"));
+        size_t used = 0;
+        const float worst = wheelImuWorst(rows, used);
+        note("wheel-imu", fmt("worst |IMU - WAS| %.2f deg over %zu steady rows", worst, used));
+        must("csv-follows", used >= 500 && worst < 1.0f, "In the CSV its angle stays within 1 deg of the WAS with the wheels steady",
+             fmt("worst %.2f deg over %zu rows", worst, used));
+    }
+    // the steering is the WAS's (or the Keya's) as before: AgOpenWeb steers on its line
+    w.aow.lineX = w.tractor.x + 0.5f;  // a line half a metre to the right (the line runs northwards: so does the tractor now)
+    steerFor(w, 8, 20000);
+    st = w.status();
+    must("steers", fabsf(w.tractor.x - w.aow.lineX) < 0.15f && w.maxAbsErrDeg < 3.0f, "AgOpenWeb steers as before with the node on the bus",
+         fmt("%.2f m off the line, worst wheel error %.1f deg, cut-off '%s'", w.tractor.x - w.aow.lineX, w.maxAbsErrDeg, st["steer"]["off"].str().c_str()));
+    reportRules(w);
+}
