@@ -41,14 +41,24 @@ KICAD_CLI = (os.environ.get("KICAD_CLI") or shutil.which("kicad-cli")
                                   "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli") if os.path.isfile(p)),
                      "kicad-cli"))
 LSM_PIN_NAMES = {"1": "SDO/SA0", "2": "SDx", "3": "SCx", "10": "OCS_AUX", "11": "SDO_AUX"}
-# ESP32-C3-WROOM-02 pins (datasheet table 3-1): left side top to bottom, right side, None = a gap
-WROOM02_LEFT = [("2", "EN", "input"), ("8", "IO9", "bidirectional"), ("7", "IO8", "bidirectional"),
-                ("16", "IO2", "bidirectional"), None, ("13", "IO18/USB_D-", "bidirectional"),
-                ("14", "IO19/USB_D+", "bidirectional"), None, ("18", "IO0", "bidirectional"),
-                ("17", "IO1", "bidirectional")]
-WROOM02_RIGHT = [("15", "IO3", "bidirectional"), ("3", "IO4", "bidirectional"), ("4", "IO5", "bidirectional"),
-                 ("5", "IO6", "bidirectional"), ("6", "IO7", "bidirectional"), ("10", "IO10", "bidirectional"),
-                 None, ("11", "IO20/RXD", "bidirectional"), ("12", "IO21/TXD", "bidirectional")]
+# ESP32-C3 QFN-32 pins (datasheet, pin layout): left side top to bottom, right side, None = a gap
+# four empty rows at the top and the bottom: room for the names of the pins on the top and bottom edges
+ESP32C3_LEFT = [None, None, None, None, ("7", "CHIP_EN", "input"), ("15", "GPIO9", "bidirectional"), ("14", "GPIO8", "bidirectional"),
+                ("6", "GPIO2", "bidirectional"), None, ("25", "GPIO18/USB_D-", "bidirectional"),
+                ("26", "GPIO19/USB_D+", "bidirectional"), None, ("30", "XTAL_P", "input"),
+                ("29", "XTAL_N", "output"), None, ("1", "LNA_IN", "passive"),
+                ("4", "XTAL_32K_P/GPIO0", "bidirectional"), ("5", "XTAL_32K_N/GPIO1", "bidirectional"),
+                None, None, None, None]
+ESP32C3_RIGHT = [None, None, None, None, ("8", "GPIO3", "bidirectional"), ("9", "MTMS/GPIO4", "bidirectional"),
+                 ("10", "MTDI/GPIO5", "bidirectional"), ("12", "MTCK/GPIO6", "bidirectional"),
+                 ("13", "MTDO/GPIO7", "bidirectional"), ("16", "GPIO10", "bidirectional"), None,
+                 ("27", "U0RXD/GPIO20", "bidirectional"), ("28", "U0TXD/GPIO21", "bidirectional"), None,
+                 ("19", "SPIHD", "bidirectional"), ("20", "SPIWP", "bidirectional"), ("21", "SPICS0", "bidirectional"),
+                 ("22", "SPICLK", "bidirectional"), ("23", "SPID", "bidirectional"), ("24", "SPIQ", "bidirectional"),
+                 None, None]
+ESP32C3_TOP = [("2", "VDD3P3", "power_in"), ("3", "VDD3P3", "power_in"), ("31", "VDDA", "power_in"),
+               ("32", "VDDA", "power_in"), ("11", "VDD3P3_RTC", "power_in"), ("17", "VDD3P3_CPU", "power_in"),
+               ("18", "VDD_SPI", "power_out")]
 
 
 def box_symbol(name, left, right, top, bottom, half_w, rows, ref="U", datasheet="", description=""):
@@ -91,15 +101,14 @@ def rename_units(node, old, new):
 
 def custom_symbol(name):
     """The symbols KiCad 7's libraries lack, named 'WheelImu_Board:name' as lib_symbols wants: the
-    ESP32-C3-WROOM-02 drawn as a box with the pins of Espressif's datasheet (KiCad 7 has its footprint,
+    ESP32-C3 drawn as a box with the pins of Espressif's datasheet (KiCad 7 has its footprint,
     not its symbol), the LSM6DSK320X from KiCad's LSM6DSL (same LGA-14L package and pin order), and
     the LM66100 copied from AiO_Micro45_XIAO_C3's library."""
-    if name == "ESP32-C3-WROOM-02":
-        node = box_symbol(name, WROOM02_LEFT, WROOM02_RIGHT, [("1", "3V3", "power_in")],
-                          [("9", "GND", "power_in"), ("19", "GND/EPAD", "power_in")], 15.24,
-                          max(len(WROOM02_LEFT), len(WROOM02_RIGHT)),
-                          datasheet="https://www.espressif.com/sites/default/files/documentation/esp32-c3-wroom-02_datasheet_en.pdf",
-                          description="Espressif ESP32-C3 module, WiFi + BLE, 4 MB flash, PCB antenna, 18x20 mm")
+    if name == "ESP32-C3":
+        node = box_symbol(name, ESP32C3_LEFT, ESP32C3_RIGHT, ESP32C3_TOP, [("33", "GND/EPAD", "power_in")], 17.78,
+                          max(len(ESP32C3_LEFT), len(ESP32C3_RIGHT)),
+                          datasheet="https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf",
+                          description="Espressif ESP32-C3 RISC-V chip, WiFi + BLE, QFN-32 5x5 mm (FH4 / FN4: 4 MB flash inside)")
     elif name == "LSM6DSK320X":
         node = M.flat_symbol("Sensor_Motion", "LSM6DSL")
         rename_units(node, "LSM6DSL", name)

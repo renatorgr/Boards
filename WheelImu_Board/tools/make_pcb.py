@@ -41,12 +41,14 @@ NETS = {}
 SIG_W = 0.25       # signal track width
 PWR_W = 0.4        # 12 V, 5 V, 3.3 V tracks (the board draws about 0.15 A)
 VIA_D, VIA_DRILL = 0.6, 0.3
-POWER_NETS = {"VIN_12V", "+12V", "SW", "5V_BUCK", "+5V", "+3V3"}
-# where tracks may go: the whole board but the antenna keep-out of U5 (its footprint's rule area)
-_U5X = D.PCB["U5"][0]
-KEEPOUT = (_U5X - 14.2, 0.0, _U5X + 14.2, 6.3)
-REGIONS = [(0.0, KEEPOUT[3], D.BOARD_W, D.BOARD_H), (0.0, 0.0, KEEPOUT[0], KEEPOUT[3]),
-           (KEEPOUT[2], 0.0, D.BOARD_W, KEEPOUT[3])]
+POWER_NETS = {"VIN_12V", "+12V", "SW", "5V_BUCK", "+5V"}   # +3V3: 0.25 mm (tens of mA; it must pass between the chip's fan-out tracks)
+# where tracks may go: the whole board (no antenna: the ESP32-C3's radio is not used)
+REGIONS = [(0.0, 0.0, D.BOARD_W, D.BOARD_H)]
+# the small parts around the ESP32-C3: no ground via before the routing (it would box in the chip's
+# lines); the top pour joins their ground pads, or main() adds a via after the fill where it does not
+NEAR_CHIP = {"Y1", "C20", "C21", "C16", "C11", "C17", "C18", "C19", "C12", "LED2", "C10", "C4"}
+CHIP_LOCAL = {"XTAL_P", "XTAL_N", "ESP_EN", "ESP_IO2", "LED_STATUS", "VDD_SPI"}
+QFN_W = 0.2        # the ESP32-C3's fan-out tracks
 
 
 def mm(x, y):
@@ -214,18 +216,20 @@ def kf128_pads(fp):
 
 
 def thermal_vias(fp):
-    """The module's ground pad has 13 vias of 0.2 mm 0.55 mm apart; JLCPCB's standard via is 0.3 mm
-    and holes need 0.5 mm between them: keep the six 1.1 mm apart and make them 0.3 / 0.6 mm."""
-    c = fp.GetPosition()
-    for pad in list(fp.Pads()):
-        if pad.GetNumber() != "19" or pad.GetAttribute() != pcbnew.PAD_ATTRIB_PTH:
-            continue
-        dx = round((pad.GetPosition().x - c.x) / 1e6, 2)
-        if abs(dx - 0.41) < 0.02 or abs(dx - 1.51) < 0.02:
-            fp.Remove(pad)
-        else:
-            pad.SetDrillSize(VECTOR2I(FromMM(0.3), FromMM(0.3)))
-            pad.SetSize(VECTOR2I(FromMM(0.6), FromMM(0.6)))
+    """Five vias (0.3 / 0.6 mm, JLCPCB's standard) in the ESP32-C3's ground pad (33), between its paste
+    windows, down to the bottom ground plane."""
+    for dx, dy in ((0.0, 0.0), (1.25, 0.0), (-1.25, 0.0), (0.0, 1.25), (0.0, -1.25)):
+        pad = pcbnew.PAD(fp)
+        pad.SetNumber("33")
+        pad.SetAttribute(pcbnew.PAD_ATTRIB_PTH)
+        pad.SetShape(pcbnew.PAD_SHAPE_CIRCLE)
+        pad.SetSize(VECTOR2I(FromMM(0.6), FromMM(0.6)))
+        pad.SetDrillSize(VECTOR2I(FromMM(0.3), FromMM(0.3)))
+        pad.SetLayerSet(pad.PTHMask())
+        pad.SetPos0(VECTOR2I_MM(dx, dy))            # a symmetric pattern: U5's turn changes nothing
+        pad.SetPosition(fp.GetPosition() + VECTOR2I_MM(dx, dy))
+        fp.Add(pad)
+        pad.SetNet(NETS["GND"])
 
 
 def outline():
@@ -237,34 +241,94 @@ def outline():
 
 
 def imu_fanout():
-    """LGA-14 pads 0.5 mm apart are too close for the router: short tracks out of each pad, ground
-    pads joined in pairs with a via, the router starts from the ends."""
-    w = 0.2
+    """The IMU's own pads (LGA-14, 0.5 mm apart, too close for the router), U3 turned 270: ground pads
+    joined in pairs with a via, the 3.3 V pads straight into C4 and C5."""
+    w = QFN_W
     p = lambda n: pad_pos("U3", n)  # noqa: E731
-    x1, y1 = p(1)
-    polyline([(x1, y1), (x1 - 0.85, y1)], w, F_Cu, "IMU_MISO")
-    x4, y4 = p(4)
-    polyline([(x4, y4), (x4 - 0.85, y4)], w, F_Cu, "IMU_INT1")
-    (x2, y2), (x3, y3) = p(2), p(3)
-    polyline([(x2, y2), (x3, y3)], w, F_Cu, "GND")
-    ym = (y2 + y3) / 2
-    polyline([(x2, ym), (x2 - 1.1, ym)], w, F_Cu, "GND")
-    via(x2 - 1.1, ym, "GND")
-    (x6, y6), (x7, y7) = p(6), p(7)
+    (x6, y6), (x7, y7) = p(6), p(7)                     # left column: ground, ground
     polyline([(x6, y6), (x7, y7)], w, F_Cu, "GND")
-    xm = (x6 + x7) / 2
-    polyline([(xm, y6), (xm, y6 + 1.1)], w, F_Cu, "GND")
-    via(xm, y6 + 1.1, "GND")
-    x5, y5 = p(5)
-    polyline([(x5, y5), (x5, y5 + 0.6), (x5 - 0.75, y5 + 1.35)], w, F_Cu, "+3V3")
-    x8, y8 = p(8)
-    polyline([(x8, y8), (x8 + 0.85, y8)], w, F_Cu, "+3V3")
-    x14, y14 = p(14)
-    polyline([(x14, y14), (x14, y14 - 0.6), (x14 - 0.5, y14 - 1.1)], w, F_Cu, "IMU_MOSI")
-    x13, y13 = p(13)
-    polyline([(x13, y13), (x13, y13 - 1.1)], w, F_Cu, "IMU_SCK")
-    x12, y12 = p(12)
-    polyline([(x12, y12), (x12, y12 - 0.6), (x12 + 0.5, y12 - 1.1)], w, F_Cu, "IMU_CS")
+    ym = (y6 + y7) / 2
+    polyline([(x6, ym), (x6 - 1.09, ym)], w, F_Cu, "GND")
+    via(x6 - 1.09, ym, "GND")
+    c2 = pad_pos("C4", 2)
+    polyline([(x6 - 1.09, ym), c2], SIG_W, F_Cu, "GND")
+    x5, y5 = p(5)                                       # left column: 3.3 V into C4
+    c1 = pad_pos("C4", 1)
+    polyline([(x5, y5), (c1[0] + 0.3, y5), c1], SIG_W, F_Cu, "+3V3")
+    x8, y8 = p(8)                                       # bottom row: 3.3 V into C5
+    polyline([(x8, y8), pad_pos("C5", 1)], SIG_W, F_Cu, "+3V3")
+    (x2, y2), (x3, y3) = p(2), p(3)                     # top row: ground, ground (with C17, below)
+    polyline([(x2, y2), (x3, y3)], w, F_Cu, "GND")
+
+
+def fan_end(pad, c):
+    """Where qfn_fanout's track for this ESP32-C3 pad ends (see there)."""
+    px, py = pad[0] - c[0], pad[1] - c[1]
+    side = abs(px) > abs(py)
+    o = py if side else px
+    n = math.copysign(1.0, px if side else py)
+    e = math.copysign(0.5 + 1.5 * (abs(o) - 0.25), o)
+    r = 3.0 + 2.0 * abs(e - o)
+    return (c[0] + n * r, c[1] + e) if side else (c[0] + e, c[1] + n * r)
+
+
+def chip_links():
+    """The lines from the ESP32-C3's crowded sides, by formula. Left side (top to bottom): INT1, CS, 3.3 V,
+    CAN TX, CAN RX, MISO, MOSI, SCK. The IMU is turned so that its pins meet them in the same order,
+    except CS, which crosses under the others on the bottom layer. CAN TX / RX and, on the right side,
+    the TM171 lines drop to the bottom layer under the USB and crystal lines (the router goes on from
+    there). MISO and MOSI each get a via where their neighbours are 0.75 mm away, for the pull-ups and
+    BOOT. Every via sits where the tracks next to it run straight, 0.75 mm off (0.35 mm of copper gap)."""
+    w = QFN_W
+    c = D.PCB["U5"][:2]
+    end = {pn: fan_end(pad_pos("U5", pn), c) for pn in ("9", "10", "11", "12", "13", "14", "15", "16", "27", "28")}
+    p = lambda n: pad_pos("U3", n)  # noqa: E731
+    # INT1: along the top of the bundle, then down onto the IMU's top-left pad
+    (xa, ya), (x4, y4) = end["9"], p(4)
+    polyline([(xa, ya), (x4, ya), (x4, y4)], w, F_Cu, "IMU_INT1")
+    # CS: a via 1 mm out, down the bottom layer, a via beside the IMU's CS pad
+    (xa, ya), (x12, y12) = end["10"], p(12)
+    v1, v2 = (xa - 1.0, ya), (x12 + 1.09, y12 + 0.75)
+    polyline([(xa, ya), v1], w, F_Cu, "IMU_CS")
+    via(*v1, "IMU_CS")
+    polyline([v1, (v1[0], v2[1]), v2], w, B_Cu, "IMU_CS")
+    via(*v2, "IMU_CS")
+    polyline([v2, (x12 + 0.34, y12), (x12, y12)], w, F_Cu, "IMU_CS")
+    polyline([v2, pad_pos("R5", 2)], w, F_Cu, "IMU_CS")            # its pull-up, right below
+    # 3.3 V (pin 11) into C17, between INT1 and MISO
+    (xa, ya), c1 = end["11"], pad_pos("C17", 1)
+    polyline([(xa, ya), (c1[0] + 0.25, ya), c1], SIG_W, F_Cu, "+3V3")
+    # ground: the IMU's top-row pair and C17 into one via
+    (x2, y2), (x3, y3) = p(2), p(3)
+    g = ((x2 + x3) / 2, y2 - 0.94)
+    polyline([((x2 + x3) / 2, y2), g], w, F_Cu, "GND")
+    via(*g, "GND")
+    polyline([pad_pos("C17", 2), g], SIG_W, F_Cu, "GND")
+    # MISO, MOSI, SCK straight across into the IMU (SCK steps up 0.25 mm in front of its pad)
+    (xa, ya), (x1, y1) = end["14"], p(1)
+    polyline([(xa, ya), (x1, ya)], w, F_Cu, "IMU_MISO")            # ends inside the pad
+    via(x1 + 1.0, ya, "IMU_MISO")
+    (xa, ya), (x14, y14) = end["15"], p(14)
+    polyline([(xa, ya), (x14, y14)], w, F_Cu, "IMU_MOSI")
+    via(x14 + 1.34, ya, "IMU_MOSI")
+    (xa, ya), (x13, y13) = end["16"], p(13)
+    polyline([(xa, ya), (x13 + 0.94, ya), (x13 + 0.69, y13), (x13, y13)], w, F_Cu, "IMU_SCK")
+    # CAN TX / RX: vias 0.5 mm out, down the bottom layer side by side (TX right of RX, as on U4)
+    (xt, yt), (xr, yr) = end["12"], end["13"]
+    polyline([(xt, yt), (xt - 0.5, yt)], w, F_Cu, "CAN_TX")
+    via(xt - 0.5, yt, "CAN_TX")
+    polyline([(xt - 0.5, yt), (xt + 0.25, yt + 0.75), (xt + 0.25, c[1] + 4.5)], w, B_Cu, "CAN_TX")
+    polyline([(xr, yr), (xr - 0.5, yr)], w, F_Cu, "CAN_RX")
+    via(xr - 0.5, yr, "CAN_RX")
+    polyline([(xr - 0.5, yr), (xr - 0.5, c[1] + 4.5)], w, B_Cu, "CAN_RX")
+    # the TM171's TX / RX (pins 28, 27): vias just out, down the bottom layer
+    (xt, yt), (xr, yr) = end["28"], end["27"]
+    polyline([(xt, yt), (xt + 0.5, yt)], w, F_Cu, "ESP_TX")
+    via(xt + 0.5, yt, "ESP_TX")
+    polyline([(xt + 0.5, yt), (xt + 0.5, c[1] + 4.5)], w, B_Cu, "ESP_TX")
+    polyline([(xr, yr), (xr + 0.75, yr)], w, F_Cu, "ESP_RX")
+    via(xr + 0.75, yr, "ESP_RX")
+    polyline([(xr + 0.75, yr), (xr + 0.5, yr + 0.25), (xr + 0.5, c[1] + 4.5)], w, B_Cu, "ESP_RX")  # clear of U7's via
 
 
 def usb_fanout():
@@ -294,6 +358,36 @@ def usb_fanout():
         via(vx, vy, net)
 
 
+def qfn_fanout():
+    """The ESP32-C3's pads are 0.5 mm apart, too close for the router: a fan of 0.2 mm tracks by formula.
+    Each used pad: straight out to 3.0 mm from the chip's centre, then outwards at 1 in 2 (0.45 mm
+    between neighbours, 0.25 mm of copper gap) until the ends sit 0.75 mm apart on the 0.25 mm grid
+    (offsets 0.5, 1.25, 2.0, 2.75 mm from the middle of the side, 3.5 to 5.0 mm out). chip_links and
+    the router start from those ends."""
+    fp = board.FindFootprintByReference("U5")
+    c = (fp.GetPosition().x / 1e6, fp.GetPosition().y / 1e6)
+    for pad in fp.Pads():
+        net = pad.GetNetname()
+        if pad.GetNumber() == "33" or not net:
+            continue
+        x, y = pad.GetPosition().x / 1e6, pad.GetPosition().y / 1e6
+        ex, ey = fan_end((x, y), c)
+        if abs(x - c[0]) > abs(y - c[1]):               # left / right side: the pad runs along x
+            kx = c[0] + math.copysign(3.0, x - c[0])
+            pts = [(x, y), (kx, y), (ex, ey)]
+        else:
+            ky = c[1] + math.copysign(3.0, y - c[1])
+            pts = [(x, y), (x, ky), (ex, ey)]
+        polyline(pts, QFN_W, F_Cu, net)
+    pads = [pd for pd in fp.Pads() if pd.GetNetname() and pd.GetNumber() != "33"]
+    for i, p1 in enumerate(pads):                       # neighbours of one net (3.3 V: pins 2-3, 31-32)
+        for p2 in pads[i + 1:]:
+            if p1.GetNetname() == p2.GetNetname() and \
+                    abs((p1.GetPosition() - p2.GetPosition()).EuclideanNorm() / 1e6 - 0.5) < 0.01:
+                a, b = p1.GetPosition(), p2.GetPosition()
+                polyline([(a.x / 1e6, a.y / 1e6), (b.x / 1e6, b.y / 1e6)], QFN_W, F_Cu, p1.GetNetname())
+
+
 def zones():
     W, H = D.BOARD_W, D.BOARD_H
     zone("GND", F_Cu, M.rect(0.5, 0.5, W - 0.5, H - 0.5), "GND top")
@@ -301,12 +395,12 @@ def zones():
 
 
 def silkscreen():
-    text(f"v{D.REV}", 10.4, 2.6, size=1.0, thick=0.15)
+    text(f"v{D.REV}", *D.VERSION_AT, size=1.0, thick=0.15)
     text("BOOT", D.PCB["SW1"][0] + 2.5, D.PCB["SW1"][1], size=0.8, thick=0.12, rot=90)
     jx, jy = pad_pos("JP1", 1)
     text("120R", jx + 2.05, jy + 1.27, size=0.8, thick=0.12, rot=90)
     ux, uy = D.PCB["U3"][:2]
-    text("IMU Z up", ux, uy - 3.2, size=0.8, thick=0.12)
+    text("IMU Z up", ux + 1.5, uy + 5.45, size=0.8, thick=0.12)   # under C5 and R5
     # the three screw terminals along the bottom edge: pin names inside each block's outline, group names above it
     for ref, names in (("J2", ("H", "L")), ("J1", ("+", "-")), ("J5", ("GND", "5V", "TX", "RX"))):
         for i, name in enumerate(names):
@@ -318,23 +412,48 @@ def silkscreen():
     x2, x3 = pad_pos("J5", 2)[0], pad_pos("J5", 3)[0]
     text("TM171", (x2 + x3) / 2, pad_pos("J5", 2)[1] - 3.9, size=0.8, thick=0.15)
     lx, ly = D.PCB["LED1"][:2]
-    text("PWR", lx + 0.75, ly + 1.9, size=0.8, thick=0.12)
+    text("PWR", lx + 1.15, ly, size=0.8, thick=0.12, rot=90)
     sx, sy = D.PCB["LED2"][:2]
-    text("STATUS", sx - 1.7, sy - 2.6, size=0.8, thick=0.12)
-    text(f"WheelImu_Board v{D.REV}  2026  renatorgr  GPL v3", D.BOARD_W / 2, D.BOARD_H / 2,
-         layer=pcbnew.B_SilkS, size=1.0, thick=0.15)
+    text("STATUS", sx, sy + 1.35, size=0.8, thick=0.12)
+    text(f"WheelImu_Board v{D.REV}  2026  renatorgr  GPL v3", D.BOARD_W / 2, D.BOARD_H - 1.4,
+         layer=pcbnew.B_SilkS, size=0.8, thick=0.12)          # under the screw terminals, clear of vias
 
 
 class Router(router.Router):
-    """Relay24's router, with no top-layer tracks under the ESP32-C3 module's body (only its pads
-    and its ground pad there; the bottom layer is free)."""
+    """Relay24's router, with one addition for the ESP32-C3's thin slanted fan-out tracks: the router counts
+    a grid cell as a track's copper up to 0.02 mm past the track's edge, and KiCad joins a track whose end
+    lies inside another track, not one that only overlaps it. So a path that starts on such a cell gets a
+    short stub onto the pre-drawn track's centre line."""
+
     def load_board(self, regions):
         super().load_board(regions)
-        x, y = D.PCB["U5"][:2]
-        ix1, iy1, ix2, iy2 = self._span(x - 7.6, 0.0, x + 7.6, y + 7.2)
-        top = self.owner[0, iy1:iy2 + 1, ix1:ix2 + 1]
-        top[top == 0] = router.EDGE
-        self.static = (self.owner.copy(), self.halo_s.copy(), self.halo_p.copy())
+        self.pre = {}                    # net code -> pre-drawn track segments
+        for t in self.board.GetTracks():
+            if not isinstance(t, pcbnew.PCB_VIA):
+                a, b = t.GetStart(), t.GetEnd()
+                self.pre.setdefault(t.GetNetCode(), []).append(
+                    (a.x / 1e6, a.y / 1e6, b.x / 1e6, b.y / 1e6, t.GetWidth() / 1e6, self.layers_of(t)))
+
+    def snap(self, l, x, y, netname, code, width):
+        for (x1, y1, x2, y2, cx, cy, ls) in self.padboxes.get(code, ()):
+            if l in ls and x1 - 0.1 <= x <= x2 + 0.1 and y1 - 0.1 <= y <= y2 + 0.1:
+                return super().snap(l, x, y, netname, code, width)
+        best = None
+        for (x1, y1, x2, y2, w, ls) in self.pre.get(code, ()):
+            if l not in ls:
+                continue
+            dx, dy = x2 - x1, y2 - y1
+            L2 = dx * dx + dy * dy
+            t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / L2))
+            px, py = x1 + t * dx, y1 + t * dy
+            d = math.hypot(x - px, y - py)
+            if d <= w / 2 - 0.005:
+                return                           # the end is inside the track already
+            if d < 0.2 and (best is None or d < best[0]):
+                best = (d, px, py, min(w, width))
+        if best:
+            _, px, py, w = best              # as thin as the track it joins (it lies beside a neighbour's)
+            self._add(netname, self.track(x, y, px, py, w, [F_Cu, B_Cu][l], netname), [l], x, y, px, py, w, code)
 
 
 def dedupe():
@@ -399,13 +518,15 @@ def stub_to_via(p, reach=1.5):
 def router_jobs():
     """[(net, [(x, y, tht)])] in routing order, and the top-side ground pads that get a via."""
     def rank(net):
+        if net in CHIP_LOCAL:
+            return 0                       # the ESP32-C3's short lines to its own parts first
         if net in ("USB_DP", "USB_DN", "USB_CC1", "USB_CC2"):
-            return 0                       # the 0.5 mm USB-C pads first, while there is room
-        if net.startswith("IMU"):
-            return 1
-        if net in POWER_NETS:
+            return 1                       # the 0.5 mm USB-C pads, while there is room
+        if net.startswith("IMU") or net in ("CAN_TX", "CAN_RX", "ESP_RX", "ESP_TX"):
             return 2
-        return 3
+        if net in POWER_NETS:
+            return 3
+        return 4
     pins_of = {}
     for ref, p in D.PARTS.items():
         for pin, net in p["pins"].items():
@@ -428,6 +549,8 @@ def router_jobs():
         ref = fp.GetReference()
         if ref in ("U3", "U5", "U7"):
             continue                       # fanned out above / thermal vias in the pad
+        if ref in NEAR_CHIP:
+            continue                       # the top pour, or a via after the fill (see main)
         seen = set()
         for pad in fp.Pads():
             if pad.GetNetname() == "GND" and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD:
@@ -453,6 +576,8 @@ def main(folder):
     outline()
     imu_fanout()
     usb_fanout()
+    qfn_fanout()
+    chip_links()
     zones()
     silkscreen()
     if os.environ.get("WHEELIMU_PLACE_ONLY"):

@@ -33,9 +33,9 @@ F.D = D
 F.THT_REFS = {p["ref"] for p in D.PARTS.values()
               if p["fp"][0] in ("TerminalBlock_Phoenix", "Connector_PinHeader_2.54mm")}
 
-# JLCPCB's assembly preview of v0.2 showed where its models sit. The ESP32-C3 module goes by the
-# middle of its pins (KiCad's anchor, the plain surface-mount rule). The USB-C receptacle's model sat
-# 1.5 mm towards its opening, its legs off the pads: move it back by that much, along the part.
+# JLCPCB's assembly preview of v0.2 showed where its models sit. Surface-mount parts go by KiCad's
+# anchor. The USB-C receptacle's model sat 1.5 mm towards its opening, its legs off the pads: move it
+# back by that much, along the part.
 SHIFT_BY_FP = {"USB_C_Receptacle_HRO_TYPE-C-31-M-12": (0.0, -1.5)}   # mm, in the footprint's own axes
 _mid = F.mid
 
@@ -51,6 +51,8 @@ F.mid = mid
 
 # The same preview showed the small chips' models turned against their pads: KiCad and JLCPCB start
 # these packages from other sides. Added to the CPL rotation, by footprint (pin 1 on the triangle).
+# Not needed for the ESP32-C3 chip and the crystal: JLCPCB's footprints of C2858491 (pin 1 top left)
+# and C9010 (pin 1 bottom left) start from the same corner as KiCad's.
 ROT_BY_FP = {"SOT-23": 180, "SOT-23-5": 270, "SOT-23-6": 270, "TSOT-23-6": 270, "SOT-363_SC-70-6": 270,
              "SOIC-8_3.9x4.9mm_P1.27mm": 270}
 
