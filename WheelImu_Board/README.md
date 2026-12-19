@@ -20,6 +20,7 @@ One row per day, in short; the details are in the sections below. Older changes 
 
 | Date | What changed |
 |---|---|
+| 19 Dec 2026 | A 3D-printed box (OpenSCAD): standoffs, an M16 cable gland in front of the terminals, two ears for M6 bolts on the knuckle, a lid with a silicone cord; [the box](#the-box). |
 | 18 Dec 2026 | v0.1 85 × 55 mm; v0.2 52 × 38 (small buck); v0.3 48.5 × 38 (2.54 mm terminals); v0.4 43 × 38: the bare ESP32-C3 chip instead of the module, IMU SPI pins in the order of the IMU's; JLCPCB files; [PCB](#pcb), [pins](#esp32-c3-pins). |
 
 ## Schematic
@@ -174,6 +175,14 @@ Standard assembly charges for each kind of part (about US$1.53 each, basic or ex
 few as it can: 25 kinds in the `_smd` BOM (R1 is the same 1 kΩ as R2 to R4; C3, C6 and C9 the same 22 µF as C2; the
 crystal and its 22 pF are the two new ones of v0.4).
 
+## The box
+
+A 3D-printed box for the knuckle, 56 × 67 × 30 mm: the board on four standoffs, one hole for an M16 cable gland in front
+of the screw terminals, two ears for M6 bolts, a lid with a 2 mm silicone cord. The STL files, the sizes and how to put
+it together: [`box/`](box/README.md).
+
+![The box](box/wheel_imu_box.png)
+
 ## Before ordering
 
 - **Stock at JLCPCB:** above all the LSM6DSK320X (C53025794; 153 in stock on 18 Dec 2026, about US$8.45) and the
@@ -186,8 +195,8 @@ crystal and its 22 pF are the two new ones of v0.4).
   new in v0.3: check its stock too.
 - **The IMU's footprint:** KiCad's LGA-14 2.5x3 mm (the one of the LSM6DSL, same package and pin order). Not yet
   checked against ST's soldering note TN0018 (ST's site cannot be reached from here either).
-- **The box:** the board (43 × 38 mm, four M3 holes 36 × 31 mm apart) in a small IP67 box on the knuckle (about
-  75 × 55 × 30 mm inside), the plugs' side at the cable glands, the USB-C reachable with the lid off.
+- **The box:** a 3D-printed one is drawn ([the box](#the-box)). A bought IP67 box works too: about 50 × 60 × 23 mm
+  inside, the board on its four M3 holes (36 × 31 mm apart), the terminals towards the cable gland.
 - **The TM171 cable** (only to use a TM171): four short wires into J5: GND, 5V, TXD, RXD, in that order from J5's
   pin 1 (marked GND on the silkscreen).
 - **JLCPCB's assembly preview:** look at each part on the board picture before paying. Renato's first preview showed
@@ -210,6 +219,7 @@ crystal and its 22 pF are the two new ones of v0.4).
 | `pcb_top.png`, `pcb_bottom.png`, `pcb_copper_*.png` | pictures of the PCB |
 | `tools/design.py` | the parts, their connections and their places on the PCB: the one place to change the design |
 | `tools/make_sch.py`, `make_pcb.py`, `make_fab.py` | write the schematic, the PCB and the JLCPCB files from `design.py` |
+| `box/` | the 3D-printed box: OpenSCAD model, STL files, pictures (its own README) |
 
 To change the board: edit `tools/design.py`, then run (with KiCad 7's `python3` and `kicad-cli`):
 
