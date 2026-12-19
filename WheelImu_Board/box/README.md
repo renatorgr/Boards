@@ -49,7 +49,9 @@ A 3D-printed box for the [wheel IMU board](../README.md) (v0.4, 43 × 38 mm) on 
 
 ## Putting it together
 
-1. Screw the gland into the front wall, the nut inside (turn it so a flat faces the floor if a corner touches).
+1. The gland through the hole from outside, its rubber ring against the wall, the nut tightened inside (turn it so
+   a flat faces the floor if a corner touches). The plain hole needs no thread: the wall is 3 mm thin so that the
+   gland's thread (about 8 mm) takes the wall and the nut.
 2. Pass the cable through the gland. Strip it so that the wires reach the terminals with **5 cm to spare** inside the
    box: the board can then be lifted out to plug the USB-C (it faces a wall, so a cable does not fit in the box).
 3. Wires into the terminals: CAN H and CAN L into J2, 12 V and GND into J1 (as marked on the board).
