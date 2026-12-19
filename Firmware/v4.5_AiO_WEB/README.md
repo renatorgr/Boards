@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. |
+| 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU (test)](#wheel-imu-test): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU (test)](#wheel-imu-test): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
 | 16 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): the card closed on the right firmware; program and file on their own lines; ubxfwupdate.exe and UBX113.bin from AOGConfigOMatic, no u-center 2; a .bat to double-click that checks the files and the bridge. |
 | 13 Dec 2026 | [Receiver firmware update over the network](#receiver-firmware-update-over-the-network-gps-tab): u-blox's `ubxfwupdate` on a PC updates the receiver through the module (TCP 2218, safeboot: X20P 2.11 to 2.12 in 38 s); the card gives the command; UBX messages in the Messages. |
@@ -899,16 +899,21 @@ IMU (TM171 or BNO085) only with the tractor. Their changes are added up: the dif
    the tractor turns.
 
 Standing (GPS under 0.5 km/h) the changes are drift and are left out, unless the wheels are being turned. A frame lost
-for 0.2 s (cable, power), the node's TM171 silent, or a jump of its yaw: the wheels may have turned meanwhile, so the
+for 0.2 s (cable, power), the node's IMU silent, or a jump of its yaw: the wheels may have turned meanwhile, so the
 zero is learned again before the angle counts. A U-turn's 25 Hz chassis lag is made up from the turn rate; set the
 tractor's TM171 to 100 Hz (IMU tab) for the best result.
 
 **On the page** (Status tab, card *Wheel IMU (test)*, only when a node is heard): its angle, the WAS beside it and the
 difference, what it is learning (with the reason it waits), the GPS angle, the zero, each side's scale and the drift,
-the node's frames a second and its TM171's rate and quality. **Save the last 5 minutes (CSV)** downloads 10 rows a
+the node's frames a second and **its IMU**: the board's chip (LSM6DSK320X) or a TM171 (byte 7 of the node's frames),
+its rate, and a TM171's quality. **Save the last 5 minutes (CSV)** downloads 10 rows a
 second (`GET /api/wimu`, in pieces): time, WAS, IMU, GPS angle, the set angle, speed, zero and flags (1 the IMU angle
 counts, 2 learning the zero, 4 learning the scale, 8 autosteer on, 16 standing, 32 node lost, 64 GPS angle known).
 Drive a few passes and U-turns, save it, and send it: that is the test.
+
+**Another IMU after a restart** (the node takes the board's chip when no TM171 sends at power-up, and a TM171 when one
+does): it may be fitted another way up, and its scale and drift are its own, so the firmware says so in the Messages and
+learns all of it again, which way it turns too.
 
 An implement's GPS (implement mode) notes the node and does nothing with it.
 

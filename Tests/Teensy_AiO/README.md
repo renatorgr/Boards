@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 19 Dec 2026 | `wheel-imu-other-imu`: the wheel IMU node restarts with the board's chip instead of its TM171; the page says which and all is learned again ([The users](#the-users)). 96 scenarios, about 1875 checks. |
 | 18 Dec 2026 | The wheel IMU node on the CAN bus (6 scenarios, `careful-wheel-imu` and `wheel-imu-*`) and the LSM6DSK320X board on I2C (4, `*lsm6dsk320x*`) ([The bench](#the-bench), [The users](#the-users)). 95 scenarios, about 1870 checks. |
 | 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; RFC 2217 against pyserial; the training pause; an enabled Keya at speed 0 steers ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1696 checks. |
 | 12 Dec 2026 | `careful-radio-shared`, `careful-radio-to-implement`: the radio's corrections shared on the network for the seed drill's GPS; a pretend XBee radio ([The bench](#the-bench), [The users](#the-users)). 83 scenarios, about 1550 checks. |
@@ -123,8 +124,8 @@ quaternion in half-precision floats, from the tractor's roll and heading; it can
 
 **The wheel IMU node** (only in the scenarios that fit one; `Firmware/WheelImu_Node`): on the CAN bus beside the Keya,
 its yaw every 10 ms (id 0x300: the tractor's heading plus the wheel angle plus 7.5 deg of crooked mounting, with a
-little noise), its health every second (0x301). It can lose its cable, its TM171 can go silent, it can be fitted upside
-down (its yaw the other way) or drift. The tractor is given the module's default wheelbase (3.20 m: the bench's
+little noise), its health every second (0x301). It sends a TM171's yaw (byte 7 = 0) or the board's chip's (1). It can lose
+its cable, its IMU can go silent, it can be fitted upside down (its yaw the other way) or drift. The tractor is given the module's default wheelbase (3.20 m: the bench's
 AgOpenWeb sends no PGN 247), so the GPS angle the firmware learns from is the tractor's own.
 
 **A logger on the tablet.** What the module sends to UDP 9990 (implement mode), with the address it went to.
@@ -304,6 +305,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
     Also the tractor's IMU silent for 1 s, and its direction changed on the page: learned again.
   - `wheel-imu-millis-wrap`: learns through the 49.7-day `millis()` wrap; its CSV rows in order, the time counting up.
   - `wheel-imu-silent-first-turn`: its TM171 silent through the first U-turn: that turn teaches no direction; the next one does, right.
+  - `wheel-imu-other-imu`: the node restarts with the board's chip (its TM171 unplugged), fitted the other way up: the page says the
+    chip, the TM171's direction, scales and drift are dropped, a U-turn and a straight pass teach them again, right within 0.5 deg.
 - The firmware and power: `firmware-hangs`, `firmware-crash`, `crash-outputs-off`, `power-dip`, `millis-wrap`.
   - `power-cut-role-save`: a module set as an implement's GPS, Tractor chosen on its page and the power gone while the role is written (after 1, half and all but one of its bytes): it starts as the implement's GPS each time, never as a second tractor GPS; a save not cut short is taken.
 - The LSM6DSK320X board:

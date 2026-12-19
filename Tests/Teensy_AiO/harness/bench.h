@@ -245,7 +245,8 @@ struct WheelImu
     bool     fitted = false;
     bool     powered = true;            // its 12 V
     bool     canWired = true;           // CAN H / L right and plugged in
-    bool     imuOk = true;              // its TM171 sends (else the valid bit is off)
+    bool     imuOk = true;              // its IMU sends (else the valid bit is off)
+    uint8_t  src = 0;                   // its IMU (byte 7): 0 a TM171, 1 the board's own chip
     bool     upsideDown = false;        // fitted the other way up: its yaw turns the other way from the tractor's IMU
     float    mountDeg = 7.5f;           // its yaw against the tractor's heading with the wheels straight
     float    driftDps = 0;              // its gyro's drift, degrees a second
