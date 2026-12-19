@@ -364,7 +364,7 @@ p.chk{text-align:right;margin:4px 0 0}
    <li>The two files in Downloads: «Download ubxfwupdate.exe» (the browser may ask to keep it) and the firmware (F9P: «Download UBX113.bin»; X20P: from u-blox's page). Nothing to install or open: the command finds them there. A browser that saves in another folder: give it under «Another folder or another file» (the .bat works from the folder it is in).</li>
    <li>Start the bridge with the receiver's speed (460800 after the Teensy's settings, 38400 from the factory).</li>
    <li>«Download the update file (.bat)» and double-click it in Downloads: it fetches ubxfwupdate.exe and UBX113.bin if they are not there yet (an X20P's file: from u-blox's page), checks the bridge, runs the update and keeps its window open with the result (the first time Windows may say it protected the PC: «More info», «Run anyway»). Or «Copy the command» and paste it in the Command Prompt (right click). About 40 s for the X20P, then «Firmware Update SUCCESS».</li>
-   <li>Stop. The receiver comes back with its factory settings: the Teensy finds it and loads the AgOpenGPS settings by itself.</li>
+   <li>Stop. The receiver comes back with its factory settings: the Teensy finds it and loads the AgOpenGPS settings by itself. No receiver data on this tab a minute after Stop (an X20P stayed silent on 19 Dec 2026): cut the board's power for 10 s.</li>
    <li>If it fails: download the report (Firmware tab) before Stop. «Version poll failed» at once: the receiver sits in its loader after a failed try; cut the board's power for 10 s, then start again.</li>
   </ol></div>
  <p id="rpCmdUm" class="note hidden">The UM982 is a Unicore receiver: u-blox's update program does not update it.</p>
@@ -1423,7 +1423,8 @@ function rpBatText(c){
   "if errorlevel 2 goto nomodule","if errorlevel 1 goto nobridge",
   "\"%EXE%\" -p "+c.ip+":2218 -b "+c.baud+":9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 \"%BIN%\"",
   "if errorlevel 1 goto failed","echo.",
-  "echo Firmware Update SUCCESS: press Stop on the module's page. The Teensy loads the AgOpenGPS settings by itself.","goto end",
+  "echo Firmware Update SUCCESS: press Stop on the module's page. The Teensy loads the AgOpenGPS settings by itself.",
+  "echo No receiver data on the GPS tab a minute after Stop: cut the board's power for 10 s.","goto end",
   ":failed","echo.","echo The update FAILED (ubxfwupdate's code %errorlevel%): download the report on the module's Firmware tab BEFORE Stop.","goto end",
   ":nomodule","echo The module at "+c.ip+" does not answer: is this PC on the tractor's network? Press a key to ask again.","goto ask",
   ":nobridge","echo The bridge is not on for the "+c.port+" port at "+c.baud+" (module's page, GPS tab: Start the bridge, Speed for port 2218). Press a key to ask again.","goto ask",
