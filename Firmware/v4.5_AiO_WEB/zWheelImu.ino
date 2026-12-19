@@ -13,7 +13,8 @@
 */
 // zWheelImu.ino
 // README "Wheel IMU (test)" says what it is for and how to fit it. In short:
-//  - the node sends the knuckle TM171's yaw up to 100 times a second (CAN id 0x300, KeyaCANBUS.ino hands it here); the
+//  - the node sends its IMU's yaw (the board's own chip, or a TM171 wired to it; byte 7 says which) up to 100 times a
+//    second (CAN id 0x300, KeyaCANBUS.ino hands it here); the
 //    tractor's own IMU (Serial5, zImu.ino) gives the tractor's yaw. Both turn with the tractor; only the wheel IMU turns
 //    with the wheels too. So the difference of their changes, added up, is the wheel angle plus a constant (the zero)
 //    plus the two IMUs' drift.
@@ -36,7 +37,7 @@
 #define WIMU_JUMP_DEG         45.0f   // a tractor IMU yaw step no tractor turns between two samples: a new start
 #define WIMU_KN_JUMP_DEG      2.0f    // the wheel IMU's yaw may change by this...
 #define WIMU_KN_JUMP_DPS      120.0f  // ...plus this much a second (the tractor's turn and the wheels' together): more
-                                      // is no turn (its TM171 restarted, a bad frame): a new start
+                                      // is no turn (its IMU restarted, a bad frame): a new start
 #define WIMU_STILL_KMH        0.5f    // slower than this (GPS speed): standing
 #define WIMU_TURNING_DPS      0.5f    // standing, the wheel IMU turning faster than this: the wheels are being turned
 #define WIMU_TRACTOR_FRESH_MS 300     // the tractor IMU's yaw (as zHandlers.ino, TM171_FRESH_MS)
@@ -66,7 +67,7 @@
 enum WimuState : uint8_t
 {
     WS_LOST = 0,        // no frame from the node
-    WS_NODE_IMU,        // the node says its TM171 sends nothing
+    WS_NODE_IMU,        // the node says its IMU sends nothing
     WS_TRACTOR_IMU,     // no yaw from the tractor IMU, or its direction against the heading not learned yet
     WS_DIRECTION,       // which way the node turns: drive a turn
     WS_ZERO,            // the zero: drive straight above 2 km/h
@@ -79,7 +80,8 @@ static uint32_t wLastMs = 0;              // the last frame (stamp)
 static bool     wLost = true;
 static uint32_t wLostCount = 0, wSayMs = 0;
 static bool     wLostSaid = false;        // "lost" was said: say "back" too
-static bool     wValid = false, wValidSaid = true;   // the node's "valid" bit (its TM171 sends)
+static bool     wValid = false, wValidSaid = true;   // the node's "valid" bit (its IMU sends)
+static int8_t   wSrc = -1;                // its IMU, from byte 7 of its valid frames: 0 a TM171, 1 the board's chip, -1 not known
 static uint32_t wFrames = 0, wFramesSec = 0, wFps = 0, wSecMs = 0;
 static uint32_t wMissed = 0, wJumps = 0, wShort = 0;
 static uint8_t  wSeq = 0;
@@ -149,7 +151,10 @@ FLASHMEM static void wimuSay(const char* text, bool always)
     StatusLog.line("%s", text);
 }
 
-// A yaw was lost (the node's: no frames, its TM171 silent, a jump; or the tractor IMU's: a gap, a jump): the wheels or
+// The node's IMU in the Messages
+FLASHMEM static const char* wimuSrcText() { return wSrc == 1 ? "its board's IMU chip" : wSrc == 0 ? "its TM171" : "its IMU"; }
+
+// A yaw was lost (the node's: no frames, its IMU silent, a jump; or the tractor IMU's: a gap, a jump): the wheels or
 // the tractor may have turned meanwhile, so the sums are off by that much. The zero is learned again (quickly) before
 // the angle counts as known; nothing old is shown as current meanwhile.
 FLASHMEM static void wimuForget()
@@ -208,7 +213,7 @@ FLASHMEM static void wimuTractor(uint32_t now)
     if (knRel != 0 && yawSignLocked) zero += (dH >= 0.0f ? eR : eL) * dH;           // the drift per turn, as learned
     turnAcc += dH;
     // the node's direction: in a turn the wheel IMU turns with the tractor (the wheels' own turn is small beside it).
-    // Only intervals the node measured count (its TM171 sending, on the bus): a silent node is no vote against
+    // Only intervals the node measured count (its IMU sending, on the bus): a silent node is no vote against
     if (knRel == 0 && lastSpeedKmh > 1.0f && fabsf(d) >= 0.02f && kAcc != 0.0 && wValid && !wLost && kHave)
     {
         sCorr += (kAcc * d > 0) ? fabsf(d) : -fabsf(d);
@@ -355,10 +360,30 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
         wimuForget();
     }
     wValid = (b[4] & 1) != 0;
+    // its IMU (node v2; v1 sends 0, a TM171). The node chooses one at power-up and sends 0 while it is still choosing,
+    // so only valid frames tell. Another IMU than before (the node restarted with its chip, or with a TM171 plugged
+    // in): it may be fitted another way up, and its scale and drift are its own, so all of it is learned again.
+    if (wValid && b[7] <= 1 && (int8_t)b[7] != wSrc)
+    {
+        const bool changed = wSrc >= 0;
+        wSrc = (int8_t)b[7];
+        if (changed)
+        {
+            knRel = 0;
+            sCorr = sMag = 0;
+            wimuRelearn();
+            char t[128];
+            snprintf(t, sizeof(t), "[status] Wheel IMU node: now %s (another IMU): all learned again, which way it turns too", wimuSrcText());
+            wimuSay(t, true);
+        }
+    }
     if (wValid != wValidSaid)
     {
         wValidSaid = wValid;
-        wimuSay(wValid ? "[status] Wheel IMU node: its TM171 sends again" : "[status] Wheel IMU node: its TM171 sends nothing (its wire or power?)", false);
+        char t[128];
+        if (wValid) snprintf(t, sizeof(t), "[status] Wheel IMU node: %s sends again", wimuSrcText());
+        else snprintf(t, sizeof(t), "[status] Wheel IMU node: %s sends nothing%s", wimuSrcText(), wSrc == 1 ? "" : " (its wire or power?)");
+        wimuSay(t, false);
     }
     if (!wValid) { wimuForget(); wState = WS_NODE_IMU; return true; }
 
@@ -475,6 +500,7 @@ FLASHMEM void wimuJson(Json& j, uint32_t now)
         j.u("lostN", wLostCount);
         j.u("short", wShort);
         j.u("qos", wQos);
+        j.i("src", wSrc);                              // its IMU: 0 a TM171, 1 the board's chip, -1 not known yet
         if (wInfoHave)
         {
             j.u("ver", wVer);

@@ -367,7 +367,7 @@ function Module(key) {
   return Object.assign(j, {lost: false, ago: up % 10, state: w.state, known: w.known, angle: r2(w.known ? w.angle : 0, 2), ok: w.ok, diff: r2(w.known ? w.angle - was : 0, 2),
    ref: r2(w.refOk ? w.ref : 0, 2), refOk: w.refOk, zero: r2(w.known ? w.zero : 0, 2), zeroS: Math.round(w.zeroS), kL: 1, kR: 1, kLs: 0, kRs: 0,
    dL: dL, dR: dR, dN: dN, dir: t >= WIMU_DIR && !parked ? 1 : 0, fps: 100, frames: Math.floor(sinceHeard * 100), missed: sinceHeard > 60 ? 2 : 0, jumps: 0, lostN: 0,
-   short: 0, qos: t < 20 ? 3 : 4, ver: 1, imuHz: 100, imuBad: 0, upMin: Math.floor(t / 60), txFail: 0, infoAgo: Math.round((t % 1) * 1000),
+   short: 0, qos: 7, src: 1, ver: 2, imuHz: 100, imuBad: 0, upMin: Math.floor(t / 60), txFail: 0, infoAgo: Math.round((t % 1) * 1000),
    rows: Math.min(3000, Math.floor(sinceHeard * 10))});
  }
  // GET /api/wimu?from=: the history, 10 rows a second, the last 3000 (zWheelImu.ino wimuCsv), in pieces of

@@ -1011,6 +1011,50 @@ SCENARIO(User::FieldFailures, "wheel-imu-tm171-silent",
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "wheel-imu-other-imu",
+         "The wheel IMU node restarts with another IMU (its TM171 unplugged, so it takes the board's chip, fitted the other way up): the page says which, and all is learned again, which way it turns too",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    wheelImuReady(w);
+    Json st = w.status();
+    must("tm171", st["steer"]["wimu"]["state"].str() == "ready" && st["steer"]["wimu"]["src"].num() == 0 && st["steer"]["wimu"]["dir"].num() == 1,
+         "Ready with its TM171: the page says a TM171 (src 0), turning the same way as the tractor's IMU",
+         fmt("%s, src %g, dir %g", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["src"].num(), st["steer"]["wimu"]["dir"].num()));
+    const size_t mark = w.aio.logMark();
+    // its 12 V off, the TM171 unplugged, on again: the node now sends the board's own chip, which turns the other way
+    w.wimu.powered = false;
+    w.run(1000);
+    w.wimu.src = 1;
+    w.wimu.upsideDown = !w.wimu.upsideDown;
+    w.wimu.imuOk = false;                // (it says nothing valid while it chooses)
+    w.wimu.powered = true;
+    w.run(3000);
+    w.wimu.imuOk = true;
+    w.run(500);
+    st = w.status();
+    must("chip", st["steer"]["wimu"]["src"].num() == 1 && st["steer"]["wimu"]["dir"].num() == 0 && st["steer"]["wimu"]["state"].str() == "direction" &&
+         st["steer"]["wimu"]["ok"].num() == 0,
+         "The page says the board's chip (src 1) and learns which way it turns again: no angle meanwhile",
+         fmt("src %g, dir %g, %s", st["steer"]["wimu"]["src"].num(), st["steer"]["wimu"]["dir"].num(), st["steer"]["wimu"]["state"].str().c_str()));
+    must("scales-forgotten", st["steer"]["wimu"]["kLs"].num() == 0 && st["steer"]["wimu"]["kRs"].num() == 0 && st["steer"]["wimu"]["dN"].num() == 0,
+         "The TM171's scales and drift are not kept for the chip", fmt("scale learned %g / %g s, drift from %g turns", st["steer"]["wimu"]["kLs"].num(),
+         st["steer"]["wimu"]["kRs"].num(), st["steer"]["wimu"]["dN"].num()));
+    tell("says-other", w.aio.logHas("[status] Wheel IMU node: now its board's IMU chip (another IMU)", mark), "Says so in its Messages", w.aio.logLine("Wheel IMU node: now", mark));
+    wheelImuLearn(w);
+    st = w.status();
+    must("right-again", st["steer"]["wimu"]["state"].str() == "ready" && st["steer"]["wimu"]["dir"].num() == -1 &&
+         fabsf((float)st["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg) < 0.5f,
+         "After a U-turn and a straight pass: ready again, the other way round, within 0.5 deg of the wheels",
+         fmt("%s, dir %g, %.2f deg, wheels %.2f", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["wimu"]["dir"].num(), st["steer"]["wimu"]["angle"].num(),
+             w.tractor.wheelDeg));
+    driveWheels(w, 8, 4000);
+    st = w.status();
+    must("curve-right", fabsf((float)st["steer"]["wimu"]["angle"].num() - 8.0f) < 1.0f, "A gentle curve right (8 deg) with the chip: within 1 deg, the right side",
+         fmt("%.2f deg", st["steer"]["wimu"]["angle"].num()));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "wheel-imu-millis-wrap",
          "The wheel IMU learns and keeps its history through the 49.7-day millis() wrap", { Kit::PumaCytron })
 {

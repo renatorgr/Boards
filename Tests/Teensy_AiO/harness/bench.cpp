@@ -831,8 +831,8 @@ void World::tickWheelImu(uint64_t ms)
             putBe16(f.buf + 2, n.imuOk ? rate * 100.0f : 0.0f);
             f.buf[4] = n.imuOk ? 1 : 0;
             f.buf[5] = n.counter++;
-            f.buf[6] = n.imuOk ? 4 : 7;
-            f.buf[7] = 0;
+            f.buf[6] = n.imuOk && n.src == 0 ? 4 : 7;   // (the board's chip has no QoS figure)
+            f.buf[7] = n.imuOk ? n.src : 0;         // (0 while the node is still choosing its IMU)
             d.canRx.push_back(f);
             n.sent++;
         }
@@ -847,8 +847,8 @@ void World::tickWheelImu(uint64_t ms)
             f.ext = false;
             f.len = 8;
             f.buf[0] = 1;                                   // its program's version
-            f.buf[1] = n.imuOk ? 100 : 0;                   // TM171 frames a second
-            f.buf[4] = n.imuOk ? 4 : 7;
+            f.buf[1] = n.imuOk ? 100 : 0;                   // its IMU's yaws a second
+            f.buf[4] = n.imuOk && n.src == 0 ? 4 : 7;
             const uint16_t up = (uint16_t)(ms / 60000);
             f.buf[5] = (uint8_t)(up >> 8);
             f.buf[6] = (uint8_t)up;

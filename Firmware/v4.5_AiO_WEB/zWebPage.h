@@ -194,7 +194,7 @@ p.chk{text-align:right;margin:4px 0 0}
   <div class="big" id="wimuAng">–</div>
   <dl style="margin-top:6px"><dt>WAS now</dt><dd id="wimuWas">–</dd><dt>Difference</dt><dd id="wimuDiff">–</dd><dt>State</dt><dd id="wimuState">–</dd>
    <dt>Angle from the GPS</dt><dd id="wimuRef">–</dd><dt>Zero</dt><dd id="wimuZero">–</dd><dt>Scale left / right</dt><dd id="wimuScale">–</dd>
-   <dt>Drift per turn (left / right)</dt><dd id="wimuDrift">–</dd><dt>Node (CAN)</dt><dd id="wimuNode">–</dd><dt>Its TM171</dt><dd id="wimuImu">–</dd></dl>
+   <dt>Drift per turn (left / right)</dt><dd id="wimuDrift">–</dd><dt>Node (CAN)</dt><dd id="wimuNode">–</dd><dt>Its IMU</dt><dd id="wimuImu">–</dd></dl>
   <p class="note">Test only: this angle is never used to steer. It is learned from the GPS while driving, again after every restart: the zero on straight stretches, each side's scale in gentle curves (4° to 15°), the drift after U-turns.</p>
   <div class="row"><button class="sec" type="button" id="wimuCsv">Save the last 5 minutes (CSV)</button><span class="note" id="wimuCsvNote"></span></div></div>
  <div class="card hidden" id="dualCard"><h2>Dual-antenna heading</h2>
@@ -560,7 +560,7 @@ const WHYF={1:"no RELPOSNED from the second F9P (GPS2 port: UART1 at 460800, UBX
 const WHY={1:"no HPR from the receiver (single antenna, or HPR off in the UM982)",2:"the HPR does not arrive with the GGA",3:"the UM982 has no heading solution from its two antennas",4:"empty heading in the HPR"};
 
 const ago=s=>(dur(s)+" ago");
-const WIMU={lost:"node lost: no frame on the CAN bus",nodeImu:"the node's TM171 sends nothing",tractorImu:"waiting for the tractor's IMU and its direction (drive with a heading)",direction:"drive a turn: learning which way the node turns",zero:"drive straight above 2 km/h: learning the zero",ready:"ready (test only)"};
+const WIMU={lost:"node lost: no frame on the CAN bus",nodeImu:"the node's IMU sends nothing",tractorImu:"waiting for the tractor's IMU and its direction (drive with a heading)",direction:"drive a turn: learning which way the node turns",zero:"drive straight above 2 km/h: learning the zero",ready:"ready (test only)"};
 
 // ---- light / dark: the device's setting until the header button is used, then this browser's choice
 function themeNow(){return document.documentElement.dataset.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");}
@@ -717,7 +717,7 @@ function render(s){
   set("wimuAng",has?fmt(w.angle,1,"°"):"–",has&&!w.ok?"warn":"");
   set("wimuWas",fmt(st.was,1,"°"));
   set("wimuDiff",w.ok?fmt(w.diff,1,"°"):"–",w.ok&&Math.abs(w.diff)>2?"warn":"");
-  set("wimuState",WIMU[w.state]||w.state,w.state==="ready"?"ok":w.state==="lost"||w.state==="nodeImu"?"bad":"warn");
+  set("wimuState",w.state==="nodeImu"&&w.src===0?"the node's TM171 sends nothing (its wire or power?)":w.state==="nodeImu"&&w.src===1?"the node's IMU chip sends nothing":WIMU[w.state]||w.state,w.state==="ready"?"ok":w.state==="lost"||w.state==="nodeImu"?"bad":"warn");
   set("wimuRef",w.refOk?fmt(w.ref,1,"°"):"only forward above 2 km/h, under 15°");
   set("wimuZero",has?fmt(w.zero,2,"°")+" · learned "+dur(w.zeroS):"–");
   const ks=(k,s)=>s?fmt(k,3)+" ("+dur(s)+")":"–";
@@ -725,7 +725,12 @@ function render(s){
   set("wimuDrift",!w.dN?"not measured yet":fmt(w.dL,2,"°")+" / "+fmt(w.dR,2,"°")+" per 360° turned · from "+w.dN+(w.dN===1?" turn":" turns"));
   const hz=w.ver!==undefined&&w.infoAgo<3000;   /* its health frame (once a second): only a fresh one is shown as now */
   set("wimuNode",(w.lost?"LOST · ":"")+w.fps+" frames/s"+(w.missed?" · "+w.missed+" missed":"")+(w.lostN?" · lost "+w.lostN+"×":"")+(w.jumps?" · "+w.jumps+" jumps":"")+(hz?" · node v"+w.ver+(w.txFail?" · "+w.txFail+" not sent/s":""):w.ver!==undefined?" · its last health frame "+ago(Math.round(w.infoAgo/1000)):""),w.lost?"bad":w.fps<40||(w.ver!==undefined&&!hz)?"warn":"");
-  set("wimuImu",(hz?w.imuHz+" Hz · ":"")+"QoS "+(w.qos>5?"–":w.qos+" of 5")+(hz&&w.imuBad?" · "+w.imuBad+" bad frames":""),hz&&w.imuHz<50?"warn":"");}
+  /* its IMU (byte 7 of the node's frames): the board's own chip has no QoS figure */
+  const chip=w.src===1,imu=[chip?"the board's chip (LSM6DSK320X)":w.src===0?"a TM171":"not known yet"];
+  if(hz)imu.push(w.imuHz+" Hz");
+  if(!chip)imu.push("QoS "+(w.qos>5?"–":w.qos+" of 5"));
+  if(hz&&w.imuBad)imu.push(w.imuBad+(chip?" bad readings":" bad frames"));
+  set("wimuImu",imu.join(" · "),hz&&w.imuHz<50?"warn":"");}
  if(sc){
   set("scGot",sc.got252>=0?ago(sc.got252):"not yet (saved in the Teensy)");
   set("scKp",String(sc.kp));set("scHi",String(sc.hiPwm));set("scMin",String(sc.minPwm));set("scLow",String(sc.lowPwm));
