@@ -2,7 +2,7 @@
 
 A 3D-printed box for the [wheel IMU board](../README.md) (v0.4, 43 × 38 mm) on the steering knuckle:
 
-- a **base** with four standoffs for the board;
+- a **base** with four standoffs for the board and a stop at each of its corners;
 - one **hole for a cable gland** in the front wall, in front of the screw terminals;
 - two **ears** with slots, to bolt the box to the knuckle;
 - a **lid** with a groove for a 2 mm silicone cord, held by four screws outside the seal.
@@ -25,6 +25,8 @@ A 3D-printed box for the [wheel IMU board](../README.md) (v0.4, 43 × 38 mm) on 
 - Outside 56 × 67 × 30 mm with the lid (63.6 × 74.6 mm over the corner posts), 94 mm wide over the ears.
 - Inside 50 × 61 × 23 mm. The board sits 5 mm above the floor, 20 mm behind the front wall: room for the gland's nut
   and the wires. Its tallest parts, the screw terminals, stand 8.8 mm above the board.
+- The four M3 screws hold the board. L-shaped stops at its corners (0.3 mm from its edges, 1 mm above it) put it in
+  place and keep it from shifting sideways.
 - Walls and floor 3 mm, lid 4 mm.
 - Cable gland hole 16.2 mm (M16), its centre 14.5 mm above the bottom, in front of J2 (CAN) and J1 (12 V).
 - Ears 5 mm thick, flush with the bottom, with two ribs each. Slots for M6 bolts, 77 mm apart (75 to 79 mm).

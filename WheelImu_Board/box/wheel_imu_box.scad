@@ -22,6 +22,9 @@ gap_front = 20;          // in front of the terminals: the gland's nut and the w
 standoff_h = 5;          // under the board (the terminals' pins stick out about 2 mm)
 standoff_d = 7;
 pilot_d    = 2.6;        // for M3 self-tapping screws (4.0 for M3 heat-set inserts)
+stop_gap   = 0.3;        // L-shaped stops at the board's four corners, outside its edges, 1 mm above it
+stop_t     = 1.6;
+stop_l     = 6;          // along each edge (clear of the terminals, the USB-C and the BOOT button)
 
 // ---- box ----
 wall     = 3;
@@ -114,6 +117,18 @@ module ear(side) {   // side -1 = left, +1 = right
     }
 }
 
+module stops() {
+    x0 = gap_left; y0 = gap_front; zt = floor_t + standoff_h + board_t + 1;
+    for (cx = [0, 1], cy = [0, 1]) {
+        sx = cx == 0 ? -1 : 1; sy = cy == 0 ? -1 : 1;
+        ex = x0 + cx * board_w + sx * stop_gap; ey = y0 + cy * board_d + sy * stop_gap;
+        translate([0, 0, floor_t - 0.01]) linear_extrude(zt - floor_t + 0.01) {
+            translate([min(ex, ex + sx * stop_t), min(ey - sy * stop_l, ey + sy * stop_t)]) square([stop_t, stop_l + stop_t]);
+            translate([min(ex - sx * stop_l, ex + sx * stop_t), min(ey, ey + sy * stop_t)]) square([stop_l + stop_t, stop_t]);
+        }
+    }
+}
+
 module base() {
     difference() {
         union() {
@@ -122,6 +137,7 @@ module base() {
                 translate([0, 0, floor_t]) linear_extrude(H) cavity2d();
             }
             for (h = holes) translate([h[0], h[1], floor_t - 0.01]) cylinder(d = standoff_d, h = standoff_h + 0.01);
+            stops();
             ear(-1);
             ear(1);
         }
