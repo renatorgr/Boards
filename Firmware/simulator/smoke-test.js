@@ -642,6 +642,7 @@ async function teensy(browser, port, q, name) {
   await bat(pg, "X20P", "aio-update-x20p-gps.bat", ['@echo off\r\n', 'set "EXE=%~dp0ubxfwupdate.exe"', 'set "BIN=%~dp0UBX_20_HPG212.5c1b96e8ee887898483da8b094ad196c.bin"',
    'set "SYS=%SystemRoot%\\System32"', '"%SYS%\\curl.exe" -fL --connect-timeout 20 -m 600 -o "%EXE%" "https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/ubxfwupdate.exe"',
    '"%EXE%" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "%BIN%"\r\nif errorlevel 1 goto failed\r\n', "save it from u-blox's ZED-X20P page",
+   "\r\necho No receiver data on the GPS tab a minute after Stop: cut the board's power for 10 s.\r\ngoto end\r\n",
    '\r\n:ask\r\npause\r\n"%PS%" -NoProfile -Command "try{$j=(Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 \'http://192.168.5.126/api/rxpass\').Content|ConvertFrom-Json}catch{exit 2};if($j.on -and $j.port -eq 0 -and $j.rawBaud -eq 460800){exit 0};exit 1"\r\nif errorlevel 2 goto nomodule\r\nif errorlevel 1 goto nobridge\r\n',
    '"%PS%" -NoProfile -Command "if((Get-FileHash -Algorithm SHA256 -LiteralPath $env:EXE).Hash -ne \'cd9dc0b3584eb3341d1731e05f9dc15a4816193a150d11266059fafff3466f93\'){exit 1}" || goto badexe',
    '"%PS%" -NoProfile -Command "if((Get-FileHash -Algorithm MD5 -LiteralPath $env:BIN).Hash -ne \'5c1b96e8ee887898483da8b094ad196c\'){exit 1}" || goto badbin'], ["UBX113.bin", "certutil", "find.exe", "\r\ncurl", "Not checked"]);

@@ -119,6 +119,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 19 Dec 2026 | The check: the .bat's last line, a receiver silent a minute after Stop needs a power cut. |
 | 18 Dec 2026 | The choice [Wheel IMU (test)](#choosing-the-set-up): a pretend wheel IMU node with its card, its learning, its messages and the CSV (`/api/wimu`); the check reads its state. IMU choice LSM6DSK320X (I2C). |
 | 16 Dec 2026 | The check: the bridge card closed on the right firmware (two F9P on HPG 1.13, a UM982), open on the X20P's HPG 2.11 and with the bridge on; program and file lines; the downloads from AOGConfigOMatic; the .bat (ASCII, CRLF, command, checks). |
 | 15 Dec 2026 | **Set up AgOpenGPS from your measures** 2.0: AgOpenWeb's planner makes its own turns now, so the page follows AgOpenGPS: its fields in cm and order, Omega / Wide / K-turn, the K-turn backing up past the turn line ([the page](#set-up-agopengps-from-your-measures)). |
