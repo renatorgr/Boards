@@ -493,10 +493,10 @@ FLASHMEM void blockedSay()
         }
         else if (!kzKnown)
         {
-            snprintf(m, sizeof(m), PSTR("Keya without WAS: drive straight 2 s to find the zero"));
+            snprintf(m, sizeof(m), PSTR("Keya without WAS: drive straight 5 m to find the zero"));
             live = true;
-            StatusLog.line(PSTR("[status] The program asks to steer: autosteer blocked, the Keya's wheel zero is not known yet (no WAS) - drive straight above %.1f km/h for %.1f s"),
-                           KZ_MIN_KMH, KZ_WINDOW_MS / 1000.0f);
+            StatusLog.line(PSTR("[status] The program asks to steer: autosteer blocked, the Keya's wheel zero is not known yet (no WAS) - drive straight above %.1f km/h for %.0f m"),
+                           KZ_MIN_KMH, KZ_WINDOW_M);
         }
         else
         {

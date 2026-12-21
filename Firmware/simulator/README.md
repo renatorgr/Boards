@@ -26,7 +26,7 @@ A strip at the top of each page chooses the set-up:
 |---|---|
 | GPS | UM982 with two antennas, X20P, F9P, dual F9P |
 | IMU | TM171, BNO085 on I2C, BNO085 in RVC mode, LSM6DSK320X on I2C (the `AiO_Micro45_IMU` board), none |
-| Steering | Cytron, IBT2, Danfoss, Keya motor, Keya motor with no WAS (its wheel zero: found 2.5 s after moving off, or the page's button) |
+| Steering | Cytron, IBT2, Danfoss, Keya motor, Keya motor with no WAS (its wheel zero: found 5 m after moving off, or the page's button) |
 | CAN bus | Teensy page only: nothing else, or a pretend Case IH steering controller too (the CAN tab names it) |
 | Program | AgOpenWeb, AgOpenGPS |
 | XIAO | on the GPS2 port, or not (a dual F9P takes that port, so no XIAO then) |

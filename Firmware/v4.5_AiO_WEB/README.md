@@ -866,11 +866,11 @@ so its count says nothing about where straight ahead is.
 
 - **Until the zero is known, autosteer is blocked.** That is after every start of the module, and after the Keya's heartbeat
   was lost (it may have lost its power and started counting from 0 again).
-  - When the program asks to steer, its screen says *Keya without WAS: drive straight 2 s to find the zero*.
+  - When the program asks to steer, its screen says *Keya without WAS: drive straight 5 m to find the zero*.
   - The Status tab shows a warning, and the Steering card a **Wheel zero (no WAS)** row: what it waits for.
-- **Found driving straight**: forward, above **2.5 km/h**, the steering wheel held still (the motor within 1°), for **2 s**.
-  - The wheel angle the GPS heading gives (the dual heading's turn, or the aligned IMU's, and the speed), averaged over those 2 s, must be within 2°.
-  - That average is the heading's change over the 2 s, so the noise of each epoch cancels: about 0.2° at 3 km/h with two antennas.
+- **Found driving straight**: forward, above **2.5 km/h**, the steering wheel held still (the motor within 1°), for **5 m** (and at least 2 s): about 7 s at 2.5 km/h, 2 s at 9 km/h.
+  - The wheel angle the GPS heading gives (the dual heading's turn, or the aligned IMU's, and the speed), averaged over those 5 m, must be within 2°.
+  - That average is the wheelbase × the heading's change over the 5 m ÷ 5 m, so the noise of each epoch cancels and only the heading's error at the two ends is left: about 0.2° with two antennas, at any speed. A time instead (2 s) would give 0.3-0.6° at 2.5 km/h.
   - The Messages say *Keya wheel zero found driving straight*, and the program's screen that autosteer can be engaged (or, with a steer switch left on, to switch it off and on).
 - **Then it follows** the GPS wheel angle slowly (20 s), forward, while the wheels are within 10°, for the motor's slow slip. Before 21 Dec 2026 this was all there was: the power-up position was taken as straight ahead, so with the wheels turned when the tractor was started autosteer could start several degrees wrong.
 - **The wheels are straight now** (Status, Steering card) sets the zero at once, with autosteer off: for a yard, or a tractor standing still.

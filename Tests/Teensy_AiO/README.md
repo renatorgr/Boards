@@ -269,8 +269,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   difference, saves it (EEPROM 264), checks at once after a restart; Learn again on the page wipes it, and it is still learning after the next restart.
 - `careful-roll-check-lengthwise`: the two antennas one behind the other and the AiO box tipped 4 deg: it never learns and never warns.
 - `careful-keya-no-was-zero`: a Keya with no WAS, powered with the wheels 6 deg to the left: autosteer blocked (the Keya never enabled) and the screen says to
-  drive straight; 5 s straight at 6 km/h find the zero, the angle sent is the wheels' within 0.6 deg, it steers onto the line; the page's button is refused
-  while steering and sets the zero standing.
+  drive straight; at 3 km/h it is still driving its 5 m after 3 s and finds the zero after 5 m (6 s), the angle sent is the wheels' within 0.6 deg, it
+  steers onto the line; the page's button is refused while steering and sets the zero standing.
 - `careful-can-monitor`: the CAN tab with the Keya and a pretend Case IH steering controller (0x0CACAA08, 50 a second): both listed at about 50 a second,
   the controller's changing byte marked, the status's short form; Clear empties the table; the steering goes on.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).

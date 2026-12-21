@@ -1874,12 +1874,21 @@ SCENARIO(User::Careful, "careful-keya-no-was-zero",
     tell("told-straight", told(w, mark, smark, "drive straight"), "Says on AgOpenWeb's screen to drive straight to find the zero", lastScreen(w));
     st = w.status();
     must("page-waits", st["steer"]["keya"]["zero"]["wait"].str() == "slow", "The page says what it waits for (standing: slow)", st["steer"]["keya"]["zero"]["wait"].str());
-    // the driver switches it off and drives straight at 6 km/h
+    // the driver switches it off and drives straight at 3 km/h: 5 m take 6 s, so 3 s are not enough
     engage(w, false);
-    w.tractor.kmh = 6;
+    w.tractor.kmh = 3;
     mark = w.aio.logMark();
-    w.run(5000);
-    must("found", w.aio.logHas("Keya wheel zero found driving straight", mark), "Finds the zero after a few seconds straight", w.aio.logLine("Keya wheel zero"));
+    w.run(3000);
+    st = w.status();
+    {
+        Json z = st["steer"]["keya"]["zero"];
+        must("not-yet-3s", !z["known"].b && z["wait"].str() == "driving" && z["fill"].num() > 1.5 && z["fill"].num() < 3.0 && z["need"].num() == 5,
+             "After 3 s at 3 km/h (2.5 m) it is still driving its 5 m: not found yet",
+             fmt("known %d, wait %s, %.1f m of %.0f m", (int)z["known"].b, z["wait"].str().c_str(), z["fill"].num(), z["need"].num()));
+    }
+    w.run(4000);
+    must("found", w.aio.logHas("Keya wheel zero found driving straight", mark) && w.aio.logHas(" m in ", mark),
+         "Finds the zero after 5 m straight (about 6 s at 3 km/h)", w.aio.logLine("Keya wheel zero"));
     st = w.status();
     must("angle-right", st["steer"]["kzKnown"].b && !st["steer"]["kzBlock"].b && fabsf((float)st["steer"]["was"].num() - w.tractor.wheelDeg) < 0.6f,
          "The angle sent is the wheels' (straight: 0 deg) and autosteer is free",
@@ -1900,6 +1909,7 @@ SCENARIO(User::Careful, "careful-keya-no-was-zero",
     w.run(500);
     mark = w.aio.logMark();
     const Http b = w.http("POST", "/api/keya", "act=zero");
+    w.run(200);                                // the next steering loop takes the new zero; the Messages line reaches the USB
     st = w.status();
     must("button", b.code == 200 && st["steer"]["keya"]["zero"]["how"].num() == 2 && fabsf((float)st["steer"]["was"].num()) < 0.2f,
          "The page's button 'The wheels are straight now' sets the zero", fmt("HTTP %d, how %g, angle %.2f deg", b.code, st["steer"]["keya"]["zero"]["how"].num(), st["steer"]["was"].num()));

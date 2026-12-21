@@ -377,15 +377,15 @@ function Module(key) {
  }
  // GET /api/wimu?from=: the history, 10 rows a second, the last 3000 (zWheelImu.ino wimuCsv), in pieces of
  // 120 rows at most (WIMU_CSV_ROWS); the first line says where the next piece starts
- // a Keya without a WAS, its wheel zero (zKeyaZero.ino): found 2.5 s into the first straight after moving off, or set
- // with the page's button; parked: never found driving
+ // a Keya without a WAS, its wheel zero (zKeyaZero.ino): found after 5 m (at least 2 s) of the first straight after moving
+ // off, or set with the page's button; parked: never found driving
  function kzNow(t) {
-  const btn = st.kz && st.kz.at >= 0 && st.kz.at <= t ? st.kz.at : -1, drove = !parked && t >= START + 2.5 ? START + 2.5 : -1;
+  const btn = st.kz && st.kz.at >= 0 && st.kz.at <= t ? st.kz.at : -1, kzT = START + Math.max(2, 5 / V), drove = !parked && t >= kzT ? kzT : -1;
   const at = btn >= 0 && (drove < 0 || btn > drove) ? btn : drove, known = at >= 0;
   const moving = !parked && t >= START;
   return {known: known, json: {known: known, block: !known, how: known ? (at === btn ? 2 : 1) : 0, ago: known ? Math.floor(t - at) : -1, off: known ? -3.42 : 0,
    moved: known ? r2(Math.min(0.4, (t - at) / 600), 2) : 0, err: known ? r2(wob(t, 0.15, 0.3), 2) : 0,
-   wait: known ? "" : moving ? "driving" : "slow", fill: !known && moving ? Math.round((t - START) * 1000) : 0, need: 2000, found: known ? 1 : 0, forgot: 0}};
+   wait: known ? "" : moving ? "driving" : "slow", fill: !known && moving ? r2((t - START) * V, 1) : 0, need: 5, found: known ? 1 : 0, forgot: 0}};
  }
  // the CAN bus (zCanMonitor.ino): the Keya's heartbeat (50 a second), the wheel IMU node (100 + 1), a pretend steering controller
  function canFrames(t) {

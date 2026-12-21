@@ -184,7 +184,7 @@ p.chk{text-align:right;margin:4px 0 0}
    <dt>WAS sensor</dt><dd id="wasV">–</dd><dt id="sensT">Pressure sensor</dt><dd id="sens">–</dd>
    <dt>Last turned off</dt><dd id="off">–</dd><dt>Message to the program</dt><dd id="hwMsg">–</dd>
    <dt>Keya motor (CAN)</dt><dd id="keya">–</dd><dt>Angle from the GPS</dt><dd id="gpsWas">–</dd><dt id="kzT" class="hidden">Wheel zero (no WAS)</dt><dd id="kz" class="hidden">–</dd></dl>
-  <div class="row hidden" id="kzRow"><button class="sec" type="button" id="kzBtn">The wheels are straight now</button><span class="note" id="kzNote">A Keya without a WAS: sets its wheel zero at once (autosteer off). Or drive straight, forward, above 2.5 km/h for 2 s.</span></div>
+  <div class="row hidden" id="kzRow"><button class="sec" type="button" id="kzBtn">The wheels are straight now</button><span class="note" id="kzNote">A Keya without a WAS: sets its wheel zero at once (autosteer off). Or drive straight, forward, above 2.5 km/h for 5 m.</span></div>
   <details><summary class="note">Settings received from the program</summary>
   <dl><dt>Received</dt><dd id="scGot">–</dd><dt>Gain (Kp)</dt><dd id="scKp">–</dd><dt>Maximum PWM</dt><dd id="scHi">–</dd><dt>Minimum PWM</dt><dd id="scMin">–</dd>
    <dt>Low PWM</dt><dd id="scLow">–</dd><dt>Counts per degree</dt><dd id="scCounts">–</dd><dt>WAS offset</dt><dd id="scOff">–</dd><dt>Ackermann</dt><dd id="scAck">–</dd>
@@ -747,7 +747,7 @@ function render(s){
  const z=k&&k.found?k.zero:null,zs=!!(st.wasless&&z&&!(s.impl&&s.impl.on));   /* a Keya without a WAS: its wheel zero (zKeyaZero.ino) */
  for(const i of ["kzT","kz","kzRow"])$(i).classList.toggle("hidden",!zs);
  if(zs){
-  const W={slow:"drive forward above 2.5 km/h",reverse:"reversing: drive forward",heading:"no heading that turns yet (dual heading or IMU)",turning:"turning: drive straight",moving:"the steering wheel moved: hold it still",invert:"Invert WAS is on in the program: only the button sets it",driving:"driving straight: "+fmt(z.fill/1000,1," s")+" of "+fmt(z.need/1000,0," s")};
+  const W={slow:"drive forward above 2.5 km/h",reverse:"reversing: drive forward",heading:"no heading that turns yet (dual heading or IMU)",turning:"turning: drive straight",moving:"the steering wheel moved: hold it still",invert:"Invert WAS is on in the program: only the button sets it",driving:"driving straight: "+fmt(z.fill,1," m")+" of "+fmt(z.need,0," m")};
   if(z.known)set("kz",(z.how===2?"set on this page ":"found driving straight ")+ago(z.ago)+" · followed "+fmt(z.moved,1,"°")+" since"+" · GPS − Keya "+fmt(z.err,1,"°")+(z.forgot?" · forgotten "+z.forgot+"× (Keya heartbeat lost)":""),z.block?"warn":"ok");
   else set("kz","NOT KNOWN: autosteer blocked · "+(W[z.wait]||z.wait),"bad");}
  const cb=st.can;   /* the CAN bus in short (zCanMonitor.ino), for the CAN tab */

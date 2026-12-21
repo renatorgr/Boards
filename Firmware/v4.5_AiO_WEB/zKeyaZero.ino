@@ -16,10 +16,13 @@
 //   1. No zero yet (start-up, or the Keya's heartbeat was lost: it may have lost its power and its count): autosteer is
 //      blocked, and the program's screen says to drive straight when it asks to steer.
 //   2. The zero is found while driving forward above KZ_MIN_KMH with the steering wheel still (the motor's angle within
-//      KZ_STEADY_DEG) for KZ_WINDOW_MS: the wheel angle from the GPS heading (zHandlers.ino, the turn rate of the dual
-//      heading or the aligned IMU heading and the speed) averaged over that time must be within KZ_STRAIGHT_DEG, and the
-//      zero is the difference between the two averages. The average of the GPS angle is the heading's change over the
-//      whole window, so the noise of each epoch cancels: about 0.2 deg at 3 km/h with a dual heading.
+//      KZ_STEADY_DEG) for KZ_WINDOW_M (and at least KZ_WINDOW_MIN_MS): the wheel angle from the GPS heading
+//      (zHandlers.ino, the turn rate of the dual heading or the aligned IMU heading and the speed) averaged over that
+//      distance must be within KZ_STRAIGHT_DEG, and the zero is the difference between the two averages. Each epoch
+//      counts by the distance it covered, so the average of the GPS angle is the wheelbase x the heading's change over
+//      the whole stretch / its length: the noise of each epoch cancels, and what is left is the heading's error at
+//      the two ends over the length driven. A distance, not a time: the same error (about 0.2 deg with a dual
+//      heading over 5 m) at any speed.
 //   3. Then the zero follows the GPS wheel angle slowly (time constant KZ_FOLLOW_S, forward, within KZ_FOLLOW_MAX_DEG),
 //      as before, for the motor's slow slip.
 //   4. "The wheels are straight now" on the web page sets it at once (autosteer off).
@@ -27,7 +30,8 @@
 // The texts are in flash (PSTR): on the Teensy 4.1 a string constant otherwise takes RAM1, which the stack needs.
 
 #define KZ_MIN_KMH          2.5f    // the zero is found and followed above this GPS speed
-#define KZ_WINDOW_MS        2000    // driving straight and steady this long finds it
+#define KZ_WINDOW_M         5.0f    // driving straight and steady this far finds it (7 s at 2.5 km/h, 2 s at 9 km/h)
+#define KZ_WINDOW_MIN_MS    2000    // ...and at least this long
 #define KZ_WINDOW_MIN_N     8       // with at least this many GPS epochs
 #define KZ_STEADY_DEG       1.0f    // the motor's angle may move this much in the window (wheel degrees)
 #define KZ_STRAIGHT_DEG     2.0f    // the window's average GPS wheel angle within this: straight
@@ -59,7 +63,7 @@ uint8_t  kzWait      = KZW_SLOW;  // why it is not found yet
 float    kzErr       = 0;       // after: the GPS wheel angle minus ours, averaged (deg)
 static uint32_t kzWinMs = 0, kzPrevMs = 0;
 static uint16_t kzWinN  = 0;
-static float    kzSumG = 0, kzSumM = 0, kzMinM = 0, kzMaxM = 0;
+static float    kzSumG = 0, kzSumM = 0, kzMinM = 0, kzMaxM = 0, kzDist = 0;   // sums weighted by metres, metres
 
 // The Keya used as the wheel angle sensor (Autosteer.ino keyaWas)
 static bool keyaAsWas() { return isKeya && !steerConfig.SingleInputWAS && !implementMode(); }   // (an implement steers nothing)
@@ -76,7 +80,7 @@ float keyaZeroAngle(float motorAngle)
     return motorAngle + kzOffset;
 }
 
-FLASHMEM static void kzFoundNow(uint8_t how, float offset, uint32_t now, float kmh)
+FLASHMEM static void kzFoundNow(uint8_t how, float offset, uint32_t now, float kmh, float metres, float secs)
 {
     kzOffset   = offset;
     kzAtOffset = offset;
@@ -88,8 +92,8 @@ FLASHMEM static void kzFoundNow(uint8_t how, float offset, uint32_t now, float k
     kzErr      = 0;
     if (how == 1)
     {
-        StatusLog.line(PSTR("[status] Keya wheel zero found driving straight (%.1f s at %.1f km/h): %+.1f deg on the motor's angle - autosteer can be engaged"),
-                       KZ_WINDOW_MS / 1000.0f, kmh, offset);
+        StatusLog.line(PSTR("[status] Keya wheel zero found driving straight (%.1f m in %.1f s, %.1f km/h): %+.1f deg on the motor's angle - autosteer can be engaged"),
+                       metres, secs, kmh, offset);
         // a steer switch left on keeps it blocked until it is turned off (keyaZeroCheck): say so
         if (steerConfig.SteerSwitch && digitalRead(STEERSW_PIN) == LOW) hwMessage(PSTR("Keya zero found: steer switch off and on"), 5, false);
         else hwMessage(PSTR("Keya wheel zero found: autosteer can be engaged"), 3, false);
@@ -113,7 +117,7 @@ FLASHMEM bool keyaZeroSetNow(const char** why)
 {
     if (!keyaAsWas()) { *why = PSTR("only for a Keya without a WAS (the WAS on Differential in the program)"); return false; }
     if (keyaLost)     { *why = PSTR("the Keya does not answer"); return false; }
-    kzFoundNow(2, -keyaMotorAngle(), millis(), lastSpeedKmh);
+    kzFoundNow(2, -keyaMotorAngle(), millis(), lastSpeedKmh, 0, 0);
     return true;
 }
 
@@ -143,17 +147,21 @@ FLASHMEM void keyaZeroEpoch(uint32_t now)
     if (gap > KZ_EPOCH_GAP_MS) kzWinN = 0;
     // the steering wheel moved: start again from here (the page says why for half a second)
     if (kzWinN > 0 && (fmaxf(kzMaxM, m) - fminf(kzMinM, m)) > KZ_STEADY_DEG) { kzWait = KZW_MOVING; kzWinN = 0; }
-    if (kzWinN == 0) { kzWinMs = now; kzSumG = 0; kzSumM = 0; kzMinM = m; kzMaxM = m; }
-    kzSumG += wheelAngleGPS;
-    kzSumM += m;
+    // the first epoch only starts the stretch; each later one counts by the metres since the one before (its GPS angle
+    // is the heading's change over those metres)
+    const float ds = kzWinN == 0 ? 0.0f : lastSpeedKmh / 3.6f * (gap / 1000.0f);
+    if (kzWinN == 0) { kzWinMs = now; kzSumG = 0; kzSumM = 0; kzDist = 0; kzMinM = m; kzMaxM = m; }
+    kzSumG += wheelAngleGPS * ds;
+    kzSumM += m * ds;
+    kzDist += ds;
     kzMinM = fminf(kzMinM, m);
     kzMaxM = fmaxf(kzMaxM, m);
     kzWinN++;
     if ((kzWait != KZW_MOVING && kzWait != KZW_TURNING) || now - kzWinMs >= 500) kzWait = KZW_DRIVING;
-    if (now - kzWinMs < KZ_WINDOW_MS || kzWinN < KZ_WINDOW_MIN_N) return;
-    const float g = kzSumG / kzWinN, mm = kzSumM / kzWinN;
+    if (kzDist < KZ_WINDOW_M || now - kzWinMs < KZ_WINDOW_MIN_MS || kzWinN < KZ_WINDOW_MIN_N) return;
+    const float g = kzSumG / kzDist, mm = kzSumM / kzDist;
     if (fabsf(g) > KZ_STRAIGHT_DEG) { kzWait = KZW_TURNING; kzWinN = 0; return; }
-    kzFoundNow(1, g - mm, now, lastSpeedKmh);
+    kzFoundNow(1, g - mm, now, lastSpeedKmh, kzDist, (now - kzWinMs) / 1000.0f);
 }
 
 // The steering loop (40 or 100 Hz, Autosteer.ino), with "the Keya is the wheel angle sensor". True: autosteer must stay
@@ -183,8 +191,8 @@ FLASHMEM void keyaZeroJson(Json& j, uint32_t now)
     j.num(PSTR("moved"), kzKnown ? kzOffset - kzAtOffset : 0, 2);       // followed since found
     j.num(PSTR("err"), kzErr, 2);
     j.str(PSTR("wait"), KZW_NAMES[kzKnown || kzWait > KZW_NONE ? KZW_NONE : kzWait]);
-    j.i(PSTR("fill"), !kzKnown && kzWinN ? (long)(now - kzWinMs) : 0);  // ms of the window
-    j.i(PSTR("need"), KZ_WINDOW_MS);
+    j.num(PSTR("fill"), !kzKnown && kzWinN ? kzDist : 0, 1);            // metres of the stretch so far
+    j.num(PSTR("need"), KZ_WINDOW_M, 0);
     j.u(PSTR("found"), kzFound);
     j.u(PSTR("forgot"), kzForgotten);
     j.close();
