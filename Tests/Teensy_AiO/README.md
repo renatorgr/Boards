@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 21 Dec 2026 | The roll check: `careful-roll-check`, `careful-roll-check-lengthwise`, `roll-check-box-tipped` (the AiO box tipped 4 deg, then put back); side slopes, a tipped IMU, antennas one behind the other ([The bench](#the-bench), [The users](#the-users)). 99 scenarios. |
 | 19 Dec 2026 | `wheel-imu-other-imu`: the wheel IMU node restarts with the board's chip instead of its TM171; the page says which and all is learned again ([The users](#the-users)). 96 scenarios, about 1875 checks. |
 | 18 Dec 2026 | The wheel IMU node on the CAN bus (6 scenarios, `careful-wheel-imu` and `wheel-imu-*`) and the LSM6DSK320X board on I2C (4, `*lsm6dsk320x*`) ([The bench](#the-bench), [The users](#the-users)). 95 scenarios, about 1870 checks. |
 | 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; RFC 2217 against pyserial; the training pause; an enabled Keya at speed 0 steers ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1696 checks. |
@@ -114,9 +115,10 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 **The receiver.**
 
 - A UM982 (GGA, VTG, HPR at 10 Hz) or an F9P (GGA, VTG), bytes at the baud rate it is set to.
+- The HPR's second field is the tractor's roll (antennas side by side), or a steady 0.3 deg pitch (antennas one behind the other).
 - The wrong baud gives garbage; the receiver follows a baud change the module sends it.
 
-**The IMU.** A TM171 (Serial5) or a BNO085 in RVC mode; it can freeze. In the scenarios that fit one, an ST LSM6DSK320X
+**The IMU.** A TM171 (Serial5) or a BNO085 in RVC mode; it can freeze, or tip with the AiO box (its roll a set amount off the tractor's). In the scenarios that fit one, an ST LSM6DSK320X
 on I2C (0x6A, the `AiO_Micro45_IMU` board): WHO_AM_I, the bank switch, the software reset, the rates and the fusion with its
 quaternion in half-precision floats, from the tractor's roll and heading; it can lose its contact or its settings.
 
@@ -263,6 +265,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - `careful-lsm6dsk320x`: the LSM6DSK320X board in the BNO085 slot: found on I2C 0x6A, reset once, accelerometer, gyro and
   fusion on with SFLP_ODR's other bits kept, left on the main bank; the page says LSM6DSK320X, its roll is the tractor's
   within 0.15 deg, no restarts; it steers with it.
+- `careful-roll-check`: driving straight over side slopes (roll +-3 deg over 40 s), the roll check learns which way the IMU counts and the normal
+  difference, saves it (EEPROM 264), checks at once after a restart; Learn again on the page wipes it, and it is still learning after the next restart.
+- `careful-roll-check-lengthwise`: the two antennas one behind the other and the AiO box tipped 4 deg: it never learns and never warns.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**
@@ -314,6 +319,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `lsm6dsk320x-lost-steering`: its contact lost while autosteer steers: no restart try (it would hold the loop), autosteer goes on.
 - Driving: `too-fast`, `gps-lost`, `rtk-lost`, `imu-frozen`.
   - `imu-still-parked`: the program closed at 8 km/h, the tractor parked, the IMU still: not "frozen"; frozen again once it drives.
+  - `roll-check-box-tipped`: the AiO box tips 4 deg after the roll check learned: the warning on AgOpenWeb's screen (90 s), the page and the Messages;
+    the roll sent is not changed; put back, "Roll check OK again" (130 s).
   - `closed-while-driving`: the same, on the page: not "moving", no old speed or line, a TM171 calibration is taken.
   - `encoder-kickout`: a steering wheel encoder turned by hand, a pulse every 10 ms: one pulse counts every 25 ms whatever the steering loop does, and autosteer is off within 185 ms at a count of 5.
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.

@@ -638,7 +638,8 @@ void World::tickGnss(uint64_t ms)
             s += nmeaSum(b);
             if (r.kind == Gnss::UM982 && r.hpr)
             {
-                snprintf(b, sizeof(b), "GNHPR,%s,%.2f,%.2f,%.2f,%d,%d,1.0,0000", t, tractor.headingDeg, tractor.rollDeg, 0.0, r.fix == '4' ? 4 : 5, r.sats);
+                snprintf(b, sizeof(b), "GNHPR,%s,%.2f,%.2f,%.2f,%d,%d,1.0,0000", t, tractor.headingDeg,
+                         r.antennasLengthwise ? 0.3f : tractor.rollDeg, 0.0, r.fix == '4' ? 4 : 5, r.sats);
                 s += nmeaSum(b);
             }
         }
@@ -696,7 +697,7 @@ void World::tickImu(uint64_t ms)
     ImuDev& m = imu;
     if (m.on && m.kind != Imu::None)
     {
-        float roll = tractor.rollDeg + 0.05f * frand(seed_), yaw = tractor.headingDeg + 0.05f * frand(seed_);
+        float roll = tractor.rollDeg + m.rollOffsetDeg + 0.05f * frand(seed_), yaw = tractor.headingDeg + 0.05f * frand(seed_);
         if (m.frozen) { roll = m.frozenRoll; yaw = m.frozenYaw; }
         else { m.frozenRoll = roll; m.frozenYaw = yaw; }
         if (m.kind == Imu::TM171 && ms - m.lastMs >= 40)

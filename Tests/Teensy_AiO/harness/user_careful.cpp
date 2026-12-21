@@ -1661,6 +1661,72 @@ static float wheelImuWorst(const std::vector<std::string>& rows, size_t& used)
     return worst;
 }
 
+SCENARIO(User::Careful, "careful-roll-check", "Drives a few minutes over side slopes: the roll check learns the IMU's roll against the antennas', keeps it through a restart, and forgets it with Learn again",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp();
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    sideSlopes(w, 260000);                         // 60 s which way the IMU counts + 180 s the normal difference, and some more
+    Json st = w.status();
+    const Json& k = st["dual"]["rck"];
+    must("json", w.badStatus == 0 && st["dual"].has("rck"), "The page's status has the roll check", w.lastBadStatus);
+    must("learned", k["phase"].num() == 2 && k["sign"].num() == 1 && fabs(k["ref"].num()) < 0.3,
+         "Learned: the IMU's roll counts the same way as the antennas', about the same value",
+         fmt("phase %g, sign %g, antennas minus IMU %.2f deg (spread %.2f), %g s counted", k["phase"].num(), k["sign"].num(), k["ref"].num(), k["spread"].num(), k["secs"].num()));
+    tell("log-learned", w.aio.logHas("Roll check: learned and saved", mark), "The Messages say it learned and saved it", logSince(w, mark, 600));
+    note("roll-check", w.aio.logLine("Roll check: the IMU", mark) + " / " + w.aio.logLine("Roll check: learned", mark));
+    must("no-warning", !w.aow.screenHas("Roll check", smark) && k["warn"].num() == 0, "No warning: nothing moved", lastScreen(w));
+    must("saved", w.aio.dev.eeprom[264] == 0x43 && w.aio.dev.eeprom[265] == 0x52, "Saved in the EEPROM (address 264, \"RC\")",
+         fmt("%02X %02X", w.aio.dev.eeprom[264], w.aio.dev.eeprom[265]));
+
+    // a restart: checking at once with the saved values
+    w.aio.powerOff();
+    w.run(500);
+    const size_t m2 = w.aio.logMark();
+    w.aio.powerOn();
+    w.run(8000);
+    st = w.status();
+    must("kept", st["dual"]["rck"]["phase"].num() == 2 && st["dual"]["rck"]["saved"].num() == 1,
+         "After a restart it checks at once, with the saved values", fmt("phase %g, saved %g", st["dual"]["rck"]["phase"].num(), st["dual"]["rck"]["saved"].num()));
+    tell("log-kept", w.aio.logHas("(saved)", m2), "The start-up Messages say so", w.aio.logLine("Roll check", m2));
+
+    // Learn again (the box was moved on purpose): forgotten, here and in the EEPROM, while driving
+    const Http h = w.http("POST", "/api/imu", "act=rollrelearn");
+    w.run(1000);
+    st = w.status();
+    must("relearn", h.code == 200 && st["dual"]["rck"]["phase"].num() == 0 && st["dual"]["rck"]["saved"].num() == 0,
+         "Learn again: back to learning", fmt("HTTP %d %s, phase %g", h.code, h.body.c_str(), st["dual"]["rck"]["phase"].num()));
+    bool blank = true;
+    for (int a = 264; a < 284; a++) blank = blank && w.aio.dev.eeprom[a] == 0xFF;
+    must("forgotten", blank, "The saved values are wiped from the EEPROM");
+    w.aio.powerOff();
+    w.run(500);
+    w.aio.powerOn();
+    w.run(8000);
+    st = w.status();
+    must("still-learning", st["dual"]["rck"]["phase"].num() == 0, "After the next restart it is still learning (nothing saved)",
+         fmt("phase %g", st["dual"]["rck"]["phase"].num()));
+    reportRules(w);
+}
+
+SCENARIO(User::Careful, "careful-roll-check-lengthwise", "The two antennas sit one behind the other (they measure pitch, not roll), the AiO box tipped 4 deg: the roll check never warns",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.rx.antennasLengthwise = true;
+    w.imu.rollOffsetDeg = 4;
+    w.startUp();
+    const size_t smark = w.aow.screen.size();
+    sideSlopes(w, 300000);
+    const Json st = w.status();
+    const Json& k = st["dual"]["rck"];
+    must("waits", k["phase"].num() == 0 && k["warn"].num() == 0, "It keeps waiting: the antennas' roll does not follow the IMU's",
+         fmt("phase %g, %g s counted", k["phase"].num(), k["secs"].num()));
+    must("no-warning", !w.aow.screenHas("Roll check", smark), "No warning on AgOpenWeb's screen", lastScreen(w));
+    reportRules(w);
+}
+
 SCENARIO(User::Careful, "careful-wheel-imu",
          "A wheel IMU node on the CAN bus (test only): drives a U-turn, a straight pass and gentle curves; its angle follows the wheels, the steering is the WAS's", allKits())
 {

@@ -50,6 +50,19 @@ inline void steerFor(World& w, float kmh, uint32_t ms)
     w.run(ms);
 }
 
+// Driving straight at 6 km/h (autosteer off) across side slopes: the tractor's roll swings +-3 deg over 40 s, ms in all.
+// The roll check (zRollCheck.ino) learns from this: which way the IMU's roll counts, then the normal difference
+inline void sideSlopes(World& w, uint32_t ms)
+{
+    w.tractor.kmh = 6;
+    w.tractor.wheelDeg = 0;
+    for (uint32_t used = 0; used < ms; used += 100)
+    {
+        w.tractor.rollDeg = 3.0f * sinf((float)(w.now() % 40000) / 40000.0f * 2.0f * (float)M_PI);
+        w.run(100);
+    }
+}
+
 // The driver turns the wheels to wheelDeg at 25 degrees a second (a WAS faster than wheels turn is a fault: the jump
 // check) and holds them there (autosteer off), ms in all
 inline void driveWheels(World& w, float wheelDeg, uint32_t ms)
