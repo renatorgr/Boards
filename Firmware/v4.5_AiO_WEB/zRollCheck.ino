@@ -27,6 +27,7 @@
 // A second counts only with at least ROLLCHK_MIN_SHARE of its epochs good: the dual heading RTK fixed (QF 4), the IMU
 // sending and not frozen, slower than ROLLCHK_MAX_KMH and turning slower than ROLLCHK_MAX_TURN_DPS (an IMU's roll
 // leans in a turn and on a bumpy road). Standing still counts too.
+// The texts are in flash (PSTR): on the Teensy 4.1 a string constant otherwise takes RAM1, which the stack needs.
 // Only a warning: the roll sent to the program is never changed, and autosteer goes on. "Learn again" on the web page
 // (Dual-antenna heading card) forgets both after the IMU or the antennas were moved on purpose. The saved values are for
 // one IMU and one way of reading it (the TM171 axes swapped or not): another one is learned anew.
@@ -145,7 +146,7 @@ FLASHMEM void rollCheckLoad()
     if ((r.sign != 1 && r.sign != -1) || isnan(r.ref) || fabsf(r.ref) > 45.0f) return;
     if (imuType != IMU_NONE && (r.imu != imuType || r.swap != (rckSwapNow() ? 1 : 0)))
     {
-        StatusLog.line("[boot] Roll check: the saved difference was for another IMU or another way of reading it: learning again");
+        StatusLog.line(PSTR("[boot] Roll check: the saved difference was for another IMU or another way of reading it: learning again"));
         return;
     }
     rollCheckSign   = r.sign;
@@ -153,8 +154,8 @@ FLASHMEM void rollCheckLoad()
     rollCheckSpread = r.spread;
     rollCheckSaved  = true;
     rollCheckPhase  = RCK_CHECKING;
-    StatusLog.line("[boot] Roll check: the IMU's roll counts %s the antennas', antennas minus IMU %+.2f deg (saved)",
-                   r.sign > 0 ? "the same way as" : "the other way round from", r.ref);
+    StatusLog.line(PSTR("[boot] Roll check: the IMU's roll counts %s the antennas', antennas minus IMU %+.2f deg (saved)"),
+                   r.sign > 0 ? PSTR("the same way as") : PSTR("the other way round from"), r.ref);
 }
 
 FLASHMEM static void rckSave()
@@ -180,7 +181,7 @@ FLASHMEM void rollCheckRelearn()
     const bool had = rollCheckPhase != RCK_DIRECTION || rollCheckSaved;
     rckStartOver();
     for (size_t k = 0; k < sizeof(RollCheckRecord); k++) EEPROM.update(ROLLCHK_EEPROM_ADDR + k, 0xFF);   // blank: reads as none
-    StatusLog.line("[web] Roll check: learning again (which way the IMU's roll counts, then the normal difference)%s",
+    StatusLog.line(PSTR("[web] Roll check: learning again (which way the IMU's roll counts, then the normal difference)%s"),
                    had ? "; the saved values are forgotten" : "");
 }
 
@@ -205,8 +206,8 @@ FLASHMEM static void rckSecond(float imu, float ant, uint32_t now)
         {
             rollCheckSign  = corr > 0 ? 1 : -1;
             rollCheckPhase = RCK_REFERENCE;
-            StatusLog.line("[status] Roll check: the IMU's roll counts %s the antennas' (correlation %+.2f over %u s, swings %.1f / %.1f deg); now the normal difference, %u s",
-                           rollCheckSign > 0 ? "the same way as" : "the other way round from", corr, (unsigned)rollCheckN, sdx, sdy, (unsigned)ROLLCHK_REF_S);
+            StatusLog.line(PSTR("[status] Roll check: the IMU's roll counts %s the antennas' (correlation %+.2f over %u s, swings %.1f / %.1f deg); now the normal difference, %u s"),
+                           rollCheckSign > 0 ? PSTR("the same way as") : PSTR("the other way round from"), corr, (unsigned)rollCheckN, sdx, sdy, (unsigned)ROLLCHK_REF_S);
             rollCheckN = 0;
             rckSd = rckSdd = 0;
         }
@@ -233,10 +234,10 @@ FLASHMEM static void rckSecond(float imu, float ant, uint32_t now)
             if (rckRefFails >= ROLLCHK_REF_TRIES)
             {
                 rollCheckPhase = RCK_NOT_POSSIBLE;
-                StatusLog.line("[status] Roll check: NOT POSSIBLE - the IMU's roll and the antennas' do not follow each other (spread %.1f deg, %u times). Antennas one behind the other? Off until Learn again or the next start",
+                StatusLog.line(PSTR("[status] Roll check: NOT POSSIBLE - the IMU's roll and the antennas' do not follow each other (spread %.1f deg, %u times). Antennas one behind the other? Off until Learn again or the next start"),
                                sd, (unsigned)rckRefFails);
             }
-            else StatusLog.line("[status] Roll check: the IMU's roll and the antennas' do not follow each other well enough (spread %.1f deg over %u s): trying again",
+            else StatusLog.line(PSTR("[status] Roll check: the IMU's roll and the antennas' do not follow each other well enough (spread %.1f deg over %u s): trying again"),
                                 sd, (unsigned)ROLLCHK_REF_S);
             return;
         }
@@ -244,7 +245,7 @@ FLASHMEM static void rckSecond(float imu, float ant, uint32_t now)
         rollCheckSpread = sd;
         rollCheckPhase  = RCK_CHECKING;
         rckSave();
-        StatusLog.line("[status] Roll check: learned and saved - antennas minus IMU %+.2f deg (spread %.2f over %u s); from now on a change of more than %.1f deg is told",
+        StatusLog.line(PSTR("[status] Roll check: learned and saved - antennas minus IMU %+.2f deg (spread %.2f over %u s); from now on a change of more than %.1f deg is told"),
                        rollCheckRef, sd, (unsigned)ROLLCHK_REF_S, ROLLCHK_WARN_DEG);
         return;
     }
@@ -263,7 +264,7 @@ FLASHMEM static void rckSecond(float imu, float ant, uint32_t now)
             rollCheckWarnN++;
             rckOkS = 0;
             rckMsgMs = now - ROLLCHK_REPEAT_MS;              // the first message at once (rollCheckEpoch)
-            StatusLog.line("[status] Roll check: WARNING - the IMU's roll is %.1f deg away from the antennas' (difference %+.2f, normal %+.2f): the AiO box (the IMU) or an antenna has moved; the roll sent to the program is off by about that much",
+            StatusLog.line(PSTR("[status] Roll check: WARNING - the IMU's roll is %.1f deg away from the antennas' (difference %+.2f, normal %+.2f): the AiO box (the IMU) or an antenna has moved; the roll sent to the program is off by about that much"),
                            a, rckEma, rollCheckRef);
         }
     }
@@ -274,8 +275,8 @@ FLASHMEM static void rckSecond(float imu, float ant, uint32_t now)
         {
             rollCheckWarn = false;
             rckBadS = 0;
-            StatusLog.line("[status] Roll check: OK again (%.1f deg from the normal difference)", a);
-            hwMessage("Roll check OK again", 5, false);
+            StatusLog.line(PSTR("[status] Roll check: OK again (%.1f deg from the normal difference)"), a);
+            hwMessage(PSTR("Roll check OK again"), 5, false);
         }
     }
 }
@@ -290,7 +291,7 @@ FLASHMEM void rollCheckEpoch(uint32_t now, float imuRoll)
         // the program's Use Y axis changed (PGN 251): the IMU's roll is another axis now
         rckSwapUsed = sw;
         if (rollCheckPhase != RCK_DIRECTION || rollCheckN > 0)
-            StatusLog.line("[status] Roll check: the IMU's roll is read from the other axis now (Use Y axis): learning again");
+            StatusLog.line(PSTR("[status] Roll check: the IMU's roll is read from the other axis now (Use Y axis): learning again"));
         rckStartOver();
     }
     // this epoch: good for the check?
@@ -323,27 +324,27 @@ FLASHMEM void rollCheckEpoch(uint32_t now, float imuRoll)
     {
         rckMsgMs = now;
         char t[64];
-        snprintf(t, sizeof(t), "Roll check: IMU %.1f deg off the antennas. Box moved?", fabsf(rollCheckDev));
+        snprintf(t, sizeof(t), PSTR("Roll check: IMU %.1f deg off the antennas. Box moved?"), fabsf(rollCheckDev));
         hwMessage(t, 10, true);
     }
 }
 
-// The web page (zWeb.ino, in "dual")
+// The web page (zWeb.ino, in "dual"); the keys in flash too (PSTR)
 FLASHMEM void rollCheckJson(Json& j)
 {
-    j.obj("rck");
-    j.i("phase", rollCheckPhase);
-    j.bo("warn", rollCheckWarn);
-    j.u("warnN", rollCheckWarnN);
-    j.i("sign", rollCheckSign);
-    j.num("ref", rollCheckRef, 2);
-    j.num("spread", rollCheckSpread, 2);
-    j.bo("saved", rollCheckSaved);
-    if (rollCheckDevOk) j.num("dev", rollCheckDev, 2);
-    j.i("n", rollCheckN);
-    j.i("need", rollCheckPhase == RCK_DIRECTION ? ROLLCHK_SIGN_MIN_N : rollCheckPhase == RCK_REFERENCE ? ROLLCHK_REF_S : 0);
-    j.u("secs", rollCheckSecs);
-    j.i("ago", rollCheckLastMs ? (long)((millis() - rollCheckLastMs) / 1000) : -1);
-    if (rollCheckLastMs) { j.num("imu", rollCheckImu, 2); j.num("ant", rollCheckAnt, 2); }
+    j.obj(PSTR("rck"));
+    j.i(PSTR("phase"), rollCheckPhase);
+    j.bo(PSTR("warn"), rollCheckWarn);
+    j.u(PSTR("warnN"), rollCheckWarnN);
+    j.i(PSTR("sign"), rollCheckSign);
+    j.num(PSTR("ref"), rollCheckRef, 2);
+    j.num(PSTR("spread"), rollCheckSpread, 2);
+    j.bo(PSTR("saved"), rollCheckSaved);
+    if (rollCheckDevOk) j.num(PSTR("dev"), rollCheckDev, 2);
+    j.i(PSTR("n"), rollCheckN);
+    j.i(PSTR("need"), rollCheckPhase == RCK_DIRECTION ? ROLLCHK_SIGN_MIN_N : rollCheckPhase == RCK_REFERENCE ? ROLLCHK_REF_S : 0);
+    j.u(PSTR("secs"), rollCheckSecs);
+    j.i(PSTR("ago"), rollCheckLastMs ? (long)((millis() - rollCheckLastMs) / 1000) : -1);
+    if (rollCheckLastMs) { j.num(PSTR("imu"), rollCheckImu, 2); j.num(PSTR("ant"), rollCheckAnt, 2); }
     j.close();
 }
