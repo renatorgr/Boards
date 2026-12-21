@@ -197,6 +197,8 @@ struct Receiver
     char     fix = '4';                 // GGA quality: '4' RTK fixed, '5' float, '1' GPS, '0' none
     int      sats = 32;
     bool     hpr = true;                // UM982: the dual-antenna heading (HPR)
+    bool     antennasLengthwise = false;  // the two antennas one behind the other: HPR's second field is the tractor's
+                                          // pitch (here 0.3 deg), not its roll
     int      rateHz = 10;
     bool     garbage = false;           // sends noise instead of NMEA
     std::deque<uint8_t> wire;           // bytes on their way at the baud rate
@@ -214,6 +216,7 @@ struct ImuDev
     bool     on = true;
     uint32_t baud = 115200;
     bool     frozen = false;            // keeps sending the same values
+    float    rollOffsetDeg = 0;         // the AiO box (the IMU in it) tipped in the cab: its roll this much off the tractor's
     std::deque<uint8_t> wire;
     double   credit = 0;
     uint64_t lastMs = 0, lastStatusMs = 0;

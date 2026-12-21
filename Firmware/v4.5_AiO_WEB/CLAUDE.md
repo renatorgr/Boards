@@ -126,6 +126,7 @@ The files are flat, but they group into modules like the AiO 26 `lib/aio_*` fold
 | File | Purpose |
 |------|---------|
 | `zImu.ino` / `.h` | Which IMU is there (TM171, BNO085 RVC, BNO085 I2C, LSM6DSK320X I2C), BNO085 and LSM6DSK320X reading; frozen-IMU check (`imuFreezeCheck`: the same roll and heading for 3 s while driving → PGN 221 warning, `imuFrozen`) |
+| `zRollCheck.ino` | The roll check (README "Roll check"): with a dual heading RTK fixed, the IMU's roll (`r` in `gnssProcess`) against the antennas' (`epochDualRoll`); learns which way it counts (correlation) and the normal difference (EEPROM 264), then a PGN 221 warning when it moves 1.5° for a minute; only a warning; JSON `dual.rck`, `act=rollrelearn` on `/api/imu` |
 | `TM171.ino` | TM171 on Serial5: reading, and the gyro calibration from the web page (commands on TX5, pin 20: needs a wire to the TM171 RXD) |
 | `BNO08x_AOG.cpp` / `.h` | SparkFun BNO080 library (MIT), AgOpenGPS version |
 
@@ -311,6 +312,7 @@ there; the Action only checks that the pages open without errors. Its README say
 | 200 | `WebSettings cfg` (magic 0x5A17, version 2, checksum) | web page |
 | 240 | the module's role: magic 0x524C ("RL"), role (0 tractor, 1 implement), role ^ 0xA5; anything else reads as tractor (`roleLoad`, zSettings.ino). Not reset by the page's defaults; read once at start-up | web page (`role` in `/api/settings`) |
 | 256 | the board LEDs' meanings: magic 0x4C44 ("LD"), mode (0 AiO 26, 1 old AiO v4), mode ^ 0xA5; anything else reads as AiO 26 (`ledModeLoad`, zSettings.ino). Reset by the page's defaults; used at once | web page (`ledMode` in `/api/settings`) |
+| 264 | the roll check (zRollCheck.ino `RollCheckRecord`, 20 bytes): magic 0x5243 ("RC"), version 1, which way the IMU's roll counts, the IMU type and axis swap it was learned with, the normal difference antennas minus IMU and its spread, a check byte; anything else (0xFF after Learn again) reads as nothing learned. Not reset by the page's defaults | the firmware, once learned (`rckSave`); wiped by `act=rollrelearn` on `/api/imu` |
 | 1024 | the installation note: magic 0x4E54, length (2 bytes), up to 1200 bytes of text (`cfgNote`, zSettings.ino) | web page (`/api/note`) |
 
 The addresses must not move: settings must survive a firmware update.

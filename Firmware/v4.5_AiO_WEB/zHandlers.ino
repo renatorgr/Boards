@@ -1116,6 +1116,7 @@ void gnssProcess()
     }
     haveClassicHdg = true;
     wheelAngleFromHeading(now, track);
+    rollCheckEpoch(now, r);                            // the IMU's roll against the antennas' (zRollCheck.ino)
 
 
     // ---- out to AgOpenWeb / AgOpenGPS

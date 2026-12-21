@@ -439,6 +439,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.u("late", hprLateCount);
     j.str("src", dualSrc == 'F' ? "f9p" : dualSrc == 'U' ? "um982" : "");   // AiO_WEB: UM982 HPR or second F9P (zDualF9P.ino)
     if (full) { dualF9pJson(j); rxCkStatusJson(j, RXCK_GPS2); }   // the second F9P: its data, and the receiver check's summary
+    if (full && imuType != IMU_NONE) rollCheckJson(j);   // AiO_WEB: the IMU's roll against the antennas' (zRollCheck.ino)
     j.close();
 
     j.obj("tm");
@@ -1132,7 +1133,7 @@ FLASHMEM static void apiSetPortConfig(Client& c, const char* body)
 }
 
 // POST /api/imu act=calib (TM171 gyro calibration, RAM) / act=install (new install calibration, flash) /
-// act=calibstop (TM171.ino)
+// act=calibstop (TM171.ino) / act=rollrelearn (the roll check learns again, zRollCheck.ino)
 static void apiImuPost(Client& c, const char* body)
 {
     char act[16];
@@ -1145,6 +1146,7 @@ static void apiImuPost(Client& c, const char* body)
         if (!tm171CalibStart(act[0] == 'i' ? TMC_KIND_INSTALL : TMC_KIND_GYRO, &why)) { webSendError(c, 409, why); return; }
     }
     else if (!strcmp(act, "calibstop")) tm171CalibStop("web page");
+    else if (!strcmp(act, "rollrelearn")) rollCheckRelearn();   // only a warning learns again: allowed while steering
     else if (!strcmp(act, "setread"))
     {
         if (imuType != IMU_TM171) { webSendError(c, 409, "no TM171 found"); return; }

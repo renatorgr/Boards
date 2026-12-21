@@ -38,6 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 21 Dec 2026 | [Roll check](#roll-check): with two antennas side by side, the IMU's roll is compared with the antennas' roll; when the AiO box (the IMU) or an antenna moves, a warning on the program's screen and the page. Only a warning. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU (test)](#wheel-imu-test): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU (test)](#wheel-imu-test): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
 | 16 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): the card closed on the right firmware; program and file on their own lines; ubxfwupdate.exe and UBX113.bin from AOGConfigOMatic, no u-center 2; a .bat to double-click that checks the files and the bridge. |
@@ -175,10 +176,10 @@ After an update or *Go back* asked from the page, the page takes the module as r
 
 **Status**
 
-- Warnings at the top: WAS blocking autosteer, WAS check off, simulator mode on, no ADS1115, restarted after a fault, receiver at the wrong baud rate, IMU frozen, Teensy hot.
+- Warnings at the top: WAS blocking autosteer, WAS check off, simulator mode on, no ADS1115, restarted after a fault, receiver at the wrong baud rate, IMU frozen, the IMU's roll away from the antennas' ([roll check](#roll-check)), Teensy hot.
 - GNSS.
 - Steering, with the distance to the guidance line the program sends. Folded under it, the steering settings received from the program: its maximum wheel angle and minimum steering speed are shown only, the firmware keeps its own limits.
-- Dual heading (not with one antenna, nor while the receiver is not identified yet after a start, unless a second F9P or an HPR is there), IMU.
+- Dual heading (not with one antenna, nor while the receiver is not identified yet after a start, unless a second F9P or an HPR is there), with the [roll check](#roll-check) and its **Learn the roll check again** button; IMU.
 - Connections: network, the sentences sent to the program, what the receiver sends.
 - Corrections, the XIAO.
 - The temperatures the parts report, each on its card: the u-blox receivers, the TM171, the XIAO (the Teensy's is on the Firmware tab).
@@ -617,6 +618,35 @@ At start-up the firmware looks for:
 - It needs "Status output" on in the TM171 settings, like the temperature (the AgOpenGPS set-up has it on).
 - If it stays at 3 or lower with the tractor parked for a few minutes, run **Calibrate gyro** (below) and see if it rises.
 - Nothing is cut or sent to the program because of it: it is only shown.
+
+### Roll check
+
+Since 21 Dec 2026. **With two antennas side by side** (a UM982, or a second F9P) and an IMU, the module compares the IMU's roll with the roll the two antennas measure (from their height difference: noisy, but it never drifts).
+
+Why: on 10 Dec 2026 the AiO box had tipped about 6° in the cab. The roll sent to the program was 6° off, the tractor and the seed drill ran about 25 cm to one side, and only the drill's gaps and overlaps showed it.
+
+**How it learns**, by itself, while driving or standing, after the first start:
+
+1. **Which way the IMU's roll counts** (its mounting; the program's Roll invert is not sent to the module): from how the two move together on side slopes. At least 60 counted seconds, with both swinging (about 1° or more) and following each other.
+2. **The normal difference** between the two (antennas minus IMU): averaged over 180 counted seconds. Saved in the module (EEPROM 264), so the check works right after the next start.
+
+A second counts only with the dual heading RTK fixed, the IMU sending and not frozen, below 20 km/h and not turning (more than 2°/s): an IMU's roll leans in a turn and on a bumpy road. Without side slopes it simply waits; the page shows the seconds counted.
+
+**Then it checks**: the difference, averaged over about a minute, against the normal one.
+
+- More than **1.5° away for a minute**: "Roll check: IMU 4.0 deg off the antennas. Box moved?" on the program's screen, again every minute while it lasts; a warning at the top of the Status tab; `WARNING` in the Messages.
+- Back within 1° for a minute: "Roll check OK again".
+- 1.5° is about 8 cm sideways at 3 m of antenna height.
+
+**Only a warning**: the roll sent to the program is never changed, and autosteer goes on. Put the box back where it was. After moving the box or an antenna **on purpose**: zero the roll in the program again, then press **Learn the roll check again** on the Dual-antenna heading card (Status tab). It forgets the saved values and learns again.
+
+**Not possible**:
+
+- Antennas one behind the other measure the pitch, not the roll: the two never follow each other, so the check keeps learning and never warns.
+- If the two keep spreading apart while learning (three times), the card says "not possible" until Learn again or the next start.
+- Another IMU, or another axis ("Use Y axis" in the program, "Swap roll and pitch" on the page): learned again.
+
+The Teensy harness drives it (`careful-roll-check`, `careful-roll-check-lengthwise`, `roll-check-box-tipped`: a 4° tip is on the screen 90 s later, "OK again" 130 s after it is put back). The idea comes from DanielSGAB's TFF firmware ("Auto Roll Adjust", which corrects the roll by itself); here it only warns.
 
 ### TM171 gyro calibration from the page
 
@@ -1414,6 +1444,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `zRxPass.ino`, `zRfc2217.h` | the receiver bridge: u-center on a PC talks to the receiver over the network (firmware update) |
 | `zDualF9P.ino` | GPS2 port, second F9P |
 | `zImu.ino` / `.h`, `TM171.ino`, `BNO08x_AOG.*` | IMU detection and reading |
+| `zRollCheck.ino` | the [roll check](#roll-check): the IMU's roll against the antennas' |
 | `KeyaCANBUS.ino` | Keya motor; hands the wheel IMU's frames on (CAN3) |
 | `zWheelImu.ino` / `.h` | [wheel IMU](#wheel-imu-test): the second wheel angle from a node on the knuckle, test only |
 | `zSafety.ino` / `.h` | WAS check, autosteer off, program's screen messages, watchdog, crash, start reason, the chip's temperature |

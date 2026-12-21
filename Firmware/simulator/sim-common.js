@@ -280,6 +280,7 @@ function Module(key) {
   um: {op: "", end: 0, seq: 1, res: rx.kind === "um982" ? "read" : "", at: rx.kind === "um982" ? 5 : -1, v: Object.assign({}, UM_V), cmds: 0, okN: 0, pend: null},
   umLines: [], umNext: 1,
   ck: {op: "", end: 0, port: 0, t0: 0, auto: false, ports: [ckPortFresh(0), ckPortFresh(1)]},
+  rck: {from: -1},   // the roll check: -1 = the saved difference, else when Learn again was pressed (rckJson)
   tm: {calib: "", kind: "gyro", end: 0, doneAt: -1, n: 0, sw: 0x0008083B, boot: 0, accGain: 350, magGain: 100, inhibit: 10, odr: 25,
    readAt: 4.6, ackAt: -1, pendEnd: 0, pend: null, fixAt: -1},
  });
@@ -642,6 +643,7 @@ function Module(key) {
    j.dual.f9p2.tempSt = "";
    if (here) Object.assign(j.dual.f9p2, rxTemp(1, t));
    j.dual.ck2 = ckStatus(1, t);
+   if (imuOk) j.dual.rck = rckJson(t, roll);   // the roll check (zRollCheck.ino rollCheckJson)
   }
   j.tm = {type: imuOk ? h.imu : "", port: imuOk ? h.imuPort : "", ok: imuOk, seen: imuOk,
    roll: imuOk ? r2(roll, 2) : 0, pitch: imuOk ? r2(pitch, 2) : 0, yaw: imuOk ? r2(yaw, 2) : 0, out: imuOk ? r2(outH, 2) : 0,
@@ -909,10 +911,24 @@ function Module(key) {
   return ok();
  }
 
+ // ---- the roll check (zRollCheck.ino): the pretend module starts with a saved difference; Learn again runs the
+ // two learning phases (60 s which way the IMU counts, 180 s the normal difference) on the clock
+ function rckJson(t, roll) {
+  const k = st.rck || (st.rck = {from: -1}), since = k.from < 0 ? -1 : t - k.from;
+  const phase = since < 0 ? 2 : since < 60 ? 0 : since < 240 ? 1 : 2, n = phase === 0 ? Math.floor(since) : phase === 1 ? Math.floor(since - 60) : 0;
+  const ref = since < 0 ? -0.42 : -0.38, dev = r2(wob(t, 0.15, 0.03), 2), imu = r2(roll, 2);
+  const j = {phase: phase, warn: false, warnN: 0, sign: phase === 0 ? 0 : 1, ref: phase === 2 ? ref : 0, spread: phase === 2 ? 0.31 : 0, saved: since < 0,
+   n: n, need: phase === 0 ? 60 : phase === 1 ? 180 : 0, secs: Math.floor(Math.max(0, t - 4)), ago: t > 5 ? 0 : -1};
+  if (phase === 2 && t > 5) j.dev = dev;
+  if (t > 5) { j.imu = imu; j.ant = r2(imu + ref + dev, 2); }
+  return j;
+ }
+
  // ---- /api/imu (zWeb.ino apiImuPost, TM171.ino)
  function imuPost(b) {
   const t = T(), a = b.act || "", tm = st.tm;
   if (!a) return err(400, "no act");
+  if (a === "rollrelearn") { st.rck = {from: t}; line("[web] Roll check: learning again (which way the IMU's roll counts, then the normal difference); the saved values are forgotten"); return ok(); }
   if (!isTm) return err(409, "no TM171 found");
   if (a === "calib" || a === "install") {
    if (steering()) return err(409, ENGAGED);

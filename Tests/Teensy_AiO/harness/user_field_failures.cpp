@@ -490,6 +490,36 @@ SCENARIO(User::FieldFailures, "imu-still-parked", "AgOpenWeb is closed while dri
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "roll-check-box-tipped", "The AiO box (the IMU) tips 4 deg in the cab after the roll check has learned (10 Dec 2026), then is put back",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp();
+    sideSlopes(w, 260000);                         // learned (careful-roll-check)
+    must("learned", w.status()["dual"]["rck"]["phase"].num() == 2, "The roll check has learned", logSince(w, 0, 600));
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.imu.rollOffsetDeg = 4;                       // the box tips: the roll sent to the program is 4 deg off
+    uint32_t warnS = 0;
+    while (warnS < 150 && !w.aow.screenHas("Roll check: IMU", smark)) { sideSlopes(w, 5000); warnS += 5; }
+    sideSlopes(w, 10000);
+    Json st = w.status();
+    must("warns", w.aow.screenHas("Roll check: IMU", smark), "Says it on AgOpenWeb's screen (PGN 221) within 2.5 min", lastScreen(w));
+    must("page", st["dual"]["rck"]["warn"].num() == 1 && fabs(fabs(st["dual"]["rck"]["dev"].num()) - 4) < 1.0,
+         "The page says the IMU is about 4 deg away from the antennas", fmt("warn %g, %.2f deg", st["dual"]["rck"]["warn"].num(), st["dual"]["rck"]["dev"].num()));
+    tell("log", w.aio.logHas("Roll check: WARNING", mark), "The Messages say it", w.aio.logLine("Roll check", mark));
+    must("roll-unchanged", fabs(st["tm"]["roll"].num() - (w.tractor.rollDeg + 4)) < 0.5, "The roll sent is not changed by the check (only a warning)",
+         fmt("IMU roll %.2f, tractor %.2f", st["tm"]["roll"].num(), w.tractor.rollDeg));
+    const size_t smark2 = w.aow.screen.size();
+    w.imu.rollOffsetDeg = 0;                       // put back
+    uint32_t okS = 0;
+    while (okS < 200 && !w.aow.screenHas("Roll check OK again", smark2)) { sideSlopes(w, 5000); okS += 5; }
+    note("roll-check", fmt("warning on the screen %u s after the box tipped 4 deg; OK again %u s after it was put back", warnS, okS));
+    st = w.status();
+    must("ok-again", st["dual"]["rck"]["warn"].num() == 0 && w.aow.screenHas("Roll check OK again", smark2),
+         "Put back: 'Roll check OK again' on AgOpenWeb's screen, the warning ends", fmt("warn %g, %.2f deg; %s", st["dual"]["rck"]["warn"].num(), st["dual"]["rck"]["dev"].num(), lastScreen(w).c_str()));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "closed-while-driving", "AgOpenWeb is closed while driving (tablet off), then the tractor is parked: the page does not go on saying it moves", { Kit::PumaCytron, Kit::F9pIbt2 })
 {
     World w(kit);
