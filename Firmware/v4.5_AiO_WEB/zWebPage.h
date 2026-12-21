@@ -57,6 +57,8 @@ nav button.on.new::after{background:var(--accInk)}
 main{padding:14px 16px 40px;max-width:1100px;margin:0 auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}
 .grid.fill{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.span{grid-column:1/-1}
+.ctbl{border-collapse:collapse;width:100%}.ctbl th,.ctbl td{text-align:left;padding:2px 10px 2px 0;white-space:nowrap;vertical-align:top}.ctbl th{font-weight:600}.ctbl .chg{color:var(--warn);font-weight:600}
 .grid.gps>form{display:contents}
 .grid.gps>form>.row,.grid.gps>form>p,.grid.gps>form>details{grid-column:1/-1;margin:0}
 #fs .card{margin:0 0 12px}
@@ -156,7 +158,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <body>
 <div id="top">
 <header><span class="dot" id="dot" title="No answer from the module"></span><h1 id="ttl">Teensy · connecting…</h1><span class="sub" id="hdr"></span><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
-<nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="firmware">Firmware</button></nav>
+<nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="can">CAN</button><button data-t="firmware">Firmware</button></nav>
 </div>
 <main>
 
@@ -181,7 +183,8 @@ p.chk{text-align:right;margin:4px 0 0}
    <dt>Switch</dt><dd id="sw">–</dd><dt>Speed (program)</dt><dd id="aogKmh">–</dd>
    <dt>WAS sensor</dt><dd id="wasV">–</dd><dt id="sensT">Pressure sensor</dt><dd id="sens">–</dd>
    <dt>Last turned off</dt><dd id="off">–</dd><dt>Message to the program</dt><dd id="hwMsg">–</dd>
-   <dt>Keya motor (CAN)</dt><dd id="keya">–</dd><dt>Angle from the GPS</dt><dd id="gpsWas">–</dd></dl>
+   <dt>Keya motor (CAN)</dt><dd id="keya">–</dd><dt>Angle from the GPS</dt><dd id="gpsWas">–</dd><dt id="kzT" class="hidden">Wheel zero (no WAS)</dt><dd id="kz" class="hidden">–</dd></dl>
+  <div class="row hidden" id="kzRow"><button class="sec" type="button" id="kzBtn">The wheels are straight now</button><span class="note" id="kzNote">A Keya without a WAS: sets its wheel zero at once (autosteer off). Or drive straight, forward, above 2.5 km/h for 5 m.</span></div>
   <details><summary class="note">Settings received from the program</summary>
   <dl><dt>Received</dt><dd id="scGot">–</dd><dt>Gain (Kp)</dt><dd id="scKp">–</dd><dt>Maximum PWM</dt><dd id="scHi">–</dd><dt>Minimum PWM</dt><dd id="scMin">–</dd>
    <dt>Low PWM</dt><dd id="scLow">–</dd><dt>Counts per degree</dt><dd id="scCounts">–</dd><dt>WAS offset</dt><dd id="scOff">–</dd><dt>Ackermann</dt><dd id="scAck">–</dd>
@@ -254,6 +257,24 @@ p.chk{text-align:right;margin:4px 0 0}
   <dl style="margin-top:6px"><dt>Flow</dt><dd id="mFlow">–</dd><dt>Total since the module started</dt><dd id="mTotal">–</dd>
    <dt>Main switch</dt><dd id="mMain">–</dd><dt>Rate</dt><dd id="mRate">–</dd><dt>Alarms</dt><dd id="mAlarms">–</dd><dt>Last PGN 160 · 161</dt><dd id="mSprayAgo" class="nw">–</dd></dl>
   <p class="note">Pressure, flow, total and main switch from its PGN 160; rate and alarms from its PGN 161 (ISOBUS process data, as AgOpenWeb reads them).</p></div>
+</div>
+</section>
+
+<section id="t-can" class="hidden">
+<div class="grid">
+ <div class="card"><h2>CAN bus</h2>
+  <div class="big" id="canState">–</div>
+  <dl style="margin-top:6px"><dt>Speed</dt><dd>250 kbit/s (CAN3: AmpSeal 16 CAN H, 17 CAN L)</dd><dt>Frames</dt><dd id="canHz">–</dd><dt>Identifiers</dt><dd id="canIds">–</dd>
+   <dt>Keya motor</dt><dd id="canKeya">–</dd><dt>Wheel IMU node</dt><dd id="canWimu">–</dd><dt>Tractor's steering</dt><dd id="canSteer">–</dd></dl>
+  <p class="note">The module only listens on this tab: nothing here sends anything on the bus. On the bus it is a node at 250 kbit/s, as always for the Keya: never connect it to a bus of another speed (a Fendt One's K-Bus runs at 500 kbit/s). The board needs its CAN chip (U17, with D5).</p></div>
+ <div class="card"><h2>Steer-ready tractors</h2>
+  <div class="big" id="canFind">–</div>
+  <p class="note" style="margin-top:8px">A tractor sold ready for autosteer (Claas, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has a steering controller on its CAN bus. This tab names it when it hears one, by the identifiers in the AgOpenGPS CANBUS firmware. This firmware does not steer such a tractor yet: that waits for a test on a real tractor of the brand.</p></div>
+ <div class="card span"><h2>CAN monitor</h2>
+  <div class="row"><button class="sec" type="button" id="canPause">Pause</button><button class="sec" type="button" id="canClear">Clear</button><button class="sec" type="button" id="canCsv">Save the table (CSV)</button><input type="text" id="canFilter" placeholder="Filter: identifier or name"></div>
+  <p class="note" id="canNote"></p>
+  <div class="box mono" style="overflow-x:auto"><table class="ctbl" id="canTbl"><thead><tr><th>Identifier</th><th>What</th><th>Hz</th><th>Frames</th><th>Last bytes</th><th>Last</th></tr></thead><tbody></tbody></table></div>
+  <p class="note">Every identifier heard since start-up or Clear (up to 64), with its last bytes; the bytes that changed in the last second are marked. A 29-bit identifier is read as J1939: its PGN, the address it went to and the one that sent it.</p></div>
 </div>
 </section>
 
@@ -566,7 +587,7 @@ async function getJ(u,o){const r=await fetch(u,Object.assign({cache:"no-store"},
 function setOnline(v,prog){online=v;const d=$("dot");d.className="dot"+(v?(prog?" on":" warn"):"");
  d.title=v?(prog?"The module answers and the program talks to it":"The module answers, but no program talks to it"):"No answer from the module";}
 function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+" h "+m+" min":m?m+" min "+(s%60)+" s":s+" s";}
-const OFF={keya:"Keya: wheel turned by hand",keyafault:"Keya motor fault",angle:"wheel angle above 50°",fast:"speed above the maximum",keyalost:"Keya not responding",wasjump:"WAS jump (plug or wire?)",stuck:"wheels did not follow (WAS plug?)",wastest:"WAS did not follow the test push (plug?)",switch:"steer switch",button:"steer button",pressure:"pressure kickout",current:"current kickout",encoder:"wheel encoder",was:"WAS fault",silent:"the program stopped sending",program:"by the program (its screen says why: its button, boundary, speed, RTK)",speed:"speed below 0.1 km/h",other:"other"};
+const OFF={keya:"Keya: wheel turned by hand",keyafault:"Keya motor fault",angle:"wheel angle above 50°",fast:"speed above the maximum",keyalost:"Keya not responding",wasjump:"WAS jump (plug or wire?)",stuck:"wheels did not follow (WAS plug?)",wastest:"WAS did not follow the test push (plug?)",keyazero:"Keya wheel zero not known (no WAS)",switch:"steer switch",button:"steer button",pressure:"pressure kickout",current:"current kickout",encoder:"wheel encoder",was:"WAS fault",silent:"the program stopped sending",program:"by the program (its screen says why: its button, boundary, speed, RTK)",speed:"speed below 0.1 km/h",other:"other"};
 const BW={power:"power on (or button / USB)",upload:"programming",restart:"restart requested (page, update or program)",watchdog:"watchdog (the firmware stopped)",crash:"firmware fault","crash-wdt":"firmware fault, restarted by the watchdog",temp:"high temperature",other:"other",unknown:"other"};
 const WHYF={1:"no RELPOSNED from the second F9P (GPS2 port: UART1 at 460800, UBX-NAV-RELPOSNED on)",2:"the RELPOSNED does not come with the GGA",3:"the second F9P has no RTK fixed solution between the antennas",4:"empty heading"};
 const WHY={1:"no HPR from the receiver (single antenna, or HPR off in the UM982)",2:"the HPR does not arrive with the GGA",3:"the UM982 has no heading solution from its two antennas",4:"empty heading in the HPR"};
@@ -716,13 +737,23 @@ function render(s){
  set("sens",pct255(st.sensorV)+(kyA?" · "+amps255(st.sensorV)+" (limit "+amps255(st.kick)+")":""),st.sensor&&st.sensorV>=st.kick?"bad":"");   // the value read; the cut is in the steering settings card
  let ot="–";
  if(st.off){ot=(OFF[st.off]||st.off);if(st.off==="current"&&st.motor==="Keya")ot="Keya current kickout ("+amps255(st.offVal)+" / "+amps255(st.kick)+")";else if(st.off==="pressure"||st.off==="current")ot+=" ("+pct255(st.offVal)+" / "+pct255(st.kick)+")";else if(st.off==="keya")ot+=" ("+st.offVal+" rpm)";else if(st.off==="keyafault")ot+=" (0x"+(st.offVal>>>0).toString(16).toUpperCase().padStart(4,"0")+")";else if(st.off==="angle")ot+=" ("+st.offVal+"°)";else if(st.off==="fast")ot+=" ("+st.offVal+" km/h)";else if(st.off==="encoder")ot+=" ("+st.offVal+" pulses"+")";else if(st.off==="wasjump")ot+=" ("+st.offVal+"°)";else if(st.off==="stuck"||st.off==="wastest")ot+=" (PWM "+st.offVal+")";if(st.offAgo>=0)ot+=" ("+ago(st.offAgo)+")";}
- set("off",ot,st.off==="keyafault"?"bad":["pressure","current","encoder","was","silent","keya","angle","fast","keyalost","wasjump","stuck","wastest"].includes(st.off)?"warn":"");
+ set("off",ot,st.off==="keyafault"?"bad":["pressure","current","encoder","was","silent","keya","angle","fast","keyalost","wasjump","stuck","wastest","keyazero"].includes(st.off)?"warn":"");
  set("hwMsg",b&&b.hwMsg?b.hwMsg:"–");
  const k=st.keya;
  if(!k||!k.found){set("keya","not detected");set("gpsWas","–");}
  else{const live=k.ago>=0&&k.ago<1000;
   set("keya",(k.lost?"NOT RESPONDING"+" · ":live?"":"no heartbeat"+" · ")+(k.lostCount?"lost "+k.lostCount+"× · ":"")+"position "+k.pos+" · "+"current "+(k.amps===undefined?k.current+" A":fmt(k.amps,1," A"))+" · "+"slip "+fmt(k.slip,0," rpm")+(k.faults?" · "+k.faults:""),k.faults||!live?"bad":"");
   set("gpsWas",k.gpsWasOk?fmt(k.gpsWas,1,"°"):"only above 1 km/h, with a heading");}
+ const z=k&&k.found?k.zero:null,zs=!!(st.wasless&&z&&!(s.impl&&s.impl.on));   /* a Keya without a WAS: its wheel zero (zKeyaZero.ino) */
+ for(const i of ["kzT","kz","kzRow"])$(i).classList.toggle("hidden",!zs);
+ if(zs){
+  const W={slow:"drive forward above 2.5 km/h",reverse:"reversing: drive forward",heading:"no heading that turns yet (dual heading or IMU)",turning:"turning: drive straight",moving:"the steering wheel moved: hold it still",invert:"Invert WAS is on in the program: only the button sets it",driving:"driving straight: "+fmt(z.fill,1," m")+" of "+fmt(z.need,0," m")};
+  if(z.known)set("kz",(z.how===2?"set on this page ":"found driving straight ")+ago(z.ago)+" · followed "+fmt(z.moved,1,"°")+" since"+" · GPS − Keya "+fmt(z.err,1,"°")+(z.forgot?" · forgotten "+z.forgot+"× (Keya heartbeat lost)":""),z.block?"warn":"ok");
+  else set("kz","NOT KNOWN: autosteer blocked · "+(W[z.wait]||z.wait),"bad");}
+ const cb=st.can;   /* the CAN bus in short (zCanMonitor.ino), for the CAN tab */
+ if(cb){set("canState",cb.hz>0?"traffic":"silent",cb.hz>0?"ok":"warn");set("canHz",cb.hz+" a second · "+cb.frames+" since start-up or Clear");set("canIds",String(cb.ids));
+  set("canKeya",!k||!k.found?"not heard":k.lost?"NOT RESPONDING":"heard · "+(st.wasless?"the wheel angle too (no WAS)":"steers with the WAS"),k&&k.lost?"bad":"");
+  set("canWimu",st.wimu&&st.wimu.heard?"heard (test only)":"not heard");}
  const w=st.wimu;   /* the wheel IMU node on the CAN bus, test only (zWheelImu.ino) */
  $("wimuCard").classList.toggle("hidden",!w||!w.heard||!!w.impl);
  if(w&&w.heard&&!w.impl){
@@ -770,6 +801,7 @@ function render(s){
  if(!impl&&st.adc&&!st.wasBlock&&st.wasJump)al.push("Autosteer blocked: the WAS angle jumped "+fmt(st.wasJumpDeg,0,"°")+", faster than wheels turn. A plug coming out or a broken wire reads a voltage that looks normal. Check the WAS plug and wire. The block ends 3 s after the last jump (with a steer switch, once it is off); then the next engage starts with a short test push, and autosteer steers on only if the wheel angle follows it. The steering wheel works as usual.");
  if(!impl&&st.adc&&!st.wasBlock&&!st.wasJump&&st.wasTest)al.push("The WAS angle jumped "+fmt(st.wasJumpDeg,0,"°")+" and has not been checked since: the next engage starts with a short, gentle test push, and autosteer steers on only if the wheel angle follows it (else it goes off again, and the next engage tests again). Check the WAS plug first.");
  if(!impl&&st.keyaBlock)al.push(st.keyaLost?"Autosteer blocked: the Keya motor does not answer on the CAN bus. Check the CAN cable, its plug and the motor's power.":"Keya answers again: turn the steer switch off and on to engage autosteer.");
+ if(!impl&&st.kzBlock&&!st.keyaBlock)al.push(st.kzKnown?"Keya wheel zero found: turn the steer switch off and on to engage autosteer.":"Autosteer blocked: the Keya's wheel zero is not known yet (a Keya without a WAS: the program's WAS on Differential). Drive straight, forward, above 2.5 km/h for 2 s, or stop with the wheels straight and press \"The wheels are straight now\" (Status, Steering card).");
  if(!impl&&s.dual&&s.dual.rck&&s.dual.rck.warn)al.push("Roll check: the IMU's roll is "+fmt(Math.abs(s.dual.rck.dev),1,"°")+" away from the antennas' roll. The AiO box (the IMU) or an antenna has moved: the roll sent to the program is off by about that much, so on side slopes the tractor runs to one side. Put it back; after a planned move, zero the roll in the program again and press Learn the roll check again (Dual-antenna heading).");
  if(s.tm&&s.tm.frozen)al.push("IMU frozen: its roll and heading have not changed for 3 s while driving. Check the IMU (power, cable; restart the module). The roll sent to the program is stale."+(s.tm.frozenN>1?" ("+s.tm.frozenN+"× since start-up)":""));
  if(s.net&&s.net.twoSources)al.push("Corrections from the radio AND from the network (NTRIP) at once: the receiver gets two bases. Switch NTRIP off in AgOpenWeb while the radio base works.");
@@ -1748,6 +1780,57 @@ $("reboot").addEventListener("click",async()=>{if(!await ask("Restart the Teensy
 $("logPause").addEventListener("click",()=>{logPaused=!logPaused;$("logPause").textContent=(logPaused?"Resume":"Pause");});
 $("logClear").addEventListener("click",()=>{$("log").textContent="";});
 
+// ---- the Keya's wheel zero, without a WAS (zKeyaZero.ino): "The wheels are straight now"
+$("kzBtn").addEventListener("click",async()=>{
+ if(!await askShow({text:"Are the front wheels pointing straight ahead now? The Keya's position becomes the zero of the wheel angle."}))return;
+ const r=await getJ("/api/keya",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=zero"});
+ set("kzNote",r.ok?"Zero set: the wheel angle is 0° now.":"Not set: "+(r.error||"no answer"),r.ok?"ok":"bad");});
+
+// ---- CAN tab (zCanMonitor.ino): what the module hears on the CAN bus; the page names what it knows. Only listens.
+// The steering controllers and their messages: the identifiers of the AgOpenGPS CANBUS firmware (AgOpenGPS-Official/Boards).
+const CAN_KNOWN={x07000001:"Keya motor: heartbeat",x06000001:"Keya motor: commands",s300:"Wheel IMU node: yaw",s301:"Wheel IMU node: health",
+ x0CAC1E13:"Claas steering controller",x0CAC1C13:"Valtra / Massey Ferguson / McCormick steering controller (or an AgOpenGPS CAN module)",x0CACAA08:"Case IH / New Holland steering controller",
+ x0CEF2CF0:"Fendt steering controller",x0CACAB13:"JCB steering controller",x0CACF013:"Lindner steering controller",x18EF1CF0:"Cat MT (late) steering controller",x0CEFFF76:"Cat MT (early) steering controller",
+ x18EF1CD2:"Claas engage message",x1CFFE6D2:"Claas work message (CEBIS)",x18EF1C32:"Valtra engage message",x18EF1CFC:"McCormick engage message",x18EF1C00:"Massey Ferguson engage message",
+ x18FF8306:"McCormick joystick",x18FFBB03:"Case IH / New Holland engage message",x0CEFAB27:"JCB engage message",x18EFAB27:"JCB engage message",x0CEFF021:"Lindner engage message",x19EF1C13:"AgOpenGPS CAN module error"};
+const CAN_STEER=["x0CAC1E13","x0CAC1C13","x0CACAA08","x0CEF2CF0","x0CACAB13","x0CACF013","x18EF1CF0","x0CEFFF76"];
+const hx=(v,n)=>v.toString(16).toUpperCase().padStart(n,"0");
+const canKey=f=>(f.x?"x"+hx(f.id,8):"s"+hx(f.id,3));
+function canWhat(f){const k=canKey(f);if(CAN_KNOWN[k])return CAN_KNOWN[k];if(!f.x)return "";
+ const pf=(f.id>>>16)&255,ps=(f.id>>>8)&255,sa=f.id&255,dp=(f.id>>>24)&3;   /* J1939: priority, data page, PDU format, PDU specific, source */
+ return pf<240?"PGN "+hx(dp<<16|pf<<8,5)+" to "+hx(ps,2)+" from "+hx(sa,2):"PGN "+hx(dp<<16|pf<<8|ps,5)+" from "+hx(sa,2);}
+let canJ=null,canPaused=false;
+async function pollCan(){if(canPaused)return;const j=await getJ("/api/can");if(j&&j.list){canJ=j;renderCan();}}
+function renderCan(){
+ const j=canJ,flt=$("canFilter").value.trim().toLowerCase(),tb=$("canTbl").tBodies[0];
+ const rows=j.list.slice().sort((a,b)=>(a.x-b.x)||(a.id-b.id));
+ tb.textContent="";
+ let shown=0;
+ for(const f of rows){
+  const what=canWhat(f),idT="0x"+canKey(f).slice(1)+(f.x?"":" (11-bit)");
+  if(flt&&!idT.toLowerCase().includes(flt)&&!what.toLowerCase().includes(flt))continue;
+  shown++;
+  const tr=document.createElement("tr"),td=t=>{const c=document.createElement("td");c.textContent=t;tr.appendChild(c);return c;};
+  td(idT);td(what);td(String(f.hz));td(String(f.n));
+  const c=td("");f.d.split(" ").forEach((b,i)=>{const e=document.createElement("span");e.textContent=(i?" ":"")+b;if(f.chg>>i&1)e.className="chg";c.appendChild(e);});
+  td(f.ago<1000?"now":dur(Math.round(f.ago/1000))+" ago");
+  tb.appendChild(tr);}
+ set("canNote",j.list.length+" identifiers"+(shown<j.list.length?", "+shown+" shown":"")+" · "+j.hz+" frames a second · listening since "+dur(j.since)+(j.full?" · "+j.full+" frames of more identifiers than the table holds":"")+(canPaused?" · paused":""));
+ const st=CAN_STEER.map(k=>j.list.find(f=>canKey(f)===k&&f.hz>0)).filter(f=>f);
+ set("canFind",st.length?"Heard: "+st.map(f=>CAN_KNOWN[canKey(f)]+" (0x"+canKey(f).slice(1)+", "+f.hz+" Hz)").join("; "):"No steering controller heard",st.length?"ok":"");
+ set("canSteer",st.length?CAN_KNOWN[canKey(st[0])]:"none heard");}
+$("canPause").addEventListener("click",()=>{canPaused=!canPaused;$("canPause").textContent=canPaused?"Go on":"Pause";if(canJ)renderCan();});
+$("canClear").addEventListener("click",async()=>{await getJ("/api/can",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=clear"});canPaused=false;$("canPause").textContent="Pause";await pollCan();});
+$("canFilter").addEventListener("input",()=>{if(canJ)renderCan();});
+$("canCsv").addEventListener("click",()=>{
+ if(!canJ||!canJ.list.length){set("canNote","nothing heard yet","warn");return;}
+ const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+ const lines=["identifier,bits,what,hz,frames,last_bytes,last_ms_ago"].concat(canJ.list.map(f=>["0x"+canKey(f).slice(1),f.x?29:11,q(canWhat(f)),f.hz,f.n,f.d,f.ago].join(",")));
+ const d=new Date(),p=x=>String(x).padStart(2,"0"),name="can-"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())+".csv";
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/csv"}));
+ a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ set("canNote","saved in Downloads ("+name+")","ok");});
+
 // ---- one request at a time to the module, every second
 let tickN=0;
 async function tick(){
@@ -1758,6 +1841,7 @@ async function tick(){
  if(!online)return;
  if(tab==="log"||tickN%5===0)await pollLog();
  if(tab==="gps"){await pollGps();await pollRp();if(Date.now()<umUntil)await pollUm();}
+ if(tab==="can")await pollCan();
 }
 // after a reload for a restart: the same tab, and the update's result
 try{const t=sessionStorage.getItem("tab"),m=sessionStorage.getItem("fwMsg");sessionStorage.removeItem("tab");sessionStorage.removeItem("fwMsg");

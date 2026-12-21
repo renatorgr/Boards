@@ -10,7 +10,7 @@
    the faults reported once in the [status] messages and as the reason autosteer went off
    (zSafety.ino) instead of being printed on every heartbeat; no prints on the USB serial while steering;
    the fault name "less phase" written "phase loss"; up to 4 frames read a pass, the standard (11-bit) ones handed to
-   the wheel IMU (zWheelImu.ino).
+   the wheel IMU (zWheelImu.ino), every one counted for the CAN tab (zCanMonitor.ino).
    The history of changes is in the README changelog and in the git log.
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
@@ -26,8 +26,8 @@
 //   - the motor slip as a second kickout: when the wheel is turned against the motor, or faster than it was
 //     told, keyaSlip is above 0;
 //   - the motor position as the wheel angle when AgOpenGPS has the WAS on "differential" (no WAS on
-//     the board): position / counts per degree, corrected slowly by the wheel angle measured from
-//     the GPS heading (zHandlers.ino), as in the AiO firmware;
+//     the board): position / counts per degree, plus a zero found driving straight and then corrected slowly by
+//     the wheel angle measured from the GPS heading (zKeyaZero.ino, zHandlers.ino);
 //   - a fault (over / under voltage, over current, stall, hall, ...) turns autosteer off;
 //   - no heartbeat for KEYA_LOST_MS (CAN cable or plug loose, no power to the motor) turns autosteer off
 //     and blocks it until the heartbeat is back (keyaCheck, below).
@@ -103,6 +103,8 @@ void KeyaBus_Receive()
     // 50; zWheelImu.ino), whose standard 11-bit frames go there
     for (uint8_t f = 0; f < 4 && Keya_Bus.read(KeyaBusReceiveData); f++)
     {
+        // every frame counted by its identifier for the web page's CAN tab (zCanMonitor.ino; it only listens)
+        canMonitorFrame(KeyaBusReceiveData.id, KeyaBusReceiveData.flags.extended, KeyaBusReceiveData.len, KeyaBusReceiveData.buf, millis());
         if (!KeyaBusReceiveData.flags.extended)
         {
             wimuFrame(KeyaBusReceiveData.id, KeyaBusReceiveData.buf, KeyaBusReceiveData.len, millis());
@@ -251,6 +253,7 @@ bool keyaCheck()
         StatusLog.line("[status] Keya motor: no heartbeat for %u ms (CAN cable, plug, motor power?) - autosteer off and blocked",
                        (unsigned)KEYA_LOST_MS);
         hwMessage("Keya not responding (CAN cable?): autosteer off", 8, true);
+        keyaZeroForget(PSTR("the Keya's heartbeat was lost: it may have counted from 0 again"));   // without a WAS (zKeyaZero.ino)
     }
     else if (!lostNow && keyaLost)
     {
@@ -290,5 +293,6 @@ FLASHMEM void keyaJson(Json& j)
     j.str("faults", t);
     j.num("gpsWas", wheelAngleGPS, 1);         // wheel angle from the GPS heading (zHandlers.ino)
     j.bo("gpsWasOk", wheelAngleGPSOk);
+    keyaZeroJson(j, now);                      // its wheel zero, without a WAS (zKeyaZero.ino)
     j.close();
 }

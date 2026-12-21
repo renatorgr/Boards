@@ -203,6 +203,58 @@ SCENARIO(User::FieldFailures, "keya-lost", "The Keya's CAN cable comes off while
     reportRules(w);
 }
 
+// A Keya with no WAS loses its power for a moment (a loose fuse): it counts from 0 again when the power is back, so the
+// zero found before is wrong by however far the wheels moved meanwhile. It is forgotten when the heartbeat stops
+// (zKeyaZero.ino) and found again by driving straight.
+SCENARIO(User::FieldFailures, "keya-no-was-power-blip",
+         "A Keya with no WAS loses its power for 1 s while steering and the driver turns the wheel meanwhile: the old zero is forgotten, found again driving straight",
+         { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;
+    w.aow.sc.singleWas = false;
+    w.tractor.wheelbase = 3.20f;
+    w.startUp();
+    w.tractor.kmh = 6;
+    w.run(5000);                               // straight: the zero is found
+    must("found", w.status()["steer"]["kzKnown"].b, "Finds the zero driving straight", w.aio.logLine("Keya wheel zero"));
+    w.tractor.x = -0.3f;
+    engage(w, true);
+    w.run(8000);
+    size_t mark = w.aio.logMark();
+    w.ruleRightWay = false;                    // the Keya without power: nobody can stop or turn it
+    w.keya.powered = false;
+    w.expectOff("the Keya lost its power", 700);
+    w.tractor.handDps = 10;                    // the driver takes the wheel: 5 deg to the right
+    w.run(500);
+    w.tractor.handDps = 0;
+    w.run(500);
+    w.keya.powered = true;                     // back: it counts from 0 with the wheels 5 deg right
+    w.run(2000);
+    Json st = w.status();
+    must("forgotten", w.aio.logHas("Keya wheel zero forgotten", mark) && !st["steer"]["kzKnown"].b && st["steer"]["kzBlock"].b,
+         "The zero is forgotten with the heartbeat, autosteer stays blocked", w.aio.logLine("Keya wheel zero"));
+    engage(w, false);                          // AgOpenWeb's button off and on
+    w.run(500);
+    size_t smark = w.aow.screen.size();
+    mark = w.aio.logMark();
+    engage(w, true);
+    w.run(2000);
+    tell("told-straight", told(w, mark, smark, "drive straight"), "Says on AgOpenWeb's screen to drive straight to find the zero", lastScreen(w));
+    engage(w, false);
+    w.tractor.handDps = -10;                   // the driver puts the wheels straight and drives on
+    w.run(500);
+    w.tractor.handDps = 0;
+    w.run(1000);
+    w.expectOffEnd();
+    mark = w.aio.logMark();
+    w.run(5000);
+    st = w.status();
+    must("found-again", w.aio.logHas("Keya wheel zero found driving straight", mark) && fabsf((float)st["steer"]["was"].num() - w.tractor.wheelDeg) < 0.6f,
+         "Found again, the angle sent is the wheels'", fmt("sent %.2f deg, wheels %.2f deg", st["steer"]["was"].num(), w.tractor.wheelDeg));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "keya-lost-was-back", "The WAS wire breaks and is mended while the Keya's CAN cable is off", { Kit::Um982Keya })
 {
     World w(kit);

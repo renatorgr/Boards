@@ -115,7 +115,7 @@ SCENARIO(User::Careful, "careful-pages", "Opens every page of the module's web s
     engage(w, true);
     w.run(3000);
     w.aio.resetLoopMax();
-    const char* pages[] = { "/", "/api/status", "/api/log", "/api/settings", "/api/diag", "/api/gps", "/api/um982", "/api/note" };
+    const char* pages[] = { "/", "/api/status", "/api/log", "/api/settings", "/api/diag", "/api/gps", "/api/um982", "/api/note", "/api/can" };
     for (const char* p : pages)
     {
         const Http h = w.http("GET", p);
@@ -1846,5 +1846,120 @@ SCENARIO(User::Careful, "careful-lsm6dsk320x",
     st = w.status();
     must("steers", w.engaged() && fabsf((float)st["tm"]["roll"].num() + 2.5f) < 0.15f, "Steers with it, its roll follows the tractor's (-2.5 deg)",
          fmt("engaged %d, roll %.2f", (int)w.engaged(), st["tm"]["roll"].num()));
+    reportRules(w);
+}
+
+// A Keya with no WAS (AgOpenWeb's A/D converter on "Differential"): the motor's position is the wheel angle. The Keya counts
+// from where it got its power, so with the wheels turned at power-on its count says nothing about straight ahead
+// (zKeyaZero.ino). Autosteer waits for the zero: the driver drives straight a few seconds, then it steers.
+SCENARIO(User::Careful, "careful-keya-no-was-zero",
+         "A Keya with no WAS, powered with the wheels 6 deg to the left: autosteer waits, the driver drives straight, the zero is found and it steers; the page's button sets it too",
+         { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;                    // nothing on the WAS plug
+    w.aow.sc.singleWas = false;                // 'Differential': the Keya is the wheel angle sensor
+    w.tractor.wheelbase = 3.20f;               // (the firmware's own until AgOpenWeb sends PGN 247)
+    w.keya.motorDeg = 6 * 15;                  // powered with the wheels 6 deg left, then put straight: straight reads +90 deg
+    w.startUp();
+    Json st = w.status();
+    must("blocked-at-start", st["steer"]["kzBlock"].b && !st["steer"]["kzKnown"].b, "No wheel zero after power-on: autosteer blocked",
+         fmt("kzBlock %d, kzKnown %d, angle sent %.1f deg (wheels straight)", (int)st["steer"]["kzBlock"].b, (int)st["steer"]["kzKnown"].b, st["steer"]["was"].num()));
+    // AgOpenWeb asks to steer while standing: nothing moves, its screen says why
+    size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    const uint32_t enables0 = w.keya.enables;
+    engage(w, true);
+    w.run(3000);
+    must("not-steering", w.keya.enables == enables0 && !w.engaged(), "The Keya is not enabled while the zero is not known", fmt("enables %u -> %u", enables0, w.keya.enables));
+    tell("told-straight", told(w, mark, smark, "drive straight"), "Says on AgOpenWeb's screen to drive straight to find the zero", lastScreen(w));
+    st = w.status();
+    must("page-waits", st["steer"]["keya"]["zero"]["wait"].str() == "slow", "The page says what it waits for (standing: slow)", st["steer"]["keya"]["zero"]["wait"].str());
+    // the driver switches it off and drives straight at 3 km/h: 5 m take 6 s, so 3 s are not enough
+    engage(w, false);
+    w.tractor.kmh = 3;
+    mark = w.aio.logMark();
+    w.run(3000);
+    st = w.status();
+    {
+        Json z = st["steer"]["keya"]["zero"];
+        must("not-yet-3s", !z["known"].b && z["wait"].str() == "driving" && z["fill"].num() > 1.5 && z["fill"].num() < 3.0 && z["need"].num() == 5,
+             "After 3 s at 3 km/h (2.5 m) it is still driving its 5 m: not found yet",
+             fmt("known %d, wait %s, %.1f m of %.0f m", (int)z["known"].b, z["wait"].str().c_str(), z["fill"].num(), z["need"].num()));
+    }
+    w.run(4000);
+    must("found", w.aio.logHas("Keya wheel zero found driving straight", mark) && w.aio.logHas(" m in ", mark),
+         "Finds the zero after 5 m straight (about 6 s at 3 km/h)", w.aio.logLine("Keya wheel zero"));
+    st = w.status();
+    must("angle-right", st["steer"]["kzKnown"].b && !st["steer"]["kzBlock"].b && fabsf((float)st["steer"]["was"].num() - w.tractor.wheelDeg) < 0.6f,
+         "The angle sent is the wheels' (straight: 0 deg) and autosteer is free",
+         fmt("sent %.2f deg, wheels %.2f deg", st["steer"]["was"].num(), w.tractor.wheelDeg));
+    // now it steers onto the line from half a metre off
+    w.tractor.x = -0.5f;
+    engage(w, true);
+    w.run(4000);
+    const Http busy = w.http("POST", "/api/keya", "act=zero");
+    must("button-refused-steering", busy.code == 409, "The page's zero button is refused while autosteer is engaged", fmt("HTTP %d %s", busy.code, busy.body.c_str()));
+    w.run(16000);
+    must("steers", w.keya.enables > enables0 && fabsf(w.tractor.x) < 0.2f, "Steers onto the line", fmt("%.2f m off the line", fabsf(w.tractor.x)));
+    // stopped with the wheels straight: the page's button sets the zero too
+    engage(w, false);
+    w.tractor.kmh = 0;
+    w.run(1500);
+    w.tractor.wheelDeg = 0;
+    w.run(500);
+    mark = w.aio.logMark();
+    const Http b = w.http("POST", "/api/keya", "act=zero");
+    w.run(200);                                // the next steering loop takes the new zero; the Messages line reaches the USB
+    st = w.status();
+    must("button", b.code == 200 && st["steer"]["keya"]["zero"]["how"].num() == 2 && fabsf((float)st["steer"]["was"].num()) < 0.2f,
+         "The page's button 'The wheels are straight now' sets the zero", fmt("HTTP %d, how %g, angle %.2f deg", b.code, st["steer"]["keya"]["zero"]["how"].num(), st["steer"]["was"].num()));
+    tell("button-logged", w.aio.logHas("[web] Keya wheel zero set on the web page", mark), "The Messages say it", w.aio.logLine("Keya wheel zero"));
+    reportRules(w);
+}
+
+// The CAN tab (zCanMonitor.ino): what is heard on the bus, by identifier. A pretend steer-ready tractor's steering
+// controller (Case IH / New Holland, 0x0CACAA08, 50 a second) on the same bus as the Keya: both are listed with their rate,
+// the page can name them; Clear empties the table; steering with the Keya goes on.
+SCENARIO(User::Careful, "careful-can-monitor",
+         "The CAN tab while steering with the Keya, a pretend Case IH steering controller on the bus too: both listed with their rate; Clear empties the table",
+         { Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    w.tractor.kmh = 8;
+    engage(w, true);
+    uint8_t c = 0;
+    auto controller = [&](uint32_t ms) {          // its curve message every 20 ms, a counter in byte 3
+        for (uint32_t t = 0; t < ms; t += 20)
+        {
+            fake::CanFrame f;
+            f.id = 0x0CACAA08; f.ext = true; f.len = 8;
+            f.buf[0] = 0x80; f.buf[1] = 0x7D; f.buf[2] = 0x10; f.buf[3] = c++;
+            w.aio.dev.canRx.push_back(f);
+            w.run(20);
+        }
+    };
+    controller(3000);
+    Http h = w.http("GET", "/api/can");
+    must("json", h.code == 200 && h.jsonOk, "GET /api/can answers with JSON", fmt("HTTP %d %s", h.code, h.body.substr(0, 200).c_str()));
+    double keyaHz = -1, ctlHz = -1, ctlChg = -1;
+    std::string ctlBytes;
+    for (const Json& f : h.json["list"].a)
+    {
+        if (f["id"].num() == 0x07000001 && f["x"].b) keyaHz = f["hz"].num();
+        if (f["id"].num() == 0x0CACAA08 && f["x"].b) { ctlHz = f["hz"].num(); ctlBytes = f["d"].str(); ctlChg = f["chg"].num(); }
+    }
+    must("keya-listed", keyaHz >= 40 && keyaHz <= 60, "The Keya's heartbeat is listed at about 50 a second", fmt("%g Hz", keyaHz));
+    must("controller-listed", ctlHz >= 40 && ctlHz <= 60 && ctlBytes.rfind("80 7D 10", 0) == 0,
+         "The steering controller is listed at about 50 a second with its last bytes", fmt("%g Hz, bytes %s", ctlHz, ctlBytes.c_str()));
+    tell("changed-byte", ((int)ctlChg & 8) != 0, "Its changing byte (byte 3, a counter) is marked", fmt("chg %g", ctlChg));
+    Json st = w.status();
+    must("short", st["steer"]["can"]["ids"].num() >= 2 && st["steer"]["can"]["hz"].num() >= 80, "The status carries the bus in short (identifiers, frames a second)",
+         fmt("ids %g, %g a second", st["steer"]["can"]["ids"].num(), st["steer"]["can"]["hz"].num()));
+    const Http clr = w.http("POST", "/api/can", "act=clear");
+    h = w.http("GET", "/api/can");
+    must("clear", clr.code == 200 && h.jsonOk && h.json["list"].a.size() <= 2, "Clear empties the table (only what came after it)",
+         fmt("HTTP %d, %zu identifiers after", clr.code, h.json["list"].a.size()));
+    must("steering-on", w.engaged(), "Still steering with the Keya");
     reportRules(w);
 }

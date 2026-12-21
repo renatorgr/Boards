@@ -653,8 +653,10 @@ void autosteerLoop()
 		}
 
 		// AiO_WEB: Keya heartbeat lost (CAN cable, plug, motor power) = autosteer off and blocked, like the
-		// WAS check (KeyaCANBUS.ino)
-		if (keyaCheck())
+		// WAS check (KeyaCANBUS.ino). A Keya without a WAS whose wheel zero is not known yet (start-up, or its heartbeat
+		// was lost) blocks it the same way until the zero is found driving straight (zKeyaZero.ino).
+		const bool keyaOut = keyaCheck();
+		if (keyaZeroCheck(keyaWas) || keyaOut)
 		{
 			steerSwitch = 1;
 			currentState = 1;
@@ -679,18 +681,11 @@ void autosteerLoop()
 		//  ***** make sure that negative steer angle makes a left turn and positive value is a right turn *****
 		if (keyaWas)
 		{
-			// AiO firmware: the Keya position / counts per degree, plus an offset learned slowly from the
-			// wheel angle the GPS heading gives (zHandlers.ino) while moving above 1.2 km/h
-			static float keya_GPS_offset = 0;
+			// AiO firmware: the Keya position / counts per degree, plus its zero: found driving straight, then
+			// following the wheel angle the GPS heading gives (zHandlers.ino), each GPS epoch (zKeyaZero.ino)
 			steeringPosition = keyaSteeringPosition + steerSettings.wasOffset;
 			helloSteerPosition = steeringPosition;
-			const float keyaSteerAngleActual = (float)(steeringPosition) / steerSettings.steerSensorCounts;
-			if (gpsSpeed > 1.2 && !steerConfig.InvertWAS && wheelAngleGPSOk)
-			{
-				const float wasDiff = (keyaSteerAngleActual + keya_GPS_offset) - wheelAngleGPS;
-				keya_GPS_offset -= (wasDiff * (0.001));
-			}
-			steerAngleActual = keyaSteerAngleActual + keya_GPS_offset;
+			steerAngleActual = keyaZeroAngle((float)(steeringPosition) / steerSettings.steerSensorCounts);
 		}
 		else if (steerConfig.InvertWAS)
 		{

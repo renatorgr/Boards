@@ -234,7 +234,8 @@ struct Keya
     uint64_t lastCmdMs = 0;             // its own safety: no command for cmdTimeoutMs = it stops
     uint32_t cmdTimeoutMs = 500;        // (assumed; the Keya's own value is not documented)
     uint16_t faults = 0;                // byte 6 << 8 | byte 7 of its heartbeat
-    float    motorDeg = 0;              // its position (degrees of the steering wheel)
+    float    motorDeg = 0;              // its position (degrees of the steering wheel), counted from where it got its power
+    bool     wasOff = false;            // its power was off: it counts from 0 again when it comes back
     float    amps = 0;
     uint64_t lastBeatMs = 0;
     uint32_t enables = 0, speedCmds = 0;

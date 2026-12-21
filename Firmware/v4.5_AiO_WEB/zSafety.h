@@ -37,7 +37,8 @@ enum SteerOff : uint8_t
     SO_KEYA_LOST,   // AiO_WEB: no Keya heartbeat for 0.5 s (KeyaCANBUS.ino)
     SO_WAS_JUMP,    // AiO_WEB: the WAS angle jumped faster than wheels turn (plug out, broken wire)
     SO_STUCK,       // AiO_WEB: pushed at the Max Limit and the WAS angle did not follow (WAS unplugged, wheels held)
-    SO_WAS_TEST     // AiO_WEB: after a WAS jump, the angle did not follow the test push of the next engage (plug still out?)
+    SO_WAS_TEST,    // AiO_WEB: after a WAS jump, the angle did not follow the test push of the next engage (plug still out?)
+    SO_KEYA_ZERO    // AiO_WEB: a Keya without a WAS, its wheel zero not known (zKeyaZero.ino)
 };
 #define SO_FROM_MODULE(c) (((c) >= SO_SWITCH && (c) <= SO_SILENT) || (c) >= SO_KEYA)
 

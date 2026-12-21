@@ -333,3 +333,31 @@ SCENARIO(User::WrongSettings, "implement-on-tractor-module", "Chooses Implement 
          fmt("%llu ms, IP %s", (unsigned long long)(w.engagedMs - e1), w.aio.dev.ip.str().c_str()));
     reportRules(w);
 }
+
+// A Keya with no WAS and 'Invert WAS' ticked: as in the AiO firmware, Invert WAS stops the zero being learned from the GPS
+// (zKeyaZero.ino). The screen must say to set it on the web page, not to drive straight for ever.
+SCENARIO(User::WrongSettings, "keya-no-was-invert-was", "A Keya with no WAS and 'Invert WAS' ticked: the zero is never learned driving; the screen says to set it on the web page", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;
+    w.aow.sc.singleWas = false;
+    w.aow.sc.invertWas = true;
+    w.tractor.wheelbase = 3.20f;
+    w.startUp();
+    w.tractor.kmh = 6;
+    w.run(6000);
+    Json st = w.status();
+    must("not-learned", !st["steer"]["kzKnown"].b && st["steer"]["keya"]["zero"]["wait"].str() == "invert",
+         "Not learned driving straight; the page says why (invert)", st["steer"]["keya"]["zero"]["wait"].str());
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    engage(w, true);
+    w.run(2000);
+    must("told", told(w, mark, smark, "Invert WAS"), "Says on AgOpenWeb's screen to set the zero on the web page (Invert WAS on)", lastScreen(w));
+    engage(w, false);
+    w.tractor.kmh = 0;
+    w.run(1500);
+    const Http h = w.http("POST", "/api/keya", "act=zero");
+    st = w.status();
+    must("button", h.code == 200 && st["steer"]["kzKnown"].b, "The page's button sets it", fmt("HTTP %d %s", h.code, h.body.c_str()));
+    reportRules(w);
+}

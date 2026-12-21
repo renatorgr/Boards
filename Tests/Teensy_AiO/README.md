@@ -32,7 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 21 Dec 2026 | The roll check: `careful-roll-check`, `careful-roll-check-lengthwise`, `roll-check-box-tipped` (the AiO box tipped 4 deg, then put back); side slopes, a tipped IMU, antennas one behind the other ([The bench](#the-bench), [The users](#the-users)). 99 scenarios. |
+| 21 Dec 2026 | The roll check (`careful-roll-check`, `roll-check-box-tipped`, ...). A Keya with no WAS: `careful-keya-no-was-zero`, `keya-no-was-power-blip`, `keya-no-was-invert-was`; the CAN tab: `careful-can-monitor` ([The users](#the-users), [The bench](#the-bench)). 103 scenarios. |
 | 19 Dec 2026 | `wheel-imu-other-imu`: the wheel IMU node restarts with the board's chip instead of its TM171; the page says which and all is learned again ([The users](#the-users)). 96 scenarios, about 1875 checks. |
 | 18 Dec 2026 | The wheel IMU node on the CAN bus (6 scenarios, `careful-wheel-imu` and `wheel-imu-*`) and the LSM6DSK320X board on I2C (4, `*lsm6dsk320x*`) ([The bench](#the-bench), [The users](#the-users)). 95 scenarios, about 1870 checks. |
 | 13 Dec 2026 | `careful-receiver-bridge`, `careful-receiver-bridge-gps2`: u-center's bytes to the receiver over TCP; RFC 2217 against pyserial; the training pause; an enabled Keya at speed 0 steers ([The bench](#the-bench), [The users](#the-users)). 85 scenarios, about 1696 checks. |
@@ -122,7 +122,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 on I2C (0x6A, the `AiO_Micro45_IMU` board): WHO_AM_I, the bank switch, the software reset, the rates and the fusion with its
 quaternion in half-precision floats, from the tractor's roll and heading; it can lose its contact or its settings.
 
-**The Keya.** Its heartbeat every 20 ms on CAN, the enable / speed commands, its own 0.5 s stop when the commands stop (assumed), faults. Enabled, it counts as steering even at speed 0 (the tractor on its line), as an IBT2 with its enable on.
+**The Keya.** Its heartbeat every 20 ms on CAN, the enable / speed commands, its own 0.5 s stop when the commands stop (assumed), faults. Its position counts from where it got its power: after its power was off it starts again from 0. Enabled, it counts as steering even at speed 0 (the tractor on its line), as an IBT2 with its enable on.
 
 **The wheel IMU node** (only in the scenarios that fit one; `Firmware/WheelImu_Node`): on the CAN bus beside the Keya,
 its yaw every 10 ms (id 0x300: the tractor's heading plus the wheel angle plus 7.5 deg of crooked mounting, with a
@@ -268,6 +268,11 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - `careful-roll-check`: driving straight over side slopes (roll +-3 deg over 40 s), the roll check learns which way the IMU counts and the normal
   difference, saves it (EEPROM 264), checks at once after a restart; Learn again on the page wipes it, and it is still learning after the next restart.
 - `careful-roll-check-lengthwise`: the two antennas one behind the other and the AiO box tipped 4 deg: it never learns and never warns.
+- `careful-keya-no-was-zero`: a Keya with no WAS, powered with the wheels 6 deg to the left: autosteer blocked (the Keya never enabled) and the screen says to
+  drive straight; at 3 km/h it is still driving its 5 m after 3 s and finds the zero after 5 m (6 s), the angle sent is the wheels' within 0.6 deg, it
+  steers onto the line; the page's button is refused while steering and sets the zero standing.
+- `careful-can-monitor`: the CAN tab with the Keya and a pretend Case IH steering controller (0x0CACAA08, 50 a second): both listed at about 50 a second,
+  the controller's changing byte marked, the status's short form; Clear empties the table; the steering goes on.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**
@@ -287,6 +292,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - `wifi-bridge-subnet`: a subnet and a scan sent over the XIAO's WiFi; not done, said in Messages.
 - `implement-on-tractor-module`: Implement chosen on the tractor's own module: it never steers, AgOpenWeb gets no GPS; put back, it steers.
 - `page-through-xiao-firmware`: update and going back refused there, a restart.
+- `keya-no-was-invert-was`: a Keya with no WAS and Invert WAS ticked: the zero is not learned driving, the screen says to set it on the web page; the button does.
 
 **Wrong wiring**
 
@@ -303,6 +309,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `was-unplugged-spike`: the plug passes 4.95 V for 50 ms before the open input settles at 3.93 V: the jump is still seen, autosteer off within 0.3 s (0.6 s before, by *wheels that do not follow*).
   - `was-unplugged-reengage`: the driver engages twice with the plug still out after the 3 s block (each time only a test push of 0.7 s, a few degrees), then once more with the speed below the module's minimum in the middle (the test pauses, 0.7 s of push in all), then puts the plug back: standing still no push, driving the wheels follow the test push and autosteer steers on.
 - The Keya: `keya-lost`, `keya-fault`, `keya-lost-was-back` (the Keya still silent when the WAS is back: the screen says the Keya).
+  - `keya-no-was-power-blip`: a Keya with no WAS loses its power for 1 s while steering and the driver turns the wheel 5 deg meanwhile: the zero is
+    forgotten, autosteer stays blocked and the screen says to drive straight; found again, the angle right.
 - The wheel IMU node (test only):
   - `wheel-imu-unplugged`: its CAN cable off while AgOpenWeb steers: lost on the page and in the Messages, the steering goes on; the wheels
     turned meanwhile, so back on the bus it learns its zero again before its angle counts, then right within 0.5 deg.

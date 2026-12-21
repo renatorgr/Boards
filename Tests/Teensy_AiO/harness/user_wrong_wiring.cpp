@@ -136,7 +136,12 @@ SCENARIO(User::WrongWiring, "keya-no-was-powered-late", "A Keya as the wheel ang
     must("no-was-fault", st["steer"]["wasOut"].num() == 0 && st["steer"]["wasBlock"].num() == 0 && st["steer"]["wasJump"].num() == 0,
          "With the Keya as the wheel angle the page does not go on showing a WAS fault",
          fmt("wasOut %g, wasBlock %g, wasJump %g", st["steer"]["wasOut"].num(), st["steer"]["wasBlock"].num(), st["steer"]["wasJump"].num()));
-    must("no-was-told", !told(w, mark, smark, "WAS"), "Nothing about a WAS is said when AgOpenWeb asks to steer", logSince(w, mark, 300) + " / " + lastScreen(w));
+    // (the Keya's wheel zero is told: "Keya without WAS: drive straight..." - nothing about a WAS fault)
+    must("no-was-told", !told(w, mark, smark, "WAS fault") && !told(w, mark, smark, "WAS check") && !told(w, mark, smark, "WAS jump") &&
+         !told(w, mark, smark, "WAS in range") && !told(w, mark, smark, "WAS plug"),
+         "Nothing about a WAS fault is said when AgOpenWeb asks to steer", logSince(w, mark, 300) + " / " + lastScreen(w));
+    tell("zero-found", w.aio.logHas("Keya wheel zero found driving straight", mark), "Finds the wheel zero (no WAS) while driving straight, before it steers",
+         w.aio.logLine("Keya wheel zero"));
     engage(w, false);
     w.run(1500);
     const std::string off = w.status()["steer"]["off"].str();
