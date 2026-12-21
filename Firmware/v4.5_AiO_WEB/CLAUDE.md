@@ -106,6 +106,8 @@ The files are flat, but they group into modules like the AiO 26 `lib/aio_*` fold
 | `Autosteer.ino` | Pins, steer settings / config (EEPROM 10 / 40 / 60), WAS (ADS1115) and WAS map, switches, min / max speed, UDP 8888 PGNs (`ReceiveUdp`), 40 / 100 Hz `autosteerLoop()` (`steerLoopApply`), PGN 253 / 250 |
 | `AutosteerPID.ino` | PID and output: Cytron, IBT2, Danfoss, Keya; soft start |
 | `KeyaCANBUS.ino` | Keya on CAN3 (250 kbit/s): heartbeat, enable / speed commands, its current smoothed (`keyaAmps`, the kickout sensor), slip; up to 4 frames a pass, the standard (11-bit) ones to `wimuFrame` |
+| `zKeyaZero.ino` | a Keya without a WAS (`keyaWas` in Autosteer.ino): its wheel zero, found per GPS epoch while driving straight (`keyaZeroEpoch`, from `gnssProcess` after `wheelAngleFromHeading`), set by `/api/keya` act=zero, forgotten when the heartbeat is lost (`keyaZeroForget` in `keyaCheck`); until known `keyaZeroCheck` blocks autosteer like `keyaCheck` (`kzBlock`, `SO_KEYA_ZERO`); JSON `steer.keya.zero`, `steer.kzKnown` / `kzBlock` |
+| `zCanMonitor.ino` | the CAN tab: every frame `KeyaBus_Receive()` reads counted by identifier (`canMonitorFrame`, table in DMAMEM, 64 identifiers), `/api/can` (GET the table, POST act=clear), `steer.can` in the status; only listens |
 | `zWheelImu.ino` / `.h` | the wheel IMU node on CAN3 (id 0x300 yaw, 0x301 health), **test only, never steers**: wheel angle = the node's yaw changes minus the tractor IMU's (`imuYawUs` stamps each new tractor yaw in TM171.ino / zImu.ino), zero / scale / drift per turn learned from the GPS (bicycle model, `wheelbaseM`), 5-minute history in DMAMEM, JSON `steer.wimu`, `/api/wimu` |
 | `zSafety.ino` / `.h` | WAS check, why autosteer went off, PGN 221 text to the program, watchdog, crash hook, boot reason, `loopStep` names, the chip's temperature (`cpuTempTick`) |
 | `zADS1115.cpp` / `.h` | ADS1115-Lite (WAS on I2C, Wire1) |
@@ -160,7 +162,7 @@ AgOpenWeb / AgOpenGPS (tablet)
 Receiver (Serial7, 460800) ──► parser (GGA, VTG, HPR) + ubxFeed() ──► gnssProcess() ──► UDP 9999
 IMU (Serial5 or I2C) ──► imuProcess() ──► roll, heading
 GPS2 port (Serial2, 460800) ──► dualF9pProcess() or xiaoProcess()
-Keya (CAN3) ◄──► KeyaBus_Receive() / AutosteerPID.ino
+Keya (CAN3) ◄──► KeyaBus_Receive() / AutosteerPID.ino; every frame also ──► canMonitorFrame() (zCanMonitor.ino; CAN tab)
 Wheel IMU node (CAN3, id 0x300) ──► KeyaBus_Receive() ──► wimuFrame() (zWheelImu.ino; page only)
 Machine module .123 ──► UDP 9999 in ──► machineLoop() ──► web page Machine tab
 Browser ──► port 80 ──► webLoop() (zWeb.ino)
@@ -286,6 +288,8 @@ One page (`/`) with tabs, drawn by JavaScript from JSON endpoints:
 | `/api/rxpass` | GET / POST | `apiRxPassGet` / `apiRxPassPost`: the receiver bridge (act=start port=0/1 baud=N, act=baud, act=stop = restart); while it is on every other POST but `/api/reboot` and `/goform/setPortConfig` (the bridge's speed, below) is refused (409), and `/api/ota` too |
 | `/goform/setPortConfig` | GET / POST | `apiSetPortConfig`: u-blox's `ubxfwupdate` given `-p <address>:2218` takes the module for a u-blox network serial server and asks for each speed here (`portNum=17&baudRate=N`): the plain TCP speed, as act=baud; fields in the query or a POST form body; portNum missing or not 17 refused (400), the bridge off 409, another device than the bridge's PC 409 (`rxPassIsPc`, `webFrom`); a speed asked while the one before still waits for the PC's bytes is queued after it (`nextBaud`, `rxPassRawBaud`), a third one refused (409) |
 | `/api/wimu` | GET | `apiWimu`: the wheel IMU's history as CSV rows from `?from=` (`wimuCsv`), first line `next,<10 digits>` = the row to ask from next (below `from`: the module restarted, the page says the file is cut short); 120 rows at most (`WIMU_CSV_ROWS`, written by hand: a page never holds the loop); a bad `from` 400 |
+| `/api/can` | GET / POST | `apiCanGet` / `apiCanPost`: the CAN monitor's table (zCanMonitor.ino); act=clear empties it |
+| `/api/keya` | POST | `apiKeyaPost`: act=zero, a Keya without a WAS: "The wheels are straight now" (zKeyaZero.ino); refused while autosteer is engaged (409) |
 | `/api/reboot` | POST | restart |
 | `/api/ota` | POST | firmware upload (zOTA.ino) |
 
@@ -391,6 +395,10 @@ The addresses must not move: settings must survive a firmware update.
     padding, to the next block; `diag.ram.stackFree` 46 KB -> 10 KB). New code that is not time-critical (web page
     answers, JSON, set-up, text) gets `FLASHMEM`; keep the steering, GNSS, IMU and anything that runs during a flash
     write (FlasherX, `FlashTxx.c` RAMFUNC) in RAM. The GitHub check fails under 32 KB "free for local variables".
+    Variables count too, and `.data` (in RAM1) ends with the vector table, aligned to 1 KB: it grows in 1 KB jumps. String
+    literals go there even in `FLASHMEM` functions, and so do gcc's tables for a `switch` that returns constants (`CSWTCH`):
+    write new texts and JSON keys as `PSTR("...")` and name lists as a `PROGMEM` char table (21 Dec 2026, `zRollCheck.ino`,
+    `zKeyaZero.ino`). Compare `.data` and the gap before `_VectorsRam` with main (`arm-none-eabi-nm -n`).
 14. **XIAO web answers never hold up its loop** (13 Nov 2026): the XIAO program serves its page through
     `LinkWebServer`, a `WebServer` whose writes take what the connection takes and keep `linkPoll()` (the link to the
     Teensy and, since 22 Nov 2026, the WiFi bridge) going while

@@ -30,10 +30,11 @@ const Q = new URLSearchParams(location.search);
 const CHOICES = {
  gps:   {label: "GPS", dflt: "um982", options: [["um982", "UM982 (two antennas)"], ["x20p", "X20P"], ["f9p", "F9P"], ["dualf9p", "Dual F9P"]]},
  imu:   {label: "IMU", dflt: "tm171", options: [["tm171", "TM171"], ["bno", "BNO085 (I2C)"], ["rvc", "BNO085 (RVC)"], ["lsm", "LSM6DSK320X (I2C)"], ["none", "none"]]},
- motor: {label: "Steering", dflt: "cytron", options: [["cytron", "Cytron"], ["ibt2", "IBT2"], ["danfoss", "Danfoss"], ["keya", "Keya motor"]]},
+ motor: {label: "Steering", dflt: "cytron", options: [["cytron", "Cytron"], ["ibt2", "IBT2"], ["danfoss", "Danfoss"], ["keya", "Keya motor"], ["keyanowas", "Keya motor, no WAS"]]},
  prog:  {label: "Program", dflt: "aow", options: [["aow", "AgOpenWeb"], ["aog", "AgOpenGPS"]]},
  xiao:  {label: "XIAO", check: true, dflt: "1"},
  wimu:  {label: "Wheel IMU (test)", check: true, dflt: "0"},   // a wheel IMU node on the CAN bus (zWheelImu.ino)
+ can:   {label: "CAN bus", dflt: "0", options: [["0", "nothing else"], ["caseih", "a Case IH steering controller too"]]},   // the CAN tab (zCanMonitor.ino)
  mach:  {label: "Machine module", dflt: "nano", options: [["nano", "our module (Sprayer_ESP32 or Seeder_ESP32)"], ["two", "two of our modules (.123 and .124)"],
   ["v26", "AgOpenGPS AiO v26 (its machine part)"], ["aog", "official Machine_UDP_v5"], ["0", "none"]]},
  impl:  {label: "Implement", dflt: "seeder", options: [["seeder", "no-till seed drill, 19 sections"], ["sprayer", "sprayer, 8 m, 8 sections"]]},
@@ -265,7 +266,7 @@ function Module(key) {
  // what is connected (the choices): GPS, IMU, steering, program, XIAO on the GPS2 port, machine module
  const h = {rx: opt.gps, imu: {tm171: "TM171", bno: "BNO085", rvc: "BNO085", lsm: "LSM6DSK320X", none: ""}[opt.imu],
   imuPort: {tm171: "Serial5", bno: "I2C 0x4A", rvc: "Serial5 (RVC)", lsm: "I2C 0x6A", none: ""}[opt.imu],
-  host: opt.prog === "aog" ? "AgOpenGPS" : "AgOpenWeb", motor: {cytron: "Cytron", ibt2: "IBT2", danfoss: "Danfoss", keya: "Keya"}[opt.motor],
+  host: opt.prog === "aog" ? "AgOpenGPS" : "AgOpenWeb", motor: {cytron: "Cytron", ibt2: "IBT2", danfoss: "Danfoss", keya: "Keya", keyanowas: "Keya"}[opt.motor], noWas: opt.motor === "keyanowas",
   gps2: 0, xiao: opt.xiao === "1", mach: opt.mach !== "0", nano: opt.mach === "nano" || opt.mach === "two", wimu: opt.wimu === "1"};
  const rx = RX[h.rx], parked = opt.park === "1";
  const fresh = () => ({
@@ -280,6 +281,8 @@ function Module(key) {
   um: {op: "", end: 0, seq: 1, res: rx.kind === "um982" ? "read" : "", at: rx.kind === "um982" ? 5 : -1, v: Object.assign({}, UM_V), cmds: 0, okN: 0, pend: null},
   umLines: [], umNext: 1,
   ck: {op: "", end: 0, port: 0, t0: 0, auto: false, ports: [ckPortFresh(0), ckPortFresh(1)]},
+  kz: {at: -1},      // a Keya without a WAS: when "The wheels are straight now" was pressed (kzNow)
+  canFrom: -1,       // the CAN monitor: when Clear was pressed (canGet)
   rck: {from: -1},   // the roll check: -1 = the saved difference, else when Learn again was pressed (rckJson)
   tm: {calib: "", kind: "gyro", end: 0, doneAt: -1, n: 0, sw: 0x0008083B, boot: 0, accGain: 350, magGain: 100, inhibit: 10, odr: 25,
    readAt: 4.6, ackAt: -1, pendEnd: 0, pend: null, fixAt: -1},
@@ -294,6 +297,7 @@ function Module(key) {
  const cfg = st.cfg;
  const isTm = h.imu === "TM171", hasImu = !!h.imu;
  const keya = h.motor === "Keya";
+ const noWas = keya && h.noWas;   // a Keya as the wheel angle sensor: the program's WAS on Differential (zKeyaZero.ino)
  // the second F9P is on the GPS2 port (dual F9P), a XIAO otherwise; the GPS2 port is automatic (finds it) or off
  const f9p2Here = () => rx.dual === "f9p";
  const f9pOn = () => f9p2Here() && cfg.xiaoOff !== 1;
@@ -373,6 +377,44 @@ function Module(key) {
  }
  // GET /api/wimu?from=: the history, 10 rows a second, the last 3000 (zWheelImu.ino wimuCsv), in pieces of
  // 120 rows at most (WIMU_CSV_ROWS); the first line says where the next piece starts
+ // a Keya without a WAS, its wheel zero (zKeyaZero.ino): found 2.5 s into the first straight after moving off, or set
+ // with the page's button; parked: never found driving
+ function kzNow(t) {
+  const btn = st.kz && st.kz.at >= 0 && st.kz.at <= t ? st.kz.at : -1, drove = !parked && t >= START + 2.5 ? START + 2.5 : -1;
+  const at = btn >= 0 && (drove < 0 || btn > drove) ? btn : drove, known = at >= 0;
+  const moving = !parked && t >= START;
+  return {known: known, json: {known: known, block: !known, how: known ? (at === btn ? 2 : 1) : 0, ago: known ? Math.floor(t - at) : -1, off: known ? -3.42 : 0,
+   moved: known ? r2(Math.min(0.4, (t - at) / 600), 2) : 0, err: known ? r2(wob(t, 0.15, 0.3), 2) : 0,
+   wait: known ? "" : moving ? "driving" : "slow", fill: !known && moving ? Math.round((t - START) * 1000) : 0, need: 2000, found: known ? 1 : 0, forgot: 0}};
+ }
+ // the CAN bus (zCanMonitor.ino): the Keya's heartbeat (50 a second), the wheel IMU node (100 + 1), a pretend steering controller
+ function canFrames(t) {
+  const L = [], since = st.canFrom >= 0 ? t - st.canFrom : t, n = hz => Math.max(0, Math.floor(since * hz));
+  const hex = a => a.map(b => (b & 255).toString(16).toUpperCase().padStart(2, "0")).join(" ");
+  const pos = Math.round(wob(t, 400, 0.05)) & 0xFFFF;
+  if (keya && t > 2) L.push({id: 0x07000001, x: true, n: n(50), hz: 50, ago: 8, d: hex([pos >> 8, pos, 0, 0, 0, 1, 0, 0]), chg: 3});
+  if (h.wimu && t > 2) { const y = Math.round(wob(t, 9000, 0.1)) & 0xFFFF;
+   L.push({id: 0x300, x: false, n: n(100), hz: 100, ago: 4, d: hex([y >> 8, y, 0, 12, 1, 0, 0, 0]), chg: 3});
+   L.push({id: 0x301, x: false, n: n(1), hz: 1, ago: 420, d: hex([1, 0, 4, 37, 0, 0, 0, 0]), chg: 0}); }
+  if (opt.can === "caseih" && t > 1) { const c = Math.round(32128 + wob(t, 300, 0.2));
+   L.push({id: 0x0CACAA08, x: true, n: n(50), hz: 50, ago: 12, d: hex([c, c >> 8, 0x10, Math.floor(t * 50), 0xFF, 0xFF, 0xFF, 0xFF]), chg: 11});
+   L.push({id: 0x18FFBB03, x: true, n: n(10), hz: 10, ago: 60, d: hex([0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]), chg: 0}); }
+  return L.filter(f => f.n > 0);
+ }
+ function canShort(t) { const L = canFrames(t); return {hz: L.reduce((a, f) => a + f.hz, 0), ids: L.length, frames: L.reduce((a, f) => a + f.n, 0)}; }
+ function canGet() { const t = T(), L = canFrames(t); return {baud: 250000, frames: L.reduce((a, f) => a + f.n, 0), hz: L.reduce((a, f) => a + f.hz, 0), full: 0,
+  since: Math.floor(st.canFrom >= 0 ? t - st.canFrom : t), list: L}; }
+ function canPost(b) {
+  if ((b.act || "") !== "clear") return err(400, b.act ? "unknown act" : "no act");
+  st.canFrom = T(); line("[web] CAN monitor cleared"); return ok();
+ }
+ // POST /api/keya act=zero (zWeb.ino apiKeyaPost, zKeyaZero.ino keyaZeroSetNow)
+ function keyaPost(b) {
+  if ((b.act || "") !== "zero") return err(400, b.act ? "unknown act" : "no act");
+  if (steering()) return err(409, ENGAGED);
+  if (!noWas) return err(409, "only for a Keya without a WAS (the WAS on Differential in the program)");
+  st.kz = {at: T()}; line("[web] Keya wheel zero set on the web page (the wheels straight): -3.4 deg on the motor's angle"); return ok();
+ }
  function wimuCsv(from) {
   const t = Math.max(0, T());
   if (!h.wimu || implNow() || t < WIMU_HEARD) return "next," + "0".padStart(10, "0") + "\n";
@@ -603,6 +645,7 @@ function Module(key) {
   const rtcm = t >= 7.5 && t > 0, rtcmT = Math.max(0, t - 7.5);
   const wasRaw = Math.round(6805 + was * sc.counts / 2), wasV = wasRaw / 2668;
   const kick = sc.pressure || sc.current ? sc.kickMax : 0;
+  const kz = kzNow(t);   // a Keya without a WAS (zKeyaZero.ino)
   const keyaAmps = !keya ? 0 : engaged ? 1.8 + Math.min(2.2, Math.abs(sp - was) * 0.6) : 0.2;   // the Keya's smoothed current (KeyaCANBUS.ino)
   const j = {fw: fwName() + " " + fwVer(), built: built(), target: "fw_teensy41", marker: "AiO-WEB-OTA-1", up: up, ip: ip(),
    cpuMhz: 450, cpuTemp: r2(46.2 + wob(t, 1.5, 0.05), 1), cpuTempMax: 51.2, cpuHot: false,   // the Teensy's clock and temperature (zSafety.ino)
@@ -665,12 +708,14 @@ function Module(key) {
    sensor: sc.pressure ? "pressure" : sc.current ? "current" : "",
    // a Keya is its own current sensor: its smoothed current x 32 on the 0-255 scale (KEYA_AMPS_X, Autosteer.ino)
    sensorV: !kick ? 0 : keya ? Math.round(keyaAmps * 32) : Math.round(engaged ? 14 + 6 * Math.abs(Math.sin(t / 3)) : 2),
-   sensorMax: !kick ? 0 : keya ? 83 : 31, kick: kick, enc: -1, off: "", offAgo: -1, offVal: 0, wasless: false, keyaLost: false, keyaBlock: false};
+   sensorMax: !kick ? 0 : keya ? 83 : 31, kick: kick, enc: -1, off: "", offAgo: -1, offVal: 0, wasless: noWas, keyaLost: false, keyaBlock: false,
+   kzKnown: noWas && kz.known, kzBlock: noWas && !kz.known};
   if (full) j.steer.keya = keya ? {found: true, lost: false, block: false, lostCount: 0, ago: 12, pos: Math.round(was * 25), speed: engaged ? Math.round((sp - was) * 20) : 0,
    set: engaged ? Math.round((sp - was) * 22) : 0, current: Math.round(keyaAmps), amps: r2(keyaAmps, 1), slip: 0, faults: "",
-   gpsWas: r2(tr.steer + wob(t, 0.4, 0.5), 1), gpsWasOk: tr.kmh > 1}
+   gpsWas: r2(tr.steer + wob(t, 0.4, 0.5), 1), gpsWasOk: tr.kmh > 1, zero: kz.json}
    : {found: false, lost: false, block: false, lostCount: 0, ago: -1, pos: 0, speed: 0, set: 0, current: 0, amps: 0, slip: 0, faults: "", gpsWas: 0, gpsWasOk: false};
   if (full) j.steer.wimu = wimuJson(t, up, was);
+  if (full) j.steer.can = canShort(t);
   if (full) {
    const got = t >= 6.5 ? Math.floor(t - 6.5) : -1;
    j.steerCfg = Object.assign({got252: got, got251: got, got247: hostName === "AgOpenWeb" ? got : -1, wheelbase: hostName === "AgOpenWeb" && got >= 0 ? 2.85 : 3.2,
@@ -1105,7 +1150,7 @@ function Module(key) {
   st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < setupDone(),
   status: status, log: log, settingsJson: settingsJson, settingsPost: settingsPost, gps: gps, gpsPost: gpsPost, umPost: umPost, umGet: umGet,
   imuPost: imuPost, diag: diag, ota: ota, revert: revert, restart: restart, setSubnet: setSubnet, xiaoInfo: xiaoInfo,
-  noteJson: noteJson, notePost: notePost, rxPassGet: rxPassGet, rxPassPost: rxPassPost, wimuCsv: wimuCsv,
+  noteJson: noteJson, notePost: notePost, rxPassGet: rxPassGet, rxPassPost: rxPassPost, wimuCsv: wimuCsv, canGet: canGet, canPost: canPost, keyaPost: keyaPost,
   tractor: t => tractor(t, parked), engaged: steering, machineCmd: () => sprayerAt().cmd & 0xFFFF, machineCmd64: () => hex16(sprayerAt().cmd), sprayerAt: sprayerAt,
  };
 }

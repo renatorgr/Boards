@@ -17,6 +17,8 @@
 //     the receiver check (zRxCheck.ino): POST /api/gps act=ckcheck / ckscan / ckbaud / ckload / ckdump,
 //     GET /api/rxdump: the settings read by "Read all settings" as a u-center configuration file
 //   - Machine: the machine module (sprayer Nano, PGN 160 on UDP 9999), only once it has been heard (zMachine.ino)
+//   - CAN: what is heard on the CAN bus, by identifier (GET /api/can, zCanMonitor.ino; it only listens); a Keya
+//     without a WAS: "The wheels are straight now" (POST /api/keya act=zero, zKeyaZero.ino)
 //   - Firmware update (zOTA.ino) and restart
 //   - the report (GET /api/diag + the other answers, put together by the page): Firmware tab
 //   the autosteer safety (zSafety.ino), the steering settings from the program, the radio
@@ -510,7 +512,10 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.bo("wasless", isKeya && !steerConfig.SingleInputWAS);   // AiO_WEB: wheel angle from the Keya position
     j.bo("keyaLost", keyaLost);        // AiO_WEB: no Keya heartbeat (KeyaCANBUS.ino)
     j.bo("keyaBlock", keyaBlock);
+    j.bo(PSTR("kzKnown"), kzKnown);     // AiO_WEB: a Keya without a WAS, its wheel zero (zKeyaZero.ino)
+    j.bo(PSTR("kzBlock"), kzBlock);
     if (full) keyaJson(j);
+    if (full) canMonitorJsonShort(j, now);   // AiO_WEB: the CAN bus in short (zCanMonitor.ino)
     if (full) wimuJson(j, now);        // AiO_WEB: the wheel IMU node, test only (zWheelImu.ino)
     j.close();
 
@@ -1132,6 +1137,35 @@ FLASHMEM static void apiSetPortConfig(Client& c, const char* body)
     webSend(c, 200, "text/plain", "OK", 2);
 }
 
+// GET /api/can: what is heard on the CAN bus, by identifier (zCanMonitor.ino). POST /api/can act=clear: the table afresh.
+FLASHMEM static void apiCanGet(Client& c)
+{
+    Json j(webBuf, sizeof(webBuf));
+    canMonitorJson(j, millis());
+    webSendJson(c, 200, webBuf);
+}
+
+FLASHMEM static void apiCanPost(Client& c, const char* body)
+{
+    char act[12];
+    if (!formValue(body, "act", act, sizeof(act))) { webSendError(c, 400, PSTR("no act")); return; }
+    if (!strcmp(act, PSTR("clear"))) canMonitorClear();
+    else { webSendError(c, 400, PSTR("unknown act")); return; }
+    webSendJson(c, 200, "{\"ok\":true}");
+}
+
+// POST /api/keya act=zero: a Keya without a WAS, "The wheels are straight now" (zKeyaZero.ino), only with autosteer off
+FLASHMEM static void apiKeyaPost(Client& c, const char* body)
+{
+    char act[12];
+    if (!formValue(body, "act", act, sizeof(act))) { webSendError(c, 400, PSTR("no act")); return; }
+    if (strcmp(act, PSTR("zero"))) { webSendError(c, 400, PSTR("unknown act")); return; }
+    if (autosteerEngaged()) { webSendError(c, 409, PSTR("autosteer is engaged - disengage it first")); return; }
+    const char* why = "";
+    if (!keyaZeroSetNow(&why)) { webSendError(c, 409, why); return; }
+    webSendJson(c, 200, "{\"ok\":true}");
+}
+
 // POST /api/imu act=calib (TM171 gyro calibration, RAM) / act=install (new install calibration, flash) /
 // act=calibstop (TM171.ino) / act=rollrelearn (the roll check learns again, zRollCheck.ino)
 static void apiImuPost(Client& c, const char* body)
@@ -1403,6 +1437,9 @@ static void webDispatch()
     else if (post && !strcmp(rq.path, "/api/rxpass"))   apiRxPassPost(c, body);
     else if ((get || post) && !strcmp(rq.path, "/goform/setPortConfig")) apiSetPortConfig(c, body);   // ubxfwupdate's speed (2218)
     else if (post && !strcmp(rq.path, "/api/imu"))      apiImuPost(c, body);     // AiO_WEB: TM171 calibration
+    else if (get  && !strcmp(rq.path, PSTR("/api/can")))  apiCanGet(c);            // the CAN monitor (zCanMonitor.ino)
+    else if (post && !strcmp(rq.path, PSTR("/api/can")))  apiCanPost(c, body);
+    else if (post && !strcmp(rq.path, PSTR("/api/keya"))) apiKeyaPost(c, body);    // a Keya without a WAS: its zero (zKeyaZero.ino)
     else if (get  && !strcmp(rq.path, "/api/note"))     apiNoteGet(c);           // the installation note (zSettings.ino)
     else if (post && !strcmp(rq.path, "/api/note"))     apiNotePost(c, body);
     else if (post && !strcmp(rq.path, "/api/revert"))                             // the previous firmware back (zOTA.ino)

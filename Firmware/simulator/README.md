@@ -26,7 +26,8 @@ A strip at the top of each page chooses the set-up:
 |---|---|
 | GPS | UM982 with two antennas, X20P, F9P, dual F9P |
 | IMU | TM171, BNO085 on I2C, BNO085 in RVC mode, LSM6DSK320X on I2C (the `AiO_Micro45_IMU` board), none |
-| Steering | Cytron, IBT2, Danfoss, Keya motor |
+| Steering | Cytron, IBT2, Danfoss, Keya motor, Keya motor with no WAS (its wheel zero: found 2.5 s after moving off, or the page's button) |
+| CAN bus | Teensy page only: nothing else, or a pretend Case IH steering controller too (the CAN tab names it) |
 | Program | AgOpenWeb, AgOpenGPS |
 | XIAO | on the GPS2 port, or not (a dual F9P takes that port, so no XIAO then) |
 | Wheel IMU (test) | Teensy page only: a wheel IMU node on the CAN bus, or not (not by default); see below |
@@ -119,6 +120,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 21 Dec 2026 | The roll check's row and button. Steering choice Keya motor with no WAS (its wheel zero, the button); choice [CAN bus](#choosing-the-set-up) and the CAN tab (`/api/can`, `/api/keya`). |
 | 19 Dec 2026 | The check: the .bat's last line, a receiver silent a minute after Stop needs a power cut. The pretend wheel IMU node is a v2 with the board's chip: its card says so. |
 | 18 Dec 2026 | The choice [Wheel IMU (test)](#choosing-the-set-up): a pretend wheel IMU node with its card, its learning, its messages and the CSV (`/api/wimu`); the check reads its state. IMU choice LSM6DSK320X (I2C). |
 | 16 Dec 2026 | The check: the bridge card closed on the right firmware (two F9P on HPG 1.13, a UM982), open on the X20P's HPG 2.11 and with the bridge on; program and file lines; the downloads from AOGConfigOMatic; the .bat (ASCII, CRLF, command, checks). |

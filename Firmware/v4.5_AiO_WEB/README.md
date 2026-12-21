@@ -38,7 +38,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 21 Dec 2026 | [Roll check](#roll-check): with two antennas side by side, the IMU's roll is compared with the antennas' roll; when the AiO box (the IMU) or an antenna moves, a warning on the program's screen and the page. Only a warning. |
+| 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU (test)](#wheel-imu-test): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU (test)](#wheel-imu-test): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
 | 16 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): the card closed on the right firmware; program and file on their own lines; ubxfwupdate.exe and UBX113.bin from AOGConfigOMatic, no u-center 2; a .bat to double-click that checks the files and the bridge. |
@@ -176,7 +176,7 @@ After an update or *Go back* asked from the page, the page takes the module as r
 
 **Status**
 
-- Warnings at the top: WAS blocking autosteer, WAS check off, simulator mode on, no ADS1115, restarted after a fault, receiver at the wrong baud rate, IMU frozen, the IMU's roll away from the antennas' ([roll check](#roll-check)), Teensy hot.
+- Warnings at the top: WAS blocking autosteer, a Keya without a WAS waiting for its [wheel zero](#keya-without-a-was), WAS check off, simulator mode on, no ADS1115, restarted after a fault, receiver at the wrong baud rate, IMU frozen, the IMU's roll away from the antennas' ([roll check](#roll-check)), Teensy hot.
 - GNSS.
 - Steering, with the distance to the guidance line the program sends. Folded under it, the steering settings received from the program: its maximum wheel angle and minimum steering speed are shown only, the firmware keeps its own limits.
 - Dual heading (not with one antenna, nor while the receiver is not identified yet after a start, unless a second F9P or an HPR is there), with the [roll check](#roll-check) and its **Learn the roll check again** button; IMU.
@@ -205,6 +205,8 @@ After an update or *Go back* asked from the page, the page takes the module as r
 - The official module reports its output levels, so with "Invert relay" on in the program its squares read reversed.
 - The Sprayer card (pressure, flow, total litres, main switch) appears once PGN 160 arrives. With every machine module silent its last readings stay, all four in orange (before 5 Dec 2026 only the pressure was: the flow, the total and the main switch read as fresh).
 - Only to look at.
+
+**CAN** ([CAN tab](#can-tab)): what the module hears on the CAN bus, by identifier. It only listens.
 
 **Firmware**:
 
@@ -798,10 +800,7 @@ The output follows the program's steer settings ("Motor driver" and the rest):
 - **Kickout**: with **Current Turn** on in the program, the motor's own current is compared with the program's limit, and a wheel turned by hand against the motor cuts at once ([Keya kickout](#keya-kickout)).
 - **A motor fault** (over voltage, stall, hall failure, ...) turns autosteer off and is named in the messages.
 - **No heartbeat for 0.5 s** (cable, plug, power) turns autosteer off and blocks it until the heartbeat is back, as in the AiO 26 firmware.
-- **Without a WAS** (WAS set to "differential" in the program): the wheel angle comes from the Keya's position, corrected slowly above 1.2 km/h with the angle the GPS heading gives.
-  - The wheelbase comes from AgOpenWeb's vehicle settings (PGN 247, sent when the program starts, when the vehicle changes and when the Teensy restarts).
-  - Until it arrives, and with AgOpenGPS, the firmware uses `WHEELBASE_M` (main .ino, 3.20 m).
-  - The Steering settings card shows which one is in use.
+- **Without a WAS** (WAS set to "differential" in the program): the wheel angle comes from the Keya's position, with a zero found driving straight ([Keya without a WAS](#keya-without-a-was)).
 
 **For every driver, as in the AiO firmware:**
 
@@ -859,6 +858,26 @@ rod's side holds less oil), and a valve can need more PWM to start one way than 
 - The web page, Steering card, shows them in «Settings received from the program» (Left / right), and the Messages
   get one line when they change.
 
+### Keya without a WAS
+
+With the program's WAS set to **Differential** and a Keya on the CAN bus, nothing is read from the WAS plug: the wheel angle
+is the Keya's position ÷ counts per degree (`zKeyaZero.ino`). The Keya counts from where the motor was when it got its power,
+so its count says nothing about where straight ahead is.
+
+- **Until the zero is known, autosteer is blocked.** That is after every start of the module, and after the Keya's heartbeat
+  was lost (it may have lost its power and started counting from 0 again).
+  - When the program asks to steer, its screen says *Keya without WAS: drive straight 2 s to find the zero*.
+  - The Status tab shows a warning, and the Steering card a **Wheel zero (no WAS)** row: what it waits for.
+- **Found driving straight**: forward, above **2.5 km/h**, the steering wheel held still (the motor within 1°), for **2 s**.
+  - The wheel angle the GPS heading gives (the dual heading's turn, or the aligned IMU's, and the speed), averaged over those 2 s, must be within 2°.
+  - That average is the heading's change over the 2 s, so the noise of each epoch cancels: about 0.2° at 3 km/h with two antennas.
+  - The Messages say *Keya wheel zero found driving straight*, and the program's screen that autosteer can be engaged (or, with a steer switch left on, to switch it off and on).
+- **Then it follows** the GPS wheel angle slowly (20 s), forward, while the wheels are within 10°, for the motor's slow slip. Before 21 Dec 2026 this was all there was: the power-up position was taken as straight ahead, so with the wheels turned when the tractor was started autosteer could start several degrees wrong.
+- **The wheels are straight now** (Status, Steering card) sets the zero at once, with autosteer off: for a yard, or a tractor standing still.
+- **Invert WAS** on in the program, as in the AiO firmware: nothing is learned from the GPS. The screen then says to set the zero on the web page.
+- The wheelbase comes from AgOpenWeb's vehicle settings (PGN 247, sent when the program starts, when the vehicle changes and when the Teensy restarts). Until it arrives, and with AgOpenGPS, the firmware uses `WHEELBASE_M` (main .ino, 3.20 m). The Steering settings card shows which one is in use.
+- AgOpenWeb's **Smart WAS** learns a zero too: use one or the other, not both at once.
+
 ### Keya kickout
 
 A Keya needs no kickout sensor: it reports its own current and speed in every heartbeat. With **Current Turn** on in the program (AutoSteer settings, Turn Sensors) the firmware uses both.
@@ -897,6 +916,17 @@ At the top of `Autosteer.ino`:
 
 - `PWM_Frequency` 1 = **122 Hz** (0 = 490 Hz, 2 = 3921 Hz). On a proportional valve 122 Hz acts as dither; a DC motor runs smoother at 490 Hz.
 - `LOW_HIGH_DEGREES` **1.5**: within 1.5° of the requested angle the highest PWM drops towards the program's "low PWM". If the steering snakes, lower Kp or the maximum PWM, or go back to 3.0.
+
+### CAN tab
+
+The **CAN** tab shows what the module hears on its CAN bus (CAN3, AmpSeal 16 CAN H and 17 CAN L, 250 kbit/s,
+`zCanMonitor.ino`). Nothing on this tab sends anything on the bus.
+
+- **CAN bus**: frames a second, how many identifiers, and what it knows: the Keya, the [wheel IMU node](#wheel-imu-test), a tractor's steering controller.
+- **Steer-ready tractors**: a tractor sold ready for autosteer (Claas, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has a steering controller on its CAN bus. The card names it when it hears one, by the identifiers in the AgOpenGPS CANBUS firmware (`AgOpenGPS-Official/Boards`, GPL v3). This firmware does not steer such a tractor yet: that waits for a test on a real tractor of the brand.
+- **CAN monitor**: every identifier heard since start-up or **Clear** (up to 64): how many frames, how many a second, the last bytes (those that changed in the last second are marked), when it was last heard. A 29-bit identifier is read as J1939 (its PGN, the address it went to and the one that sent it). **Pause**, a filter, and **Save the table (CSV)**.
+- The board needs its CAN chip (U17, with D5): the official READ ME lists them as parts to leave out without CAN.
+- On the bus the module is a node at 250 kbit/s, as always for the Keya (it acknowledges frames). Never connect it to a bus of another speed: a Fendt One's K-Bus runs at 500 kbit/s.
 
 ### Wheel IMU (test)
 
@@ -1446,6 +1476,8 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `zImu.ino` / `.h`, `TM171.ino`, `BNO08x_AOG.*` | IMU detection and reading |
 | `zRollCheck.ino` | the [roll check](#roll-check): the IMU's roll against the antennas' |
 | `KeyaCANBUS.ino` | Keya motor; hands the wheel IMU's frames on (CAN3) |
+| `zKeyaZero.ino` | a [Keya without a WAS](#keya-without-a-was): its wheel zero |
+| `zCanMonitor.ino` | the [CAN tab](#can-tab): what is heard on the CAN bus |
 | `zWheelImu.ino` / `.h` | [wheel IMU](#wheel-imu-test): the second wheel angle from a node on the knuckle, test only |
 | `zSafety.ino` / `.h` | WAS check, autosteer off, program's screen messages, watchdog, crash, start reason, the chip's temperature |
 | `zNet.h`, `zEthernet.ino` | Ethernet, network stack run from the loop, mDNS (`aio.local`) |

@@ -1116,6 +1116,7 @@ void gnssProcess()
     }
     haveClassicHdg = true;
     wheelAngleFromHeading(now, track);
+    keyaZeroEpoch(now);                                // a Keya without a WAS: its wheel zero (zKeyaZero.ino)
     rollCheckEpoch(now, r);                            // the IMU's roll against the antennas' (zRollCheck.ino)
 
 

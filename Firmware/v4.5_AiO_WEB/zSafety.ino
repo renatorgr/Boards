@@ -472,7 +472,7 @@ FLASHMEM void blockedSay()
 {
     static uint32_t saidMs = 0;
     const uint32_t now = millis();
-    if (!wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock) return;
+    if (!wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock) return;
     if (saidMs && now - saidMs < 3000) return;
     saidMs = msStamp(now);
     // A fault still there (live) wins the screen's line over a "back again, switch off and on" line.
@@ -482,6 +482,27 @@ FLASHMEM void blockedSay()
     {
         snprintf(m, sizeof(m), "Wheels did not follow: steer switch off and on");
         StatusLog.line("[status] The program asks to steer: autosteer stays off, the wheels did not follow the last time - turn the steer switch off and on again (check the WAS plug first)");
+    }
+    if (kzBlock && !keyaBlock)            // a Keya without a WAS, its wheel zero (zKeyaZero.ino); a lost Keya says that instead
+    {
+        if (!kzKnown && steerConfig.InvertWAS)   // (nothing is learned from the GPS then: zKeyaZero.ino)
+        {
+            snprintf(m, sizeof(m), PSTR("Keya no WAS + Invert WAS: set the zero on the web page"));
+            live = true;
+            StatusLog.line(PSTR("[status] The program asks to steer: autosteer blocked, the Keya's wheel zero is not known (no WAS) and Invert WAS is on in the program, so it is not learned from the GPS - set it on the web page (The wheels are straight now)"));
+        }
+        else if (!kzKnown)
+        {
+            snprintf(m, sizeof(m), PSTR("Keya without WAS: drive straight 2 s to find the zero"));
+            live = true;
+            StatusLog.line(PSTR("[status] The program asks to steer: autosteer blocked, the Keya's wheel zero is not known yet (no WAS) - drive straight above %.1f km/h for %.1f s"),
+                           KZ_MIN_KMH, KZ_WINDOW_MS / 1000.0f);
+        }
+        else
+        {
+            if (!live) snprintf(m, sizeof(m), PSTR("Keya zero found: steer switch off and on"));
+            StatusLog.line(PSTR("[status] The program asks to steer: the Keya's wheel zero is found - turn the steer switch off and on again to engage autosteer"));
+        }
     }
     if (keyaBlock)
     {
@@ -535,7 +556,7 @@ void blockedAskNote()
 {
     static bool asked = false;
     const bool ask = (guidanceStatus & 1) != 0;
-    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock)) blockedSay();
+    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock)) blockedSay();
     asked = ask;
 }
 
@@ -616,6 +637,7 @@ const char* offName(uint8_t c)          // for the web page
         case SO_WAS_JUMP: return "wasjump";
         case SO_STUCK:    return "stuck";
         case SO_WAS_TEST: return "wastest";
+        case SO_KEYA_ZERO: return PSTR("keyazero");
         default:          return "";
     }
 }
@@ -648,6 +670,7 @@ static void offText(char* b, size_t n, uint8_t c, int v)
         case SO_WAS_JUMP: snprintf(b, n, "WAS jump (%d deg, plug or wire?)", v); break;
         case SO_STUCK:    snprintf(b, n, "wheels did not follow (PWM %d): WAS plug?", v); break;
         case SO_WAS_TEST: snprintf(b, n, "WAS did not follow the test push: plug?"); break;
+        case SO_KEYA_ZERO: snprintf(b, n, PSTR("Keya wheel zero not known (no WAS): drive straight")); break;
         default:          snprintf(b, n, "other"); break;
     }
 }
@@ -664,6 +687,7 @@ void steerOnNote(bool on)
     int v = 0;
     if (wasBlock)                                           c = SO_WAS;
     else if (keyaBlock)                                     c = SO_KEYA_LOST;
+    else if (kzBlock)                                       c = SO_KEYA_ZERO;
     else if (wasJumpBlock)                                  { c = SO_WAS_JUMP; v = (int)(wasJumpDeg + 0.5f); }
     else if (kickCause != SO_NONE && now - kickMs < 500)    { c = kickCause; v = kickValue; }
     else if (pgn254Ms == 0 || now - pgn254Ms > 1000)        c = SO_SILENT;
