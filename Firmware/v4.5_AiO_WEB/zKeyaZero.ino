@@ -65,8 +65,8 @@ static uint32_t kzWinMs = 0, kzPrevMs = 0;
 static uint16_t kzWinN  = 0;
 static float    kzSumG = 0, kzSumM = 0, kzMinM = 0, kzMaxM = 0, kzDist = 0;   // sums weighted by metres, metres
 
-// The Keya used as the wheel angle sensor (Autosteer.ino keyaWas)
-static bool keyaAsWas() { return isKeya && !steerConfig.SingleInputWAS && !implementMode(); }   // (an implement steers nothing)
+// The Keya used as the wheel angle sensor (Autosteer.ino keyaWas); not while the wheel IMU is (zWheelImu.ino)
+static bool keyaAsWas() { return isKeya && !steerConfig.SingleInputWAS && !wasIsImu() && !implementMode(); }   // (an implement steers nothing)
 
 // The motor's angle: its position (plus the program's WAS offset) / counts per degree, as Autosteer.ino computes it
 static float keyaMotorAngle()

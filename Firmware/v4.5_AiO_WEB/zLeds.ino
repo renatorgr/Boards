@@ -25,7 +25,7 @@
 //            green   RTK fixed
 //            flick   corrections (RTCM) arriving from NTRIP or the radio: a short dark flick every second
 //   STEER    red     fault: ADS1115 (WAS) not found, WAS voltage out of range, a jump of its angle not yet cleared
-//                    by a test push the wheels answered, or Keya heartbeat lost
+//                    by a test push the wheels answered, or Keya heartbeat lost; or the wheel IMU, chosen as the WAS, not heard
 //            orange  ready, autosteer off
 //            green   autosteer on
 //            flick   the steer button or switch was used: a short dark flick
@@ -131,7 +131,7 @@ void ledsUpdate()
 
     // STEER
     if (implementMode())                                      c = LED_OFF;   // an implement's GPS: no steering (zImplement.ino)
-    else if (!Autosteer_running || wasOut || wasJumpBlock || wasTestNeed || (isKeya && keyaLost)) c = LED_RED;
+    else if (!Autosteer_running || wasOut || wasJumpBlock || wasTestNeed || (isKeya && keyaLost) || wimuFault()) c = LED_RED;
     else if (watchdogTimer < WATCHDOG_THRESHOLD)              c = LED_GREEN;
     else                                                      c = LED_ORANGE;
     if (ledSteerFlickMs && now - ledSteerFlickMs < LED_FLICK_MS) c = LED_OFF;

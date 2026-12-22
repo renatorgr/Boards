@@ -120,6 +120,19 @@ extern uint8_t ledMode;               // the LED meanings in use (zSettings.ino,
 void ledModeLoad();                   // from settingsLoad()
 void ledModeSave(uint8_t mode);       // the page (zWeb.ino): saved and used at once
 
+// Where autosteer's wheel angle comes from (README "Wheel IMU"), chosen on the page's Settings tab and used at once: the
+// WAS (WAS_FROM_SENSOR, the default; a Keya without a WAS gives it as before), or the wheel IMU node on the CAN bus
+// (WAS_FROM_IMU, zWheelImu.ino). A record of its own, as the LEDs': one that is blank, damaged or cut short by the power
+// reads as the WAS, and the WAS check stops autosteer when there is none. "Restore defaults" sets it back to the WAS.
+#define WASFROM_EEPROM_ADDR 288       // after the roll check's record (264-283, zRollCheck.ino)
+#define WASFROM_MAGIC       0x4157      // "WA"
+#define WAS_FROM_SENSOR     0
+#define WAS_FROM_IMU        1
+extern uint8_t wasFrom;               // the choice in use (zSettings.ino, wasFromLoad)
+inline bool wasIsImu() { return wasFrom == WAS_FROM_IMU && !implementMode(); }   // (an implement's GPS steers nothing)
+void wasFromLoad();                   // from settingsLoad()
+void wasFromSave(uint8_t from);       // the page (zWeb.ino): saved and used at once
+
 // AiO_WEB, 3 Nov 2026: a free-text note about this installation (wiring, calibration values, what was changed and when),
 // typed on the web page (Settings tab) and kept in the EEPROM away from the settings block:
 // [magic, 2 bytes][length, 2 bytes][the text]. Shown on the page and in the diagnostic report (/api/note, zWeb.ino).

@@ -1,18 +1,18 @@
 /* zWheelImu.ino - the wheel IMU: an IMU on the steered wheel's knuckle (the node in Firmware/WheelImu_Node) as a
-   second wheel angle next to the WAS. Test only ("shadow mode"): shown on the page and kept for 5 minutes, never used
-   to steer.
+   wheel angle sensor. By default a test next to the WAS: shown on the page and kept for 5 minutes, not used to steer.
+   Chosen on the page (Settings, Steering, "Wheel angle from"), autosteer steers by it instead of the WAS.
    Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.
    Written 2026 by Claude (Anthropic) for renatorgr. The method (the wheel angle is the wheel IMU's yaw minus the tractor
    IMU's yaw, both added up from their changes, the changes left out while the tractor stands) is the one of
    MarekJarczewwski's dual-IMU WAS for AgOpenGPS and of its port in NikName227/AOG_v4_Firmware_WebConfig, whose CAN frame
    the node sends; neither has a licence, so only the ideas are used, no code. Learning the zero, each side's scale and
-   the drift per turn from the GPS is this firmware's own.
+   the drift per turn from the GPS, and the check against the GPS while it steers, are this firmware's own.
    The history of changes is in the README changelog and in the git log.
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
 */
 // zWheelImu.ino
-// README "Wheel IMU (test)" says what it is for and how to fit it. In short:
+// README "Wheel IMU" says what it is for and how to fit it. In short:
 //  - the node sends its IMU's yaw (the board's own chip, or a TM171 wired to it; byte 7 says which) up to 100 times a
 //    second (CAN id 0x300, KeyaCANBUS.ino hands it here); the
 //    tractor's own IMU (Serial5, zImu.ino) gives the tractor's yaw. Both turn with the tractor; only the wheel IMU turns
@@ -30,8 +30,27 @@
 //    tractor turns.
 //  - standing (GPS speed under 0.5 km/h), the tractor IMU's changes are drift and are left out; so are the wheel IMU's,
 //    unless the wheels are being turned.
-// Every 0.1 s the angles go into a 5-minute history (RAM2) that the page saves as a CSV file (wimuCsv). Nothing here
-// touches the steering: Autosteer.ino still steers by the WAS (or the Keya), as without the node.
+// Every 0.1 s the angles go into a 5-minute history (RAM2) that the page saves as a CSV file (wimuCsv).
+//
+// As the wheel angle sensor (wasIsImu(), zSettings.h; else nothing here touches the steering: Autosteer.ino steers by the
+// WAS or the Keya, as without the node):
+//  - autosteer is blocked until the angle is known (WS_READY: the node's direction from a turn, the zero from
+//    WIMU_ZERO_USE_M driven straight), after every start, and again when it is lost: no frame for WIMU_LOST_MS, the
+//    node's IMU silent, the tractor IMU's yaw missing or frozen, a jump in either yaw. A steer switch left on must be seen
+//    off before it steers (wimuSteerCheck), as after a WAS fault.
+//  - the angle is compared with the one the GPS heading gives (zHandlers.ino wheelAngleFromHeading; with two antennas no
+//    IMU is in that heading): too far off for WIMU_ODD_MS while driving, it goes off too (wimuOdd). An IMU that came off
+//    the knuckle, or a tractor IMU that stopped turning, shows there.
+//  - nothing of the program's WAS settings is used: no counts per degree, no Invert WAS, no Ackermann, and no WAS offset
+//    ("Zero WAS" pressed while it steers would turn the wheels at once; it is only said that it does nothing).
+//
+// How it is fitted and set is checked before the angle counts as known, in the same turn and straight stretch:
+//  - the node's yaw must turn as much as the tractor does (WS_FLAT: it stands on its side);
+//  - the tractor IMU must turn the way the GPS track does (WS_TRACTOR_SIGN: its yaw direction set wrong by hand);
+//  - the angle in the turn, once the zero is known, must be about the one the tractor's turn rate gives (wimuFitCheck):
+//    about 0 = the node turns with the tractor, not with the wheels (WS_NOT_WHEEL); the other way = the two IMUs are
+//    swapped (WS_SWAPPED). It is checked once: a yaw lost later only needs the straight stretch.
+// The new texts are in flash (PSTR): on the Teensy 4.1 a string constant otherwise takes RAM1, which the stack needs.
 
 #define WIMU_LOST_MS          200     // no frame from the node for this long: lost
 #define WIMU_JUMP_DEG         45.0f   // a tractor IMU yaw step no tractor turns between two samples: a new start
@@ -50,6 +69,7 @@
 #define WIMU_ZERO_FAST_S      3.0f    // ...this quickly at the start, after a loss and for 10 s after a turn
 #define WIMU_ZERO_SURE_S      20.0f   // seconds of learning before the zero is sure (5 s: usable)
 #define WIMU_ZERO_USE_S       5.0f
+#define WIMU_ZERO_USE_M       5.0f    // ...and metres driven meanwhile before it is usable
 #define WIMU_SCALE_FROM_DEG   4.0f    // each side's scale is learned in turns beyond this
 #define WIMU_SCALE_TAU_S      20.0f
 #define WIMU_TURN_DEG         90.0f   // a turn this big measures the drift per turn...
@@ -63,15 +83,44 @@
 #define WIMU_CSV_LINE         80      // the longest CSV line: row 10, time 13, 6 x 7 ("-327.68"), flags 3, 8 commas, \n = 77
 #define WIMU_HIST_MS          100     // ...at 10 rows a second
 #define WIMU_NONE             INT16_MIN   // a history value not known
+#define WIMU_ODD_KMH          3.0f    // steering by it: compared with the angle from the GPS heading above this speed,
+#define WIMU_ODD_AVG_S        1.0f    // ...both averaged over this (the GPS one is noisy and a few tenths late)...
+#define WIMU_ODD_DEG          8.0f    // ...too far apart: more than this, and in a sharp turn more than this part of the
+#define WIMU_ODD_PART         0.7f    // angle (on soft ground the front wheels slide and the tractor turns less than they say)
+#define WIMU_ODD_MS           1500    // ...for this long: off
+#define WIMU_FIT_KMH          3.0f    // the turn that checks how it is fitted: from this speed,
+#define WIMU_FIT_DEG          8.0f    // ...with the wheels turned at least this much by the tractor's turn rate,
+#define WIMU_FIT_AVG_S        0.7f    // ...averaged over this
+#define WIMU_FIT_MIN          0.4f    // its angle there against that one: from this... (a wheelbase set at half or twice
+#define WIMU_FIT_MAX          2.5f    // ...to this   the tractor's, or the front wheels sliding, stay inside)
+#define WIMU_FLAT_DEG         120.0f  // the tractor turned this much and the node's yaw hardly: it stands on its side
+#define WIMU_TRACK_STEP       10.0f   // the GPS track against the tractor IMU, in steps of this many degrees...
+#define WIMU_TRACK_DEG        45.0f   // ...judged after this many
+#define WIMU_BACK_M           50.0f   // driven "backwards" this far: the two antennas swapped?
+#define WIMU_SCALE_OUT_S      10.0f   // the scale beyond its limits this long: the wheelbase wrong?
+#define WIMU_WAS_FAR_DEG      12.0f   // the WAS steers: this far from the wheel IMU...
+#define WIMU_WAS_FAR_S        5.0f    // ...for this long: it is said (never acted on)
 
 enum WimuState : uint8_t
 {
     WS_LOST = 0,        // no frame from the node
     WS_NODE_IMU,        // the node says its IMU sends nothing
-    WS_TRACTOR_IMU,     // no yaw from the tractor IMU, or its direction against the heading not learned yet
-    WS_DIRECTION,       // which way the node turns: drive a turn
+    WS_TRACTOR_IMU,     // no yaw from the tractor IMU
+    WS_DIRECTION,       // drive a turn: which way both IMUs turn, and how the node is fitted
     WS_ZERO,            // the zero: drive straight above 2 km/h
-    WS_READY
+    WS_READY,
+    // only as wimuBlockWhy (why autosteer went off), after which the state is WS_ZERO again:
+    WS_YAW_LOST,        // a gap or a jump in the node's yaw or the tractor IMU's
+    WS_ODD,             // the angle did not match the GPS's
+    // found wrong while learning (states again):
+    WS_NO_TRACTOR_IMU,  // the tractor has no IMU of its own
+    WS_FLAT,            // the node's yaw does not follow the turns
+    WS_NOT_WHEEL,       // it turns with the tractor, not with the wheels
+    WS_SWAPPED,         // the tractor's IMU is on the wheel and the node on the tractor
+    WS_TRACTOR_SIGN,    // the tractor IMU turns against the GPS track
+    WS_BACKWARDS,       // the GPS heading says it only drives backwards
+    WS_NO_GPS,          // no position
+    WS_COUNT
 };
 
 // ---- the node
@@ -101,14 +150,34 @@ static double   kAcc = 0;                 // the wheel IMU's change since the tr
 static bool     cHave = false;
 static float    cYaw = 0;
 static uint32_t cUs = 0, cSeen = 0;       // the tractor IMU's last yaw: when (micros), and imuYawUs then
-static float    cRateH = 0;               // the tractor's turn rate, + = to the right (deg/s), smoothed
+static float    cRate = 0;                // the tractor IMU's turn rate as it comes (deg/s), smoothed (x yawSign: + = to the right)
 static uint32_t cGoodMs = 0;              // stamp: its yaw has come without a gap since then (0 = not since the last gap)
 static float    cSign = 0;                // the tractor IMU's direction (yawSign) the learned values go with (0 = none yet)
 static int8_t   knRel = 0;                // +1 the node turns the same way as the tractor IMU, -1 the other way, 0 not known
-static float    sCorr = 0, sMag = 0;
+static float    sCorr = 0, sMag = 0;      // votes for / against, and degrees turned
+static float    sTurn = 0;                // the node's turn with the tractor's (minus: against it)
+static bool     wFlat = false;            // it did not turn with the tractor: on its side
+
+// ---- how it is fitted and set (checked in the first turn, kept until a restart or another IMU)
+static bool     tHave = false;            // the GPS track against the tractor IMU: a step started
+static float    tTrack = 0, tAbs = 0, tSame = 0;   // its track, degrees turned, and the tractor IMU's turn with it
+static double   tSum = 0;
+static uint32_t tSeen = 0;
+static int8_t   tProof = 0;               // 1 the tractor IMU turns with the track, -1 against it
+static bool     fitHave = false;          // the sharpest steady turn since the yaws last ran without a gap:
+static float    fitRef = 0, fitAvg = 0;   // ...the wheel angle from the turn rate there (and its running average)
+static double   fitK = 0, fitC = 0;       // ...and the two sums there. All of them as the IMUs give them: neither one's
+                                          //    direction needs to be known yet, so the first turn serves for all
+static bool     fitDir = false;           // ...forward or reverse was known there
+static uint8_t  wFit = 0;                 // 1 its angle there was the wheels', else what is wrong (WimuState), 0 not checked
+static float    backM = 0;                // metres driven "backwards" since the last forward ones
+static float    outS = 0, farS = 0;       // seconds the scale was beyond its limits; the WAS far from the wheel IMU
+static bool     outSaid = false, farSaid = false;
+static uint8_t  wFaultSaid = 0;           // the last of those faults said
 
 // ---- learned (lost at a restart: learned again in the first minutes of driving)
 static float    zero = 0, zeroS = 0;      // degrees; seconds learned since the start or the last loss
+static float    zeroM = 0;                // ...and the metres driven meanwhile
 static bool     zeroEver = false;
 static float    kL = 1.0f, kR = 1.0f, kLs = 0, kRs = 0;   // each side's scale, and seconds learned
 static float    eL = 0, eR = 0;           // drift per degree of turn, turning left / right
@@ -125,13 +194,24 @@ static float    wAngle = 0, wRef = 0;     // + = to the right, as the WAS
 static bool     wOk = false, wRefOk = false, wLearnZero = false, wLearnScale = false;
 static uint8_t  wState = WS_LOST;
 
+// ---- as the wheel angle sensor (wasIsImu())
+bool            wimuBlock = false;        // autosteer blocked: the angle not known, or not yet since the steer switch was off
+uint8_t         wimuBlockWhy = WS_LOST;   // why it last went off by it
+static bool     oddHave = false;          // the comparison with the GPS's angle running
+static float    oddA = 0, oddG = 0;       // both averaged
+static uint32_t oddMs = 0, oddLoopMs = 0; // stamp: too far apart since then; the last loop
+static uint32_t wOddN = 0;                // times it went off by it
+static bool     hallOk = false;           // a WAS still fitted, its voltage in range...
+static float    hallDeg = 0;              // ...and its angle, with the program's settings
+
 // ---- the history (RAM2: RAM1 is the code's and the stack's, firmware CLAUDE.md gotcha 13)
 struct WimuRow
 {
     uint32_t ms;
     int16_t  was, imu, ref, set, kmh, zero;   // degrees x 100 (kmh x 10, minus in reverse)
     uint8_t  flags;                           // bits: 0 ok, 1 zero learning, 2 scale learning, 3 steering, 4 standing,
-    uint8_t  wrap;                            //       5 lost, 6 reference. wrap: millis() wrapped so often before ms
+                                              //       5 lost, 6 reference, 7 the wheel IMU is the wheel angle sensor
+    uint8_t  wrap;                            // millis() wrapped so often before ms
 };
 DMAMEM static WimuRow wHist[WIMU_HIST_N];
 static uint32_t wHistN = 0;               // rows written since start-up (the last WIMU_HIST_N are kept)
@@ -139,8 +219,13 @@ static uint32_t wHistMs = 0;
 static uint32_t wHistLastMs = 0;           // ms of the row before, and how often millis() wrapped (every 49.7 days)
 static uint8_t  wHistWrap = 0;
 
+// A position, not just sentences: without a fix the receiver leaves the speed empty, which reads as 0, and a tractor that
+// goes on turning would count as standing (its turn not added: the wheel angle wrong by all of it).
 // (unsigned: an age never reads as negative, even after weeks without a fix)
-FLASHMEM static bool wimuGpsFresh(uint32_t now) { return ggaMs != 0 && (uint32_t)(now - ggaMs) < (uint32_t)WIMU_GPS_FRESH_MS; }
+FLASHMEM static bool wimuGpsFresh(uint32_t now)
+{
+    return ggaMs != 0 && (uint32_t)(now - ggaMs) < (uint32_t)WIMU_GPS_FRESH_MS && fixQuality[0] != '0' && fixQuality[0] != '\0';
+}
 FLASHMEM static bool wimuStill(uint32_t now)    { return wimuGpsFresh(now) && lastSpeedKmh < WIMU_STILL_KMH; }
 
 FLASHMEM static void wimuSay(const char* text, bool always)
@@ -161,17 +246,17 @@ FLASHMEM static void wimuForget()
 {
     kHave = false;
     zeroEver = false;
-    zeroS = 0;
+    zeroS = zeroM = 0;
     drMeas = false;
     turnAcc = 0;                                    // (a turn made meanwhile is not measured for its drift)
-    fHave = false;
+    fHave = fitHave = tHave = false;
     wOk = false;
     wRefOk = wLearnZero = wLearnScale = false;
     if (wState == WS_READY) wState = WS_ZERO;
 }
 
 // The angle means something: the zero learned at least once since the sums were last forgotten (page, history)
-FLASHMEM static bool wimuKnown() { return wState >= WS_ZERO && kHave && zeroS > 0.0f; }
+FLASHMEM static bool wimuKnown() { return wState > WS_TRACTOR_IMU && wState != WS_NO_TRACTOR_IMU && knRel != 0 && kHave && zeroS > 0.0f; }
 
 // The tractor IMU's direction changed (learned, or set on the Settings page): everything learned went with the old one
 // (its right and left too). All of it is learned again.
@@ -182,6 +267,11 @@ FLASHMEM static void wimuRelearn()
     kLs = kRs = 0;
     eL = eR = 0;
     driftN = 0;
+    wFit = 0;                                       // (how it is fitted and set is checked again too)
+    tProof = 0;
+    tAbs = tSame = 0;
+    outS = 0;
+    outSaid = false;
 }
 
 // The tractor IMU's new yaw (any IMU: TM171.ino and zImu.ino stamp imuYawUs when they set YawV)
@@ -200,7 +290,7 @@ FLASHMEM static void wimuTractor(uint32_t now)
         // a gap (as long as wimuUpdate() calls stale) or a glitch: from here on. The turn in it is not trusted in the
         // sum, and the turn rate is old
         kAcc = 0;
-        cRateH = 0;
+        cRate = 0;
         cGoodMs = 0;
         wimuForget();
         return;
@@ -209,7 +299,7 @@ FLASHMEM static void wimuTractor(uint32_t now)
     if (wimuStill(now)) d = 0.0f;                                                    // standing: drift, not a turn
     cSum += d;
     const float dH = yawSign * d;                                                    // + = to the right
-    cRateH += (dH / dt - cRateH) * fminf(1.0f, dt / 0.2f);
+    cRate += (d / dt - cRate) * fminf(1.0f, dt / 0.2f);
     if (knRel != 0 && yawSignLocked) zero += (dH >= 0.0f ? eR : eL) * dH;           // the drift per turn, as learned
     turnAcc += dH;
     // the node's direction: in a turn the wheel IMU turns with the tractor (the wheels' own turn is small beside it).
@@ -218,18 +308,104 @@ FLASHMEM static void wimuTractor(uint32_t now)
     {
         sCorr += (kAcc * d > 0) ? fabsf(d) : -fabsf(d);
         sMag  += fabsf(d);
+        sTurn += d > 0.0f ? (float)kAcc : -(float)kAcc;
         if (sMag >= WIMU_SIGN_DEG)
         {
-            if (fabsf(sCorr) > 0.6f * sMag)
+            if (sMag >= WIMU_FLAT_DEG && fabsf(sTurn) < 0.3f * sMag) wFlat = true;
+            if (fabsf(sCorr) > 0.6f * sMag && fabsf(sTurn) > 0.5f * sMag && (sCorr > 0) == (sTurn > 0))
             {
+                wFlat = false;
                 knRel = sCorr > 0 ? 1 : -1;
                 wimuSay(knRel > 0 ? "[status] Wheel IMU: the node turns the same way as the tractor's IMU"
                                   : "[status] Wheel IMU: the node turns the other way from the tractor's IMU (fitted upside down?): taken into account", true);
             }
-            else if (sMag > 360.0f) { sCorr = 0; sMag = 0; }
+            else if (sMag > 360.0f) { sCorr = sMag = sTurn = 0; }
         }
     }
     kAcc = 0;
+}
+
+// The tractor IMU's turns against the GPS track's (each new VTG), which knows nothing of any IMU: a yaw direction set
+// wrong by hand turns the wheel angle and the angle it is compared with alike, and nothing else would show it.
+FLASHMEM static void wimuTrackCheck(uint32_t now)
+{
+    if (vtgMs == tSeen) return;
+    tSeen = vtgMs;
+    if (vtgTrack[0] == '\0' || !wimuGpsFresh(now) || lastSpeedKmh < WIMU_LEARN_KMH || cGoodMs == 0) { tHave = false; return; }
+    const float track = atof(vtgTrack);
+    if (tHave)
+    {
+        const float d = wrap180(track - tTrack);
+        if (fabsf(d) < WIMU_TRACK_STEP) return;
+        if (fabsf(d) < 90.0f)                                       // (more: it changed between forward and reverse)
+        {
+            const float imu = (float)(cSum - tSum);                 // (as it comes: its direction is put in below)
+            tAbs  += fabsf(d);
+            tSame += d > 0.0f ? imu : -imu;
+            if (tAbs > 180.0f) { tAbs *= 0.5f; tSame *= 0.5f; }     // the last turns count most
+        }
+    }
+    tHave  = true;
+    tTrack = track;
+    tSum   = cSum;
+}
+
+// Each turn as the two IMUs and the GPS give it, before anything of their directions is known: the track against the
+// tractor IMU, and the sharpest steady part with the wheel angle that the tractor's turn rate gives there.
+FLASHMEM static void wimuTurnNote(uint32_t now, float dt, float since)
+{
+    wimuTrackCheck(now);
+    const bool gps = wimuGpsFresh(now) && dt > 0.0f && wheelbaseM > 0.5f;
+    if (gps && lastSpeedKmh >= WIMU_LEARN_KMH) backM = workingDir < 0 && epochDual ? backM + lastSpeedKmh / 3.6f * dt : 0.0f;
+    // forward or reverse not known then (one antenna, the IMU's heading not aligned yet): it was the same way as the
+    // straight stretch that follows only if the tractor did not stop in between
+    if (fitHave && !fitDir && wimuStill(now)) fitHave = false;
+    if (!gps || wFit == 1 || lastSpeedKmh < WIMU_FIT_KMH || workingDir < 0 || cGoodMs == 0 || now - cGoodMs < WIMU_RATE_SETTLE_MS) { fitAvg = 0; return; }
+    const float ref = atanf(cRate * (float)DEG_TO_RAD * wheelbaseM / (lastSpeedKmh / 3.6f)) * (float)RAD_TO_DEG;
+    fitAvg += (ref - fitAvg) * fminf(1.0f, dt / WIMU_FIT_AVG_S);
+    if (fabsf(fitAvg) < WIMU_FIT_DEG || fabsf(ref - fitAvg) > 3.0f || (fitHave && fabsf(fitAvg) <= fabsf(fitRef))) return;
+    fitHave = true;
+    fitDir  = epochDual || tmHeadingUsable();
+    fitRef  = fitAvg;
+    fitK    = kSum;
+    fitC    = cSum + cRate * since;
+}
+
+// Where the node is fitted: its angle in the sharpest steady turn, once the zero is known, against the wheel angle the
+// tractor's turn rate gave there. On the knuckle the two are about the same.
+FLASHMEM static void wimuFitCheck()
+{
+    if (!fitHave || wFit == 1 || tProof <= 0) return;
+    const float x = yawSign * (float)((double)knRel * fitK - fitC) - zero, ref = yawSign * fitRef;
+    const float part = x / ref;
+    fitHave = false;                                                // (found wrong: the next turn is checked again)
+    wFit = part >= WIMU_FIT_MIN && part <= WIMU_FIT_MAX ? 1 : part <= -WIMU_FIT_MIN ? (uint8_t)WS_SWAPPED : (uint8_t)WS_NOT_WHEEL;
+    if (wFit == 1) return;
+    char t[160];
+    snprintf(t, sizeof(t), PSTR("[status] Wheel IMU: in a turn with the wheels at about %.0f deg (by the tractor's turn rate) it gave %.0f deg"), ref, x);
+    wimuSay(t, true);
+}
+
+// The state while the angle is not known yet: what is wrong, or what it still waits for
+FLASHMEM static uint8_t wimuWaitState(uint32_t now)
+{
+    if (tProof < 0) return WS_TRACTOR_SIGN;
+    if (wFit > 1) return wFit;
+    if (wFlat && knRel == 0) return WS_FLAT;
+    if (backM > WIMU_BACK_M) return WS_BACKWARDS;
+    if (!wimuGpsFresh(now)) return WS_NO_GPS;
+    if (!yawSignLocked || knRel == 0 || (wFit == 0 && (tProof == 0 || !fitHave))) return WS_DIRECTION;
+    return WS_ZERO;
+}
+
+// A fault found while learning, said once when it is found: in the Messages, and on the program's screen when it steers
+FLASHMEM static void wimuFaultSay()
+{
+    if (wState == WS_READY) wFaultSaid = 0;
+    if (wState < WS_NO_TRACTOR_IMU || wState == WS_NO_GPS || wState == wFaultSaid) return;
+    wFaultSaid = wState;
+    StatusLog.line(PSTR("[status] Wheel IMU: %s"), wimuStateText(wState));
+    if (wasIsImu()) hwMessage(wimuStateText(wState), 6, true);
 }
 
 // The angle, the GPS reference and the learning, after each wheel IMU yaw. dt: seconds since the one before (0 = none)
@@ -237,18 +413,28 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
 {
     wLearnZero = wLearnScale = false;
     // (its yaw itself fresh: a TM171 sending only its status frames keeps TM171lastData fresh, not the yaw)
-    const bool tractorOk = cHave && TM171DataSeen && TM171lastData < WIMU_TRACTOR_FRESH_MS && yawSignLocked &&
+    const bool tractorOk = cHave && TM171DataSeen && TM171lastData < WIMU_TRACTOR_FRESH_MS && !imuFrozen &&
                            (uint32_t)(micros() - cUs) < (uint32_t)WIMU_TRACTOR_FRESH_MS * 1000u;
-    if (!tractorOk) { wState = WS_TRACTOR_IMU; wOk = false; fHave = false; wRefOk = false; return; }
-    if (yawSign != cSign) { if (cSign != 0) wimuRelearn(); cSign = yawSign; }
-    if (knRel == 0) { wState = WS_DIRECTION; wOk = false; fHave = false; wRefOk = false; return; }
-
-    // the angle before the zero, + = right; the tractor IMU's yaw can be 40 ms old (25 Hz): its turn since then is
-    // taken from its rate, or the angle would wobble in a turn
+    if (!tractorOk)
+    {
+        wState = TM171DataSeen ? WS_TRACTOR_IMU : WS_NO_TRACTOR_IMU;
+        wOk = fHave = wRefOk = tHave = fitHave = false;
+        return;
+    }
+    // the tractor IMU's yaw can be 40 ms old (25 Hz): its turn since then is taken from its rate, or the angle would
+    // wobble in a turn
     float since = (float)(micros() - cUs) * 1e-6f;
     if (since < 0.0f) since = 0.0f;
     if (since > 0.06f) since = 0.06f;
-    const float y = yawSign * (float)((double)knRel * kSum - cSum) - cRateH * since;
+    wimuTurnNote(now, dt, since);
+    if (!yawSignLocked) { wState = wimuWaitState(now); wOk = fHave = wRefOk = false; wimuFaultSay(); return; }
+    if (yawSign != cSign) { if (cSign != 0) wimuRelearn(); cSign = yawSign; }
+    if (tAbs >= WIMU_TRACK_DEG) tProof = yawSign * tSame > 0.5f * tAbs ? 1 : -1;
+    if (knRel == 0) { wState = wimuWaitState(now); wOk = fHave = wRefOk = false; wimuFaultSay(); return; }
+
+    // the angle before the zero, + = right
+    const float rateH = yawSign * cRate;                                 // the tractor's turn rate, + = to the right
+    const float y = yawSign * (float)((double)knRel * kSum - cSum) - rateH * since;
     const float x = y - zero;
     wAngle = x * (x >= 0.0f ? kR : kL);
 
@@ -257,7 +443,7 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
              cGoodMs != 0 && now - cGoodMs >= WIMU_RATE_SETTLE_MS;          // (its turn rate settled after a gap)
     if (wRefOk)
     {
-        wRef = atanf(cRateH * (float)DEG_TO_RAD * wheelbaseM / (lastSpeedKmh / 3.6f)) * (float)RAD_TO_DEG;
+        wRef = atanf(rateH * (float)DEG_TO_RAD * wheelbaseM / (lastSpeedKmh / 3.6f)) * (float)RAD_TO_DEG;
         if (fabsf(wRef) > WIMU_REF_MAX_DEG) wRefOk = false;
     }
     if (!wRefOk || dt <= 0.0f) { fHave = false; }
@@ -289,10 +475,19 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
             else                                              // here, not from the old zero (it can be the whole missed turn off)
                 zero += (yF - refF / kNow - zero) * fminf(1.0f, dt / (fast ? WIMU_ZERO_FAST_S : WIMU_ZERO_TAU_S));
             zeroS = fminf(zeroS + dt, 3600.0f);
-            if (zeroS >= WIMU_ZERO_USE_S && !zeroEver)
+            zeroM = fminf(zeroM + lastSpeedKmh / 3.6f * dt, 9999.0f);
+            if (zeroS >= WIMU_ZERO_USE_S && zeroM >= WIMU_ZERO_USE_M) wimuFitCheck();
+            if (zeroS >= WIMU_ZERO_USE_S && zeroM >= WIMU_ZERO_USE_M && !zeroEver && wFit == 1)
             {
                 zeroEver = true;
-                wimuSay("[status] Wheel IMU: zero learned from the GPS (test only: not used to steer)", true);
+                wimuSay(wasIsImu() ? PSTR("[status] Wheel IMU: zero learned from the GPS, its angle is known - autosteer can be engaged")
+                                   : PSTR("[status] Wheel IMU: zero learned from the GPS (test only: not used to steer)"), true);
+                if (wasIsImu())
+                {
+                    // a steer switch left on keeps it blocked until it is turned off (wimuSteerCheck): say so
+                    if (steerConfig.SteerSwitch && digitalRead(STEERSW_PIN) == LOW) hwMessage(PSTR("Wheel IMU ready: steer switch off and on"), 5, false);
+                    else hwMessage(PSTR("Wheel IMU ready: autosteer can be engaged"), 3, false);
+                }
             }
             if (drMeas && (drS += dt) >= WIMU_DRIFT_WAIT_S)
             {
@@ -309,6 +504,14 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
         {
             wLearnScale = true;
             float ratio = refF / xF;
+            outS = ratio < 0.7f || ratio > 1.4f ? outS + dt : fmaxf(0.0f, outS - dt);
+            if (outS >= WIMU_SCALE_OUT_S && !outSaid && wFit == 1)
+            {
+                outSaid = true;
+                StatusLog.line(PSTR("[status] Wheel IMU: in gentle turns the GPS gives %.0f %% of its angle: is the wheelbase (%.2f m) right in the program's vehicle settings?"),
+                               ratio * 100.0f, wheelbaseM);
+                hwMessage(PSTR("Wheel IMU and GPS do not agree: check the wheelbase"), 6, true);
+            }
             if (ratio < 0.7f) ratio = 0.7f;
             if (ratio > 1.4f) ratio = 1.4f;
             float& k  = xF > 0.0f ? kR : kL;
@@ -318,7 +521,18 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
         }
     }
     wOk = zeroEver;
-    wState = zeroEver ? WS_READY : WS_ZERO;
+    wState = zeroEver ? (uint8_t)WS_READY : wimuWaitState(now);
+    wimuFaultSay();
+
+    // the WAS steers and reads far from the wheel IMU: said once (a WAS plug out whose input floats inside the range)
+    if (wasIsImu() || !wOk || kzBlock || cfg.wasCheckOff || lastSpeedKmh < WIMU_LEARN_KMH || fabsf(wAngle - steerAngleActual) < WIMU_WAS_FAR_DEG) farS = 0;
+    else if ((farS += dt) >= WIMU_WAS_FAR_S && !farSaid)
+    {
+        farSaid = true;
+        StatusLog.line(PSTR("[status] The WAS reads %.0f deg and the wheel IMU %.0f deg: is the WAS unplugged, or not calibrated? To steer by the wheel IMU choose it on this page: Settings, Steering, Wheel angle from"),
+                       steerAngleActual, wAngle);
+        hwMessage(PSTR("WAS and wheel IMU do not agree: is the WAS unplugged?"), 6, true);
+    }
 }
 
 // A standard CAN frame (KeyaCANBUS.ino). True when it was the wheel IMU's.
@@ -329,6 +543,7 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
     {
         wHeard = true;
         if (implementMode()) StatusLog.line("[status] Wheel IMU node heard on the CAN bus: not used, this module is an implement's GPS (no steering)");
+        else if (wasIsImu()) StatusLog.line(PSTR("[status] Wheel IMU node heard on the CAN bus (id 0x300): autosteer steers by it once a turn and a straight stretch have set its angle"));
         else StatusLog.line("[status] Wheel IMU node heard on the CAN bus (id 0x300): test only, its wheel angle is shown on the page, not used to steer");
     }
     if (implementMode()) return true;
@@ -370,7 +585,8 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
         if (changed)
         {
             knRel = 0;
-            sCorr = sMag = 0;
+            sCorr = sMag = sTurn = 0;
+            wFlat = false;
             wimuRelearn();
             char t[128];
             snprintf(t, sizeof(t), "[status] Wheel IMU node: now %s (another IMU): all learned again, which way it turns too", wimuSrcText());
@@ -409,6 +625,106 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
     return true;
 }
 
+// ---------------------------------------------------------------- as the wheel angle sensor (Autosteer.ino, wasIsImu())
+// The names of WimuState for the program's screen (60 characters; 45 for those that also follow "Autosteer off: ") and the
+// Messages. A table of characters in flash: a switch of returns would be a table of pointers in RAM1 (gcc's CSWTCH).
+static const char WIMU_WHY[WS_COUNT][60] PROGMEM = {
+    "wheel IMU not on the CAN bus (cable, power?)",
+    "wheel IMU: the node's IMU sends nothing",
+    "no yaw from the tractor IMU (wire, power?)",
+    "wheel IMU: drive a turn of 90 deg or more",
+    "wheel IMU: drive straight 5 m (its zero)",
+    "",
+    "wheel IMU: a gap or a jump in an IMU's yaw",
+    "wheel IMU does not match the GPS (loose?)",
+    "the wheel IMU needs the tractor's own IMU: none found",
+    "wheel IMU does not see the turns: fit it lying flat",
+    "wheel IMU does not turn with the wheels: on the knuckle?",
+    "the wheel IMU and the tractor's IMU are swapped",
+    "tractor IMU against the GPS: wrong yaw direction set",
+    "GPS says the tractor drives backwards: antennas swapped?",
+    "wheel IMU: waits for the GPS (no position)"};
+
+const char* wimuStateText(uint8_t why) { return WIMU_WHY[why < WS_COUNT ? why : (uint8_t)WS_LOST]; }
+
+// Its angle against the one the GPS heading gives, driving forward: true when they stay too far apart
+FLASHMEM static bool wimuOdd(uint32_t now)
+{
+    const uint32_t gap = now - oddLoopMs;
+    oddLoopMs = now;
+    if (!wimuGpsFresh(now) || !wheelAngleGPSOk || lastSpeedKmh < WIMU_ODD_KMH || workingDir < 0) { oddHave = false; return false; }
+    if (!oddHave || gap > 200) { oddHave = true; oddA = wAngle; oddG = wheelAngleGPS; oddMs = 0; return false; }
+    const float k = (float)gap * 0.001f / WIMU_ODD_AVG_S;
+    oddA += (wAngle - oddA) * k;
+    oddG += (wheelAngleGPS - oddG) * k;
+    if (fabsf(oddA - oddG) <= fmaxf(WIMU_ODD_DEG, WIMU_ODD_PART * fabsf(oddA))) { oddMs = 0; return false; }
+    if (!oddMs) oddMs = msStamp(now);
+    return now - oddMs >= WIMU_ODD_MS;
+}
+
+// Every steering loop (40 or 100 Hz). True: autosteer must stay off. Like the Keya's zero (zKeyaZero.ino): blocked while
+// the angle is not known and, with a steer switch, until the switch has been seen off.
+FLASHMEM bool wimuSteerCheck(bool used)
+{
+    static bool    offHave = false;       // the program's WAS offset, to say that it does nothing when it is changed
+    static int16_t off = 0;
+    if (!used) { wimuBlock = oddHave = offHave = false; return false; }
+    const uint32_t now = millis();
+    if (offHave && off != steerSettings.wasOffset)
+    {
+        StatusLog.line(PSTR("[status] The program's WAS offset was changed: not used, the wheel IMU finds straight ahead by the GPS"));
+        hwMessage(PSTR("WAS offset not used: the wheel IMU finds its zero itself"), 5, false);
+    }
+    offHave = true;
+    off = steerSettings.wasOffset;
+    // (its age here too, not only in wimuLoop(): an old angle is never steered by, whatever held the loop)
+    bool known = wOk && !wLost && !tmElapsed(now, wLastMs, WIMU_LOST_MS);
+    uint8_t why = wState == WS_READY ? (uint8_t)WS_LOST : wState;
+    if (known && wimuOdd(now))
+    {
+        StatusLog.line(PSTR("[status] Wheel IMU: %.1f deg while the GPS heading gives %.1f deg, for %.1f s: an IMU loose or stopped? - autosteer blocked until its zero is learned again (drive straight)"),
+                       oddA, oddG, WIMU_ODD_MS / 1000.0f);
+        wOddN++;
+        why = WS_ODD;
+        known = false;
+        wimuForget();
+    }
+    if (!known)
+    {
+        oddHave = false;
+        if (!wimuBlock) wimuBlockWhy = why == WS_ZERO ? (uint8_t)WS_YAW_LOST : why;   // (its zero is only forgotten by those)
+        wimuBlock = true;
+    }
+    else if (wimuBlock && (!steerConfig.SteerSwitch || digitalRead(STEERSW_PIN) == HIGH)) wimuBlock = false;
+    return wimuBlock;
+}
+
+float wimuSteerAngle() { return (wState == WS_ZERO || wState == WS_READY) && wimuKnown() ? wAngle : 0.0f; }
+
+FLASHMEM const char* wimuBlockText() { return wimuStateText(wOk && !wLost ? (uint8_t)WS_READY : wState); }
+
+FLASHMEM bool wimuFault() { return wasIsImu() && (wLost || !wValid); }
+
+// A WAS still fitted while the wheel IMU steers: its angle as Autosteer.ino computes it, for the page and the history (so
+// the two can be compared). Without one the open input reads anything
+FLASHMEM void wimuWasNote(int16_t raw)
+{
+    wasRaw   = raw;
+    wasVolts = raw * WAS_V_PER_COUNT;
+    hallOk   = wasVolts >= WAS_LOW_V && wasVolts <= WAS_HIGH_V;
+    const float pos = (float)(raw - 6805);
+    hallDeg = steerConfig.InvertWAS ? (pos - steerSettings.wasOffset) / -wasCpd() : (pos + steerSettings.wasOffset) / wasCpd();
+    if (hallDeg < 0) hallDeg *= steerSettings.AckermanFix;
+}
+
+// The choice changed on the page: the zero is learned again, on the straight the user drives next, before it steers; a Keya
+// without a WAS too, as its zero was not followed meanwhile
+FLASHMEM void wimuFromChanged()
+{
+    wimuForget();
+    keyaZeroForget(PSTR("the wheel angle sensor was changed on the web page"));
+}
+
 FLASHMEM static int16_t wimuCent(float v, float scale)
 {
     if (!isfinite(v)) return WIMU_NONE;
@@ -439,33 +755,22 @@ FLASHMEM void wimuLoop(uint32_t now)
         WimuRow& r = wHist[wHistN % WIMU_HIST_N];
         const bool known = wimuKnown();
         r.ms    = now;
-        r.was   = wimuCent(steerAngleActual, 100.0f);
+        r.was   = !wasIsImu() ? wimuCent(steerAngleActual, 100.0f) : hallOk ? wimuCent(hallDeg, 100.0f) : WIMU_NONE;
         r.imu   = known ? wimuCent(wAngle, 100.0f) : WIMU_NONE;
         r.ref   = wRefOk ? wimuCent(wRef, 100.0f) : WIMU_NONE;
         r.set   = wimuCent(steerAngleSetPoint, 100.0f);
         r.kmh   = wimuCent(lastSpeedKmh * (workingDir < 0 ? -1.0f : 1.0f), 10.0f);
         r.zero  = known ? wimuCent(zero, 100.0f) : WIMU_NONE;
         r.flags = (wOk ? 1 : 0) | (wLearnZero ? 2 : 0) | (wLearnScale ? 4 : 0) | (watchdogTimer < WATCHDOG_THRESHOLD ? 8 : 0) |
-                  (wimuStill(now) ? 16 : 0) | (wLost ? 32 : 0) | (wRefOk ? 64 : 0);
+                  (wimuStill(now) ? 16 : 0) | (wLost ? 32 : 0) | (wRefOk ? 64 : 0) | (wasIsImu() ? 128 : 0);
         r.wrap  = wHistWrap;
         wHistN++;
     }
 }
 
 // ---------------------------------------------------------------- web page
-FLASHMEM static const char* wimuStateName(uint8_t s)
-{
-    switch (s)
-    {
-        case WS_LOST:        return "lost";
-        case WS_NODE_IMU:    return "nodeImu";
-        case WS_TRACTOR_IMU: return "tractorImu";
-        case WS_DIRECTION:   return "direction";
-        case WS_ZERO:        return "zero";
-        case WS_READY:       return "ready";
-        default:             return "?";
-    }
-}
+static const char WIMU_NAMES[WS_COUNT][14] PROGMEM = {"lost", "nodeImu", "tractorImu", "direction", "zero", "ready", "yawLost", "odd",
+    "noTractorImu", "flat", "notWheel", "swapped", "tractorSign", "backwards", "noGps"};
 
 FLASHMEM void wimuJson(Json& j, uint32_t now)
 {
@@ -476,15 +781,24 @@ FLASHMEM void wimuJson(Json& j, uint32_t now)
         j.bo("impl", implementMode());
         j.bo("lost", wLost);
         j.i("ago", (long)(now - wLastMs));
-        j.str("state", wimuStateName(wState));
+        j.str("state", WIMU_NAMES[wState < WS_COUNT ? wState : (uint8_t)WS_LOST]);
+        j.str(PSTR("text"), wimuStateText(wState));    // what it waits for or what is wrong, in words ("": ready)
+        j.bo(PSTR("fit"), wFit == 1);                  // checked in a turn: on the knuckle, the right way
         j.bo("known", wimuKnown());
         j.num("angle", wAngle, 2);
         j.bo("ok", wOk);
-        j.num("diff", wAngle - steerAngleActual, 2);   // against the WAS (or the Keya's angle) as Autosteer.ino has it
+        j.num("diff", wAngle - (wasIsImu() ? hallDeg : steerAngleActual), 2);   // against the WAS (or the Keya's angle) as Autosteer.ino has it
+        if (wasIsImu())                                // a WAS still fitted, read but not used
+        {
+            j.bo(PSTR("wasOk"), hallOk);
+            j.num(PSTR("was"), hallDeg, 2);
+            j.u(PSTR("odd"), wOddN);
+        }
         j.num("ref", wRef, 2);
         j.bo("refOk", wRefOk);
         j.num("zero", zero, 2);
         j.num("zeroS", zeroS, 0);
+        j.num(PSTR("zeroM"), zeroM, 0);
         j.num("kL", kL, 3);
         j.num("kR", kR, 3);
         j.num("kLs", kLs, 0);

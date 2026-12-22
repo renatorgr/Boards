@@ -1745,8 +1745,8 @@ SCENARIO(User::Careful, "careful-wheel-imu",
         // no tractor IMU: nothing to take the tractor's turns away with; the page says what it waits for
         wheelImuLearn(w);
         st = w.status();
-        must("no-tractor-imu", st["steer"]["wimu"]["state"].str() == "tractorImu" && st["steer"]["wimu"]["ok"].num() == 0,
-             "Without a tractor IMU it waits for one (state tractorImu), no angle given", st["steer"]["wimu"]["state"].str());
+        must("no-tractor-imu", st["steer"]["wimu"]["state"].str() == "noTractorImu" && st["steer"]["wimu"]["ok"].num() == 0,
+             "Without a tractor IMU it waits for one (state noTractorImu), no angle given", st["steer"]["wimu"]["state"].str());
         driveWheels(w, 25, 9700);       // round again, northwards for the line below
         driveWheels(w, 0, 3000);
     }
@@ -1818,6 +1818,108 @@ SCENARIO(User::Careful, "careful-wheel-imu",
          fmt("wheels %.2f deg, wheel IMU %.2f deg (%.1f off)", w.tractor.wheelDeg, st["steer"]["wimu"]["angle"].num(), imuOff));
     w.aow.guide = true;
     w.wimu.driftDps = 0.0f;
+    reportRules(w);
+}
+
+// The wheel IMU chosen on the Settings page as the wheel angle sensor (zWheelImu.ino, wasIsImu): no WAS on the board at
+// all (its plug out, the input floating), a Keya without a WAS too
+SCENARIO(User::Careful, "careful-wheel-imu-as-was",
+         "No WAS: the driver chooses the wheel IMU as the wheel angle sensor, drives a turn and a straight stretch, then AgOpenWeb steers by it; the choice survives a restart",
+         allKits())
+{
+    World w(kit);
+    w.wimu.fitted = true;
+    w.was.unplugged = true;
+    w.tractor.wheelbase = 3.20f;
+    if (w.ki.imu == Imu::None) { w.imu.kind = Imu::TM171; w.imu.on = true; }     // (it needs the tractor's own IMU)
+    if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;                       // a Keya without a WAS
+    w.startUp();
+    Json st = w.status();
+    must("default-was", st["steer"]["imuWas"].num() == 0, "Never chosen by itself: a node on the bus alone changes nothing", fmt("imuWas %g", st["steer"]["imuWas"].num()));
+    Http h = w.http("POST", "/api/settings", "wasFrom=2");
+    must("bad-value", h.code == 400, "A choice that does not exist is refused", fmt("HTTP %d", h.code));
+    size_t mark = w.aio.logMark();
+    h = w.http("POST", "/api/settings", "wasFrom=1");
+    w.run(300);
+    st = w.status();
+    must("chosen", h.code == 200 && h.json["settings"]["wasFrom"].num() == 1 && st["steer"]["imuWas"].num() == 1 && w.aio.logHas("[web] Wheel angle from the wheel IMU", mark),
+         "Settings, Wheel angle from: Wheel IMU is taken at once and said in the Messages", fmt("HTTP %d, %s", h.code, w.aio.logLine("Wheel angle from", mark).c_str()));
+    must("blocked-at-start", st["steer"]["imuBlock"].num() == 1 && !st["steer"]["imuWhy"].str().empty() && fabs(st["steer"]["was"].num()) < 0.01,
+         "Its angle is not known yet: autosteer blocked, the page says why, 0 deg sent and not a made-up angle",
+         fmt("%s, %.2f deg sent", st["steer"]["imuWhy"].str().c_str(), st["steer"]["was"].num()));
+    must("was-no-fault", !st["steer"]["wasBlock"].b && !st["steer"]["wasOut"].b && !st["steer"]["wasJump"].b && !st["steer"]["kzBlock"].b, "No fault of the WAS (or of the Keya's zero) is kept: it is not used");
+
+    // AgOpenWeb asks to steer while it is not known: nothing moves, the screen says why
+    mark = w.aio.logMark();
+    size_t smark = w.aow.screen.size();
+    engage(w, true);
+    w.run(3000);
+    must("not-steering", !w.engaged(), "AutoSteer pressed: it does not steer");
+    tell("told-why", w.aow.screenHas("wheel IMU", smark), "Says on AgOpenWeb's screen what the wheel IMU waits for", lastScreen(w));
+    engage(w, false);
+    w.run(300);
+
+    wheelImuLearn(w);
+    st = w.status();
+    must("free", st["steer"]["imuBlock"].num() == 0 && st["steer"]["wimu"]["state"].str() == "ready", "After a turn and a straight stretch its angle is known: autosteer free",
+         fmt("%s, block %g", st["steer"]["wimu"]["state"].str().c_str(), st["steer"]["imuBlock"].num()));
+    tell("told-ready", told(w, mark, smark, "Wheel IMU ready"), "Says so on AgOpenWeb's screen", lastScreen(w));
+    driveWheels(w, 25, 9700);           // round again, northwards for the line
+    driveWheels(w, 0, 10000);
+
+    w.aow.lineX = w.tractor.x + 0.5f;
+    steerFor(w, 8, 20000);
+    st = w.status();
+    must("steers", w.engaged() && fabsf(w.tractor.x - w.aow.lineX) < 0.15f && w.maxAbsErrDeg < 3.0f, "AgOpenWeb steers onto its line by the wheel IMU",
+         fmt("%.2f m off the line, worst wheel error %.1f deg, cut-off '%s'", w.tractor.x - w.aow.lineX, w.maxAbsErrDeg, st["steer"]["off"].str().c_str()));
+    must("angle-sent", fabs(st["steer"]["was"].num() - w.tractor.wheelDeg) < 0.7, "The angle sent to AgOpenWeb is the wheels'",
+         fmt("%.2f deg, wheels %.2f", st["steer"]["was"].num(), w.tractor.wheelDeg));
+    w.aow.guide = false;
+    for (float set : { 8.0f, -8.0f, 25.0f })     // gentle curves, and one as sharp as a U-turn
+    {
+        w.aow.setDeg = set;
+        w.run(7000);
+        must(fmt("goes-to%+.0f", set), w.engaged() && fabsf(w.tractor.wheelDeg - set) < 1.5f, "The wheels go to the angle AgOpenWeb asks",
+             fmt("asked %.0f, wheels %.2f deg", set, w.tractor.wheelDeg));
+    }
+    // soft ground in a sharp turn: the tractor turns only 60 % of what its wheels say, and the check against the GPS lets it
+    w.tractor.turnScale = 0.6f;
+    w.aow.setDeg = 32;
+    w.run(8000);
+    must("soft-ground", w.engaged(), "In a sharp turn on soft ground (the front wheels sliding) it steers on",
+         fmt("wheels %.1f deg, cut-off '%s'", w.tractor.wheelDeg, w.status()["steer"]["off"].str().c_str()));
+    w.tractor.turnScale = 1.0f;
+    // the choice cannot be changed under the driver's hands
+    h = w.http("POST", "/api/settings", "wasFrom=0");
+    must("refused-steering", h.code == 409, "Back to the WAS is refused while autosteer steers", fmt("HTTP %d %s", h.code, h.body.c_str()));
+    w.aow.setDeg = 0;
+    w.run(2000);
+    engage(w, false);
+    w.run(500);
+
+    // a restart: the choice is kept, the angle is learned again before it steers
+    w.aio.powerOff();
+    w.run(500);
+    mark = w.aio.logMark();
+    w.aio.powerOn();
+    w.run(8000);
+    st = w.status();
+    must("kept", st["steer"]["imuWas"].num() == 1 && st["steer"]["imuBlock"].num() == 1, "After a restart: still the wheel IMU, blocked until its angle is known again",
+         fmt("imuWas %g, block %g", st["steer"]["imuWas"].num(), st["steer"]["imuBlock"].num()));
+    tell("boot-line", w.aio.logHas("[boot] Wheel angle from the wheel IMU", mark), "The start-up Messages say it");
+    must("record", w.aio.dev.eeprom[288] == 0x57 && w.aio.dev.eeprom[289] == 0x41 && w.aio.dev.eeprom[290] == 1, "Saved in the EEPROM in a record of its own (address 288)",
+         fmt("%02X %02X %02X", w.aio.dev.eeprom[288], w.aio.dev.eeprom[289], w.aio.dev.eeprom[290]));
+    // a damaged record reads as the WAS
+    w.aio.powerOff();
+    w.aio.dev.eeprom[291] ^= 0x10;
+    w.run(500);
+    w.aio.powerOn();
+    w.run(8000);
+    st = w.status();
+    must("damaged", st["steer"]["imuWas"].num() == 0, "A damaged record reads as the WAS (the default)", fmt("imuWas %g", st["steer"]["imuWas"].num()));
+    w.http("POST", "/api/settings", "wasFrom=1");
+    h = w.http("POST", "/api/settings", "defaults=1");
+    must("defaults", h.code == 200 && h.json["settings"]["wasFrom"].num() == 0, "Restore defaults goes back to the WAS", fmt("wasFrom %g", h.json["settings"]["wasFrom"].num()));
     reportRules(w);
 }
 

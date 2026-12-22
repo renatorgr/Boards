@@ -158,7 +158,8 @@ bool wasCheck(int16_t raw)
 //     next engage tests again. Only the wheels answering a push ends it: a still or drifting reading does not.
 //   - wheels that do not follow: the module pushes at its Max Limit and the angle does not move towards the
 //     set point. A floating input reads a still angle while the wheels turn: autosteer goes off.
-// Both belong to the WAS check: off with it (a bench without a WAS), and not used with a Keya as the WAS.
+// Both belong to the WAS check: off with it (a bench without a WAS), and not used with a Keya as the WAS. With the wheel
+// IMU as the WAS (zWheelImu.ino) only the second is, whatever the WAS check says.
 #define WAS_JUMP_DEG      20.0f   // a change this large...
 #define WAS_JUMP_WIN_MS   150     // ...within this time (133 deg/s) is a jump: wheels turn 25-40 deg/s under
                                   //    autosteer, about 80 with a fast hand on a quick steering...
@@ -296,14 +297,15 @@ bool wasJumpCheck(int16_t raw)
 }
 
 // Called by the steering loop (Autosteer.ino) instead of wasCheck() and wasJumpCheck() while a Keya is the wheel angle
-// (the program's A/D converter on Differential): the WAS input is not read then, so what the two checks found before is
-// let go. Until its first heartbeat the module does not know it has a Keya and reads the open input of a board with no
-// WAS: that fault, kept, no longer stopped autosteer, but the page, the program's screen at every engage and every
+// (the program's A/D converter on Differential), or the wheel IMU: the WAS does not steer then, so what the two checks
+// found before is let go. Until its first heartbeat the module does not know it has a Keya and reads the open input of a
+// board with no WAS: that fault, kept, no longer stopped autosteer, but the page, the program's screen at every engage and every
 // "Autosteer OFF" went on naming the WAS (Teensy harness, keya-no-was-powered-late).
 FLASHMEM void wasChecksIdle()
 {
     if (wasOut || wasBlock || wasJumpBlock)
-        StatusLog.line("[status] WAS: not read any more, the Keya gives the wheel angle (A/D converter on Differential) - its fault is over");
+        StatusLog.line(wasIsImu() ? PSTR("[status] WAS: not used any more, the wheel IMU gives the wheel angle - its fault is over")
+                                  : PSTR("[status] WAS: not read any more, the Keya gives the wheel angle (A/D converter on Differential) - its fault is over"));
     wasOut = wasBlock = wasJumpBlock = false;
     wasBadMs = wasGoodMs = 0;
     histCount = 0;
@@ -333,7 +335,7 @@ FLASHMEM void wasTestSay(bool ok, float moved, uint32_t ms)
 // autosteer off. A test with the plug still out moves the real wheels a few degrees at most.
 int16_t wasTestPush(int16_t pwm, float angle, float setPoint)
 {
-    if (wasTestNeed && (cfg.wasCheckOff || (isKeya && !steerConfig.SingleInputWAS))) wasTestNeed = false;   // no jump check then
+    if (wasTestNeed && (cfg.wasCheckOff || wasIsImu() || (isKeya && !steerConfig.SingleInputWAS))) wasTestNeed = false;   // no jump check then
     if (!wasTestNeed) { testOn = false; return pwm; }
     // the PID asks for nothing (below the minimum steering speed it does not push): no push, the test pauses. The
     // last loop's push lasted until now and counts (else a PID output that flickers to 0 every other loop would
@@ -411,11 +413,11 @@ bool wasTestFailed()
 // The text when the wheels did not follow (rare: in flash)
 FLASHMEM void steerStuckSay(int pwm, uint32_t ms, float from, float to, float setPoint)
 {
-    StatusLog.line("[status] Autosteer: PWM %d for %.1f s and the wheel angle went from %.1f to %.1f deg (asked %.1f): the wheels did not follow. WAS plug or wire, a hand on the wheel or the wheels at a stop? - autosteer off",
-                   pwm, ms / 1000.0f, from, to, setPoint);
+    StatusLog.line(PSTR("[status] Autosteer: PWM %d for %.1f s and the wheel angle went from %.1f to %.1f deg (asked %.1f): the wheels did not follow. %s, a hand on the wheel or the wheels at a stop? - autosteer off"),
+                   pwm, ms / 1000.0f, from, to, setPoint, wasIsImu() ? PSTR("The wheel IMU loose") : PSTR("WAS plug or wire"));
 }
 
-// Called every steering loop after the PID (Autosteer.ino). on: steering now, with a WAS; pwm: the PID's output
+// Called every steering loop after the PID (Autosteer.ino). on: steering now, with a WAS or the wheel IMU; pwm: the PID's output
 // before the motor direction (+ = the angle must go down); angle and setPoint in degrees, as the program sees
 // them. True: autosteer off now (the cause is SO_STUCK).
 bool steerStuckCheck(bool on, int16_t pwm, float angle, float setPoint)
@@ -433,9 +435,9 @@ bool steerStuckCheck(bool on, int16_t pwm, float angle, float setPoint)
     //  - a set point past the program's maximum wheel angle (PGN 247; 35 deg when the program does not send it):
     //    the program drives the wheels to a stop on purpose (the steer wizard's Maximum Steering Angle step asks
     //    for 60 deg and waits for them to stand still there);
-    //  - the WAS check off (a bench without a WAS: the angle reads still).
+    //  - the WAS check off (a bench without a WAS: the angle reads still); the wheel IMU's angle is judged all the same.
     const float lockDeg = aowMaxSteerDeg ? aowMaxSteerDeg + 2.0f : 35.0f;
-    const bool hard = on && !cfg.wasCheckOff && hi >= lo + 10 && abs(pwm) * 100 >= hi * STUCK_PWM_PCT && fabsf(setPoint) <= lockDeg;
+    const bool hard = on && (!cfg.wasCheckOff || wasIsImu()) && hi >= lo + 10 && abs(pwm) * 100 >= hi * STUCK_PWM_PCT && fabsf(setPoint) <= lockDeg;
     if (!hard) { pushMs = 0; return false; }
     const int8_t dir = pwm > 0 ? -1 : 1;
     if (!pushMs || dir != pushDir) { pushMs = msStamp(now); pushFrom = angle; pushDir = dir; pushFirst = true; return false; }
@@ -472,7 +474,7 @@ FLASHMEM void blockedSay()
 {
     static uint32_t saidMs = 0;
     const uint32_t now = millis();
-    if (!wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock) return;
+    if (!wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock && !wimuBlock) return;
     if (saidMs && now - saidMs < 3000) return;
     saidMs = msStamp(now);
     // A fault still there (live) wins the screen's line over a "back again, switch off and on" line.
@@ -481,7 +483,23 @@ FLASHMEM void blockedSay()
     if (stuckBlock)
     {
         snprintf(m, sizeof(m), "Wheels did not follow: steer switch off and on");
-        StatusLog.line("[status] The program asks to steer: autosteer stays off, the wheels did not follow the last time - turn the steer switch off and on again (check the WAS plug first)");
+        StatusLog.line(PSTR("[status] The program asks to steer: autosteer stays off, the wheels did not follow the last time - turn the steer switch off and on again (check the %s first)"),
+                       wasIsImu() ? PSTR("wheel IMU") : PSTR("WAS plug"));
+    }
+    if (wimuBlock)                        // the wheel IMU is the WAS (zWheelImu.ino)
+    {
+        const char* why = wimuBlockText();
+        if (why[0])
+        {
+            snprintf(m, sizeof(m), PSTR("%s"), why);
+            live = true;
+            StatusLog.line(PSTR("[status] The program asks to steer: autosteer blocked - %s"), why);
+        }
+        else
+        {
+            if (!live) snprintf(m, sizeof(m), PSTR("Wheel IMU ready: steer switch off and on"));
+            StatusLog.line(PSTR("[status] The program asks to steer: the wheel IMU's angle is known - turn the steer switch off and on again to engage autosteer"));
+        }
     }
     if (kzBlock && !keyaBlock)            // a Keya without a WAS, its wheel zero (zKeyaZero.ino); a lost Keya says that instead
     {
@@ -556,7 +574,7 @@ void blockedAskNote()
 {
     static bool asked = false;
     const bool ask = (guidanceStatus & 1) != 0;
-    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock)) blockedSay();
+    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock)) blockedSay();
     asked = ask;
 }
 
@@ -638,6 +656,7 @@ const char* offName(uint8_t c)          // for the web page
         case SO_STUCK:    return "stuck";
         case SO_WAS_TEST: return "wastest";
         case SO_KEYA_ZERO: return PSTR("keyazero");
+        case SO_WHEEL_IMU: return PSTR("wheelimu");
         default:          return "";
     }
 }
@@ -668,9 +687,10 @@ static void offText(char* b, size_t n, uint8_t c, int v)
         case SO_FAST:     snprintf(b, n, "speed %d km/h, above %u", v, (unsigned)cfg.steerMaxKmh); break;
         case SO_KEYA_LOST: snprintf(b, n, "Keya not responding (no heartbeat for 0.5 s)"); break;
         case SO_WAS_JUMP: snprintf(b, n, "WAS jump (%d deg, plug or wire?)", v); break;
-        case SO_STUCK:    snprintf(b, n, "wheels did not follow (PWM %d): WAS plug?", v); break;
+        case SO_STUCK:    snprintf(b, n, PSTR("wheels did not follow (PWM %d): %s?"), v, wasIsImu() ? PSTR("wheel IMU") : PSTR("WAS plug")); break;
         case SO_WAS_TEST: snprintf(b, n, "WAS did not follow the test push: plug?"); break;
         case SO_KEYA_ZERO: snprintf(b, n, PSTR("Keya wheel zero not known (no WAS): drive straight")); break;
+        case SO_WHEEL_IMU: snprintf(b, n, PSTR("%s"), wimuStateText((uint8_t)v)); break;
         default:          snprintf(b, n, "other"); break;
     }
 }
@@ -688,6 +708,7 @@ void steerOnNote(bool on)
     if (wasBlock)                                           c = SO_WAS;
     else if (keyaBlock)                                     c = SO_KEYA_LOST;
     else if (kzBlock)                                       c = SO_KEYA_ZERO;
+    else if (wimuBlock)                                     { c = SO_WHEEL_IMU; v = wimuBlockWhy; }
     else if (wasJumpBlock)                                  { c = SO_WAS_JUMP; v = (int)(wasJumpDeg + 0.5f); }
     else if (kickCause != SO_NONE && now - kickMs < 500)    { c = kickCause; v = kickValue; }
     else if (pgn254Ms == 0 || now - pgn254Ms > 1000)        c = SO_SILENT;

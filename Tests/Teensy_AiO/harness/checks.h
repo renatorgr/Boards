@@ -25,7 +25,7 @@ void tell(const std::string& key, bool ok, const std::string& what, const std::s
 void note(const std::string& what, const std::string& detail = "");
 std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
 
-enum class User { Careful, Unconfigured, WrongSettings, WrongWiring, FieldFailures };
+enum class User { Careful, Unconfigured, WrongSettings, WrongWiring, FieldFailures, Careless };
 
 struct Scenario
 {

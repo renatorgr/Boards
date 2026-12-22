@@ -509,14 +509,21 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.str("off", offName(offCause));
     j.i("offAgo", offMs ? (long)((now - offMs) / 1000) : -1);
     j.i("offVal", offValue);
-    j.bo("wasless", isKeya && !steerConfig.SingleInputWAS);   // AiO_WEB: wheel angle from the Keya position
+    if (offCause == SO_WHEEL_IMU) j.str(PSTR("offTxt"), wimuStateText((uint8_t)offValue));
+    j.bo("wasless", isKeya && !steerConfig.SingleInputWAS && !wasIsImu());   // AiO_WEB: wheel angle from the Keya position
     j.bo("keyaLost", keyaLost);        // AiO_WEB: no Keya heartbeat (KeyaCANBUS.ino)
     j.bo("keyaBlock", keyaBlock);
     j.bo(PSTR("kzKnown"), kzKnown);     // AiO_WEB: a Keya without a WAS, its wheel zero (zKeyaZero.ino)
     j.bo(PSTR("kzBlock"), kzBlock);
+    j.bo(PSTR("imuWas"), wasIsImu());   // AiO_WEB: the wheel angle from the wheel IMU (zWheelImu.ino), and why it blocks autosteer
+    if (wasIsImu())
+    {
+        j.bo(PSTR("imuBlock"), wimuBlock);
+        j.str(PSTR("imuWhy"), wimuBlockText());        // "": known, only a steer switch left on is waited for
+    }
     if (full) keyaJson(j);
     if (full) canMonitorJsonShort(j, now);   // AiO_WEB: the CAN bus in short (zCanMonitor.ino)
-    if (full) wimuJson(j, now);        // AiO_WEB: the wheel IMU node, test only (zWheelImu.ino)
+    if (full) wimuJson(j, now);        // AiO_WEB: the wheel IMU node (zWheelImu.ino)
     j.close();
 
     if (full)
@@ -672,6 +679,7 @@ FLASHMEM static void settingsJson(Json& j)
     j.i("steerLoop100", cfg.steerLoop100);
     j.i("role", roleSaved);                   // 0 tractor, 1 implement: saved in its own place, taken at the next start (zSettings.h)
     j.i("ledMode", ledMode);                  // the board LEDs' meanings: 0 AiO 26, 1 old; its own place too, used at once (zLeds.ino)
+    j.i(PSTR("wasFrom"), wasFrom);            // the wheel angle: 0 the WAS, 1 the wheel IMU; its own place too, used at once (zSettings.h)
     j.close();
     j.i("roleNow", roleNow);                  // ...and the one running now
     j.bo("saved", cfgFromEeprom);
@@ -710,6 +718,16 @@ static void apiSettingsPost(Client& c, const char* body)
         if (!parseIntStrict(v, n) || n < LED_MODE_V26 || n > LED_MODE_OLD) { webSendError(c, 400, "invalid value for ledMode"); return; }
         leds = (int)n;
     }
+    // where the wheel angle comes from (zSettings.h): the same. Not while autosteer steers by the one in use
+    int from = wasFrom;
+    if (!defaults && formValue(body, PSTR("wasFrom"), v, sizeof(v)))
+    {
+        long n;
+        if (!parseIntStrict(v, n) || n < WAS_FROM_SENSOR || n > WAS_FROM_IMU) { webSendError(c, 400, PSTR("invalid value for wasFrom")); return; }
+        from = (int)n;
+    }
+    if (defaults) from = WAS_FROM_SENSOR;
+    if (from != wasFrom && autosteerEngaged()) { webSendError(c, 409, PSTR("autosteer is engaged - disengage it first")); return; }
     if (defaults) { settingsDefaults(s); leds = LED_MODE_V26; }
     else
     {
@@ -773,6 +791,14 @@ static void apiSettingsPost(Client& c, const char* body)
         ledModeSave((uint8_t)leds);
         StatusLog.line(ledMode == LED_MODE_OLD ? "[web] Board LEDs: the old meanings (AiO v4 firmware): no orange, GPS green = dual-antenna heading"
                                                : "[web] Board LEDs: the AiO 26 meanings: orange = in between, GPS green = RTK fixed");
+    }
+    if (from != wasFrom)
+    {
+        wasFromSave((uint8_t)from);
+        wimuFromChanged();
+        if (!implementMode())
+            StatusLog.line(wasFrom == WAS_FROM_IMU ? PSTR("[web] Wheel angle from the wheel IMU (the node on the CAN bus), not the WAS: autosteer blocked until a turn and a straight stretch have set its angle")
+                                                   : PSTR("[web] Wheel angle from the WAS again (or a Keya without a WAS): the wheel IMU is only shown"));
     }
     if (loopChanged) steerLoopApply();   // Autosteer.ino: the loop time, the ADS1115 rate, the kickout filters
     if (xiaoChanged) { gps2Begin(); xiaoSettingsChanged(); }   // AiO_WEB: Serial2 at the new speed (zDualF9P.ino)
@@ -1012,10 +1038,10 @@ static void otaRefuse(Client& c, int code, const char* why, uint32_t got)
 // gives a few km/h of noise (a UM982 with a GPS fix on the bench: 2.7 km/h).
 // Not checked on a bench: the simulator mode on, or a wheel angle that a tractor does not give (the
 // WAS voltage out of range - no WAS - or an angle beyond the WAS map, +-50 deg). A Keya used as the
-// WAS has no WAS voltage: only its angle counts. The program's simulator gives a speed there.
+// WAS (or the wheel IMU) has no WAS voltage: only its angle counts. The program's simulator gives a speed there.
 static bool tractorMoving()
 {
-    const bool keyaWas = isKeya && !steerConfig.SingleInputWAS;
+    const bool keyaWas = wasIsImu() || (isKeya && !steerConfig.SingleInputWAS);   // (or the wheel IMU, zWheelImu.ino)
     const bool angleOdd = (!keyaWas && wasOut) ||
                           ((keyaWas || wasVoltsOk()) && (steerAngleActual < inputWAS[0] || steerAngleActual > inputWAS[WAS_MAP_N - 1]));
     const bool bench = cfg.simMode || angleOdd;

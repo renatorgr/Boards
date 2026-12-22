@@ -613,12 +613,16 @@ void autosteerLoop()
 		  #endif
 		*/
 
+		// AiO_WEB: the wheel IMU chosen as the wheel angle sensor (web page, Settings > Steering; zWheelImu.ino). A WAS
+		// still fitted is read for the page and the history only
+		const bool imuWas = wasIsImu();
 		// AiO_WEB: Keya with the WAS on "differential" in AgOpenGPS = no WAS: the motor position is the
 		// wheel angle (below), as in the AiO firmware; the ADS1115 is not read and the WAS check is off
-		const bool keyaWas = isKeya && !steerConfig.SingleInputWAS;
+		const bool keyaWas = isKeya && !steerConfig.SingleInputWAS && !imuWas;
+		if (keyaWas || imuWas) wasChecksIdle();   // AiO_WEB: the WAS does not steer: no fault of it is kept (zSafety.ino)
 
 		//get steering position
-		if (keyaWas) { wasChecksIdle(); }      // AiO_WEB: the WAS is not read: no fault of it is kept (zSafety.ino)
+		if (keyaWas) { }
 		else if (steerConfig.SingleInputWAS)   //Single Input ADS
 		{
 			adc.setMux(ADS1115_REG_CONFIG_MUX_SINGLE_0);
@@ -643,8 +647,10 @@ void autosteerLoop()
 		// AiO_WEB: the same for a jump of the angle faster than wheels turn (a plug out that floats inside the
 		// range), and, with a steer switch left on, after the wheels did not follow (steerStuckCheck below) or
 		// did not answer the test push after a jump (wasTestFailed below).
-		const bool wasBad  = !keyaWas && wasCheck(steeringPosition);
-		const bool wasJump = !keyaWas && wasJumpCheck(steeringPosition);
+		const bool wasUsed = !keyaWas && !imuWas;
+		const bool wasBad  = wasUsed && wasCheck(steeringPosition);
+		const bool wasJump = wasUsed && wasJumpCheck(steeringPosition);
+		if (imuWas) wimuWasNote(steeringPosition);
 		if (wasBad || wasJump || steerStuckBlocked())
 		{
 			steerSwitch = 1;
@@ -654,9 +660,11 @@ void autosteerLoop()
 
 		// AiO_WEB: Keya heartbeat lost (CAN cable, plug, motor power) = autosteer off and blocked, like the
 		// WAS check (KeyaCANBUS.ino). A Keya without a WAS whose wheel zero is not known yet (start-up, or its heartbeat
-		// was lost) blocks it the same way until the zero is found driving straight (zKeyaZero.ino).
+		// was lost) blocks it the same way until the zero is found driving straight (zKeyaZero.ino). So does the wheel IMU
+		// as the wheel angle sensor, while its angle is not known: lost, or not learned yet (zWheelImu.ino).
 		const bool keyaOut = keyaCheck();
-		if (keyaZeroCheck(keyaWas) || keyaOut)
+		const bool imuOut = wimuSteerCheck(imuWas);
+		if (keyaZeroCheck(keyaWas) || keyaOut || imuOut)
 		{
 			steerSwitch = 1;
 			currentState = 1;
@@ -679,7 +687,15 @@ void autosteerLoop()
 
 		//convert position to steer angle. 32 counts per degree of steer pot position in my case
 		//  ***** make sure that negative steer angle makes a left turn and positive value is a right turn *****
-		if (keyaWas)
+		if (imuWas)
+		{
+			// AiO_WEB: real degrees already, the zero and each side's scale learned from the GPS: no counts per degree, no
+			// Invert WAS, no WAS offset and no Ackermann from the program (zWheelImu.ino)
+			steerAngleActual = wimuSteerAngle();
+			steeringPosition = (int16_t)constrain(steerAngleActual * steerSettings.steerSensorCounts, -32000.0f, 32000.0f);
+			helloSteerPosition = steeringPosition;
+		}
+		else if (keyaWas)
 		{
 			// AiO firmware: the Keya position / counts per degree, plus its zero: found driving straight, then
 			// following the wheel angle the GPS heading gives (zHandlers.ino), each GPS epoch (zKeyaZero.ino)
@@ -699,11 +715,11 @@ void autosteerLoop()
 		}
 
 		//Ackerman fix
-		if (steerAngleActual < 0) steerAngleActual = (steerAngleActual * steerSettings.AckermanFix);
+		if (steerAngleActual < 0 && !imuWas) steerAngleActual = (steerAngleActual * steerSettings.AckermanFix);
 
 		// bench (WAS check off) with no WAS: the reading is about 0 V, which shows as the wheels at
 		// full lock to one side on the program's screen. Send 0 degrees instead (zSafety.ino).
-		if (!keyaWas && wasBenchZero())
+		if (wasUsed && wasBenchZero())
 		{
 			steerAngleActual = 0;
 			helloSteerPosition = 0;
@@ -712,7 +728,7 @@ void autosteerLoop()
 		// AiO_WEB, as in the AiO firmware: a wheel angle beyond the WAS map (+-50 deg: a wrong calibration, a
 		// slipped sensor) or the program's speed above the maximum (web page, default 25 km/h) cuts autosteer.
 		// With the WAS voltage out of range the WAS check above decides (zSafety.ino), not this.
-		const bool angleOut = (steerAngleActual < inputWAS[0] || steerAngleActual > inputWAS[WAS_MAP_N - 1]) && (keyaWas || wasVoltsOk());
+		const bool angleOut = (steerAngleActual < inputWAS[0] || steerAngleActual > inputWAS[WAS_MAP_N - 1]) && (!wasUsed || wasVoltsOk());
 		const bool tooFast  = gpsSpeed > cfg.steerMaxKmh;
 		if (angleOut || tooFast)
 		{
@@ -785,7 +801,8 @@ void autosteerLoop()
 
 		// AiO_WEB: pushed at the Max Limit, the wheels must follow (zSafety.ino): a WAS plug out or a broken wire
 		// can read a still angle inside the voltage range while the wheels turn on. Off now, like a kickout.
-		// The same when, after a WAS jump, the angle did not follow the test push that starts the engage.
+		// The same when, after a WAS jump, the angle did not follow the test push that starts the engage. A wheel IMU loose
+		// on its bracket or a frozen tractor IMU shows here too.
 		const bool stuck = steerStuckCheck(steerOn && !keyaWas, pwmAsk, steerAngleActual, steerAngleSetPoint);
 		const bool testBad = wasTestFailed();
 		if (stuck || testBad)

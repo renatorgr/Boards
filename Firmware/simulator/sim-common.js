@@ -47,7 +47,7 @@ const CHOICES = {
  motor: {label: "Steering", dflt: "cytron", options: [["cytron", "Cytron"], ["ibt2", "IBT2"], ["danfoss", "Danfoss"], ["keya", "Keya motor"], ["keyanowas", "Keya motor, no WAS"]]},
  prog:  {label: "Program", dflt: "aow", options: [["aow", "AgOpenWeb"], ["aog", "AgOpenGPS"]]},
  xiao:  {label: "XIAO", check: true, dflt: "1"},
- wimu:  {label: "Wheel IMU (test)", check: true, dflt: "0"},   // a wheel IMU node on the CAN bus (zWheelImu.ino)
+ wimu:  {label: "Wheel IMU", dflt: "0", options: [["0", "none"], ["1", "a test beside the WAS"], ["steer", "steers instead of the WAS"]]},   // a wheel IMU node on the CAN bus (zWheelImu.ino)
  can:   {label: "CAN bus", dflt: "0", options: [["0", "nothing else"]].concat(Object.keys(CAN_BRANDS).map(k => [k, CAN_BRANDS[k].label + " steering controller too"]))},   // the CAN tab (zCanMonitor.ino)
  mach:  {label: "Machine module", dflt: "nano", options: [["nano", "our module (Sprayer_ESP32 or Seeder_ESP32)"], ["two", "two of our modules (.123 and .124)"],
   ["v26", "AgOpenGPS AiO v26 (its machine part)"], ["aog", "official Machine_UDP_v5"], ["0", "none"]]},
@@ -281,12 +281,12 @@ function Module(key) {
  const h = {rx: opt.gps, imu: {tm171: "TM171", bno: "BNO085", rvc: "BNO085", lsm: "LSM6DSK320X", none: ""}[opt.imu],
   imuPort: {tm171: "Serial5", bno: "I2C 0x4A", rvc: "Serial5 (RVC)", lsm: "I2C 0x6A", none: ""}[opt.imu],
   host: opt.prog === "aog" ? "AgOpenGPS" : "AgOpenWeb", motor: {cytron: "Cytron", ibt2: "IBT2", danfoss: "Danfoss", keya: "Keya", keyanowas: "Keya"}[opt.motor], noWas: opt.motor === "keyanowas",
-  gps2: 0, xiao: opt.xiao === "1", mach: opt.mach !== "0", nano: opt.mach === "nano" || opt.mach === "two", wimu: opt.wimu === "1"};
+  gps2: 0, xiao: opt.xiao === "1", mach: opt.mach !== "0", nano: opt.mach === "nano" || opt.mach === "two", wimu: opt.wimu !== "0"};
  const rx = RX[h.rx], parked = opt.park === "1";
  const fresh = () => ({
   t0: Date.now() - RUNNING * 1000, boot: "power", bootN: 1, net: "192.168.5", role: 0, roleNow: 0,
   cfg: {outputMode: 2, classicNoDual: 0, hprAcceptFloat: 1, epochWaitMs: 60, tm171SwapRollPitch: 0, tm171YawSign: 0, xiaoOff: h.gps2,
-   wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0},
+   wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0, wasFrom: opt.wimu === "steer" ? 1 : 0},
   wdt: true, saved: true, fwOver: null, prev: null, fwSize: 688128,
   log: [], logNext: 1, tlAt: -1,
   simSince: -1, heldBase: 0,
@@ -344,7 +344,9 @@ function Module(key) {
   return {gga: true, q: t < 22 || (w > 600 && w < 609) ? 5 : 4, sats: String(26 + Math.round(wob(t, 2, 0.05))),
    hdop: (0.6 + Math.abs(wob(t, 0.12, 0.03))).toFixed(1), age: (0.6 + Math.floor(t * 10 % 10) / 10).toFixed(1)};
  }
- const autosteerOn = t => !parked && !implNow() && t > START + 3;
+ const imuWas = () => !!cfg.wasFrom && !implNow();   // the wheel angle from the wheel IMU (zSettings.h wasIsImu)
+ const wimuReady = t => h.wimu && t >= WIMU_HEARD && wimuAt(t).state === "ready";
+ const autosteerOn = t => !parked && !implNow() && t > START + 3 && (!imuWas() || wimuReady(t));
  const imuOn = t => hasImu && t > 1.6;
  // the dual heading: UM982 HPR (QF 4 fixed, 5 float) from 12 s; second F9P RELPOSNED fixed only
  function dualAt(t, f) {
@@ -354,7 +356,7 @@ function Module(key) {
   return {hpr: true, ok: qf === 4 || (qf === 5 && !!cfg.hprAcceptFloat), qf: qf, why: qf ? 0 : 3};
  }
 
- // ---- the wheel IMU node on the CAN bus, test only (zWheelImu.ino): heard at once; learns which way it turns in the
+ // ---- the wheel IMU node on the CAN bus (zWheelImu.ino), a test or the wheel angle sensor (imuWas): heard at once; learns which way it turns in the
  // first U-turn (60 degrees into it), waits for the tractor IMU's yaw direction (learned at the end of that U-turn, or
  // set on the Settings page), then learns its zero from the GPS on the next straight pass (5 s of it)
  const WIMU_HEARD = 2.0, WIMU_DIR = START + PASS + 4, WIMU_ZERO = 7;
@@ -363,11 +365,14 @@ function Module(key) {
   if (cfg.tm171YawSign) return 0;
   return parked ? -1 : START + PASS + TURN + 1;
  }
+ // its states in words, as the firmware gives them (zWheelImu.ino WIMU_WHY)
+ const WIMU_TEXT = {lost: "wheel IMU not on the CAN bus (cable, power?)", noTractorImu: "the wheel IMU needs the tractor's own IMU: none found",
+  direction: "wheel IMU: drive a turn of 90 deg or more", zero: "wheel IMU: drive straight 5 m (its zero)", ready: ""};
  // the node's state at t, and its angle (the wheels' own, from the pretend tractor, plus a small error)
  function wimuAt(t) {
   const tr = tractor(t, parked), was = tr.steer + wob(t, 0.08, 2.1), yawAt = wimuYawAt();
   const dir = !parked && t >= WIMU_DIR, yawOk = yawAt >= 0 && t >= yawAt;
-  const state = !yawOk ? "tractorImu" : !dir ? "direction" : t < Math.max(yawAt, WIMU_DIR) + WIMU_ZERO ? "zero" : "ready";
+  const state = !hasImu ? "noTractorImu" : !yawOk || !dir ? "direction" : t < Math.max(yawAt, WIMU_DIR) + WIMU_ZERO ? "zero" : "ready";
   const known = state === "zero" || state === "ready";
   const refOk = known && tr.moving && tr.kmh >= 2 && Math.abs(tr.steer) <= 15;
   const zeroS = known ? Math.min(3600, Math.max(0, t - Math.max(yawAt, WIMU_DIR) - (tr.straight ? 0 : 1))) : 0;
@@ -383,11 +388,11 @@ function Module(key) {
   for (let k = 0; w.known && turnsEnd(k) + 6 <= t; k++) if (w.zeroS >= 20 + (t - turnsEnd(k))) { dN++; if (k % 2) dL = 0.62; else dR = -0.85; }
   const j = {heard: true, impl: implNow()};
   if (j.impl) return j;
-  return Object.assign(j, {lost: false, ago: up % 10, state: w.state, known: w.known, angle: r2(w.known ? w.angle : 0, 2), ok: w.ok, diff: r2(w.known ? w.angle - was : 0, 2),
+  return Object.assign(j, {lost: false, ago: up % 10, state: w.state, text: WIMU_TEXT[w.state], fit: w.known, known: w.known, angle: r2(w.known ? w.angle : 0, 2), ok: w.ok, diff: r2(w.known ? w.angle - was : 0, 2),
    ref: r2(w.refOk ? w.ref : 0, 2), refOk: w.refOk, zero: r2(w.known ? w.zero : 0, 2), zeroS: Math.round(w.zeroS), kL: 1, kR: 1, kLs: 0, kRs: 0,
    dL: dL, dR: dR, dN: dN, dir: t >= WIMU_DIR && !parked ? 1 : 0, fps: 100, frames: Math.floor(sinceHeard * 100), missed: sinceHeard > 60 ? 2 : 0, jumps: 0, lostN: 0,
-   short: 0, qos: 7, src: 1, ver: 2, imuHz: 100, imuBad: 0, upMin: Math.floor(t / 60), txFail: 0, infoAgo: Math.round((t % 1) * 1000),
-   rows: Math.min(3000, Math.floor(sinceHeard * 10))});
+   zeroM: Math.round(w.zeroS * V), short: 0, qos: 7, src: 1, ver: 2, imuHz: 100, imuBad: 0, upMin: Math.floor(t / 60), txFail: 0, infoAgo: Math.round((t % 1) * 1000),
+   rows: Math.min(3000, Math.floor(sinceHeard * 10))}, imuWas() ? {wasOk: true, was: r2(w.was, 2), odd: 0} : {});
  }
  // GET /api/wimu?from=: the history, 10 rows a second, the last 3000 (zWheelImu.ino wimuCsv), in pieces of
  // 120 rows at most (WIMU_CSV_ROWS); the first line says where the next piece starts
@@ -427,7 +432,7 @@ function Module(key) {
  function keyaPost(b) {
   if ((b.act || "") !== "zero") return err(400, b.act ? "unknown act" : "no act");
   if (steering()) return err(409, ENGAGED);
-  if (!noWas) return err(409, "only for a Keya without a WAS (the WAS on Differential in the program)");
+  if (!noWas || imuWas()) return err(409, "only for a Keya without a WAS (the WAS on Differential in the program)");
   st.kz = {at: T()}; line("[web] Keya wheel zero set on the web page (the wheels straight): -3.4 deg on the motor's angle"); return ok();
  }
  function wimuCsv(from) {
@@ -438,7 +443,7 @@ function Module(key) {
   for (; r < n && r - Math.max(oldest, from) < 120; r++) {
    const x = WIMU_HEARD + r / 10, w = wimuAt(x), tr = w.tr, eng = autosteerOn(x);
    const set = eng ? tractor(x + 0.25, parked).steer : 0;
-   const flags = (w.ok ? 1 : 0) | (w.learnZero ? 2 : 0) | (eng ? 8 : 0) | (tr.kmh < 0.5 ? 16 : 0) | (w.refOk ? 64 : 0);
+   const flags = (w.ok ? 1 : 0) | (w.learnZero ? 2 : 0) | (eng ? 8 : 0) | (tr.kmh < 0.5 ? 16 : 0) | (w.refOk ? 64 : 0) | (imuWas() ? 128 : 0);
    const line = r + "," + Math.round(x * 1000) + "," + d(w.was, 2) + "," + d(w.known ? w.angle : null, 2) + "," + d(w.refOk ? w.ref : null, 2) + "," +
     d(set, 2) + "," + d(tr.kmh, 1) + "," + d(w.known ? w.zero : null, 2) + "," + flags + "\n";
    out += line;
@@ -458,6 +463,7 @@ function Module(key) {
   else L.push([0.4, "[boot] Settings from the EEPROM: output " + out + ", GPS2 port " + gps2]);
   if (!implNow()) L.push([0.4, "[boot] Steering: minimum " + (cfg.steerMinKmhX10 / 10).toFixed(1) + " km/h, maximum " + cfg.steerMaxKmh + " km/h, soft start " + cfg.softStartX10ms * 10 + " ms (0 = off), current kickout delay " + cfg.currentKickX10ms * 10 + " ms, loop " + (cfg.steerLoop100 ? 100 : 40) + " Hz"]);
   if (cfg.wasCheckOff && !implNow()) L.push([0.4, "[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer"]);
+  if (imuWas()) L.push([0.4, "[boot] Wheel angle from the wheel IMU (the node on the CAN bus), chosen on the Settings tab: autosteer blocked until a turn and a straight stretch have set its angle"]);
   if (cfg.ledMode) L.push([0.4, "[boot] Board LEDs: the old meanings (AiO v4 firmware), chosen on the Settings tab"]);
   if (cfg.simMode) L.push([0.4, implNow() ? "[boot] Simulator mode is on, but not used: an implement's GPS sends its positions to UDP 9990"
    : "[boot] Simulator mode ON (for the program's simulator only): GPS data is not sent to the program"]);
@@ -478,9 +484,10 @@ function Module(key) {
   // the implement's GPS hears the Keya in loop(), after the setup (the list is told in its order)
   if (implNow() && keya) L.push([1.9, "[status] Keya motor heard on the CAN bus: not used, this module is an implement's GPS (no steering)"]);
   if (h.wimu) L.push([WIMU_HEARD, implNow() ? "[status] Wheel IMU node heard on the CAN bus: not used, this module is an implement's GPS (no steering)"
+   : imuWas() ? "[status] Wheel IMU node heard on the CAN bus (id 0x300): autosteer steers by it once a turn and a straight stretch have set its angle"
    : "[status] Wheel IMU node heard on the CAN bus (id 0x300): test only, its wheel angle is shown on the page, not used to steer"]);
   if (h.wimu && !implNow() && !parked) L.push([WIMU_DIR, "[status] Wheel IMU: the node turns the same way as the tractor's IMU"]);
-  if (h.wimu && !implNow() && !parked && wimuYawAt() >= 0) L.push([Math.max(wimuYawAt(), WIMU_DIR) + WIMU_ZERO, "[status] Wheel IMU: zero learned from the GPS (test only: not used to steer)"]);
+  if (h.wimu && !implNow() && !parked && wimuYawAt() >= 0) L.push([Math.max(wimuYawAt(), WIMU_DIR) + WIMU_ZERO, imuWas() ? "[status] Wheel IMU: zero learned from the GPS, its angle is known - autosteer can be engaged" : "[status] Wheel IMU: zero learned from the GPS (test only: not used to steer)"]);
   L.push([4.1, "[status] Ethernet: link up, module IP " + ip() + " (web page http://" + ip() + "/), " + (implNow() ? "positions to UDP 9990" : "sending to " + st.net + ".255:9999")]);
   L.push([4.5, "[status] GPS receiver: " + rx.maker + " " + rx.model + ", firmware " + rx.fw]);
   if (isTm) L.push([4.6, "[status] TM171: settings read from ID 1 (switches 0x" + (st.tm.sw >>> 0).toString(16).toUpperCase().padStart(8, "0") + ", UART 115200 bps, inhibit " + st.tm.inhibit + " ms, " + st.tm.odr + " Hz; bytes " + tmRaw() + ")"]);
@@ -645,7 +652,9 @@ function Module(key) {
   let roll = 1.4 * Math.sin(t / 9) + 0.35 * Math.sin(t * 1.7) + tr.turn * 0.8, pitch = -0.9 + 0.5 * Math.sin(t / 13);
   if (cfg.tm171SwapRollPitch) [roll, pitch] = [pitch, roll];
   const yaw = wrap360(tr.hdg - IMU_OFF + wob(t, 0.3, 0.2)), outH = aligned ? wrap360(tr.hdg + wob(t, 0.2, 0.25)) : yaw;
-  const engaged = autosteerOn(t), sp = engaged ? tractor(t + 0.25, parked).steer : 0, was = tr.steer + wob(t, 0.08, 2.1);
+  const engaged = autosteerOn(t), sp = engaged ? tractor(t + 0.25, parked).steer : 0;
+  const wi = imuWas() && h.wimu && t >= WIMU_HEARD ? wimuAt(t) : null;   // the wheel IMU's angle, 0 while not known (wimuSteerAngle)
+  const was = !imuWas() ? tr.steer + wob(t, 0.08, 2.1) : wi && wi.known ? wi.angle : 0;
   const sc = steerCfg(), host = t >= 6 ? hostName : "";
   // the largest change of this pretend WAS within 0.15 s over the last 10 s, as the module's jump check keeps it (zSafety.ino)
   const wasAt = x => tractor(x, parked).steer + wob(x, 0.08, 2.1);
@@ -723,8 +732,9 @@ function Module(key) {
    sensor: sc.pressure ? "pressure" : sc.current ? "current" : "",
    // a Keya is its own current sensor: its smoothed current x 32 on the 0-255 scale (KEYA_AMPS_X, Autosteer.ino)
    sensorV: !kick ? 0 : keya ? Math.round(keyaAmps * 32) : Math.round(engaged ? 14 + 6 * Math.abs(Math.sin(t / 3)) : 2),
-   sensorMax: !kick ? 0 : keya ? 83 : 31, kick: kick, enc: -1, off: "", offAgo: -1, offVal: 0, wasless: noWas, keyaLost: false, keyaBlock: false,
-   kzKnown: noWas && kz.known, kzBlock: noWas && !kz.known};
+   sensorMax: !kick ? 0 : keya ? 83 : 31, kick: kick, enc: -1, off: "", offAgo: -1, offVal: 0, wasless: noWas && !imuWas(), keyaLost: false, keyaBlock: false,
+   kzKnown: noWas && kz.known, kzBlock: noWas && !imuWas() && !kz.known, imuWas: imuWas()};
+  if (imuWas()) Object.assign(j.steer, {imuBlock: !wimuReady(t), imuWhy: WIMU_TEXT[wi ? wi.state : "lost"]});
   if (full) j.steer.keya = keya ? {found: true, lost: false, block: false, lostCount: 0, ago: 12, pos: Math.round(was * 25), speed: engaged ? Math.round((sp - was) * 20) : 0,
    set: engaged ? Math.round((sp - was) * 22) : 0, current: Math.round(keyaAmps), amps: r2(keyaAmps, 1), slip: 0, faults: "",
    gpsWas: r2(tr.steer + wob(t, 0.4, 0.5), 1), gpsWasOk: tr.kmh > 1, zero: kz.json}
@@ -1023,9 +1033,9 @@ function Module(key) {
  const FIELDS = [["outputMode", 0, 2], ["classicNoDual", 0, 1], ["hprAcceptFloat", 0, 1], ["epochWaitMs", 20, 100], ["tm171SwapRollPitch", 0, 1],
   ["tm171YawSign", -1, 1], ["xiaoOff", 0, 1], ["wasCheckOff", 0, 1], ["wdtOff", 0, 1], ["umSingle", 0, 1], ["simMode", 0, 1],
   ["steerMinKmhX10", 1, 30], ["steerMaxKmh", 5, 40], ["softStartX10ms", 0, 100], ["currentKickX10ms", 0, 200], ["steerLoop100", 0, 1],
-  ["ledMode", 0, 1]];   // the board LEDs' meanings: their own place in the EEPROM, but reset by "defaults" (zWeb.ino apiSettingsPost)
+  ["ledMode", 0, 1], ["wasFrom", 0, 1]];   // the board LEDs' meanings and where the wheel angle comes from: their own places in the EEPROM, but reset by "defaults" (zWeb.ino apiSettingsPost)
  const DEFAULTS = {outputMode: 2, classicNoDual: 0, hprAcceptFloat: 1, epochWaitMs: 60, tm171SwapRollPitch: 0, tm171YawSign: 0, xiaoOff: 0,
-  wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0};
+  wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0, wasFrom: 0};
  const settingsJson = () => ({ok: true, settings: Object.assign({}, cfg, {role: st.role || 0}), roleNow: st.roleNow || 0, saved: st.saved, wdt: st.wdt});
  function settingsPost(b) {
   const s = b.defaults === "1" ? Object.assign({}, DEFAULTS) : Object.assign({}, cfg);
@@ -1042,6 +1052,7 @@ function Module(key) {
    role = parseInt(b.role, 10);
   }
   const t = T(), was = Object.assign({}, cfg);
+  if (s.wasFrom !== (was.wasFrom || 0) && steering()) return err(409, ENGAGED);
   if (role !== (st.role || 0)) {
    st.role = role;
    line(role === (st.roleNow || 0) ? "[web] Module role: back to " + (role ? "implement" : "tractor") + ", as running now"
@@ -1067,6 +1078,9 @@ function Module(key) {
   if ((cfg.ledMode || 0) !== (was.ledMode || 0))
    line(cfg.ledMode ? "[web] Board LEDs: the old meanings (AiO v4 firmware): no orange, GPS green = dual-antenna heading"
     : "[web] Board LEDs: the AiO 26 meanings: orange = in between, GPS green = RTK fixed");
+  if ((cfg.wasFrom || 0) !== (was.wasFrom || 0) && !implNow())
+   line(cfg.wasFrom ? "[web] Wheel angle from the wheel IMU (the node on the CAN bus), not the WAS: autosteer blocked until a turn and a straight stretch have set its angle"
+    : "[web] Wheel angle from the WAS again (or a Keya without a WAS): the wheel IMU is only shown");
   return ok(settingsJson());
  }
 

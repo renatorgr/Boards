@@ -29,6 +29,7 @@ The board accepts:
 
 - **GPS**: UM982 (dual antenna), u-blox F9P / X20P (single antenna), or a second F9P on the GPS2 port
 - **IMU**: TM171, BNO085 or LSM6DSK320X
+- **wheel angle**: a WAS, a Keya's own position, or an IMU on the wheel ([wheel IMU](#wheel-imu))
 - **steering**: hydraulic valve or motor through a Cytron or IBT2 driver, Danfoss valve, or Keya motor on CAN
 - **optional**: a Seeed XIAO ESP32C3 / ESP32S3 on the GPS2 port (the port takes the XIAO or the second F9P, one at a time)
 
@@ -38,9 +39,10 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 22 Dec 2026 | [Wheel IMU](#wheel-imu): it can now [steer instead of the WAS](#steering-by-it), a choice in Settings, off by default. Blocked until a turn and 5 m straight; off when an IMU fails; the screen says what is fitted or set wrong. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
-| 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU (test)](#wheel-imu-test): the card says which IMU the node uses. |
-| 18 Dec 2026 | [Wheel IMU (test)](#wheel-imu-test): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
+| 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
+| 18 Dec 2026 | [Wheel IMU](#wheel-imu): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
 | 16 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): the card closed on the right firmware; program and file on their own lines; ubxfwupdate.exe and UBX113.bin from AOGConfigOMatic, no u-center 2; a .bat to double-click that checks the files and the bridge. |
 | 13 Dec 2026 | [Receiver firmware update over the network](#receiver-firmware-update-over-the-network-gps-tab): u-blox's `ubxfwupdate` on a PC updates the receiver through the module (TCP 2218, safeboot: X20P 2.11 to 2.12 in 38 s); the card gives the command; UBX messages in the Messages. |
 | 12 Dec 2026 | The tractor's module shares its radio's RTCM on the network (UDP 2233) for the implement's GPS, not while NTRIP arrives too ([radio corrections](#radio-corrections-for-an-implements-gps)). [Settings](#settings): Module role card just before Board LEDs. Title: Tractor or Implement ([Web page](#web-page)). |
@@ -246,6 +248,7 @@ Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer setting
 | Check the WAS sensor | on | Off only on a bench without a WAS (see "WAS check"). Asks first. |
 | Watchdog | on | Off from the next start. |
 | UM982 antennas | two | Set on the GPS tab. One: no dual heading card, `ConfigUM982S.txt`; two: `ConfigUM982D.txt`. |
+| Wheel angle from (Steering) | WAS | WAS (or a Keya without one) or Wheel IMU; its own place in the EEPROM (288), applied at once; see [Steering by it](#steering-by-it) |
 | Minimum speed (Steering) | 0.2 km/h | 0.1-3 km/h. Below it (the program's speed) the wheels are not turned. |
 | Maximum speed (Steering) | 25 km/h | 10-40 km/h. Above it autosteer is cut. |
 | Soft start (Steering) | off | 0.2-1 s; see [below](#soft-start) |
@@ -726,7 +729,7 @@ A baud rate other than 115200, or settings that differ from the AgOpenGPS set-up
 
 - a warning at the top of the Status page and in the IMU card (and tab)
 - a `[status]` line
-- a message on the AgOpenWeb / AgOpenGPS screen once a minute ("TM171 not set up for AgOpenGPS: module page, IMU tab, Fix TM171 setup")
+- a message on the AgOpenWeb / AgOpenGPS screen once a minute ("TM171 not set up: module page, IMU tab, Fix TM171 setup")
 
 **Fix TM171 setup**:
 
@@ -922,18 +925,17 @@ At the top of `Autosteer.ino`:
 The **CAN** tab shows what the module hears on its CAN bus (CAN3, AmpSeal 16 CAN H and 17 CAN L, 250 kbit/s,
 `zCanMonitor.ino`). Nothing on this tab sends anything on the bus.
 
-- **CAN bus**: frames a second, how many identifiers, and what it knows: the Keya, the [wheel IMU node](#wheel-imu-test), a tractor's steering controller.
+- **CAN bus**: frames a second, how many identifiers, and what it knows: the Keya, the [wheel IMU node](#wheel-imu), a tractor's steering controller.
 - **Steer-ready tractors**: a tractor sold ready for autosteer (Claas, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has a steering controller on its CAN bus. The card names it when it hears one, by the identifiers in the AgOpenGPS CANBUS firmware (`AgOpenGPS-Official/Boards`, GPL v3). This firmware does not steer such a tractor yet: that waits for a test on a real tractor of the brand.
 - **CAN monitor**: every identifier heard since start-up or **Clear** (up to 64): how many frames, how many a second, the last bytes (those that changed in the last second are marked), when it was last heard. A 29-bit identifier is read as J1939 (its PGN, the address it went to and the one that sent it). **Pause**, a filter, and **Save the table (CSV)**.
 - The board needs its CAN chip (U17, with D5): the official READ ME lists them as parts to leave out without CAN.
 - On the bus the module is a node at 250 kbit/s, as always for the Keya (it acknowledges frames). Never connect it to a bus of another speed: a Fendt One's K-Bus runs at 500 kbit/s.
 
-### Wheel IMU (test)
+### Wheel IMU
 
-A second wheel angle, from an IMU on the steered wheel's knuckle, next to the WAS. **Test only** (since 18 Dec 2026):
-the firmware shows it on the page and keeps the last 5 minutes, but **never steers with it**. If the tests show it
-right (within about 0.5° driving straight and 1° in turns), a later version can let it steer, or use it to check the
-WAS (a slipping sensor arm).
+A second wheel angle, from an IMU on the steered wheel's knuckle. By itself it is only **a test beside the WAS** (since 18 Dec
+2026): shown on the page and kept for 5 minutes, never used to steer. Chosen on the Settings tab (since 22 Dec 2026), autosteer
+**steers by it instead of the WAS**. It has not been tried on a tractor yet: compare it with the WAS first.
 
 **The node** (`Firmware/WheelImu_Node`, its README has the parts and the wiring): the wheel IMU board (`WheelImu_Board`)
 in a box on the knuckle, on the CAN bus with the Keya (CAN3, 250 kbit/s, AmpSeal 16 CAN H and 17 CAN L). It sends the yaw
@@ -951,7 +953,8 @@ IMU (TM171 or BNO085) only with the tractor. Their changes are added up: the dif
 3. **The zero**, from the GPS: driving steadily forward above 2 km/h, the tractor's turn rate at its speed gives the
    wheel angle (wheelbase × turn rate / speed, the wheelbase from AgOpenWeb's vehicle, PGN 247,
    3.20 m until it arrives). Driving straight (under
-   3°) that is the zero: learned quickly in the first 20 s, then slowly. After 5 s the angle is shown as ready.
+   3°) that is the zero: learned quickly in the first 20 s, then slowly. After 5 s and 5 m, and once the turn before showed
+   it fitted right (below), the angle is shown as ready.
 4. **Each side's scale**, from the same reference in gentle curves (4° to 15°, the wheels steady): the IMU is on one
    wheel, which turns more inside a turn than the middle of the axle (Ackermann). Sharp U-turns do not teach it.
 5. **The drift per turn**: the two gyros never agree exactly, and a U-turn moves the zero. After each turn of 90° or
@@ -963,12 +966,12 @@ for 0.2 s (cable, power), the node's IMU silent, or a jump of its yaw: the wheel
 zero is learned again before the angle counts. A U-turn's 25 Hz chassis lag is made up from the turn rate; set the
 tractor's TM171 to 100 Hz (IMU tab) for the best result.
 
-**On the page** (Status tab, card *Wheel IMU (test)*, only when a node is heard): its angle, the WAS beside it and the
+**On the page** (Status tab, card *Wheel IMU*, only when a node is heard): its angle, the WAS beside it and the
 difference, what it is learning (with the reason it waits), the GPS angle, the zero, each side's scale and the drift,
 the node's frames a second and **its IMU**: the board's chip (LSM6DSK320X) or a TM171 (byte 7 of the node's frames),
 its rate, and a TM171's quality. **Save the last 5 minutes (CSV)** downloads 10 rows a
 second (`GET /api/wimu`, in pieces): time, WAS, IMU, GPS angle, the set angle, speed, zero and flags (1 the IMU angle
-counts, 2 learning the zero, 4 learning the scale, 8 autosteer on, 16 standing, 32 node lost, 64 GPS angle known).
+counts, 2 learning the zero, 4 learning the scale, 8 autosteer on, 16 standing, 32 node lost, 64 GPS angle known, 128 it steers).
 Drive a few passes and U-turns, save it, and send it: that is the test.
 
 **Another IMU after a restart** (the node takes the board's chip when no TM171 sends at power-up, and a TM171 when one
@@ -976,6 +979,51 @@ does): it may be fitted another way up, and its scale and drift are its own, so 
 learns all of it again, which way it turns too.
 
 An implement's GPS (implement mode) notes the node and does nothing with it.
+
+#### Steering by it
+
+**It needs** the node, the tractor's own IMU (TM171, BNO085 or LSM6DSK320X) and the GPS. A WAS is not needed; one still fitted
+is only shown for comparison.
+
+1. With the WAS still steering, drive a few passes and look at the Status tab, card *Wheel IMU*: the **Difference** should stay
+   under about 0.5° driving straight and 1° in turns.
+2. **Settings, Steering, Wheel angle from: Wheel IMU**, Save. It is taken at once, kept through restarts, refused while autosteer
+   is on, and Restore defaults goes back to the WAS.
+3. **After every start** drive a turn of about 90° and then 5 m straight, above 3 km/h. Until then autosteer is blocked, and the
+   card shows the four steps with the one it waits for. The program's screen says *Wheel IMU ready: autosteer can be engaged*.
+
+Nothing of the program's WAS settings is used (counts per degree, Invert WAS, Ackermann, WAS offset): the angle comes in real
+degrees and the zero from the GPS. So **Zero WAS** and **Smart WAS** in the program do nothing here; pressing them only shows
+*WAS offset not used*. The motor's settings (driver, direction, gains, PWM) count as always.
+
+**Autosteer goes off** and stays blocked until the zero is learned again (5 m straight) when:
+
+- no frame comes from the node for 0.2 s, its IMU stops, or the tractor's IMU stops or freezes;
+- one of the two yaws jumps;
+- the angle stays more than 8° (in sharp turns 70 %) from the one the GPS heading gives, for 1.5 s above 3 km/h: an IMU loose on
+  its bracket;
+- the wheels do not follow at the Max Limit for 0.5 s (as with a WAS, here also with the WAS check off).
+
+With a steer switch left on it stays off until the switch has been off once.
+
+**Fitted or set wrong** it never becomes ready, and the card and the program's screen say what is wrong:
+
+| On the screen | What to look at |
+|---|---|
+| `wheel IMU not on the CAN bus (cable, power?)` | the node's 12 V, CAN H and L not swapped |
+| `no yaw from the tractor IMU (wire, power?)` | the tractor's IMU was there and stopped |
+| `the wheel IMU needs the tractor's own IMU: none found` | a tractor with two antennas and no IMU cannot use it |
+| `wheel IMU does not see the turns: fit it lying flat` | the box stands on its side; upside down is fine |
+| `wheel IMU does not turn with the wheels: on the knuckle?` | the box is on the axle or the frame, not on the part that turns with the wheel |
+| `the wheel IMU and the tractor's IMU are swapped` | the tractor's IMU is on the wheel and the node in the cab |
+| `tractor IMU against the GPS: wrong yaw direction set` | Settings, IMU, Yaw direction: put it on automatic |
+| `GPS says the tractor drives backwards: antennas swapped?` | the two antenna cables of the UM982 |
+| `wheel IMU: waits for the GPS (no position)` | the antenna, the sky; once ready it keeps its angle without a position |
+| `Wheel IMU and GPS do not agree: check the wheelbase` | the vehicle's wheelbase in AgOpenWeb (only said; it steers) |
+| `WAS and wheel IMU do not agree: is the WAS unplugged?` | the WAS steers and reads more than 12° from the wheel IMU (only said) |
+
+Other firmwares steer by a wheel IMU too (NikName227's and MarekJarczewwski's, with a drift typed in by hand). The official AiO 26
+firmware has only a design paper for it; what it has is a "virtual WAS" from the Keya's encoder and the GPS.
 
 ## Autosteer safety
 
@@ -1096,6 +1144,7 @@ The reason goes to Messages, to the web page and to the program's screen:
 | WAS out of range (also each time the program's AutoSteer button goes on while it blocks) | `WAS fault (0.03 V): autosteer blocked` |
 | WAS angle jump (also each time the program's AutoSteer button goes on while it blocks) | `WAS jumped 29 deg: plug or wire? Autosteer blocked` |
 | wheels did not follow at the Max Limit for 0.5 s | `Autosteer off: wheels did not follow (PWM 99): WAS plug?` |
+| the wheel IMU, when it [steers](#steering-by-it) (also each time the program's AutoSteer button goes on while it blocks) | `Autosteer off: wheel IMU not on the CAN bus (cable, power?)`, or its other reasons |
 | after a WAS jump, the angle did not follow the test push | `Autosteer off: WAS did not follow the test push: plug?` |
 | no steering data for 2.5 s | `Autosteer off: no steering data from the program for 2.5 s` |
 
@@ -1443,7 +1492,7 @@ The AiO 26 firmware's LED guide, as far as red and green allow.
 |---|---|---|---|---|
 | PWR/ETH | no Ethernet link | link, but no program talking (5 s without UDP) | AgOpenWeb or AgOpenGPS talking | |
 | GPS | GGA without a fix | fix, not RTK fixed (GPS, DGPS, RTK float) | RTK fixed | corrections arriving (NTRIP or radio): once a second |
-| STEER | fault: no ADS1115 (WAS), WAS voltage out of range or a jump of its angle (until the wheels have followed a test push), Keya heartbeat lost | ready, autosteer off | autosteer on | steer button or switch used |
+| STEER | fault: no ADS1115 (WAS), WAS voltage out of range or a jump of its angle (until the wheels have followed a test push), Keya heartbeat lost, the wheel IMU's node or its IMU silent when it steers | ready, autosteer off | autosteer on | steer button or switch used |
 
 - The GPS LED is off when no GGA has arrived for 10 s.
 - The Teensy's own LED (pin 13) blinks with every GGA.
@@ -1478,7 +1527,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `KeyaCANBUS.ino` | Keya motor; hands the wheel IMU's frames on (CAN3) |
 | `zKeyaZero.ino` | a [Keya without a WAS](#keya-without-a-was): its wheel zero |
 | `zCanMonitor.ino` | the [CAN tab](#can-tab): what is heard on the CAN bus |
-| `zWheelImu.ino` / `.h` | [wheel IMU](#wheel-imu-test): the second wheel angle from a node on the knuckle, test only |
+| `zWheelImu.ino` / `.h` | [wheel IMU](#wheel-imu): the wheel angle from a node on the knuckle, a test or instead of the WAS |
 | `zSafety.ino` / `.h` | WAS check, autosteer off, program's screen messages, watchdog, crash, start reason, the chip's temperature |
 | `zNet.h`, `zEthernet.ino` | Ethernet, network stack run from the loop, mDNS (`aio.local`) |
 | `zRtcm.h` | RTCM counter |

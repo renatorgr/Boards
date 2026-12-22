@@ -1,0 +1,614 @@
+/* user_wheel_imu.cpp - the wheel IMU as the wheel angle sensor (zWheelImu.ino, Settings > Steering > "Wheel angle
+   from"): a careful user on every right combination of hardware and options, and a careless one who fits, connects
+   and sets things wrong.
+   Part of the Teensy test harness (folder Tests/Teensy_AiO of the Boards repository).
+   Written 2026 by Claude (Anthropic) for renatorgr.
+   The history of changes is in the README changelog and in the git log.
+   Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
+   SPDX-License-Identifier: GPL-3.0-or-later
+*/
+#include "helpers.h"
+#include <algorithm>
+#include <map>
+#include <set>
+using namespace bench;
+using namespace chk;
+
+// ---------------------------------------------------------------- the careful user: every right combination
+// The parts and options that can go together, all of them right. By default the runs take a set of combinations in which
+// every two choices meet at least once (about 20); with ALL_SETUPS=1 (run.sh --all-setups) every combination there is.
+namespace
+{
+struct Factor { const char* name; std::vector<const char*> choices; };
+const std::vector<Factor> FACTORS = {
+    { "receiver",      { "UM982 two antennas", "UM982 one antenna", "F9P" } },
+    { "drive",         { "Cytron", "IBT2", "Danfoss", "Keya" } },
+    { "tractor IMU",   { "TM171", "BNO085", "LSM6DSK320X" } },
+    { "engage by",     { "the screen", "a switch", "a button" } },
+    { "wheel IMU",     { "TM171", "board's chip" } },
+    { "node fitted",   { "upright", "upside down" } },
+    { "WAS",           { "none", "still fitted" } },
+    { "steering loop", { "40 Hz", "100 Hz" } },
+};
+typedef std::vector<int> Setup;         // one choice of each factor
+
+std::vector<Setup> everySetup()
+{
+    std::vector<Setup> all = { {} };
+    for (const Factor& f : FACTORS)
+    {
+        std::vector<Setup> next;
+        for (const Setup& s : all)
+            for (size_t c = 0; c < f.choices.size(); c++) { next.push_back(s); next.back().push_back((int)c); }
+        all = next;
+    }
+    return all;
+}
+
+// The fewest found by taking, time after time, the set-up with the most pairs of choices not met yet
+std::vector<Setup> everyPair()
+{
+    const std::vector<Setup> all = everySetup();
+    const size_t n = FACTORS.size();
+    std::set<std::vector<int>> left;
+    for (size_t a = 0; a < n; a++) for (size_t b = a + 1; b < n; b++)
+        for (int x = 0; x < (int)FACTORS[a].choices.size(); x++) for (int y = 0; y < (int)FACTORS[b].choices.size(); y++)
+            left.insert({ (int)a, x, (int)b, y });
+    std::vector<Setup> picked;
+    while (!left.empty())
+    {
+        size_t best = 0, most = 0;
+        for (size_t i = 0; i < all.size(); i++)
+        {
+            size_t got = 0;
+            for (size_t a = 0; a < n; a++) for (size_t b = a + 1; b < n; b++) got += left.count({ (int)a, all[i][a], (int)b, all[i][b] });
+            if (got > most) { most = got; best = i; }
+        }
+        for (size_t a = 0; a < n; a++) for (size_t b = a + 1; b < n; b++) left.erase({ (int)a, all[best][a], (int)b, all[best][b] });
+        picked.push_back(all[best]);
+    }
+    return picked;
+}
+
+const std::vector<Setup>& setupsToRun()
+{
+    static const std::vector<Setup> s = getenv("ALL_SETUPS") ? everySetup() : everyPair();
+    return s;
+}
+
+std::string nameOf(const Setup& s)
+{
+    std::string t;
+    for (size_t i = 0; i < s.size(); i++) t += std::string(i ? ", " : "") + FACTORS[i].name + " " + FACTORS[i].choices[s[i]];
+    return t;
+}
+
+// The checks of many set-ups as one line each in the report: how many passed, and the first that did not
+struct Tally
+{
+    struct T { std::string what; int n = 0, bad = 0; std::string first; };
+    std::map<std::string, T> t;
+    std::vector<std::string> order;
+    std::string setup;
+    void must(const std::string& key, bool ok, const std::string& what, const std::string& detail = "")
+    {
+        if (!t.count(key)) { order.push_back(key); t[key].what = what; }
+        T& x = t[key];
+        x.n++;
+        if (!ok && x.bad++ == 0) x.first = setup + ": " + detail;
+    }
+    void report()
+    {
+        for (const std::string& k : order)
+            chk::must(k, t[k].bad == 0, t[k].what, t[k].bad ? fmt("%d of %d set-ups fail, the first: ", t[k].bad, t[k].n) + t[k].first : fmt("%d set-ups", t[k].n));
+    }
+};
+
+// Everything AgOpenWeb's screen may show a careful user in this drive; any other text is a false alarm
+bool isExpected(const std::string& text)
+{
+    static const char* const ok[] = { "Wheel IMU ready", "drive a turn", "drive straight",
+                                      "TM171 RX not wired" };       // (the bench's TM171 has only its sending wire)
+    for (const char* t : ok) if (text.find(t) != std::string::npos) return true;
+    return false;
+}
+
+// One set-up from the box: the factory settings, the one choice on the Settings page, a headland turn and a straight
+// stretch, AutoSteer on, a curve each way, and the node's plug out while it steers
+void driveOne(const Setup& s, Tally& y, uint32_t number)
+{
+    y.setup = nameOf(s);
+    KitInfo k = info(Kit::Own);
+    k.gnss = s[0] < 2 ? Gnss::UM982 : Gnss::F9P;
+    k.act = s[1] == 0 ? Act::Cytron : s[1] == 1 ? Act::IBT2 : s[1] == 2 ? Act::Danfoss : Act::Keya;
+    k.imu = s[2] == 0 ? Imu::TM171 : s[2] == 1 ? Imu::BnoRvc : Imu::Lsm;
+    k.steerMode = (uint8_t)s[3];
+    World w(k);
+    if (s[0] == 1) w.rx.hpr = false;
+    w.wimu.fitted = true;
+    w.wimu.src = (uint8_t)s[4];
+    w.wimu.upsideDown = s[5] == 1;
+    w.was.unplugged = s[6] == 0;
+    w.tractor.wheelbase = 3.20f;
+    // what must not matter, another value for each set-up: how crooked the node sits, its drift, the program, and the WAS's own
+    // settings in it (they mean nothing to the wheel IMU)
+    w.wimu.mountDeg = (float)(number * 37 % 360);
+    w.wimu.driftDps = 0.01f * (float)((int)(number % 3) - 1);      // ...its gyro's drift: none, or 0.6 deg a minute either way
+    w.aow.agio = number % 2 == 1;
+    w.aow.sc.invertWas = number % 3 == 1;
+    w.aow.sc.singleWas = number % 4 != 3 || s[6] == 1;
+    w.aow.ss.counts = number % 5 == 2 ? 30 : 120;
+    w.aow.ss.ackerman = number % 5 == 3 ? 60 : 100;
+    if (number % 7 == 4) w.aow.ss.wasOffset = 900;
+    w.startUp(6000);
+
+    // what the module found by itself, with nothing set on its page
+    Json st = w.status();
+    const char* const imuName[] = { "TM171", "BNO", "LSM6DSK320X" };
+    y.must("finds-imu", st["tm"]["type"].str().find(imuName[s[2]]) != std::string::npos && st["tm"]["ok"].num() == 1, "Finds the tractor's IMU by itself and says which", st["tm"]["type"].str());
+    y.must("finds-gps", st["fix"]["q"].num() == 4 || st["gnss"]["fix"].num() == 4 || w.aow.nmeaGga > 0, "Finds the receiver by itself: positions reach the program", fmt("%u positions", w.aow.nmeaGga));
+    y.must("finds-node", st["steer"]["wimu"]["heard"].num() == 1 && st["steer"]["wimu"]["src"].num() == s[4], "Finds the wheel IMU's node by itself and says which IMU it has",
+           fmt("heard %g, src %g", st["steer"]["wimu"]["heard"].num(), st["steer"]["wimu"]["src"].num()));
+    y.must("not-by-itself", st["steer"]["imuWas"].num() == 0, "Never steers by the wheel IMU without the user's choice");
+
+    // the choice (and the steering loop's), the only settings on the module's page
+    const Http h = w.http("POST", "/api/settings", s[7] ? "wasFrom=1&steerLoop100=1" : "wasFrom=1");
+    y.must("chosen", h.code == 200 && w.status()["steer"]["imuWas"].num() == 1, "Takes the choice at once, no restart", fmt("HTTP %d", h.code));
+
+    // AutoSteer before the drive: refused, and the screen says what to do
+    size_t smark = w.aow.screen.size();
+    engage(w, true);
+    w.run(1200);
+    y.must("waits", !w.engaged(), "AutoSteer before its angle is known: does not steer");
+    y.must("says-what-to-do", w.aow.screenHas("drive a turn", smark) || w.aow.screenHas("drive straight", smark), "...and the screen says what to drive", lastScreen(w));
+    engage(w, false);
+    w.run(300);
+
+    // a headland turn of 90 deg (slow or quick, gentle or sharp, either way), then straight
+    static const float kmh[] = { 8, 4, 12, 6 }, sharp[] = { 25, 15, 34 };
+    w.tractor.kmh = kmh[number % 4];
+    driveWheels(w, 0, 2000);
+    const float from = w.tractor.headingDeg;
+    auto turned = [&] { return fabsf(remainderf(w.tractor.headingDeg - from, 360.0f)); };
+    driveWheels(w, sharp[number / 4 % 3] * (s[5] ? -1 : 1), 1500);
+    w.runUntil([&] { return turned() >= 80.0f; }, 60000);
+    driveWheels(w, 0, 1500);
+    w.runUntil([&] { return w.aio.logHas("its angle is known"); }, 15000);
+    w.run(50);                          // (the next steering loop frees it)
+    st = w.status();
+    y.must("ready", st["steer"]["imuBlock"].num() == 0 && st["steer"]["wimu"]["state"].str() == "ready", "Ready after one headland turn of 90 deg and at most 15 s straight",
+           st["steer"]["wimu"]["state"].str() + " " + st["steer"]["imuWhy"].str());
+    w.run(3000);
+
+    w.tractor.kmh = 8;
+    w.run(500);
+
+    // AutoSteer: the wheels go where the program asks, both ways, and the angle sent is the wheels'
+    w.aow.guide = false;
+    engage(w, true);
+    for (float set : { 6.0f, -6.0f, 0.0f })
+    {
+        w.aow.setDeg = set;
+        w.run(3500);
+        st = w.status();
+        y.must("steers", w.engaged() && fabsf(w.tractor.wheelDeg - set) < 1.5f, "Steers: the wheels go within 1.5 deg of the angle asked",
+               fmt("asked %.0f, wheels %.2f, engaged %d, cut-off '%s'", set, w.tractor.wheelDeg, (int)w.engaged(), st["steer"]["off"].str().c_str()));
+        y.must("angle", fabs(st["steer"]["was"].num() - w.tractor.wheelDeg) < 1.0, "The angle shown and sent is the wheels', within 1 deg",
+               fmt("%.2f, wheels %.2f", st["steer"]["was"].num(), w.tractor.wheelDeg));
+    }
+
+    // no false alarm all the way
+    std::string odd;
+    for (const std::string& t : w.aow.screen) if (!isExpected(t)) odd += (odd.empty() ? "" : " | ") + t;
+    y.must("no-false-alarm", odd.empty(), "No warning on the screen that does not belong", odd);
+    odd.clear();
+    for (const std::string& t : w.aow.screen) if (t.size() >= 60) odd = t;
+    y.must("screen-text-whole", odd.empty(), "Every text on the program's screen fits (60 characters)", odd);
+    y.must("was-quiet", !st["steer"]["wasBlock"].b && !st["steer"]["wasOut"].b && !st["steer"]["wasJump"].b, "No fault of the WAS shown: it is not used");
+
+    // the node's plug out while it steers
+    smark = w.aow.screen.size();
+    w.wimu.canWired = false;
+    const uint64_t off = msUntilOff(w, 1500);
+    y.must("plug-out", off <= 350, "The node's plug out while it steers: off within 0.35 s", fmt("%llu ms", (unsigned long long)off));
+    w.run(300);
+    y.must("plug-out-told", w.aow.screenHas("wheel IMU not on the CAN bus", smark), "...and the screen says so", lastScreen(w));
+
+    for (const Rule& r : w.rules) y.must(r.key, r.violations == 0, r.what, r.firstDetail);
+    y.must("no-watchdog-reset", w.aio.dev.wdtResets == 0, "No watchdog restart");
+}
+
+void driveAll(int receiver, int drive)
+{
+    Tally y;
+    uint32_t n = 0, done = 0;
+    for (const Setup& s : setupsToRun())
+    {
+        n++;
+        if (s[0] != receiver || s[1] != drive) continue;
+        driveOne(s, y, n);
+        done++;
+    }
+    y.report();
+    note("set-ups", fmt("%u driven", done));
+}
+
+// a scenario for each receiver and drive (each in its own process, several at once)
+struct AddSetups
+{
+    AddSetups()
+    {
+        for (int r = 0; r < 3; r++) for (int d = 0; d < 4; d++)
+        {
+            static const char* const rk[] = { "um982", "um982-single", "f9p" };
+            static const char* const dk[] = { "cytron", "ibt2", "danfoss", "keya" };
+            registry().push_back({ User::Careful, std::string("wheel-imu-setups-") + rk[r] + "-" + dk[d],
+                                   std::string("Fits a wheel IMU instead of the WAS on ") + FACTORS[0].choices[r] + " + " + FACTORS[1].choices[d] +
+                                   ", with each tractor IMU, switch, node and loop speed: one choice on the page, a turn, a straight stretch, and it steers",
+                                   { Kit::Own }, [r, d](Kit) { driveAll(r, d); } });
+        }
+    }
+} addSetups;
+}
+
+// ---------------------------------------------------------------- the careless user
+// Every scenario: the user chooses the wheel IMU, does something wrong, drives and presses AutoSteer. The module must
+// never steer by an angle that is not the wheels', and must say what is wrong (on the program's screen, page or Messages).
+namespace
+{
+const std::vector<Kit> KITS_IMU = { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss };     // the kits with a tractor IMU
+
+// The user fits the node, takes the WAS off, starts the module and chooses the wheel IMU
+void choose(World& w)
+{
+    w.wimu.fitted = true;
+    w.was.unplugged = true;
+    w.tractor.wheelbase = 3.20f;
+    if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;
+    w.startUp();
+    const Http h = w.http("POST", "/api/settings", "wasFrom=1");
+    must("chosen", h.code == 200, "(bench) the choice is taken", fmt("HTTP %d", h.code));
+}
+
+// Drives as the README says: a U-turn, straight; another U-turn, straight (northwards again)
+void driveAsTold(World& w)
+{
+    w.tractor.kmh = 8;
+    for (int i = 0; i < 2; i++)
+    {
+        driveWheels(w, 0, 2000);
+        driveWheels(w, 25, 9700);
+        driveWheels(w, 0, 10000);
+    }
+}
+
+// Presses AutoSteer three times, and again: the wheels must not move by it. Gives what the page says
+std::string triesInVain(World& w, const char* key, const char* what)
+{
+    float moved = 0;
+    bool on = false;
+    w.aow.guide = false;
+    w.aow.setDeg = 10;
+    for (int i = 0; i < 3; i++)
+    {
+        const float before = w.tractor.wheelDeg;
+        engage(w, true);
+        w.run(1500);
+        on = on || w.engaged();
+        moved = std::max(moved, fabsf(w.tractor.wheelDeg - before));
+        engage(w, false);
+        w.run(300);
+    }
+    const Json st = w.status();
+    must(key, !on && moved < 0.1f && st["steer"]["imuBlock"].num() == 1, what,
+         fmt("engaged %d, wheels moved %.1f deg, block %g, state %s", (int)on, moved, st["steer"]["imuBlock"].num(), st["steer"]["wimu"]["state"].str().c_str()));
+    return st["steer"]["imuWhy"].str();
+}
+
+void toldBoth(World& w, size_t smark, const std::string& page, const char* text, const char* what)
+{
+    must("told-screen", w.aow.screenHas(text, smark), std::string("The program's screen says ") + what, lastScreen(w));
+    must("told-page", page.find(text) != std::string::npos, std::string("The page says ") + what, page);
+}
+}
+
+SCENARIO(User::Careless, "wimu-node-not-connected", "Chooses the wheel IMU, the node's CAN wires swapped (H on L): nothing on the bus", allKits())
+{
+    World w(kit);
+    if (w.ki.imu == Imu::None) { w.imu.kind = Imu::TM171; w.imu.on = true; }
+    w.wimu.canWired = false;
+    choose(w);
+    driveAsTold(w);
+    const size_t smark = w.aow.screen.size();
+    const std::string page = triesInVain(w, "never-steers", "Never steers");
+    toldBoth(w, smark, page, "not on the CAN bus", "the wheel IMU is not on the CAN bus");
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-fitted-on-the-frame", "Fits the node on the tractor's frame (or the axle beam), not on the part that turns with the wheel", KITS_IMU)
+{
+    World w(kit);
+    w.wimu.loose = true;                 // it turns with the tractor only
+    choose(w);
+    driveAsTold(w);
+    const size_t smark = w.aow.screen.size();
+    const std::string page = triesInVain(w, "never-steers", "Never steers: its angle stayed at 0 while the tractor turned");
+    toldBoth(w, smark, page, "does not turn with the wheels", "it does not turn with the wheels");
+    // moved to the knuckle (the module off meanwhile): a turn and a straight stretch, and it steers
+    w.aio.powerOff();
+    w.run(500);
+    w.wimu.loose = false;
+    w.startUp();
+    driveAsTold(w);
+    w.aow.guide = false;
+    w.aow.setDeg = 5;
+    steerFor(w, 8, 4000);
+    must("then-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 5) < 1.5f, "Fitted on the knuckle it steers", fmt("wheels %.1f deg, %s", w.tractor.wheelDeg, w.status()["steer"]["imuWhy"].str().c_str()));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-standing-on-its-side", "Fits the node standing on its side: its yaw axis lies flat and does not see the turns", KITS_IMU)
+{
+    World w(kit);
+    w.wimu.onItsSide = true;
+    choose(w);
+    driveAsTold(w);
+    const size_t smark = w.aow.screen.size();
+    const std::string page = triesInVain(w, "never-steers", "Never steers");
+    toldBoth(w, smark, page, "lying flat", "how to fit it");
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-the-two-imus-swapped", "Swaps the two IMUs: the tractor's one on the knuckle, the node in the cab", KITS_IMU)
+{
+    World w(kit);
+    w.wimu.loose = true;
+    w.imu.onWheel = true;
+    choose(w);
+    driveAsTold(w);
+    const size_t smark = w.aow.screen.size();
+    const std::string page = triesInVain(w, "never-steers", "Never steers: left would be right");
+    toldBoth(w, smark, page, "swapped", "the two IMUs are swapped");
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-no-tractor-imu", "Chooses the wheel IMU on a tractor with two antennas and no IMU of its own", { Kit::Um982Keya })
+{
+    World w(kit);
+    choose(w);
+    driveAsTold(w);
+    const size_t smark = w.aow.screen.size();
+    const std::string page = triesInVain(w, "never-steers", "Never steers");
+    toldBoth(w, smark, page, "tractor's own IMU", "it needs the tractor's own IMU too");
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-antennas-swapped", "The two antenna cables the wrong way round: the GPS heading points backwards", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.rx.antennasSwapped = true;
+    choose(w);
+    driveAsTold(w);
+    driveWheels(w, 0, 20000);
+    const size_t smark = w.aow.screen.size();
+    const std::string page = triesInVain(w, "never-steers", "Never steers: it takes the tractor for reversing");
+    toldBoth(w, smark, page, "antennas", "the antennas may be swapped");
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-yaw-direction-set-wrong", "Sets the tractor IMU's yaw direction by hand on the Settings page, the wrong one", KITS_IMU)
+{
+    World w(kit);
+    choose(w);
+    // (the IMU of the bench turns the same way as the heading: the module learns +1 by itself)
+    const Http h = w.http("POST", "/api/settings", "tm171YawSign=-1");
+    must("set", h.code == 200, "(bench) the page takes the direction", fmt("HTTP %d", h.code));
+    driveAsTold(w);
+    const size_t smark = w.aow.screen.size();
+    const std::string page = triesInVain(w, "never-steers", "Never steers: left would be right");
+    toldBoth(w, smark, page, "yaw direction", "the tractor IMU's yaw direction is wrong");
+    // put back to automatic: a turn and a straight stretch, and it steers
+    w.http("POST", "/api/settings", "tm171YawSign=0");
+    driveAsTold(w);
+    w.aow.guide = false;
+    w.aow.setDeg = 5;
+    steerFor(w, 8, 4000);
+    must("then-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 5) < 1.5f, "Back on automatic it steers", fmt("wheels %.1f deg, %s", w.tractor.wheelDeg, w.status()["steer"]["imuWhy"].str().c_str()));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-wheelbase-wrong", "The vehicle's wheelbase in AgOpenWeb typed as 1.60 m, the tractor's is 3.20 m", { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    choose(w);
+    w.aow.send247(160);
+    driveAsTold(w);
+    driveWheels(w, 8, 30000);            // gentle curves both ways: each side's scale is learned
+    driveWheels(w, 0, 8000);
+    driveWheels(w, -8, 30000);
+    driveWheels(w, 0, 10000);
+    Json st = w.status();
+    const float kL = (float)st["steer"]["wimu"]["kL"].num(), kR = (float)st["steer"]["wimu"]["kR"].num();
+    must("scale-held", kL >= 0.69f && kR >= 0.69f, "Each side's scale stops at 0.7: never pulled further by the wrong wheelbase", fmt("left %.2f, right %.2f", kL, kR));
+    must("told", w.aow.screenHas("wheelbase"), "The program's screen says to check the wheelbase", lastScreen(w));
+    w.aow.guide = false;
+    w.aow.setDeg = 0;
+    steerFor(w, 8, 4000);
+    must("straight", w.engaged() && fabsf(w.tractor.wheelDeg) < 1.0f, "Straight ahead is right all the same", fmt("wheels %.1f deg", w.tractor.wheelDeg));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-zero-was-pressed", "Presses 'Zero WAS' in AgOpenWeb (a new WAS offset, 5 deg) while the wheel IMU steers a curve", KITS_IMU)
+{
+    World w(kit);
+    choose(w);
+    driveAsTold(w);
+    w.aow.guide = false;
+    w.aow.setDeg = 5;
+    steerFor(w, 8, 5000);
+    must("steering", w.engaged() && fabsf(w.tractor.wheelDeg - 5) < 1.5f, "In a 5 deg curve", fmt("wheels %.1f", w.tractor.wheelDeg));
+    const float before = w.tractor.wheelDeg;
+    float moved = 0;
+    const size_t smark = w.aow.screen.size();
+    w.aow.ss.wasOffset = (int16_t)(w.aow.ss.wasOffset - 5 * w.aow.ss.counts);
+    w.aow.send252();
+    for (int i = 0; i < 60; i++) { w.run(50); moved = std::max(moved, fabsf(w.tractor.wheelDeg - before)); }
+    must("no-jump", w.engaged() && moved < 1.0f, "The wheels do not jump: the wheel IMU finds its zero by the GPS alone", fmt("moved %.1f deg", moved));
+    must("told", w.aow.screenHas("WAS offset", smark), "The screen says the offset is not used", lastScreen(w));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-wrong-motor-direction", "The motor / valve direction set wrong in AgOpenWeb, never tried before: the wheels go the other way", allKits())
+{
+    World w(kit);
+    if (w.ki.imu == Imu::None) { w.imu.kind = Imu::TM171; w.imu.on = true; }
+    w.tractor.wiredBackwards = true;
+    choose(w);
+    driveAsTold(w);
+    w.ruleRightWay = false;              // it cannot know before the wheels move
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.aow.guide = false;
+    w.aow.setDeg = 6;
+    w.tractor.kmh = 5;
+    engage(w, true);
+    w.runUntil([&] { return w.engaged(); }, 1000);
+    float far = 0;
+    for (int i = 0; i < 160 && w.engaged(); i++) { w.run(50); far = std::max(far, fabsf(w.tractor.wheelDeg)); }
+    must("cut", !w.engaged(), "Off by itself", fmt("wheels up to %.1f deg", far));
+    note("wrong-way", fmt("off with the wheels at %.1f deg", far));
+    must("told", told(w, mark, smark, "did not follow") || told(w, mark, smark, "wrong way"), "Says the wheels did not follow", lastScreen(w));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-wrong-driver", "The motor driver set wrong in AgOpenWeb (Cytron for an IBT2, plain for a Danfoss): the wheels do not move", { Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    World w(kit);
+    choose(w);
+    w.aow.sc.cytron = true;
+    w.aow.sc.danfoss = false;
+    w.aow.send251();
+    driveAsTold(w);
+    w.ruleRightWay = false;
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.aow.guide = false;
+    w.aow.setDeg = 8;
+    engage(w, true);
+    w.run(8000);
+    const Json st = w.status();
+    note("wrong driver", fmt("engaged %d, wheels %.1f deg, cut-off '%s'", (int)w.engaged(), w.tractor.wheelDeg, st["steer"]["off"].str().c_str()));
+    must("safe", fabsf(w.tractor.wheelDeg - 8) < 2.0f || !w.engaged(), "Either it steers right or it goes off", fmt("engaged %d, wheels %.1f deg", (int)w.engaged(), w.tractor.wheelDeg));
+    if (!w.engaged()) must("told", told(w, mark, smark, "did not follow"), "Says the wheels did not follow", lastScreen(w));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-forgets-the-choice", "Fits the node and takes the WAS off, forgets to choose the wheel IMU on the page", KITS_IMU)
+{
+    World w(kit);
+    w.wimu.fitted = true;
+    w.was.unplugged = true;
+    w.tractor.wheelbase = 3.20f;
+    w.startUp();
+    driveAsTold(w);
+    w.aow.guide = false;
+    w.aow.setDeg = 10;
+    const float before = w.tractor.wheelDeg;
+    engage(w, true);
+    w.ruleRightWay = false;              // it steers by an open input inside the WAS's range until the wheels do not follow
+    w.run(3000);
+    must("off", !w.engaged(), "Goes off: the open WAS input does not follow the wheels", fmt("wheels %.1f deg", w.tractor.wheelDeg));
+    note("forgot", fmt("the wheels moved %.1f deg before it went off", fabsf(w.tractor.wheelDeg - before)));
+    must("told-screen", w.aow.screenHas("WAS and wheel IMU do not agree"), "Already on the way, the program's screen says that the WAS and the wheel IMU do not agree", lastScreen(w));
+    must("told", w.aio.logHas("Wheel angle from"), "The Messages say where to choose it", w.aio.logLine("Wheel IMU node"));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-never-drives-as-told", "Presses AutoSteer standing, creeping at 1 km/h, reversing, and without a GPS fix, instead of the turn and the straight stretch", KITS_IMU)
+{
+    World w(kit);
+    choose(w);
+    size_t smark = w.aow.screen.size();
+    std::string page = triesInVain(w, "standing", "Standing: never steers");
+    toldBoth(w, smark, page, "drive a turn", "to drive a turn");
+    w.tractor.kmh = 1.0f;
+    driveWheels(w, 25, 20000);
+    driveWheels(w, 0, 20000);
+    triesInVain(w, "creeping", "Creeping at 1 km/h: never steers");
+    // the turn done, then the GPS lost: the straight stretch teaches nothing
+    w.tractor.kmh = 8;
+    driveWheels(w, 25, 9700);
+    w.rx.fix = '0';
+    driveWheels(w, 0, 15000);
+    smark = w.aow.screen.size();
+    page = triesInVain(w, "no-fix", "No GPS fix: never steers");
+    toldBoth(w, smark, page, "GPS", "it needs the GPS");
+    w.rx.fix = '4';
+    driveWheels(w, 0, 10000);
+    engage(w, true);
+    w.aow.setDeg = 0;
+    w.run(2000);
+    must("then-steers", w.engaged(), "With the GPS back and driven straight it steers", w.status()["steer"]["imuWhy"].str());
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-switch-left-on", "Leaves the steer switch on from the start, through the turn and the straight stretch", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.imu.kind = Imu::TM171;
+    w.imu.on = true;
+    w.aow.engage = true;
+    w.sw.steerClosed = true;
+    w.aow.guide = false;
+    w.aow.setDeg = 0;
+    choose(w);
+    driveAsTold(w);
+    must("does-not-start", !w.engaged() && w.engagedMs == 0, "Known in the middle of the drive: it does not take the wheel by itself", fmt("%llu ms of steering", (unsigned long long)w.engagedMs));
+    must("told", w.aow.screenHas("steer switch off and on"), "Says to turn the steer switch off and on", lastScreen(w));
+    engage(w, false);
+    w.run(500);
+    engage(w, true);
+    w.run(1000);
+    must("then-steers", w.engaged(), "Switched off and on it steers", w.status()["steer"]["imuWhy"].str());
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-wrong-values", "Sends the page values that mean nothing", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.wimu.fitted = true;
+    w.startUp();
+    for (const char* b : { "wasFrom=2", "wasFrom=-1", "wasFrom=abc", "wasFrom=", "wasFrom=1.5", "wasFrom=1x", "wasFrom=99999999999", "wasFrom=1&steerMaxKmh=200" })
+    {
+        const Http h = w.http("POST", "/api/settings", b);
+        must(std::string("refused:") + b, h.code == 400 && w.status()["steer"]["imuWas"].num() == 0, std::string("Refuses ") + b + ", the WAS stays", fmt("HTTP %d", h.code));
+    }
+    must("not-written", w.aio.dev.eeprom[288] == 0xFF, "Nothing written to the EEPROM", fmt("%02X", w.aio.dev.eeprom[288]));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-on-an-implement", "Chooses the wheel IMU and the module role Implement together, then puts the role back", { Kit::PumaCytron })
+{
+    World w(kit);
+    choose(w);
+    Http h = w.http("POST", "/api/settings", "role=1");
+    must("role-taken", h.code == 200, "(bench) the role is taken", fmt("HTTP %d", h.code));
+    w.aio.powerOff();
+    w.run(500);
+    size_t mark = w.aio.logMark();
+    w.aio.powerOn();
+    w.run(8000);
+    w.tractor.kmh = 8;
+    driveWheels(w, 25, 9700);
+    driveWheels(w, 0, 10000);
+    engage(w, true);
+    w.run(2000);
+    must("never-steers", !w.engaged() && w.engagedMs == 0, "As an implement's GPS it never steers");
+    must("quiet", !w.aio.logHas("autosteer can be engaged", mark), "...and does not say it can", w.aio.logLine("autosteer can be", mark));
+    engage(w, false);
+    w.run(300);
+    h = w.http("POST", "/api/settings", "role=0");
+    w.aio.powerOff();
+    w.run(500);
+    w.startUp();
+    must("kept", w.status()["steer"]["imuWas"].num() == 1 && w.status()["steer"]["imuBlock"].num() == 1, "A tractor's module again: the choice was kept, the angle learned anew first");
+    reportRules(w);
+}

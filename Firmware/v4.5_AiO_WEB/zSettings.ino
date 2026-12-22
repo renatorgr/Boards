@@ -142,6 +142,7 @@ void settingsLoad()
     noteLoad();                       // the installation note, its own place in the EEPROM
     roleLoad();                       // tractor or implement, its own place too (zSettings.h)
     ledModeLoad();                    // the LED meanings, their own place too (zSettings.h)
+    wasFromLoad();                    // where the wheel angle comes from, its own place too (zSettings.h)
 }
 
 void settingsSave()
@@ -240,27 +241,46 @@ FLASHMEM void roleSave(uint8_t role)
     roleSaved = role;
 }
 
-// ---------------------------------------------------------------- the LED meanings (zSettings.h, README "LEDs")
-uint8_t ledMode = LED_MODE_V26;
-
-// A blank record, a damaged one or what another firmware wrote there: the AiO 26 meanings.
-FLASHMEM void ledModeLoad()
+// ---------------------------------------------------------------- one-byte choices in a record of their own (zSettings.h)
+// [magic, 2 bytes][value][value ^ 0xA5]. A blank record, a damaged one or what another firmware wrote there: 0, the default.
+FLASHMEM static uint8_t choiceLoad(int addr, uint16_t magic, uint8_t highest)
 {
     uint8_t b[4];
-    for (uint8_t i = 0; i < 4; i++) b[i] = EEPROM.read(LEDMODE_EEPROM_ADDR + i);
-    const bool ok = (uint16_t)(b[0] | (b[1] << 8)) == LEDMODE_MAGIC && b[2] <= LED_MODE_OLD && b[3] == (uint8_t)(b[2] ^ 0xA5);
-    ledMode = ok ? b[2] : LED_MODE_V26;
+    for (uint8_t i = 0; i < 4; i++) b[i] = EEPROM.read(addr + i);
+    const bool ok = (uint16_t)(b[0] | (b[1] << 8)) == magic && b[2] <= highest && b[3] == (uint8_t)(b[2] ^ 0xA5);
+    return ok ? b[2] : 0;
 }
 
-// Only on a change. The first magic byte cleared first and written last, so a power cut in the middle leaves a record that
-// reads as the default (only the LEDs' meaning: nothing else depends on it).
+// The first magic byte cleared first and written last, so a power cut in the middle leaves a record that reads as the default
+FLASHMEM static void choiceSave(int addr, uint16_t magic, uint8_t value)
+{
+    EEPROM.update(addr, 0);
+    EEPROM.update(addr + 1, (uint8_t)(magic >> 8));
+    EEPROM.update(addr + 2, value);
+    EEPROM.update(addr + 3, (uint8_t)(value ^ 0xA5));
+    EEPROM.update(addr, (uint8_t)(magic & 0xFF));
+}
+
+// The LED meanings (README "LEDs"). Written only on a change
+uint8_t ledMode = LED_MODE_V26;
+
+FLASHMEM void ledModeLoad() { ledMode = choiceLoad(LEDMODE_EEPROM_ADDR, LEDMODE_MAGIC, LED_MODE_OLD); }
+
 FLASHMEM void ledModeSave(uint8_t mode)
 {
     if (mode > LED_MODE_OLD || mode == ledMode) return;   // (no record reads as the default: nothing to write for it)
-    EEPROM.update(LEDMODE_EEPROM_ADDR, 0);
-    EEPROM.update(LEDMODE_EEPROM_ADDR + 1, (uint8_t)(LEDMODE_MAGIC >> 8));
-    EEPROM.update(LEDMODE_EEPROM_ADDR + 2, mode);
-    EEPROM.update(LEDMODE_EEPROM_ADDR + 3, (uint8_t)(mode ^ 0xA5));
-    EEPROM.update(LEDMODE_EEPROM_ADDR, (uint8_t)(LEDMODE_MAGIC & 0xFF));
+    choiceSave(LEDMODE_EEPROM_ADDR, LEDMODE_MAGIC, mode);
     ledMode = mode;
+}
+
+// Where the wheel angle comes from (README "Wheel IMU"). Written only on a change
+uint8_t wasFrom = WAS_FROM_SENSOR;
+
+FLASHMEM void wasFromLoad() { wasFrom = choiceLoad(WASFROM_EEPROM_ADDR, WASFROM_MAGIC, WAS_FROM_IMU); }
+
+FLASHMEM void wasFromSave(uint8_t from)
+{
+    if (from > WAS_FROM_IMU || from == wasFrom) return;
+    choiceSave(WASFROM_EEPROM_ADDR, WASFROM_MAGIC, from);
+    wasFrom = from;
 }

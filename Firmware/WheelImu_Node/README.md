@@ -1,12 +1,13 @@
-# Wheel IMU node (test)
+# Wheel IMU node
 
 The program of the wheel IMU board ([`WheelImu_Board`](../../WheelImu_Board)), the small board in a box on the steered
 wheel's knuckle. It reads the board's own IMU (an ST LSM6DSK320X), or a TM171 wired to the board, and puts its yaw on
 the CAN bus of the AiO board. The Teensy firmware (`Firmware/v4.5_AiO_WEB`) takes the tractor's own IMU from it and gets
-a **second wheel angle**, next to the WAS: firmware README, [Wheel IMU (test)](../v4.5_AiO_WEB/README.md#wheel-imu-test).
+a **second wheel angle**, next to the WAS: firmware README, [Wheel IMU](../v4.5_AiO_WEB/README.md#wheel-imu).
 
-**Test only:** the firmware shows the angle on the page and keeps the last 5 minutes for a CSV, but never steers with
-it. The node itself does no sums: it passes the IMU's yaw on, 100 times a second.
+By itself it is a test: the firmware shows the angle on the page and keeps the last 5 minutes for a CSV. Chosen on the page
+(Settings, Steering, Wheel angle from), autosteer [steers by it instead of the WAS](../v4.5_AiO_WEB/README.md#steering-by-it).
+The node itself does no sums: it passes the IMU's yaw on, 100 times a second.
 
 ## Changelog
 
@@ -131,7 +132,7 @@ yaw 12.34 deg, 0.00 deg/s, TM171 100 Hz, QoS 4, bad frames 0 | CAN queued 101, w
 - **CAN start, try N: NOT STARTED**: the chip's CAN part did not start; it tries again every 2 s.
 - Turn the board by hand: the yaw follows (clockwise seen from above, the yaw grows), and the rate shows while it turns
   and about 0.00 at rest.
-- On the AiO board's page, Status tab: the card **Wheel IMU (test)** appears with the first frame, about 100 frames a
+- On the AiO board's page, Status tab: the card **Wheel IMU** appears with the first frame, about 100 frames a
   second and the IMU's rate (the card still says "Its TM171" for either IMU).
 
 ## What it sends
