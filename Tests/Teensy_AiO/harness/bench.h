@@ -253,7 +253,7 @@ struct WheelImu
     bool     powered = true;            // its 12 V
     bool     canWired = true;           // CAN H / L right and plugged in
     bool     imuOk = true;              // its IMU sends (else the valid bit is off)
-    uint8_t  src = 0;                   // its IMU (byte 7): 0 a TM171, 1 the board's own chip
+    uint8_t  src = 0;                   // its IMU (byte 7): 0 a TM171, 1 the board's own chip, 2 a BNO085
     bool     upsideDown = false;        // fitted the other way up: its yaw turns the other way from the tractor's IMU
     bool     loose = false;             // off its bracket: it turns with the tractor, no longer with the wheels
     float    looseDeg = 0;              // ...the wheel angle it kept (loose from the start: fitted on the tractor's frame)

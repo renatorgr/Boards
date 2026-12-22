@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [Settings](#settings) shorter, texts behind a **?**. The screen says [why the wheels did not follow](#why-autosteer-went-off), or a sensor or the GPS wired wrong. |
+| 22 Dec 2026 | [Wheel IMU](#wheel-imu), a BNO085 too, can [steer instead of the WAS](#steering-by-it), off by default. [Settings](#settings) shorter, texts behind a **?**. The screen says [why the wheels did not follow](#why-autosteer-went-off), or a sensor or the GPS wired wrong. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU](#wheel-imu): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
@@ -947,7 +947,7 @@ A second wheel angle, from an IMU on the steered wheel's knuckle. By itself it i
 
 **The node** (`Firmware/WheelImu_Node`, its README has the parts and the wiring): the wheel IMU board (`WheelImu_Board`)
 in a box on the knuckle, on the CAN bus with the Keya (CAN3, 250 kbit/s, AmpSeal 16 CAN H and 17 CAN L). It sends the yaw
-of the board's own IMU (an LSM6DSK320X), or of a TM171 wired to it,
+of the board's own IMU (an LSM6DSK320X), or of a TM171 or a BNO085 wired to it,
 100 times a second (id 0x300, the frame of NikName227's firmware) and its health once a second (id 0x301). Nothing to
 set: the firmware finds it by its first frame and says so in the Messages.
 
@@ -976,13 +976,13 @@ tractor's TM171 to 100 Hz (IMU tab) for the best result.
 
 **On the page** (Status tab, card *Wheel IMU*, only when a node is heard): its angle, the WAS beside it and the
 difference, what it is learning (with the reason it waits), the GPS angle, the zero, each side's scale and the drift,
-the node's frames a second and **its IMU**: the board's chip (LSM6DSK320X) or a TM171 (byte 7 of the node's frames),
+the node's frames a second and **its IMU**: the board's chip (LSM6DSK320X), a TM171 or a BNO085 (byte 7 of the node's frames),
 its rate, and a TM171's quality. **Save the last 5 minutes (CSV)** downloads 10 rows a
 second (`GET /api/wimu`, in pieces): time, WAS, IMU, GPS angle, the set angle, speed, zero and flags (1 the IMU angle
 counts, 2 learning the zero, 4 learning the scale, 8 autosteer on, 16 standing, 32 node lost, 64 GPS angle known, 128 it steers).
 Drive a few passes and U-turns, save it, and send it: that is the test.
 
-**Another IMU after a restart** (the node takes the board's chip when no TM171 sends at power-up, and a TM171 when one
+**Another IMU after a restart** (the node takes the board's chip when nothing sends on its J5 at power-up, and what is there when it
 does): it may be fitted another way up, and its scale and drift are its own, so the firmware says so in the Messages and
 learns all of it again, which way it turns too.
 

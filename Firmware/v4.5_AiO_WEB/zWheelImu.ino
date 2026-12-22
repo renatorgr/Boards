@@ -13,7 +13,7 @@
 */
 // zWheelImu.ino
 // README "Wheel IMU" says what it is for and how to fit it. In short:
-//  - the node sends its IMU's yaw (the board's own chip, or a TM171 wired to it; byte 7 says which) up to 100 times a
+//  - the node sends its IMU's yaw (the board's own chip, or a TM171 or BNO085 wired to it; byte 7 says which) up to 100 times a
 //    second (CAN id 0x300, KeyaCANBUS.ino hands it here); the
 //    tractor's own IMU (Serial5, zImu.ino) gives the tractor's yaw. Both turn with the tractor; only the wheel IMU turns
 //    with the wheels too. So the difference of their changes, added up, is the wheel angle plus a constant (the zero)
@@ -130,7 +130,7 @@ static bool     wLost = true;
 static uint32_t wLostCount = 0, wSayMs = 0;
 static bool     wLostSaid = false;        // "lost" was said: say "back" too
 static bool     wValid = false, wValidSaid = true;   // the node's "valid" bit (its IMU sends)
-static int8_t   wSrc = -1;                // its IMU, from byte 7 of its valid frames: 0 a TM171, 1 the board's chip, -1 not known
+static int8_t   wSrc = -1;                // its IMU, from byte 7 of its valid frames: 0 a TM171, 1 the board's chip, 2 a BNO085, -1 not known
 static uint32_t wFrames = 0, wFramesSec = 0, wFps = 0, wSecMs = 0;
 static uint32_t wMissed = 0, wJumps = 0, wShort = 0;
 static uint8_t  wSeq = 0;
@@ -237,7 +237,7 @@ FLASHMEM static void wimuSay(const char* text, bool always)
 }
 
 // The node's IMU in the Messages
-FLASHMEM static const char* wimuSrcText() { return wSrc == 1 ? "its board's IMU chip" : wSrc == 0 ? "its TM171" : "its IMU"; }
+FLASHMEM static const char* wimuSrcText() { return wSrc == 1 ? "its board's IMU chip" : wSrc == 0 ? "its TM171" : wSrc == 2 ? PSTR("its BNO085") : "its IMU"; }
 
 // A yaw was lost (the node's: no frames, its IMU silent, a jump; or the tractor IMU's: a gap, a jump): the wheels or
 // the tractor may have turned meanwhile, so the sums are off by that much. The zero is learned again (quickly) before
@@ -576,9 +576,9 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
     }
     wValid = (b[4] & 1) != 0;
     // its IMU (node v2; v1 sends 0, a TM171). The node chooses one at power-up and sends 0 while it is still choosing,
-    // so only valid frames tell. Another IMU than before (the node restarted with its chip, or with a TM171 plugged
+    // so only valid frames tell. Another IMU than before (the node restarted with its chip, or with another plugged
     // in): it may be fitted another way up, and its scale and drift are its own, so all of it is learned again.
-    if (wValid && b[7] <= 1 && (int8_t)b[7] != wSrc)
+    if (wValid && b[7] <= 2 && (int8_t)b[7] != wSrc)
     {
         const bool changed = wSrc >= 0;
         wSrc = (int8_t)b[7];
@@ -814,7 +814,7 @@ FLASHMEM void wimuJson(Json& j, uint32_t now)
         j.u("lostN", wLostCount);
         j.u("short", wShort);
         j.u("qos", wQos);
-        j.i("src", wSrc);                              // its IMU: 0 a TM171, 1 the board's chip, -1 not known yet
+        j.i("src", wSrc);                              // its IMU: 0 a TM171, 1 the board's chip, 2 a BNO085, -1 not known yet
         if (wInfoHave)
         {
             j.u("ver", wVer);

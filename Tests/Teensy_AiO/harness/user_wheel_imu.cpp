@@ -25,7 +25,7 @@ const std::vector<Factor> FACTORS = {
     { "drive",         { "Cytron", "IBT2", "Danfoss", "Keya" } },
     { "tractor IMU",   { "TM171", "BNO085", "LSM6DSK320X" } },
     { "engage by",     { "the screen", "a switch", "a button" } },
-    { "wheel IMU",     { "TM171", "board's chip" } },
+    { "wheel IMU",     { "TM171", "board's chip", "BNO085" } },
     { "node fitted",   { "upright", "upside down" } },
     { "WAS",           { "none", "still fitted" } },
     { "steering loop", { "40 Hz", "100 Hz" } },

@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): a careful user on every right set-up (1728 with `--all-setups`), a careless one with 16 mistakes; its failures in the field. Every text must fit the program's screen. 3 "not told" left (were 19). 137 scenarios. |
+| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): a careful user on every right set-up (2592 with `--all-setups`), a careless one with 16 mistakes; its failures in the field. Every text must fit the program's screen. 3 "not told" left (were 19). 137 scenarios. |
 | 21 Dec 2026 | The roll check (`careful-roll-check`, `roll-check-box-tipped`, ...). A Keya with no WAS: `careful-keya-no-was-zero`, `keya-no-was-power-blip`, `keya-no-was-invert-was`; the CAN tab: `careful-can-monitor` ([The users](#the-users), [The bench](#the-bench)). 103 scenarios. |
 | 19 Dec 2026 | `wheel-imu-other-imu`: the wheel IMU node restarts with the board's chip instead of its TM171; the page says which and all is learned again ([The users](#the-users)). 96 scenarios, about 1875 checks. |
 | 18 Dec 2026 | The wheel IMU node on the CAN bus (6 scenarios, `careful-wheel-imu` and `wheel-imu-*`) and the LSM6DSK320X board on I2C (4, `*lsm6dsk320x*`) ([The bench](#the-bench), [The users](#the-users)). 95 scenarios, about 1870 checks. |
@@ -60,7 +60,7 @@ sudo apt install g++-multilib                  # once
 Tests/Teensy_AiO/run.sh                        # build everything and run every scenario
 Tests/Teensy_AiO/run.sh --only was --kit um982-keya    # some of them
 Tests/Teensy_AiO/run.sh --list                 # what there is
-SANITIZE=0 Tests/Teensy_AiO/run.sh --all-setups    # the wheel IMU on all 1728 right set-ups (about 5 minutes)
+SANITIZE=0 Tests/Teensy_AiO/run.sh --all-setups    # the wheel IMU on all 2592 right set-ups (about 7 minutes)
 ```
 
 What you get:
@@ -363,12 +363,12 @@ set-ups are every combination of:
 | Drive | Cytron, IBT2, Danfoss, Keya |
 | Tractor's IMU | TM171, BNO085, LSM6DSK320X |
 | Engaged by | the screen, a switch, a button |
-| Wheel IMU | a TM171, the board's chip |
+| Wheel IMU | a TM171, the board's chip, a BNO085 |
 | Node fitted | upright, upside down |
 | WAS | none, still fitted |
 | Steering loop | 40, 100 Hz |
 
-That is 1728. Each run takes about 20 of them, in which every two choices meet at least once; `--all-setups` takes them all, and the
+That is 2592. Each run takes about 20 of them, in which every two choices meet at least once; `--all-setups` takes them all, and the
 "Teensy harness" check on GitHub does so in a job of its own. The program, its WAS settings, how crooked the node sits, its drift,
 the speed (4 to 12 km/h) and how sharp the turn is (15 to 34 deg) change from one to the next.
 
