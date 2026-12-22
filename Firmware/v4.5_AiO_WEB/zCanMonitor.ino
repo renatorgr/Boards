@@ -45,6 +45,7 @@ DMAMEM static uint8_t  canLogBuf[CANLOG_N][8];
 DMAMEM static uint8_t  canLogLen[CANLOG_N];         // the length; + 0x80 for a 29-bit identifier
 static uint32_t canLogRows   = 0;
 static uint32_t canMonMissed = 0;
+static uint32_t canMonLastMs = 0;                   // the last frame, whatever it was (0: none since start-up)
 
 // The last whole second's counts (called with each frame and when the page asks)
 static void canMonRoll(uint32_t now)
@@ -63,6 +64,7 @@ void canMonitorFrame(uint32_t id, bool ext, uint8_t len, const uint8_t* buf, boo
     canMonRoll(now);
     canMonFrames++;
     canMonWin++;
+    canMonLastMs = msStamp(now);
     if (overrun) canMonMissed++;
     if (len > 8) len = 8;
     const uint32_t r = canLogRows++ % CANLOG_N;
@@ -88,6 +90,12 @@ void canMonitorFrame(uint32_t id, bool ext, uint8_t len, const uint8_t* buf, boo
     memset(s.buf, 0, sizeof(s.buf));
     memcpy(s.buf, buf, len);
     s.count = 1; s.win = 1; s.hz = 0; s.lastMs = now;
+}
+
+// Any frame at all in the last ms: the plug, the speed and CAN H / CAN L are right (zTractorCan.ino sends nothing before it)
+FLASHMEM bool canMonitorHeard(uint32_t now, uint32_t ms)
+{
+    return canMonLastMs && !tmElapsed(now, canMonLastMs, ms);
 }
 
 // Web page: "Clear" (POST /api/can act=clear)

@@ -22,7 +22,10 @@
 // The AiO's one CAN port (CAN3) goes on that bus. The brand is chosen on the page (Settings, Steering; tractorBrand,
 // zSettings.h). With none chosen, a Keya on the bus or an implement's module nothing here runs and nothing is sent.
 //
-//  - start: the module claims its address on the bus (tcanClaim), the one the tractor expects a guidance system at.
+//  - first it listens: nothing is sent until some frame was heard (TCAN_BUS_MS). With CAN H and CAN L swapped, as some tractors
+//    have them inside their diagnostic plug, the module hears nothing, and what it sent would be repeated without end by the CAN
+//    chip (nobody acknowledges it) and disturb the tractor's own controllers.
+//  - then the module claims its address on the bus (tcanClaim), the one the tractor expects a guidance system at.
 //  - every steering loop, 25 a second (steerLoopApply, as that firmware): the command, "do not steer" while autosteer is off.
 //  - the wheel angle: the curve / counts per degree, plus the program's WAS offset. While it steers it is the curve
 //    commanded, not the one measured, as in that firmware: the tractor closes the loop between the two. The PID's output
@@ -38,6 +41,7 @@
 
 #define TCAN_LOST_MS     1000     // no curve from the controller for this long: not heard
 #define TCAN_NONE_MS     5000     // never heard since the start: said once
+#define TCAN_BUS_MS      2000     // nothing at all on the bus for this long: nothing is sent either (longer than TCAN_LOST_MS)
 #define TCAN_RIVAL_MS    1000     // another system's "steer" command this fresh: it steers
 #define TCAN_AGAIN_MS    1000     // a button's message is sent several times: a new press after this long without one
 #define TCAN_EARLY_MS    2000     // presses in the first moments after the controller is heard are not taken
@@ -88,6 +92,7 @@ static int32_t  tcEst = TC_CENTRE;             // the curve the tractor measures
 static int32_t  tcSet = TC_CENTRE;             // ...and the one commanded
 static uint8_t  tcValve = 0;                   // the controller's state: 16 or 20 = ready
 static bool     tcSteering = false;            // the last command said "steer"
+static bool     tcBus = false;                 // something is heard on the bus: the address is claimed
 static bool     tcHeard = false, tcReadySaid = false, tcNoneSaid = false, tcCut = false, tcBack = false, tcUsed = false;
 static uint32_t tcHeardMs = 0, tcSinceMs = 0, tcBeginMs = 0, tcReadyMs = 0;   // the last curve, heard since, the start, a ready line
 static uint32_t tcRivalMs = 0, tcOtherMs = 0;  // another guidance system's "steer", another brand's curve
@@ -110,6 +115,7 @@ static int32_t tcLimit(int32_t c) { return constrain(c, TC_CENTRE - TC_SPAN, TC_
 
 FLASHMEM static bool tcWrite(uint32_t id, const uint8_t* b, uint8_t len)
 {
+    if (!canMonitorHeard(millis(), TCAN_BUS_MS)) return false;
     CAN_message_t m;
     m.id = id;
     m.flags.extended = true;
@@ -135,7 +141,7 @@ FLASHMEM void tcanBegin()
     tcBtnMs[0] = tcBtnMs[1] = 0;
     tcBtnDown[0] = tcBtnDown[1] = tcBtnKnown[0] = tcBtnKnown[1] = false;
     tcBeginMs = millis();
-    if (tractorSteer()) tcanClaim();
+    tcBus = false;                                // (tcanSteerCheck claims the address, with the first frame heard)
 }
 
 // The tractor's steer button. n: 0 a message sent only when it is pressed, 1 one that carries its state. strict: a press is a
@@ -246,6 +252,9 @@ FLASHMEM bool tcanSteerCheck(uint32_t now)
         return keyaNow;
     }
     tcUsed = true;
+    const bool bus = canMonitorHeard(now, TCAN_BUS_MS);
+    if (bus && !tcBus) tcanClaim();               // (a controller may stay silent until then)
+    tcBus = bus;
     const bool silent = !tcHeardMs || tmElapsed(now, tcHeardMs, TCAN_LOST_MS);
     if (!silent && !tcHeard)
     {

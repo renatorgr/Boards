@@ -265,6 +265,17 @@ SCENARIO(User::Careless, "tractor-can-not-connected", "Chooses the brand with th
     w.run(4000);
     must("told-messages", w.aio.logHas("No Valtra / Massey Ferguson / McCormick steering heard on the CAN bus"), "The Messages say nothing is heard");
     inVain(w, "not heard on the CAN bus", "the tractor's steering is not heard");
+    must("sends-nothing", w.canSent == 0, "Nothing is sent before something is heard: on swapped wires it would only disturb the tractor's own bus", fmt("%u frames", w.canSent));
+    w.ct.canWired = true;                          // H and L put right, nothing restarted
+    w.run(1500);
+    must("claims-then", w.ct.claims >= 1 && w.ct.claimedAs == ADDRESS[CT::Valtra], "The wires put right: it claims its address by itself", fmt("%u claims, 0x%02X", w.ct.claims, w.ct.claimedAs));
+    engage(w, true);
+    steersTo(w, 5);
+    w.ct.canWired = false;
+    w.run(4000);
+    const uint32_t sent = w.canSent;
+    w.run(2000);
+    must("silent-again", w.canSent == sent, "Unplugged again: after 3 s nothing more is sent", fmt("%u frames in 2 s", w.canSent - sent));
     ends(w);
 }
 
