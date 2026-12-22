@@ -18,6 +18,7 @@ SCENARIO(User::WrongWiring, "gps-on-gps2-port", "The receiver plugged into the G
     must("no-crash", w.aio.boots == 1, "Keeps running", fmt("%u starts", w.aio.boots));
     tell("says-port", w.aio.logHas("GPS2 port: a GNSS receiver") || w.aio.logHas("wrong port") || w.aio.logHas("GPS2 port: NMEA"),
          "Says the receiver is on the GPS2 port, not the GPS port", w.aio.logLine("GPS2"));
+    must("page-says", w.status()["dual"]["f9p2"]["wrongPort"].num() == 1, "The module's page warns of it");
     reportRules(w);
 }
 

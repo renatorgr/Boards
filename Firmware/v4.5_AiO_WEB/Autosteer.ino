@@ -602,6 +602,8 @@ void autosteerLoop()
 		// the value for the web page (zSafety.ino): the kickout sensor, or else the pressure input
 		if (steerConfig.PressureSensor || steerConfig.CurrentSensor) sensorViewNote(sensorReading);
 		else sensorViewNote(pressureFiltered((float)analogRead(PRESSURE_SENSOR_PIN) * 0.25f));
+		// AiO_WEB: at its limit with autosteer off: it can never come on, said when the program asks (zSafety.ino)
+		kickRestNote((steerConfig.PressureSensor || (steerConfig.CurrentSensor && !isKeya)) && sensorReading >= steerConfig.PulseCountMax);
 
 		remoteSwitch = digitalRead(REMOTE_PIN); //read auto steer enable switch open = 0n closed = Off
 

@@ -162,6 +162,15 @@ SCENARIO(User::WrongSettings, "current-sensor-not-fitted", "'Current sensor' tic
     tell("says-kickout", told(w, mark, smark, "current"), "Says why autosteer does not come on (the current kickout, all the time)", lastScreen(w));
     tell("says-not-fitted", told(w, mark, smark, "no current sensor") || told(w, mark, smark, "not fitted") || told(w, mark, smark, "nothing on"),
          "Says the current sensor reads as if nothing is fitted", logSince(w, mark, 300));
+    const Json st = w.status();
+    must("page-says", st["steer"]["kickRest"].num() == 1, "The module's page warns that autosteer cannot come on");
+    w.aow.sc.current = false;                  // unticked, as the text says
+    w.aow.send251();
+    engage(w, false);
+    w.run(1500);
+    steerFor(w, 8, 4000);                      // the program's AutoSteer button again
+    must("then-steers", w.engagedMs > 3000 && w.status()["steer"]["kickRest"].num() != 1, "With the sensor unticked it steers, and the warning is gone",
+         fmt("%llu ms of steering out of 4 s", (unsigned long long)w.engagedMs));
     reportRules(w);
 }
 
