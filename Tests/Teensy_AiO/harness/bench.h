@@ -27,7 +27,7 @@ enum class Imu { None, TM171, BnoRvc, Lsm };   // Lsm: ST LSM6DSK320X on I2C (bo
 enum class Act { Cytron, IBT2, Danfoss, Keya };
 
 // An installation: what is fitted to the AiO board and how AgOpenWeb is set up for it when all is right
-enum class Kit { PumaCytron, F9pIbt2, Um982Keya, F9pDanfoss };
+enum class Kit { PumaCytron, F9pIbt2, Um982Keya, F9pDanfoss, Own };   // Own: the scenario makes its own (World(KitInfo))
 struct KitInfo
 {
     Kit         id;
@@ -163,6 +163,7 @@ struct Tractor
     float wheelDeg = 0;                     // front wheel angle, + = right
     float lockDeg = 40;                     // the wheels stop at +-lockDeg
     float wheelbase = 3.0f;
+    float turnScale = 1.0f;                 // soft ground: the front wheels slide and it turns this part of what they say
     float rollDeg = 0;
     float maxRateDps = 30;                  // the steering's top speed, degrees a second
     float rightRateScale = 1.0f;            // the wheels turn this much faster to the right at the same output (a single-rod
@@ -199,6 +200,7 @@ struct Receiver
     bool     hpr = true;                // UM982: the dual-antenna heading (HPR)
     bool     antennasLengthwise = false;  // the two antennas one behind the other: HPR's second field is the tractor's
                                           // pitch (here 0.3 deg), not its roll
+    bool     antennasSwapped = false;   // the two antenna cables the wrong way round: HPR's heading points backwards
     int      rateHz = 10;
     bool     garbage = false;           // sends noise instead of NMEA
     std::deque<uint8_t> wire;           // bytes on their way at the baud rate
@@ -216,6 +218,7 @@ struct ImuDev
     bool     on = true;
     uint32_t baud = 115200;
     bool     frozen = false;            // keeps sending the same values
+    bool     onWheel = false;           // the two IMUs swapped: this one is on the steered wheel's knuckle
     float    rollOffsetDeg = 0;         // the AiO box (the IMU in it) tipped in the cab: its roll this much off the tractor's
     std::deque<uint8_t> wire;
     double   credit = 0;
@@ -252,6 +255,9 @@ struct WheelImu
     bool     imuOk = true;              // its IMU sends (else the valid bit is off)
     uint8_t  src = 0;                   // its IMU (byte 7): 0 a TM171, 1 the board's own chip
     bool     upsideDown = false;        // fitted the other way up: its yaw turns the other way from the tractor's IMU
+    bool     loose = false;             // off its bracket: it turns with the tractor, no longer with the wheels
+    float    looseDeg = 0;              // ...the wheel angle it kept (loose from the start: fitted on the tractor's frame)
+    bool     onItsSide = false;         // fitted standing on its side: its yaw axis lies flat and does not see turns
     float    mountDeg = 7.5f;           // its yaw against the tractor's heading with the wheels straight
     float    driftDps = 0;              // its gyro's drift, degrees a second
     float    driftDeg = 0;
@@ -300,6 +306,7 @@ struct Program
     void send(const std::vector<uint8_t>& pkt, uint16_t port = 8888, IPAddress dst = IPAddress());
     void send252();
     void send251();
+    void send247(uint16_t wheelbaseCm);     // the vehicle's geometry (AgOpenWeb only): its wheelbase
     void sendSettings() { send252(); send251(); }
     void sendSubnet(uint8_t a, uint8_t b, uint8_t c);
     void scan();
@@ -366,9 +373,10 @@ struct Rule
 class World
 {
 public:
-    explicit World(Kit kit);
+    explicit World(Kit kit) : World(info(kit)) {}
+    explicit World(const KitInfo& own);     // an installation of the scenario's own
     ~World();
-    const KitInfo& ki;
+    const KitInfo ki;
     Aio      aio;
     Tractor  tractor;
     Was      was;

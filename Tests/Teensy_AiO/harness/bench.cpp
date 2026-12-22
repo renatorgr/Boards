@@ -21,6 +21,7 @@ static const KitInfo KITS[] = {
     { Kit::F9pIbt2,    "f9p-ibt2",      "F9P + BNO085 (RVC), motor through an IBT2, no switch",    Gnss::F9P,   Imu::BnoRvc, Act::IBT2,    0 },
     { Kit::Um982Keya,  "um982-keya",    "UM982 dual (no IMU), Keya motor on CAN, steer switch",    Gnss::UM982, Imu::None,   Act::Keya,    1 },
     { Kit::F9pDanfoss, "f9p-danfoss",   "F9P + TM171, Danfoss valve, no switch",                   Gnss::F9P,   Imu::TM171,  Act::Danfoss, 0 },
+    { Kit::Own,        "own-set-ups",   "set-ups of the scenario's own",                           Gnss::UM982, Imu::TM171,  Act::Cytron,  0 },
 };
 const KitInfo& info(Kit k) { for (auto& i : KITS) if (i.id == k) return i; return KITS[0]; }
 std::vector<Kit> allKits() { return { Kit::PumaCytron, Kit::F9pIbt2, Kit::Um982Keya, Kit::F9pDanfoss }; }
@@ -408,6 +409,11 @@ void Program::send251()
     send(pgn(251, { s0, sc.pulseCountMax, sc.minKmhX10, s1, 0, (uint8_t)sc.sideBalance, (uint8_t)sc.sideMinExtra, 0 }));
 }
 
+void Program::send247(uint16_t wheelbaseCm)
+{
+    send(pgn(247, { 0, 0, (uint8_t)wheelbaseCm, (uint8_t)(wheelbaseCm >> 8) }));
+}
+
 void Program::sendSubnet(uint8_t a, uint8_t b, uint8_t c)
 {
     send(pgn(201, { 201, 201, a, b, c }), 8888, IPAddress(255, 255, 255, 255));
@@ -442,7 +448,7 @@ bool Program::screenHas(const std::string& text, size_t from) const
 // ---------------------------------------------------------------- the world
 static World* theWorld = nullptr;
 
-World::World(Kit kit) : ki(info(kit))
+World::World(const KitInfo& own) : ki(own)
 {
     theWorld = this;
     rx.kind = ki.gnss;
@@ -578,7 +584,7 @@ void World::tickSteering(uint64_t)
     // the tractor drives
     const float v = t.kmh / 3.6f;
     const float h = t.headingDeg * (float)M_PI / 180.0f;
-    t.headingDeg += (float)(v / t.wheelbase * tanf(t.wheelDeg * (float)M_PI / 180.0f) * 0.001 * 180.0 / M_PI);
+    t.headingDeg += (float)(t.turnScale * v / t.wheelbase * tanf(t.wheelDeg * (float)M_PI / 180.0f) * 0.001 * 180.0 / M_PI);
     if (t.headingDeg >= 360) t.headingDeg -= 360;
     if (t.headingDeg < 0) t.headingDeg += 360;
     t.x += v * sinf(h) * 0.001f;
@@ -634,11 +640,13 @@ void World::tickGnss(uint64_t ms)
                      latLon(lon, false).c_str(), r.fix, r.fix == '0' ? 0 : r.sats, r.fix >= '2' ? "1.0" : "");
             s += nmeaSum(b);
             const double kn = tractor.kmh / 1.852;
-            snprintf(b, sizeof(b), "%sVTG,%.2f,T,,M,%.3f,N,%.3f,K,%c", talker, tractor.headingDeg, kn, tractor.kmh, r.fix == '0' ? 'N' : 'D');
+            if (r.fix == '0') snprintf(b, sizeof(b), "%sVTG,,T,,M,,N,,K,N", talker);      // (no fix: no course, no speed)
+            else snprintf(b, sizeof(b), "%sVTG,%.2f,T,,M,%.3f,N,%.3f,K,D", talker, tractor.headingDeg, kn, tractor.kmh);
             s += nmeaSum(b);
             if (r.kind == Gnss::UM982 && r.hpr)
             {
-                snprintf(b, sizeof(b), "GNHPR,%s,%.2f,%.2f,%.2f,%d,%d,1.0,0000", t, tractor.headingDeg,
+                snprintf(b, sizeof(b), "GNHPR,%s,%.2f,%.2f,%.2f,%d,%d,1.0,0000", t,
+                         r.antennasSwapped ? fmodf(tractor.headingDeg + 180.0f, 360.0f) : tractor.headingDeg,
                          r.antennasLengthwise ? 0.3f : tractor.rollDeg, 0.0, r.fix == '4' ? 4 : 5, r.sats);
                 s += nmeaSum(b);
             }
@@ -698,6 +706,7 @@ void World::tickImu(uint64_t ms)
     if (m.on && m.kind != Imu::None)
     {
         float roll = tractor.rollDeg + m.rollOffsetDeg + 0.05f * frand(seed_), yaw = tractor.headingDeg + 0.05f * frand(seed_);
+        if (m.onWheel) yaw = fmodf(yaw + tractor.wheelDeg + 360.0f, 360.0f);
         if (m.frozen) { roll = m.frozenRoll; yaw = m.frozenYaw; }
         else { m.frozenRoll = roll; m.frozenYaw = yaw; }
         if (m.kind == Imu::TM171 && ms - m.lastMs >= 40)
@@ -809,10 +818,11 @@ void World::tickWheelImu(uint64_t ms)
     auto& d = aio.dev;
     if (!n.fitted || !n.powered) return;
     n.driftDeg += n.driftDps * 0.001f;
+    if (!n.loose) n.looseDeg = tractor.wheelDeg;
     const bool bus = n.canWired && d.canBegun && d.canBaud == 250000 && aio.on();
     if (ms - n.lastMs >= 10)
     {
-        float yaw = tractor.headingDeg + tractor.wheelDeg + n.mountDeg + n.driftDeg + 0.02f * frand(seed_);
+        float yaw = (n.onItsSide ? 0.0f : tractor.headingDeg + n.looseDeg) + n.mountDeg + n.driftDeg + 0.02f * frand(seed_);
         if (n.upsideDown) yaw = -yaw;
         yaw = fmodf(yaw, 360.0f);
         if (yaw > 180.0f) yaw -= 360.0f;
@@ -1444,6 +1454,9 @@ void reportRules(World& w)
         chk::must(r.key, r.violations == 0, r.what,
                   r.violations ? chk::fmt("%u ms of it, first at %llu ms: %s", r.violations, (unsigned long long)r.firstMs, r.firstDetail.c_str()) : "");
     }
+    std::string cut;                    // PGN 221 holds 60 characters: a longer text loses its end
+    for (const std::string& t : w.aow.screen) if (t.size() >= 60 && cut.empty()) cut = t;
+    chk::must("screen-text-whole", cut.empty(), "Every text on the program's screen fits (60 characters)", cut);
     chk::must("no-watchdog-reset", w.aio.dev.wdtResets == 0 || w.expectWatchdog, "No watchdog restart",
               chk::fmt("%u watchdog restarts", w.aio.dev.wdtResets));
     chk::must("status-json", w.badStatus == 0, "The web page's /api/status is valid JSON", w.lastBadStatus);

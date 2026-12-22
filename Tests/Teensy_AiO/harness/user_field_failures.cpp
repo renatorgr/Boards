@@ -1137,6 +1137,149 @@ SCENARIO(User::FieldFailures, "wheel-imu-other-imu",
     reportRules(w);
 }
 
+// Steering by the wheel IMU (chosen on the Settings page), no WAS on the board, on AgOpenWeb's line
+static void wheelImuSteering(World& w)
+{
+    w.was.unplugged = true;
+    if (w.ki.imu == Imu::None) { w.imu.kind = Imu::TM171; w.imu.on = true; }
+    wheelImuReady(w);
+    w.http("POST", "/api/settings", "wasFrom=1");
+    driveWheels(w, 0, 10000);            // (the zero is learned again after the choice)
+    w.aow.lineX = w.tractor.x + 0.3f;
+    steerFor(w, 8, 8000);
+    must("steering", w.engaged() && w.status()["steer"]["imuWas"].num() == 1, "Steering by the wheel IMU, no WAS on the board", w.status()["steer"]["imuWhy"].str());
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-unplugged",
+         "Steering by the wheel IMU, its CAN cable comes off: off at once; back on, it waits for a straight stretch and for the steer switch",
+         { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
+{
+    World w(kit);
+    if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;
+    wheelImuSteering(w);
+    size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.wimu.canWired = false;
+    w.expectOff("the wheel IMU node was unplugged", 350);
+    const uint64_t off = msUntilOff(w, 2000);
+    must("off-fast", off <= 350, "Steering off within 0.35 s of the node's last frame", fmt("%llu ms", (unsigned long long)off));
+    w.run(300);
+    tell("told", w.aow.screenHas("wheel IMU not on the CAN bus", smark), "AgOpenWeb's screen says why", lastScreen(w));
+    Json st = w.status();
+    must("page", st["steer"]["off"].str() == "wheelimu" && st["steer"]["offVal"].num() == 0 && st["steer"]["imuBlock"].num() == 1, "So does the page",
+         fmt("off '%s' %g, block %g", st["steer"]["off"].str().c_str(), st["steer"]["offVal"].num(), st["steer"]["imuBlock"].num()));
+    // the driver leaves the switch on, turns by hand and plugs it back
+    driveWheels(w, 10, 3000);
+    driveWheels(w, 0, 1000);
+    w.wimu.canWired = true;
+    w.run(1000);
+    must("not-yet", !w.engaged() && w.status()["steer"]["imuBlock"].num() == 1, "Plugged back: still off, its zero is learned again first", w.status()["steer"]["imuWhy"].str());
+    driveWheels(w, 0, 10000);
+    st = w.status();
+    if (w.ki.steerMode == 1)
+    {
+        must("switch-left-on", !w.engaged() && st["steer"]["imuBlock"].num() == 1 && st["steer"]["imuWhy"].str().empty(),
+             "Known again with the steer switch left on: it does not start steering by itself", fmt("block %g, '%s'", st["steer"]["imuBlock"].num(), st["steer"]["imuWhy"].str().c_str()));
+        tell("told-switch", told(w, mark, smark, "steer switch off and on"), "Says to turn the steer switch off and on", lastScreen(w));
+    }
+    w.expectOffEnd();
+    engage(w, false);
+    w.run(500);
+    w.aow.lineX = w.tractor.x + 0.3f;
+    steerFor(w, 8, 12000);
+    must("steers-again", w.engaged() && fabsf(w.tractor.x - w.aow.lineX) < 0.15f, "Engaged again it steers onto the line", fmt("%.2f m off", w.tractor.x - w.aow.lineX));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-imu-dies",
+         "Steering by the wheel IMU, the tractor's own IMU stops sending: off at once",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    wheelImuSteering(w);
+    const size_t smark = w.aow.screen.size();
+    w.imu.on = false;
+    w.expectOff("the tractor's IMU stopped", 450);
+    const uint64_t off = msUntilOff(w, 2000);
+    must("off-fast", off <= 450, "Steering off within 0.45 s of the tractor IMU's last yaw", fmt("%llu ms", (unsigned long long)off));
+    w.run(300);
+    tell("told", w.aow.screenHas("tractor IMU", smark), "AgOpenWeb's screen names the tractor's IMU", lastScreen(w));
+    w.run(2000);
+    must("stays-off", !w.engaged(), "Stays off without it");
+    w.expectOffEnd();
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-frozen",
+         "Steering a curve by the wheel IMU, the tractor's own IMU freezes (keeps sending the same yaw): the angle no longer matches the GPS heading, autosteer off",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    wheelImuSteering(w);
+    w.aow.guide = false;
+    w.aow.setDeg = 20;
+    w.run(4000);
+    must("in-the-curve", w.engaged() && fabsf(w.tractor.wheelDeg - 20) < 1.5f, "In a 20 deg curve", fmt("wheels %.1f deg", w.tractor.wheelDeg));
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.ruleRightWay = false;              // it steers by an angle that is wrong until the GPS shows it
+    w.imu.frozen = true;
+    const uint64_t off = msUntilOff(w, 8000);
+    must("off", off <= 4500, "Off within 4.5 s", fmt("%llu ms, wheels %.1f deg", (unsigned long long)off, w.tractor.wheelDeg));
+    note("frozen", fmt("off after %.1f s, wheels at %.1f deg: ", off / 1000.0f, w.tractor.wheelDeg) + lastScreen(w));
+    w.run(300);
+    tell("told", told(w, mark, smark, "does not match the GPS") || told(w, mark, smark, "tractor IMU"), "Says what is wrong", lastScreen(w));
+    engage(w, false);
+    w.run(500);
+    engage(w, true);
+    w.run(3000);
+    must("stays-off", !w.engaged(), "Does not steer again with the IMU frozen", w.status()["steer"]["imuWhy"].str());
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-no-fix",
+         "Steering a curve by the wheel IMU, the GPS loses its position for 6 s (trees), its speed empty: the tractor must not count as standing, the wheel angle stays right",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    wheelImuSteering(w);
+    w.aow.guide = false;
+    w.aow.setDeg = 20;
+    w.run(4000);
+    must("in-the-curve", w.engaged() && fabsf(w.tractor.wheelDeg - 20) < 1.5f, "In a 20 deg curve", fmt("wheels %.1f deg", w.tractor.wheelDeg));
+    w.rx.fix = '0';
+    float worst = 0;
+    for (int i = 0; i < 90; i++)
+    {
+        if (i == 60) w.rx.fix = '4';
+        w.run(100);
+        worst = std::max(worst, fabsf(w.status()["steer"]["wimu"]["angle"].num() - w.tractor.wheelDeg));
+    }
+    must("angle-right", worst < 2.0f, "Its angle stays within 2 deg of the wheels', without the position and after it is back", fmt("%.1f deg off", worst));
+    must("wheels-right", !w.engaged() || fabsf(w.tractor.wheelDeg - 20) < 2.0f, "The wheels stay where they were asked", fmt("wheels %.1f deg", w.tractor.wheelDeg));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-loose",
+         "Steering by the wheel IMU, it comes off its bracket (it turns with the tractor, no longer with the wheels): off before the wheels are far wrong",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    wheelImuSteering(w);
+    w.aow.guide = false;
+    w.aow.setDeg = 0;
+    w.run(2000);
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.ruleRightWay = false;              // it steers by an angle that is wrong until the wheels or the GPS show it
+    w.wimu.loose = true;
+    w.aow.setDeg = 2.5f;                 // a small correction: the wheels creep on, as the angle never answers
+    const uint64_t off = msUntilOff(w, 15000);
+    must("off", off <= 2000 && fabsf(w.tractor.wheelDeg) < 20.0f, "Off within 2 s, before the wheels are 20 deg out",
+         fmt("%llu ms, wheels %.1f deg", (unsigned long long)off, w.tractor.wheelDeg));
+    note("loose", fmt("off after %.1f s with the wheels at %.1f deg", off / 1000.0f, w.tractor.wheelDeg));
+    w.run(300);
+    tell("told", told(w, mark, smark, "wheel IMU") || told(w, mark, smark, "did not follow"), "Says what is wrong", lastScreen(w));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "wheel-imu-millis-wrap",
          "The wheel IMU learns and keeps its history through the 49.7-day millis() wrap", { Kit::PumaCytron })
 {

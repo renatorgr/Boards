@@ -30,7 +30,7 @@ A strip at the top of each page chooses the set-up:
 | CAN bus | Teensy page only: nothing else, or a pretend steer-ready tractor too, one of each kind the firmware knows (Claas, Valtra, Massey Ferguson, McCormick, Case IH / New Holland, Fendt, JCB, Lindner, Cat MT late and early): its steering controller and its other messages, which the CAN tab names |
 | Program | AgOpenWeb, AgOpenGPS |
 | XIAO | on the GPS2 port, or not (a dual F9P takes that port, so no XIAO then) |
-| Wheel IMU (test) | Teensy page only: a wheel IMU node on the CAN bus, or not (not by default); see below |
+| Wheel IMU | Teensy page only: a wheel IMU node on the CAN bus, as a test beside the WAS or steering instead of it, or none (the default); see below |
 | Machine module | see the list below |
 | Implement | Teensy page only: the seed drill or the sprayer, see below |
 | Tractor | driving with autosteer on, or parked |
@@ -38,13 +38,13 @@ A strip at the top of each page chooses the set-up:
 | Wi-Fi | module pages only, see below |
 | Other modules | module pages only, see below |
 
-**Wheel IMU (test)** ([firmware README](../v4.5_AiO_WEB/README.md#wheel-imu-test)): the node is heard 2 s after the
-start and its card shows on the Status tab. As on the tractor, it learns which way it turns 60° into the first U-turn
-(about 110 s after the start), waits for the tractor IMU's yaw direction (learned at the end of that U-turn; at once
-when it is set on the Settings page), then its zero on the next straight pass: ready about 125 s after the start.
-Parked, or with no IMU, it waits. Its angle is the pretend WAS's plus a small error; the pretend field has no gentle
+**Wheel IMU** ([firmware README](../v4.5_AiO_WEB/README.md#wheel-imu)): the node is heard 2 s after the
+start and its card shows on the Status tab. As on the tractor, it waits for a turn (the first U-turn, about 110 s after
+the start, gives it both IMUs' directions), then for its zero on the next straight pass: ready about 125 s after the start.
+Parked, or with no IMU, it waits and says for what. Its angle is the pretend WAS's plus a small error; the pretend field has no gentle
 curves, so the scale stays "not learned", and a drift is shown after each later U-turn. **Save the last 5 minutes
-(CSV)** gets the pretend history in pieces, as from the module.
+(CSV)** gets the pretend history in pieces, as from the module. When it steers instead of the WAS (the choice here, or Settings,
+Steering, Wheel angle from), autosteer waits until it is ready.
 
 **Machine module**:
 
@@ -120,10 +120,10 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | Choice [CAN bus](#choosing-the-set-up): every steer-ready tractor the firmware knows, not only Case IH; the smoke test checks the CAN tab names them. |
+| 22 Dec 2026 | Choice [CAN bus](#choosing-the-set-up): every steer-ready tractor the firmware knows; the smoke test checks the CAN tab names them. Choice [Wheel IMU](#choosing-the-set-up): it can steer instead of the WAS; its four steps on the card. |
 | 21 Dec 2026 | The roll check's row and button. Steering choice Keya motor with no WAS (its wheel zero, the button); choice [CAN bus](#choosing-the-set-up) and the CAN tab (`/api/can`, `/api/keya`). |
 | 19 Dec 2026 | The check: the .bat's last line, a receiver silent a minute after Stop needs a power cut. The pretend wheel IMU node is a v2 with the board's chip: its card says so. |
-| 18 Dec 2026 | The choice [Wheel IMU (test)](#choosing-the-set-up): a pretend wheel IMU node with its card, its learning, its messages and the CSV (`/api/wimu`); the check reads its state. IMU choice LSM6DSK320X (I2C). |
+| 18 Dec 2026 | The choice [Wheel IMU](#choosing-the-set-up): a pretend wheel IMU node with its card, its learning, its messages and the CSV (`/api/wimu`); the check reads its state. IMU choice LSM6DSK320X (I2C). |
 | 16 Dec 2026 | The check: the bridge card closed on the right firmware (two F9P on HPG 1.13, a UM982), open on the X20P's HPG 2.11 and with the bridge on; program and file lines; the downloads from AOGConfigOMatic; the .bat (ASCII, CRLF, command, checks). |
 | 15 Dec 2026 | **Set up AgOpenGPS from your measures** 2.0: AgOpenWeb's planner makes its own turns now, so the page follows AgOpenGPS: its fields in cm and order, Omega / Wide / K-turn, the K-turn backing up past the turn line ([the page](#set-up-agopengps-from-your-measures)). |
 | 13 Dec 2026 | The check starts the receiver bridge on the Teensy page (GPS tab): the install buttons are then greyed out. It reads the bridge card's update command for an X20P, a second F9P (GPS2) and none for the UM982. |

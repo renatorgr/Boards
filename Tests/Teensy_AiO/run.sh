@@ -7,9 +7,12 @@
 # and long are 32 bits here too. SANITIZE=0 builds without the address / undefined-behaviour checks (faster, less found).
 # Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING), WITHOUT ANY WARRANTY.
 # SPDX-License-Identifier: GPL-3.0-or-later
+# --all-setups drives every combination of the wheel IMU's set-ups (harness/user_wheel_imu.cpp, 1728 of them; about five
+# minutes, best with SANITIZE=0) instead of the few in which every two choices meet.
 set -euo pipefail
 cd "$(dirname "$0")"
 HERE=$(pwd)
+if [ "${1:-}" = "--all-setups" ]; then export ALL_SETUPS=1; shift; set -- --only wheel-imu-setups "$@"; fi
 REPO=$(cd ../.. && pwd)
 SKETCH=${SKETCH:-$REPO/Firmware/v4.5_AiO_WEB}
 BUILD=${BUILD:-build}

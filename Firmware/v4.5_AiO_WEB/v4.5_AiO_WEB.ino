@@ -136,7 +136,7 @@ byte velocityPWM_Pin = 36;
 #include "zRtcm.h"                      // RTCM messages counted (radio, NTRIP), zStatus.ino
 #include "zReceiver.h"                  // receiver identification, u-blox settings (zReceiver.ino)
 #include "zImu.h"                       // TM171 or BNO085 (zImu.ino)
-#include "zWheelImu.h"                  // the wheel IMU node on the CAN bus, test only (zWheelImu.ino)
+#include "zWheelImu.h"                  // the wheel IMU node on the CAN bus (zWheelImu.ino)
 #include "zVersion.h"                    // FW_NAME, FW_VERSION
 #include <Wire.h>
 
@@ -245,6 +245,7 @@ void setup()
                        (unsigned)cfg.softStartX10ms * 10, (unsigned)cfg.currentKickX10ms * 10, cfg.steerLoop100 ? 100u : 40u);
         if (cfg.wasCheckOff) StatusLog.line("[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer");
     }
+    if (wasIsImu()) StatusLog.line(PSTR("[boot] Wheel angle from the wheel IMU (the node on the CAN bus), chosen on the Settings tab: autosteer blocked until a turn and a straight stretch have set its angle"));
     if (ledMode == LED_MODE_OLD) StatusLog.line("[boot] Board LEDs: the old meanings (AiO v4 firmware), chosen on the Settings tab");
     if (cfg.simMode && implementMode())
         StatusLog.line("[boot] Simulator mode is on, but not used: an implement's GPS sends its positions to UDP %u", IMPLEMENT_PORT);

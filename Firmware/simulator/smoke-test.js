@@ -484,7 +484,8 @@ async function teensy(browser, port, q, name) {
   ["?gps=dualf9p&imu=rvc&motor=ibt2&prog=aog&mach=v26", "dualf9p"], ["?imu=none&motor=danfoss&impl=sprayer&mach=two", "noimu"], ["?mach=two", "two"]]) {
   const pg = await teensy(browser, port, q, name);
   // a wheel IMU node on the CAN bus beside the Keya (zWheelImu.ino): its card on Status, waiting for the tractor IMU's direction
-  if (/wimu=1/.test(q)) { await pg.click('nav button[data-t="status"]'); await expect(pg, "Teensy page " + q, "#wimuState", /^waiting for the tractor's IMU/); }
+  if (/wimu=1/.test(q)) { await pg.click('nav button[data-t="status"]'); await expect(pg, "Teensy page " + q, "#wimuState", /^wheel IMU: drive a turn of 90 deg or more$/);
+   await expect(pg, "Teensy page " + q, "#wimuSteps", /^✓ node on the CAN bus\s+✓ tractor's own IMU\s+▸ drive a turn\s+○ drive straight 5 m$/); }
   await pg.close();
  }
  // the CAN tab with steer-ready tractors of the "CAN bus" choice: it names the steering controller, and each identifier the

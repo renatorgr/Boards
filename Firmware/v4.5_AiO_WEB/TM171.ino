@@ -506,7 +506,7 @@ void tm171SettingLoop()
         warnMs = now;
         if (!warned) StatusLog.line("[status] TM171: not set up for AgOpenGPS (%s) - IMU tab, Fix TM171 setup", why);
         warned = true;
-        hwMessage("TM171 not set up for AgOpenGPS: module page, IMU tab, Fix TM171 setup", 10, true);
+        hwMessage("TM171 not set up: module page, IMU tab, Fix TM171 setup", 10, true);
     }
     else if (!why[0] && warned)
     {
@@ -520,7 +520,7 @@ void tm171SettingLoop()
         if (tmSetNoAnswer == 2 && !tmSetMs)
         {
             StatusLog.println("[status] TM171: no reply - its RX pin is not wired to Teensy TX5 (pin 20). Roll, pitch and yaw work; calibration and settings from the page do not");
-            hwMessage("TM171 RX not wired to Teensy TX5: calibration and setup from the page unavailable", 10, true);
+            hwMessage(PSTR("TM171 RX not wired to Teensy TX5: no set-up from the page"), 10, true);
         }
     }
     if (now - rateMs >= 1000) { rateMs = now; TM171rpyRate = TM171rpyCount; TM171rpyCount = 0; }

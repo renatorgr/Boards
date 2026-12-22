@@ -193,12 +193,15 @@ p.chk{text-align:right;margin:4px 0 0}
    <dt>Max wheel angle</dt><dd id="scMaxDeg">–</dd><dt>Min steer speed</dt><dd id="scMinKmh">–</dd><dt>Left / right</dt><dd id="scSide">–</dd></dl>
   <p class="note">Max wheel angle and min steer speed are the program's own limits (AgOpenWeb sends them), shown only: the firmware cuts beyond ±50° and uses the speeds of its Settings.</p>
   </details></div>
- <div class="card noImpl hidden" id="wimuCard"><h2>Wheel IMU (test)</h2>
+ <div class="card noImpl hidden" id="wimuCard"><h2>Wheel IMU<span id="wimuTest"> (test)</span></h2>
   <div class="big" id="wimuAng">–</div>
-  <dl style="margin-top:6px"><dt>WAS now</dt><dd id="wimuWas">–</dd><dt>Difference</dt><dd id="wimuDiff">–</dd><dt>State</dt><dd id="wimuState">–</dd>
-   <dt>Angle from the GPS</dt><dd id="wimuRef">–</dd><dt>Zero</dt><dd id="wimuZero">–</dd><dt>Scale left / right</dt><dd id="wimuScale">–</dd>
+  <p id="wimuSteps" class="note" style="white-space:pre-line"></p>
+  <dl><dt>State</dt><dd id="wimuState">–</dd><dt>WAS now</dt><dd id="wimuWas">–</dd><dt>Difference</dt><dd id="wimuDiff">–</dd></dl>
+  <details><summary class="note">What it has learned, the node</summary>
+  <dl><dt>Angle from the GPS</dt><dd id="wimuRef">–</dd><dt>Zero</dt><dd id="wimuZero">–</dd><dt>Scale left / right</dt><dd id="wimuScale">–</dd>
    <dt>Drift per turn (left / right)</dt><dd id="wimuDrift">–</dd><dt>Node (CAN)</dt><dd id="wimuNode">–</dd><dt>Its IMU</dt><dd id="wimuImu">–</dd></dl>
-  <p class="note">Test only: this angle is never used to steer. It is learned from the GPS while driving, again after every restart: the zero on straight stretches, each side's scale in gentle curves (4° to 15°), the drift after U-turns.</p>
+  <p class="note">Learned from the GPS while driving, again after every restart: the zero on straight stretches, each side's scale in gentle curves (4° to 15°), the drift after U-turns.</p></details>
+  <p class="note" id="wimuUse"></p>
   <div class="row"><button class="sec" type="button" id="wimuCsv">Save the last 5 minutes (CSV)</button><span class="note" id="wimuCsvNote"></span></div></div>
  <div class="card hidden" id="dualCard"><h2>Dual-antenna heading</h2>
   <div class="big" id="dualHdg">–</div>
@@ -309,6 +312,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <label class="opt"><input type="checkbox" name="wdtOn" value="1"><span>Watchdog<small>Restarts the Teensy if the firmware stops for 2 s<span class="noImpl">; half a second before, it switches the autosteer outputs (valve or motor) off</span>. Switching it off takes effect after the Teensy restarts.</small></span></label>
 </div>
 <div class="card noImpl"><h2>Steering</h2>
+ <div class="opt"><span style="flex:1">Wheel angle from<small>WAS (default): the sensor on the board's plug, or a Keya without one. Wheel IMU: an IMU on the steered wheel's knuckle, its node on the CAN bus, beside the tractor's own IMU. After every start drive a turn, then 5 m straight. Compare the two first: Status, Wheel IMU.</small></span><select name="wasFrom"><option value="0">WAS</option><option value="1">Wheel IMU</option></select></div>
  <div class="opt"><span style="flex:1">Minimum speed<small>Below it (the program's speed) the wheels are not turned. Default 0.2 km/h.</small></span><select name="steerMinKmhX10"><option value="1">0.1 km/h</option><option value="2">0.2 km/h</option><option value="3">0.3 km/h</option><option value="5">0.5 km/h</option><option value="10">1.0 km/h</option><option value="15">1.5 km/h</option><option value="20">2.0 km/h</option><option value="30">3.0 km/h</option></select></div>
  <div class="opt"><span style="flex:1">Maximum speed<small>Above it autosteer switches off. Default 25 km/h.</small></span><select name="steerMaxKmh"><option value="10">10 km/h</option><option value="15">15 km/h</option><option value="20">20 km/h</option><option value="25">25 km/h</option><option value="30">30 km/h</option><option value="35">35 km/h</option><option value="40">40 km/h</option></select></div>
  <div class="opt"><span style="flex:1">Soft start<small>When autosteer engages, the valve or motor output rises over this time instead of jumping; on a big step or a change of direction, over half of it. Off: as before (default). Try 0.5 s in the field.</small></span><select name="softStartX10ms"><option value="0">off</option><option value="20">0.2 s</option><option value="30">0.3 s</option><option value="50">0.5 s</option><option value="75">0.75 s</option><option value="100">1 s</option></select></div>
@@ -587,13 +591,14 @@ async function getJ(u,o){const r=await fetch(u,Object.assign({cache:"no-store"},
 function setOnline(v,prog){online=v;const d=$("dot");d.className="dot"+(v?(prog?" on":" warn"):"");
  d.title=v?(prog?"The module answers and the program talks to it":"The module answers, but no program talks to it"):"No answer from the module";}
 function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+" h "+m+" min":m?m+" min "+(s%60)+" s":s+" s";}
-const OFF={keya:"Keya: wheel turned by hand",keyafault:"Keya motor fault",angle:"wheel angle above 50°",fast:"speed above the maximum",keyalost:"Keya not responding",wasjump:"WAS jump (plug or wire?)",stuck:"wheels did not follow (WAS plug?)",wastest:"WAS did not follow the test push (plug?)",keyazero:"Keya wheel zero not known (no WAS)",switch:"steer switch",button:"steer button",pressure:"pressure kickout",current:"current kickout",encoder:"wheel encoder",was:"WAS fault",silent:"the program stopped sending",program:"by the program (its screen says why: its button, boundary, speed, RTK)",speed:"speed below 0.1 km/h",other:"other"};
+const OFF={keya:"Keya: wheel turned by hand",keyafault:"Keya motor fault",angle:"wheel angle above 50°",fast:"speed above the maximum",keyalost:"Keya not responding",wasjump:"WAS jump (plug or wire?)",stuck:"wheels did not follow (WAS plug?)",wastest:"WAS did not follow the test push (plug?)",keyazero:"Keya wheel zero not known (no WAS)",wheelimu:"wheel IMU",switch:"steer switch",button:"steer button",pressure:"pressure kickout",current:"current kickout",encoder:"wheel encoder",was:"WAS fault",silent:"the program stopped sending",program:"by the program (its screen says why: its button, boundary, speed, RTK)",speed:"speed below 0.1 km/h",other:"other"};
 const BW={power:"power on (or button / USB)",upload:"programming",restart:"restart requested (page, update or program)",watchdog:"watchdog (the firmware stopped)",crash:"firmware fault","crash-wdt":"firmware fault, restarted by the watchdog",temp:"high temperature",other:"other",unknown:"other"};
 const WHYF={1:"no RELPOSNED from the second F9P (GPS2 port: UART1 at 460800, UBX-NAV-RELPOSNED on)",2:"the RELPOSNED does not come with the GGA",3:"the second F9P has no RTK fixed solution between the antennas",4:"empty heading"};
 const WHY={1:"no HPR from the receiver (single antenna, or HPR off in the UM982)",2:"the HPR does not arrive with the GGA",3:"the UM982 has no heading solution from its two antennas",4:"empty heading in the HPR"};
 
 const ago=s=>(dur(s)+" ago");
-const WIMU={lost:"node lost: no frame on the CAN bus",nodeImu:"the node's IMU sends nothing",tractorImu:"waiting for the tractor's IMU and its direction (drive with a heading)",direction:"drive a turn: learning which way the node turns",zero:"drive straight above 2 km/h: learning the zero",ready:"ready (test only)"};
+/* the wheel IMU's four steps to a known angle, and the states that mean a fault in each (zWheelImu.ino WimuState) */
+const WIMU=[["node on the CAN bus",["lost","nodeImu"]],["tractor's own IMU",["noTractorImu","tractorSign"]],["drive a turn",["flat","notWheel","swapped"]],["drive straight 5 m",["backwards"]]];
 
 // ---- light / dark: the device's setting until the header button is used, then this browser's choice
 function themeNow(){return document.documentElement.dataset.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");}
@@ -728,7 +733,8 @@ function render(s){
  set("sw",(st.switchOn?"on":"off"));set("aogKmh",fmt(st.aogKmh,1," km/h"));
  // WAS check, kickout sensor, why it went off, the steering settings, warnings at the top
  const sc=s.steerCfg,b=s.boot;
- if(st.wasless)set("wasV","no WAS: angle from the Keya position");
+ if(st.imuWas)set("wasV","not used: the wheel IMU gives the angle"+(st.adc?" · reads "+fmt(st.wasV,2," V"):""));
+ else if(st.wasless)set("wasV","no WAS: angle from the Keya position");
  else if(!st.adc)set("wasV","no ADS1115","bad");
  else{const neg=st.wasOut&&sc&&!sc.singleWas&&st.wasV<-0.5;   // differential input, WAS_H under WAS_L: nothing on pin 3
   set("wasV",fmt(st.wasV,2," V")+" · "+st.wasRaw+(neg?" · negative on the differential input: nothing on pin 3? Choose Single in the program":st.wasOut?" · "+"out of range":"")+(!st.wasCheck?" · "+"check off":"")+(st.wasZero?" · "+"angle sent: 0°":"")+(st.wasJump?" · "+"jumped "+fmt(st.wasJumpDeg,0,"°"):st.wasTest?" · "+"test push at the next engage":"")+(st.wasStep>=0.1?" · "+"fastest change "+fmt(st.wasStep,1,"°")+" in 0.15 s":""),st.wasOut||st.wasJump?"bad":st.wasTest||!st.wasCheck?"warn":"");}
@@ -736,8 +742,8 @@ function render(s){
  set("sensT",(st.sensor==="current"?(st.motor==="Keya"?"Keya current":"Current sensor"):"Pressure sensor"));
  set("sens",pct255(st.sensorV)+(kyA?" · "+amps255(st.sensorV)+" (limit "+amps255(st.kick)+")":""),st.sensor&&st.sensorV>=st.kick?"bad":"");   // the value read; the cut is in the steering settings card
  let ot="–";
- if(st.off){ot=(OFF[st.off]||st.off);if(st.off==="current"&&st.motor==="Keya")ot="Keya current kickout ("+amps255(st.offVal)+" / "+amps255(st.kick)+")";else if(st.off==="pressure"||st.off==="current")ot+=" ("+pct255(st.offVal)+" / "+pct255(st.kick)+")";else if(st.off==="keya")ot+=" ("+st.offVal+" rpm)";else if(st.off==="keyafault")ot+=" (0x"+(st.offVal>>>0).toString(16).toUpperCase().padStart(4,"0")+")";else if(st.off==="angle")ot+=" ("+st.offVal+"°)";else if(st.off==="fast")ot+=" ("+st.offVal+" km/h)";else if(st.off==="encoder")ot+=" ("+st.offVal+" pulses"+")";else if(st.off==="wasjump")ot+=" ("+st.offVal+"°)";else if(st.off==="stuck"||st.off==="wastest")ot+=" (PWM "+st.offVal+")";if(st.offAgo>=0)ot+=" ("+ago(st.offAgo)+")";}
- set("off",ot,st.off==="keyafault"?"bad":["pressure","current","encoder","was","silent","keya","angle","fast","keyalost","wasjump","stuck","wastest","keyazero"].includes(st.off)?"warn":"");
+ if(st.off){ot=(OFF[st.off]||st.off);if(st.off==="current"&&st.motor==="Keya")ot="Keya current kickout ("+amps255(st.offVal)+" / "+amps255(st.kick)+")";else if(st.off==="pressure"||st.off==="current")ot+=" ("+pct255(st.offVal)+" / "+pct255(st.kick)+")";else if(st.off==="keya")ot+=" ("+st.offVal+" rpm)";else if(st.off==="keyafault")ot+=" (0x"+(st.offVal>>>0).toString(16).toUpperCase().padStart(4,"0")+")";else if(st.off==="angle")ot+=" ("+st.offVal+"°)";else if(st.off==="fast")ot+=" ("+st.offVal+" km/h)";else if(st.off==="encoder")ot+=" ("+st.offVal+" pulses"+")";else if(st.off==="wasjump")ot+=" ("+st.offVal+"°)";else if(st.off==="wheelimu")ot=st.offTxt||ot;else if(st.off==="stuck"||st.off==="wastest")ot+=" (PWM "+st.offVal+")";if(st.offAgo>=0)ot+=" ("+ago(st.offAgo)+")";}
+ set("off",ot,st.off==="keyafault"?"bad":["pressure","current","encoder","was","silent","keya","angle","fast","keyalost","wasjump","stuck","wastest","keyazero","wheelimu"].includes(st.off)?"warn":"");
  set("hwMsg",b&&b.hwMsg?b.hwMsg:"–");
  const k=st.keya;
  if(!k||!k.found){set("keya","not detected");set("gpsWas","–");}
@@ -752,16 +758,21 @@ function render(s){
   else set("kz","NOT KNOWN: autosteer blocked · "+(W[z.wait]||z.wait),"bad");}
  const cb=st.can;   /* the CAN bus in short (zCanMonitor.ino), for the CAN tab */
  if(cb){set("canState",cb.hz>0?"traffic":"silent",cb.hz>0?"ok":"warn");set("canHz",cb.hz+" a second · "+cb.frames+" since start-up or Clear");set("canIds",String(cb.ids));
-  set("canKeya",!k||!k.found?"not heard":k.lost?"NOT RESPONDING":"heard · "+(st.wasless?"the wheel angle too (no WAS)":"steers with the WAS"),k&&k.lost?"bad":"");
-  set("canWimu",st.wimu&&st.wimu.heard?"heard (test only)":"not heard");}
- const w=st.wimu;   /* the wheel IMU node on the CAN bus, test only (zWheelImu.ino) */
+  set("canKeya",!k||!k.found?"not heard":k.lost?"NOT RESPONDING":"heard · "+(st.wasless?"the wheel angle too (no WAS)":st.imuWas?"steers with the wheel IMU":"steers with the WAS"),k&&k.lost?"bad":"");
+  set("canWimu",!st.wimu||!st.wimu.heard?"not heard":st.wimu.lost?"LOST":st.imuWas?"heard · gives the wheel angle":"heard (test only)",st.imuWas&&(!st.wimu||!st.wimu.heard||st.wimu.lost)?"bad":"");}
+ const w=st.wimu;   /* the wheel IMU node on the CAN bus (zWheelImu.ino): a test, or the wheel angle sensor (st.imuWas) */
  $("wimuCard").classList.toggle("hidden",!w||!w.heard||!!w.impl);
  if(w&&w.heard&&!w.impl){
   const has=!!w.known;   /* the zero learned at least once since the sums were last forgotten */
   set("wimuAng",has?fmt(w.angle,1,"°"):"–",has&&!w.ok?"warn":"");
-  set("wimuWas",fmt(st.was,1,"°"));
-  set("wimuDiff",w.ok?fmt(w.diff,1,"°"):"–",w.ok&&Math.abs(w.diff)>2?"warn":"");
-  set("wimuState",w.state==="nodeImu"&&w.src===0?"the node's TM171 sends nothing (its wire or power?)":w.state==="nodeImu"&&w.src===1?"the node's IMU chip sends nothing":WIMU[w.state]||w.state,w.state==="ready"?"ok":w.state==="lost"||w.state==="nodeImu"?"bad":"warn");
+  const iw=!!st.imuWas,cmp=!iw||!!w.wasOk;   /* steering by it: a WAS still fitted is read to compare, without one the input reads anything */
+  $("wimuTest").classList.toggle("hidden",iw);
+  $("wimuUse").textContent=iw?"Autosteer steers by this angle, not by the WAS (Settings, Steering).":"Test only: this angle is not used to steer (Settings, Steering, Wheel angle from).";
+  set("wimuWas",!iw?fmt(st.was,1,"°"):w.wasOk?fmt(w.was,1,"°")+" (not used)":"none, or out of range");
+  set("wimuDiff",w.ok&&cmp?fmt(w.diff,1,"°"):"–",w.ok&&cmp&&Math.abs(w.diff)>2?"warn":"");
+  const done=[!w.lost&&w.state!=="nodeImu",!["tractorImu","noTractorImu","tractorSign"].includes(w.state),!!w.fit,!!w.ok],now=done.indexOf(false),fault=now>=0&&WIMU.some(x=>x[1].includes(w.state));
+  $("wimuSteps").textContent=WIMU.map((x,i)=>(now<0||i<now?"✓ ":i>now?"○ ":fault?"✗ ":"▸ ")+x[0]).join("\n");$("wimuSteps").classList.toggle("hidden",now<0);
+  set("wimuState",w.state==="nodeImu"&&w.src===0?"the node's TM171 sends nothing (its wire or power?)":w.state==="nodeImu"&&w.src===1?"the node's IMU chip sends nothing":(w.text||"ready"+(iw?"":" (test only)"))+(w.odd?" · did not match the GPS "+w.odd+"×":""),w.state==="ready"?"ok":fault?"bad":"warn");
   set("wimuRef",w.refOk?fmt(w.ref,1,"°"):"only forward above 2 km/h, under 15°");
   set("wimuZero",has?fmt(w.zero,2,"°")+" · learned "+dur(w.zeroS):"–");
   const ks=(k,s)=>s?fmt(k,3)+" ("+dur(s)+")":"–";
@@ -797,11 +808,12 @@ function render(s){
  const al=[],impl=!!(s.impl&&s.impl.on);   /* an implement's GPS: no warnings about steering or the program's simulator */
  if(impl){}
  else if(!st.adc)al.push("ADS1115 not found: no WAS reading, autosteer is off.");
- else if(st.wasBlock)al.push(sc&&!sc.singleWas&&st.wasV<-0.5?"Autosteer blocked: WAS "+fmt(st.wasV,2," V")+" on the differential input. A negative reading means nothing is wired to WAS_L (AmpSeal pin 3): a 3-wire sensor needs the program's A/D converter set to Single (AutoSteer, Hardware), or its ground wired to pin 3 too. The steering wheel works as usual.":("Autosteer blocked: WAS fault ("+fmt(st.wasV,2," V")+"). The steering wheel works as usual. Check the sensor, its wire and its plug."));
+ else if(st.wasBlock)al.push(sc&&!sc.singleWas&&st.wasV<-0.5?"Autosteer blocked: WAS "+fmt(st.wasV,2," V")+" on the differential input. A negative reading means nothing is wired to WAS_L (AmpSeal pin 3): a 3-wire sensor needs the program's A/D converter set to Single (AutoSteer, Hardware), or its ground wired to pin 3 too. The steering wheel works as usual.":("Autosteer blocked: WAS fault ("+fmt(st.wasV,2," V")+"). The steering wheel works as usual. Check the sensor, its wire and its plug."+(st.wimu&&st.wimu.heard&&!st.wimu.lost?" Or steer by the wheel IMU, heard on the CAN bus: Settings, Steering, Wheel angle from.":"")));
  if(!impl&&st.adc&&!st.wasBlock&&st.wasJump)al.push("Autosteer blocked: the WAS angle jumped "+fmt(st.wasJumpDeg,0,"°")+", faster than wheels turn. A plug coming out or a broken wire reads a voltage that looks normal. Check the WAS plug and wire. The block ends 3 s after the last jump (with a steer switch, once it is off); then the next engage starts with a short test push, and autosteer steers on only if the wheel angle follows it. The steering wheel works as usual.");
  if(!impl&&st.adc&&!st.wasBlock&&!st.wasJump&&st.wasTest)al.push("The WAS angle jumped "+fmt(st.wasJumpDeg,0,"°")+" and has not been checked since: the next engage starts with a short, gentle test push, and autosteer steers on only if the wheel angle follows it (else it goes off again, and the next engage tests again). Check the WAS plug first.");
  if(!impl&&st.keyaBlock)al.push(st.keyaLost?"Autosteer blocked: the Keya motor does not answer on the CAN bus. Check the CAN cable, its plug and the motor's power.":"Keya answers again: turn the steer switch off and on to engage autosteer.");
- if(!impl&&st.kzBlock&&!st.keyaBlock)al.push(st.kzKnown?"Keya wheel zero found: turn the steer switch off and on to engage autosteer.":"Autosteer blocked: the Keya's wheel zero is not known yet (a Keya without a WAS: the program's WAS on Differential). Drive straight, forward, above 2.5 km/h for 2 s, or stop with the wheels straight and press \"The wheels are straight now\" (Status, Steering card).");
+ if(!impl&&st.kzBlock&&!st.keyaBlock)al.push(st.kzKnown?"Keya wheel zero found: turn the steer switch off and on to engage autosteer.":"Autosteer blocked: the Keya's wheel zero is not known yet (a Keya without a WAS: the program's WAS on Differential). Drive straight, forward, above 2.5 km/h for 5 m, or stop with the wheels straight and press \"The wheels are straight now\" (Status, Steering card).");
+ if(!impl&&st.imuBlock)al.push(st.imuWhy?"Autosteer blocked, the wheel angle is not known: "+st.imuWhy+". The steering wheel works as usual.":"The wheel IMU's angle is known: turn the steer switch off and on to engage autosteer.");
  if(!impl&&s.dual&&s.dual.rck&&s.dual.rck.warn)al.push("Roll check: the IMU's roll is "+fmt(Math.abs(s.dual.rck.dev),1,"°")+" away from the antennas' roll. The AiO box (the IMU) or an antenna has moved: the roll sent to the program is off by about that much, so on side slopes the tractor runs to one side. Put it back; after a planned move, zero the roll in the program again and press Learn the roll check again (Dual-antenna heading).");
  if(s.tm&&s.tm.frozen)al.push("IMU frozen: its roll and heading have not changed for 3 s while driving. Check the IMU (power, cable; restart the module). The roll sent to the program is stale."+(s.tm.frozenN>1?" ("+s.tm.frozenN+"× since start-up)":""));
  if(s.net&&s.net.twoSources)al.push("Corrections from the radio AND from the network (NTRIP) at once: the receiver gets two bases. Switch NTRIP off in AgOpenWeb while the radio base works.");
@@ -1544,7 +1556,7 @@ function fillSettings(s){
  if(f.epochWaitMs.value!==String(s.epochWaitMs)){const o=document.createElement("option");o.textContent=s.epochWaitMs;f.epochWaitMs.appendChild(o);f.epochWaitMs.value=String(s.epochWaitMs);}
  f.tm171YawSign.value=String(s.tm171YawSign);f.xiaoOff.value=String(s.xiaoOff);
  f.wasCheckOn.checked=s.wasCheckOff!=1;f.wdtOn.checked=s.wdtOff!=1;f.simMode.checked=s.simMode==1;
- selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);lastSet=s;
+ selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);selVal(f.wasFrom,s.wasFrom===undefined?0:s.wasFrom);lastSet=s;
  selVal(f.ledMode,s.ledMode===undefined?0:s.ledMode);ledHelp();
 }
 /* the board LEDs (zLeds.ino): what each one means with the choice shown */
@@ -1582,6 +1594,11 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   if(f.role.value==="0"&&!await ask("Make this module a tractor's steer module again? After the restart its positions go to AgOpenWeb: never while it is on an implement on the tractor's network, or AgOpenWeb gets two GPS."))return;
   p.set("role",f.role.value);}
  for(const n of ["steerMinKmhX10","steerMaxKmh","softStartX10ms","currentKickX10ms","steerLoop100"])if(sent(f[n]))p.set(n,f[n].value);
+ // where the wheel angle comes from, only when chosen here (as the role)
+ if(sent(f.wasFrom)&&lastSet&&f.wasFrom.value!==String(lastSet.wasFrom===undefined?0:lastSet.wasFrom)){
+  const wn=lastS&&lastS.steer&&lastS.steer.wimu;
+  if(f.wasFrom.value==="1"&&!await ask((wn&&wn.heard&&!wn.lost?"":"No wheel IMU node is heard on the CAN bus now: autosteer stays off until one is. ")+"Steer by the wheel IMU instead of the WAS? New, and not yet proven in the field: compare the two angles on the Status tab first, then try it slowly in an open field, a hand near the wheel. Autosteer waits for a turn and 5 m straight after every start."))return;
+  p.set("wasFrom",f.wasFrom.value);}
  // the LEDs only when chosen here (as the role): a page open since before another changed them keeps theirs
  if(lastSet&&f.ledMode.value!==String(lastSet.ledMode===undefined?0:lastSet.ledMode))p.set("ledMode",f.ledMode.value);
  postSettings(p.toString());});

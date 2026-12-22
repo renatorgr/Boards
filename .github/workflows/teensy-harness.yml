@@ -1,7 +1,8 @@
 # Teensy harness check.
 # Builds the real Teensy firmware (Firmware/v4.5_AiO_WEB) for the PC, with a pretend Teensy core, and runs
-# Tests/Teensy_AiO: five kinds of user (careful, never set up, wrong settings, wrong wiring, failures in the field)
-# on four kits, checking what the steering outputs really do. A failing "must" check that known-bugs.txt does not
+# Tests/Teensy_AiO: six kinds of user (careful, never set up, wrong settings, wrong wiring, failures in the field, careless
+# with a wheel IMU) on four kits, checking what the steering outputs really do. A second job drives the wheel IMU as the
+# WAS on every right set-up (1728). A failing "must" check that known-bugs.txt does not
 # list fails the run; the report goes in the run's summary and as a download. Plain g++ with 32-bit support, no
 # packages. (The Teensy build itself is the "Teensy firmware" check.)
 # Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING).
@@ -64,3 +65,20 @@ jobs:
           name: teensy-harness-report
           path: Tests/Teensy_AiO/build/report.md
           if-no-files-found: ignore
+
+  setups:
+    name: wheel IMU set-ups
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the 32-bit compiler support
+        run: sudo apt-get update -q && sudo apt-get install -y -q g++-multilib
+
+      - name: Every right set-up with the wheel IMU as the WAS
+        run: SANITIZE=0 Tests/Teensy_AiO/run.sh --all-setups
+
+      - name: Report in the summary
+        if: always()
+        run: cat Tests/Teensy_AiO/build/report.md >> "$GITHUB_STEP_SUMMARY" || true

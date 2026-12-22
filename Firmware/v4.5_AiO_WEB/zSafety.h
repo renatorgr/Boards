@@ -38,7 +38,8 @@ enum SteerOff : uint8_t
     SO_WAS_JUMP,    // AiO_WEB: the WAS angle jumped faster than wheels turn (plug out, broken wire)
     SO_STUCK,       // AiO_WEB: pushed at the Max Limit and the WAS angle did not follow (WAS unplugged, wheels held)
     SO_WAS_TEST,    // AiO_WEB: after a WAS jump, the angle did not follow the test push of the next engage (plug still out?)
-    SO_KEYA_ZERO    // AiO_WEB: a Keya without a WAS, its wheel zero not known (zKeyaZero.ino)
+    SO_KEYA_ZERO,   // AiO_WEB: a Keya without a WAS, its wheel zero not known (zKeyaZero.ino)
+    SO_WHEEL_IMU    // AiO_WEB: the wheel IMU is the WAS and its angle is not known (zWheelImu.ino; the value: WimuState)
 };
 #define SO_FROM_MODULE(c) (((c) >= SO_SWITCH && (c) <= SO_SILENT) || (c) >= SO_KEYA)
 
@@ -70,7 +71,7 @@ bool  wasCheck(int16_t raw);
 bool  wasBenchZero();
 bool  wasVoltsOk();
 bool  wasJumpCheck(int16_t raw);      // after wasCheck(): an angle change faster than wheels turn blocks autosteer
-void  wasChecksIdle();                // a Keya is the wheel angle: the WAS is not read, what the two checks found is let go
+void  wasChecksIdle();                // a Keya or the wheel IMU is the wheel angle: what the two checks of the WAS found is let go
 bool  steerStuckCheck(bool on, int16_t pwm, float angle, float setPoint);   // after the PID: the wheels must answer
 bool  steerStuckBlocked();            // a steer switch left on after steerStuckCheck() turned autosteer off
 int16_t wasTestPush(int16_t pwm, float angle, float setPoint);   // the PID: after a WAS jump, the first push is a short test
