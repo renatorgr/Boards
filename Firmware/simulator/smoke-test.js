@@ -1598,6 +1598,11 @@ async function teensyPagesMore(browser, port) {
   if (await pg.isVisible("#navCan")) fail.push(what + ": the CAN tab shows with nothing on the bus");
   await pg.click('#t-settings a[data-go="can"]'); await pg.waitForTimeout(1300);
   if (!(await pg.isVisible("#navCan")) || !(await pg.isVisible("#t-can"))) fail.push(what + ": the CAN tab's link in Settings does not open it");
+  // a question of the CAN tab with no answer (the module restarting) must not stop the page: it goes on asking
+  await pg.evaluate(() => { const f = window.fetch; let n = 0; window.fetch = (u, o) => /\/api\/can/.test(String(u)) && !n++ ? Promise.reject(new TypeError("Failed to fetch")) : f(u, o); });
+  await pg.waitForTimeout(1500);
+  const up = await pg.textContent("#up");
+  await pg.waitForFunction(u => document.getElementById("up").textContent !== u, up, {timeout: 5000}).catch(() => fail.push(what + ": the page stops after a question of the CAN tab without an answer"));
   {
    const q = pg.locator("#t-can .card:has(.why) .q").first(), why = pg.locator("#t-can .card:has(.why) .why").first();
    if (await why.isVisible()) fail.push(what + ": the CAN tab's long note is not folded");

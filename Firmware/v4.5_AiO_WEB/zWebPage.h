@@ -1858,7 +1858,7 @@ $("logClear").addEventListener("click",()=>{$("log").textContent="";});
 // ---- the Keya's wheel zero, without a WAS (zKeyaZero.ino): "The wheels are straight now"
 $("kzBtn").addEventListener("click",async()=>{
  if(!await askShow({text:"Are the front wheels pointing straight ahead now? The Keya's position becomes the zero of the wheel angle."}))return;
- const r=await getJ("/api/keya",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=zero"});
+ const r=await getJ("/api/keya",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=zero"}).catch(()=>({}));
  set("kzNote",r.ok?"Zero set: the wheel angle is 0° now.":"Not set: "+(r.error||"no answer"),r.ok?"ok":"bad");});
 
 // ---- CAN tab (zCanMonitor.ino): what the module hears on the CAN bus; the page names what it knows, and shows the tractor
@@ -1885,7 +1885,7 @@ function canWhat(f){const k=canKey(f);if(CAN_KNOWN[k])return CAN_KNOWN[k];if(!f.
 const canHeard=k=>canJ&&canJ.list?canJ.list.find(f=>canKey(f)===k&&f.ago<3000):undefined;   /* (the Xerion's comes once a second) */
 const canCtl=()=>Object.keys(CAN_STEER).map(canHeard).filter(f=>f);
 let canJ=null,canPaused=false;
-async function pollCan(){if(canPaused)return;const j=await getJ("/api/can");if(j&&j.list){canJ=j;renderCan();}}
+async function pollCan(){if(canPaused)return;let j=null;try{j=await getJ("/api/can");}catch(e){}if(j&&j.list){canJ=j;renderCan();}}   /* no answer (a restart, a cable): asked again a second later */
 function renderCan(){
  const j=canJ,flt=$("canFilter").value.trim().toLowerCase(),tb=$("canTbl").tBodies[0];
  const rows=j.list.slice().sort((a,b)=>(a.x-b.x)||(a.id-b.id));
@@ -1924,7 +1924,7 @@ function renderTr(){
  else tip("Only a tractor sold ready for autosteer has one. One may stay silent until its brand is chosen in",true);
  if(o&&other)$("trTip").append("."+other);}
 $("canPause").addEventListener("click",()=>{canPaused=!canPaused;$("canPause").textContent=canPaused?"Go on":"Pause";if(canJ)renderCan();});
-$("canClear").addEventListener("click",async()=>{await getJ("/api/can",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=clear"});canPaused=false;$("canPause").textContent="Pause";await pollCan();});
+$("canClear").addEventListener("click",async()=>{try{await getJ("/api/can",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=clear"});}catch(e){return;}canPaused=false;$("canPause").textContent="Pause";await pollCan();});
 $("canFilter").addEventListener("input",()=>{if(canJ)renderCan();});
 $("canCsv").addEventListener("click",()=>{
  if(!canJ||!canJ.list.length){set("canNote","nothing heard yet","warn");return;}
@@ -2012,7 +2012,7 @@ async function tick(){
 // after a reload for a restart: the same tab, and the update's result
 try{const t=sessionStorage.getItem("tab"),m=sessionStorage.getItem("fwMsg");sessionStorage.removeItem("tab");sessionStorage.removeItem("fwMsg");
  if(t&&$("t-"+t))show(t);if(m)fwMsg(m,"ok");}catch(e){}
-(async function loop(){await tick();setTimeout(loop,1000);})();
+(async function loop(){try{await tick();}finally{setTimeout(loop,1000);}})();   /* whatever goes wrong in one round, the page goes on asking */
 </script>
 </body>
 </html>
