@@ -137,6 +137,7 @@ byte velocityPWM_Pin = 36;
 #include "zReceiver.h"                  // receiver identification, u-blox settings (zReceiver.ino)
 #include "zImu.h"                       // TM171 or BNO085 (zImu.ino)
 #include "zWheelImu.h"                  // the wheel IMU node on the CAN bus (zWheelImu.ino)
+#include "zTractorCan.h"                // a steer-ready tractor on the CAN bus (zTractorCan.ino)
 #include "zVersion.h"                    // FW_NAME, FW_VERSION
 #include <Wire.h>
 
@@ -295,7 +296,11 @@ void setup()
             if (isKeya) break;
         }
     }
-    if (!isKeya && !implementMode())
+    tcanBegin();                         // a steer-ready tractor's brand chosen: its address on the bus (zTractorCan.ino)
+    steerLoopApply();                    // (its own loop rate, known only now that no Keya answered; Autosteer.ino)
+    if (tractorSteer())
+        StatusLog.line(PSTR("[boot] Steering through the tractor's own CAN bus: %s, chosen on the Settings tab"), tcanBrandName(tractorBrand));
+    else if (!isKeya && !implementMode())
         StatusLog.line("[boot] No Keya heartbeat: steering by the valve / motor driver set in the program (Cytron, IBT2, Danfoss); a Keya found later will be used");
 
     gnssFlushAfterSetup();   // drop the stale GPS data that piled up while setup() was blocking

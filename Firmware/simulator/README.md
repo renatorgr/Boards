@@ -26,8 +26,8 @@ A strip at the top of each page chooses the set-up:
 |---|---|
 | GPS | UM982 with two antennas, X20P, F9P, dual F9P |
 | IMU | TM171, BNO085 on I2C, BNO085 in RVC mode, LSM6DSK320X on I2C (the `AiO_Micro45_IMU` board), none |
-| Steering | Cytron, IBT2, Danfoss, Keya motor, Keya motor with no WAS (its wheel zero: found 5 m after moving off, or the page's button) |
-| CAN bus | Teensy page only: nothing else, or a pretend steer-ready tractor too, one of each kind the firmware knows (Claas, Claas Xerion with its own guidance steering it, Valtra, Massey Ferguson, McCormick, Case IH / New Holland, Fendt, JCB, Lindner, Cat MT late and early): its steering controller and its other messages, which the CAN tab names |
+| Steering | Cytron, IBT2, Danfoss, Keya motor, Keya motor with no WAS (its wheel zero: found 5 m after moving off, or the page's button), the tractor's own through its CAN bus (the tractor of the choice CAN bus, a Case IH / New Holland when none is chosen there) |
+| CAN bus | Teensy page only: nothing else, or a pretend steer-ready tractor too, one of each kind the firmware knows (Claas, Claas Xerion with its own guidance steering it, Valtra, Massey Ferguson, McCormick, Case IH / New Holland, Fendt, JCB, Lindner, Cat MT late and early): its steering controller and its other messages, which the CAN tab names; the Settings tab's *Tractor's own steering* then steers it (park the tractor to change it) |
 | Program | AgOpenWeb, AgOpenGPS |
 | XIAO | on the GPS2 port, or not (a dual F9P takes that port, so no XIAO then) |
 | Wheel IMU | Teensy page only: a wheel IMU node on the CAN bus, as a test beside the WAS or steering instead of it, or none (the default); see below |
@@ -120,7 +120,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | Choice [CAN bus](#choosing-the-set-up): every steer-ready tractor the firmware knows; the smoke test checks the CAN tab names them, and its recording. Choice [Wheel IMU](#choosing-the-set-up): it can steer instead of the WAS; its four steps on the card. |
+| 22 Dec 2026 | Choice [CAN bus](#choosing-the-set-up): every steer-ready tractor the firmware knows; and [Steering](#choosing-the-set-up) by the tractor's own; the smoke test goes through both and the recording. Choice [Wheel IMU](#choosing-the-set-up): it can steer instead of the WAS; its four steps on the card. |
 | 21 Dec 2026 | The roll check's row and button. Steering choice Keya motor with no WAS (its wheel zero, the button); choice [CAN bus](#choosing-the-set-up) and the CAN tab (`/api/can`, `/api/keya`). |
 | 19 Dec 2026 | The check: the .bat's last line, a receiver silent a minute after Stop needs a power cut. The pretend wheel IMU node is a v2 with the board's chip: its card says so. |
 | 18 Dec 2026 | The choice [Wheel IMU](#choosing-the-set-up): a pretend wheel IMU node with its card, its learning, its messages and the CSV (`/api/wimu`); the check reads its state. IMU choice LSM6DSK320X (I2C). |

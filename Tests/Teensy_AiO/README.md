@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): every right set-up (2592 with `--all-setups`), 16 mistakes, its failures in the field. Every text must fit the program's screen. 3 "not told" left (were 19). `careful-can-record`: the CAN recording. 138 scenarios. |
+| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): every right set-up (`--all-setups`), 16 mistakes, its failures. [A tractor's own steering](#a-tractor-steered-through-its-own-can-bus). `careful-can-record`. 3 "not told" left (were 19). 164 scenarios. |
 | 21 Dec 2026 | The roll check (`careful-roll-check`, `roll-check-box-tipped`, ...). A Keya with no WAS: `careful-keya-no-was-zero`, `keya-no-was-power-blip`, `keya-no-was-invert-was`; the CAN tab: `careful-can-monitor` ([The users](#the-users), [The bench](#the-bench)). 103 scenarios. |
 | 19 Dec 2026 | `wheel-imu-other-imu`: the wheel IMU node restarts with the board's chip instead of its TM171; the page says which and all is learned again ([The users](#the-users)). 96 scenarios, about 1875 checks. |
 | 18 Dec 2026 | The wheel IMU node on the CAN bus (6 scenarios, `careful-wheel-imu` and `wheel-imu-*`) and the LSM6DSK320X board on I2C (4, `*lsm6dsk320x*`) ([The bench](#the-bench), [The users](#the-users)). 95 scenarios, about 1870 checks. |
@@ -392,6 +392,23 @@ what is wrong on the program's screen and on its page:
 What it found before the firmware had its checks of the fitting: on the frame, with the IMUs swapped or with the yaw direction wrong,
 the wheels went 14 to 24 deg out before autosteer went off; "Zero WAS" pressed in a curve turned the wheels 5 deg at once. Now they do
 not move.
+
+### A tractor steered through its own CAN bus
+
+`harness/user_tractor_can.cpp`: the firmware README's [A tractor's own steering](../../Firmware/v4.5_AiO_WEB/README.md#a-tractors-own-steering).
+The bench's pretend tractor (`CanTractor`, `bench.h`) has the steering controller of each brand: it takes only its own brand's
+commands, with the bytes the AgOpenGPS CANBUS firmware sends, turns the wheels to the curve commanded, sends back the curve they are at
+and whether it is ready, and has a steer button. It lets go when no command comes. No real tractor has been recorded for it.
+
+**The careful user**: `tractor-can-claas`, `-valtra`, `-case`, `-fendt`, `-jcb`, `-lindner`, `-cat-late`, `-cat-early`: nothing on the bus until the
+brand is chosen, 25 commands a second after that, "do not steer" until autosteer is on; engages without a jump, the wheels go where
+the program asks, the tractor's button turns it on and off, the choice stays through a restart, and set back to none nothing more is sent.
+Also `tractor-can-cat-reverse` and `tractor-can-fendt-standing`.
+
+**The careless user** and **the field** (`tractor-can-*`): another brand chosen, the wires swapped, the tractor's switch off, a motor's settings
+left in the program, the button with the Steer Switch on None, a Keya on the same bus, a tractor with a valve, the brand changed while it steers,
+the wheel IMU chosen too, an implement's module, a second guidance system on the bus; wheels that stand still, the tablet silent, a Keya that gets its
+power later, a bus full of other messages, a Claas that sends its button's message all the time. The module must not steer by any of them, and must say why.
 
 ## The checks
 

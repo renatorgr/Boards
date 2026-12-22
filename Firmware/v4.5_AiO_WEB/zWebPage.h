@@ -272,26 +272,30 @@ p.chk{text-align:right;margin:4px 0 0}
 
 <section id="t-can" class="hidden">
 <div class="grid">
+ <div class="card"><h2>Tractor's own steering</h2>
+  <div class="big" id="canFind">–</div>
+  <p class="note" id="trTip"></p>
+  <dl id="trRows" class="hidden" style="margin-top:6px"><dt>Steering controller</dt><dd id="trCtl">–</dd><dt>Wheel angle</dt><dd id="trDeg">–</dd><dt>Tractor's steer button</dt><dd id="trBtn">–</dd><dt>Commands sent</dt><dd id="trSent">–</dd></dl>
+  <p class="note why">A tractor sold ready for autosteer (Claas, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has its own steering controller on its CAN bus: it needs no WAS, no valve and no Keya. This tab names it when it hears one; choose its brand in Settings and the module steers it, as the AgOpenGPS CANBUS firmware does. In the program: Steer Switch on Button, Proportional Gain 15, Max Limit 254, Min To Move 5 to begin with. Its own button then engages autosteer, except a Fendt's, which is on another CAN bus: engage it on the program's screen.</p></div>
  <div class="card"><h2>CAN bus</h2>
   <div class="big" id="canState">–</div>
   <dl style="margin-top:6px"><dt>Speed</dt><dd>250 kbit/s (CAN3: AmpSeal 16 CAN H, 17 CAN L)</dd><dt>Frames</dt><dd id="canHz">–</dd><dt>Identifiers</dt><dd id="canIds">–</dd>
-   <dt>Keya motor</dt><dd id="canKeya">–</dd><dt>Wheel IMU node</dt><dd id="canWimu">–</dd><dt>Tractor's steering</dt><dd id="canSteer">–</dd></dl>
-  <p class="note">The module only listens on this tab.</p><p class="note why">Nothing here sends anything on the bus. On the bus it is a node at 250 kbit/s, as always for the Keya: never connect it to a bus of another speed (a Fendt One's K-Bus runs at 500 kbit/s). The board needs its CAN chip (U17, with D5).</p></div>
- <div class="card"><h2>Steer-ready tractors</h2>
-  <div class="big" id="canFind">–</div>
-  <p class="note why" style="margin-top:8px">A tractor sold ready for autosteer (Claas, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has a steering controller on its CAN bus. This tab names it when it hears one, by the identifiers in the AgOpenGPS CANBUS firmware and in gunicsba's version of it. </p><p class="note">Only named: this firmware does not steer such a tractor yet.</p></div>
- <div class="card span"><h2>Record the bus</h2>
-  <p class="note" style="margin-top:0">One button records every frame for under 2 minutes, says what to do at each step and saves one file. That file is what it takes to add a tractor this firmware does not steer yet.</p>
-  <div class="row"><input type="text" id="crWho" maxlength="120" placeholder="Tractor: make, model, year, what steers it now"></div>
-  <div class="big hidden" id="crStep" style="margin:10px 0"></div>
-  <div class="row"><button class="act" type="button" id="crGo">Record</button><button class="sec hidden" type="button" id="crNext">Next step</button><button class="sec hidden" type="button" id="crStop">Stop and save</button></div>
-  <p class="note" id="crNote"></p>
-  <p class="note why">The module only listens. The file opens in SavvyCAN; from its version 243 on, the steps show there as markers and the tractor's description in the notes. A guidance system already on the tractor can stay connected and steer: its commands and the steering controller's answers are then in the file too, the best recording there is. Frames that were lost on the way are counted in the file. Keep people away from the wheels.</p></div>
+   <dt>Keya motor</dt><dd id="canKeya">–</dd><dt>Wheel IMU node</dt><dd id="canWimu">–</dd></dl>
+  <p class="note why">This tab only listens. The module sends to a Keya, or to the tractor whose brand is chosen in Settings, and to nothing else. It is a node at 250 kbit/s: never connect it to a bus of another speed (a Fendt One's K-Bus runs at 500 kbit/s). The board needs its CAN chip (U17, with D5).</p></div>
  <div class="card span"><h2>CAN monitor</h2>
   <div class="row"><button class="sec" type="button" id="canPause">Pause</button><button class="sec" type="button" id="canClear">Clear</button><button class="sec" type="button" id="canCsv">Save the table (CSV)</button><input type="text" id="canFilter" placeholder="Filter: identifier or name"></div>
   <p class="note" id="canNote"></p>
   <div class="box mono" style="overflow-x:auto"><table class="ctbl" id="canTbl"><thead><tr><th>Identifier</th><th>What</th><th>Hz</th><th>Frames</th><th>Last bytes</th><th>Last</th></tr></thead><tbody></tbody></table></div>
   <p class="note why">Every identifier heard since start-up or Clear (up to 64), with its last bytes; the bytes that changed in the last second are marked. A 29-bit identifier is read as J1939: its PGN, the address it went to and the one that sent it.</p></div>
+ <div class="card span"><h2>Tractor not on the list?</h2>
+  <p class="note" style="margin-top:0">Only for a steer-ready tractor that is not in the list of brands, or whose steer button does nothing here.</p>
+  <details id="crDet"><summary class="note">Record its CAN bus</summary>
+  <p class="note">One button records every frame for under 2 minutes, says what to do at each step and saves one file: that file is what it takes to add the tractor.</p>
+  <div class="row"><input type="text" id="crWho" maxlength="120" placeholder="Tractor: make, model, year, what steers it now"></div>
+  <div class="big hidden" id="crStep" style="margin:10px 0"></div>
+  <div class="row"><button class="act" type="button" id="crGo">Record</button><button class="sec hidden" type="button" id="crNext">Next step</button><button class="sec hidden" type="button" id="crStop">Stop and save</button></div>
+  <p class="note" id="crNote"></p></details>
+  <p class="note why">Set the tractor's brand to none first: then the module only listens. The file opens in SavvyCAN; from its version 243 on, the steps show there as markers and the tractor's description in the notes. A guidance system already on the tractor can stay connected and steer: its commands and the steering controller's answers are then in the file too, the best recording there is. Frames that were lost on the way are counted in the file. Keep people away from the wheels.</p></div>
 </div>
 </section>
 
@@ -326,6 +330,7 @@ p.chk{text-align:right;margin:4px 0 0}
 </div>
 <div class="card noImpl"><h2>Steering</h2>
  <div class="opt"><span>Wheel angle from<small>WAS: the sensor on the board's plug, or a Keya without one. Wheel IMU: an IMU on the steered wheel; after every start it needs a turn and 5 m straight.</small></span><select name="wasFrom"><option value="0">WAS</option><option value="1">Wheel IMU</option></select></div>
+ <div class="opt"><span>Tractor's own steering<small>Only for a tractor sold ready for autosteer: the module steers it through its CAN bus, with no WAS, valve or Keya. The CAN tab says which one it hears.</small></span><select name="tractorBrand"><option value="0">none</option><option value="1">Claas</option><option value="2">Valtra / Massey Ferguson / McCormick</option><option value="3">Case IH / New Holland</option><option value="4">Fendt</option><option value="5">JCB</option><option value="6">Lindner</option><option value="7">Cat MT (late)</option><option value="8">Cat MT (early)</option></select></div>
  <div class="opt"><span>Minimum speed<small>Below it the wheels are not turned. Default 0.2 km/h.</small></span><select name="steerMinKmhX10"><option value="1">0.1 km/h</option><option value="2">0.2 km/h</option><option value="3">0.3 km/h</option><option value="5">0.5 km/h</option><option value="10">1.0 km/h</option><option value="15">1.5 km/h</option><option value="20">2.0 km/h</option><option value="30">3.0 km/h</option></select></div>
  <div class="opt"><span>Maximum speed<small>Above it autosteer switches off. Default 25 km/h.</small></span><select name="steerMaxKmh"><option value="10">10 km/h</option><option value="15">15 km/h</option><option value="20">20 km/h</option><option value="25">25 km/h</option><option value="30">30 km/h</option><option value="35">35 km/h</option><option value="40">40 km/h</option></select></div>
  <div class="opt"><span>Soft start<small>When autosteer engages, the steering output rises over this time instead of jumping. Default off.</small></span><select name="softStartX10ms"><option value="0">off</option><option value="20">0.2 s</option><option value="30">0.3 s</option><option value="50">0.5 s</option><option value="75">0.75 s</option><option value="100">1 s</option></select></div>
@@ -607,7 +612,7 @@ async function getJ(u,o){const r=await fetch(u,Object.assign({cache:"no-store"},
 function setOnline(v,prog){online=v;const d=$("dot");d.className="dot"+(v?(prog?" on":" warn"):"");
  d.title=v?(prog?"The module answers and the program talks to it":"The module answers, but no program talks to it"):"No answer from the module";}
 function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+" h "+m+" min":m?m+" min "+(s%60)+" s":s+" s";}
-const OFF={keya:"Keya: wheel turned by hand",keyafault:"Keya motor fault",angle:"wheel angle above 50°",fast:"speed above the maximum",keyalost:"Keya not responding",wasjump:"WAS jump (plug or wire?)",stuck:"wheels did not follow (WAS plug?)",wastest:"WAS did not follow the test push (plug?)",keyazero:"Keya wheel zero not known (no WAS)",wheelimu:"wheel IMU",switch:"steer switch",button:"steer button",pressure:"pressure kickout",current:"current kickout",encoder:"wheel encoder",was:"WAS fault",silent:"the program stopped sending",program:"by the program (its screen says why: its button, boundary, speed, RTK)",speed:"speed below 0.1 km/h",other:"other"};
+const OFF={keya:"Keya: wheel turned by hand",keyafault:"Keya motor fault",angle:"wheel angle above 50°",fast:"speed above the maximum",keyalost:"Keya not responding",wasjump:"WAS jump (plug or wire?)",stuck:"wheels did not follow (WAS plug?)",wastest:"WAS did not follow the test push (plug?)",keyazero:"Keya wheel zero not known (no WAS)",wheelimu:"wheel IMU",tractor:"the tractor's own steering",switch:"steer switch",button:"steer button",pressure:"pressure kickout",current:"current kickout",encoder:"wheel encoder",was:"WAS fault",silent:"the program stopped sending",program:"by the program (its screen says why: its button, boundary, speed, RTK)",speed:"speed below 0.1 km/h",other:"other"};
 const BW={power:"power on (or button / USB)",upload:"programming",restart:"restart requested (page, update or program)",watchdog:"watchdog (the firmware stopped)",crash:"firmware fault","crash-wdt":"firmware fault, restarted by the watchdog",temp:"high temperature",other:"other",unknown:"other"};
 const WHYF={1:"no RELPOSNED from the second F9P (GPS2 port: UART1 at 460800, UBX-NAV-RELPOSNED on)",2:"the RELPOSNED does not come with the GGA",3:"the second F9P has no RTK fixed solution between the antennas",4:"empty heading"};
 const WHY={1:"no HPR from the receiver (single antenna, or HPR off in the UM982)",2:"the HPR does not arrive with the GGA",3:"the UM982 has no heading solution from its two antennas",4:"empty heading in the HPR"};
@@ -749,7 +754,9 @@ function render(s){
  set("sw",(st.switchOn?"on":"off"));set("aogKmh",fmt(st.aogKmh,1," km/h"));
  // WAS check, kickout sensor, why it went off, the steering settings, warnings at the top
  const sc=s.steerCfg,b=s.boot;
- if(st.imuWas)set("wasV","not used: the wheel IMU gives the angle"+(st.adc?" · reads "+fmt(st.wasV,2," V"):""));
+ const tc=st.tractor,tu=!!(tc&&tc.used);   /* a tractor steered through its own CAN bus (zTractorCan.ino); used: false with a Keya, or on an implement */
+ if(tu)set("wasV","not used: the tractor's own steering gives the angle"+(st.adc?" · reads "+fmt(st.wasV,2," V"):""));
+ else if(st.imuWas)set("wasV","not used: the wheel IMU gives the angle"+(st.adc?" · reads "+fmt(st.wasV,2," V"):""));
  else if(st.wasless)set("wasV","no WAS: angle from the Keya position");
  else if(!st.adc)set("wasV","no ADS1115","bad");
  else{const neg=st.wasOut&&sc&&!sc.singleWas&&st.wasV<-0.5;   // differential input, WAS_H under WAS_L: nothing on pin 3
@@ -758,8 +765,8 @@ function render(s){
  set("sensT",(st.sensor==="current"?(st.motor==="Keya"?"Keya current":"Current sensor"):"Pressure sensor"));
  set("sens",pct255(st.sensorV)+(kyA?" · "+amps255(st.sensorV)+" (limit "+amps255(st.kick)+")":""),st.sensor&&st.sensorV>=st.kick?"bad":"");   // the value read; the cut is in the steering settings card
  let ot="–";
- if(st.off){ot=(OFF[st.off]||st.off);if(st.off==="current"&&st.motor==="Keya")ot="Keya current kickout ("+amps255(st.offVal)+" / "+amps255(st.kick)+")";else if(st.off==="pressure"||st.off==="current")ot+=" ("+pct255(st.offVal)+" / "+pct255(st.kick)+")";else if(st.off==="keya")ot+=" ("+st.offVal+" rpm)";else if(st.off==="keyafault")ot+=" (0x"+(st.offVal>>>0).toString(16).toUpperCase().padStart(4,"0")+")";else if(st.off==="angle")ot+=" ("+st.offVal+"°)";else if(st.off==="fast")ot+=" ("+st.offVal+" km/h)";else if(st.off==="encoder")ot+=" ("+st.offVal+" pulses"+")";else if(st.off==="wasjump")ot+=" ("+st.offVal+"°)";else if(st.off==="wheelimu")ot=st.offTxt||ot;else if(st.off==="stuck")ot=(st.offTxt||ot)+" (PWM "+st.offVal+")";else if(st.off==="wastest")ot+=" (PWM "+st.offVal+")";if(st.offAgo>=0)ot+=" ("+ago(st.offAgo)+")";}
- set("off",ot,st.off==="keyafault"?"bad":["pressure","current","encoder","was","silent","keya","angle","fast","keyalost","wasjump","stuck","wastest","keyazero","wheelimu"].includes(st.off)?"warn":"");
+ if(st.off){ot=(OFF[st.off]||st.off);if(st.off==="current"&&st.motor==="Keya")ot="Keya current kickout ("+amps255(st.offVal)+" / "+amps255(st.kick)+")";else if(st.off==="pressure"||st.off==="current")ot+=" ("+pct255(st.offVal)+" / "+pct255(st.kick)+")";else if(st.off==="keya")ot+=" ("+st.offVal+" rpm)";else if(st.off==="keyafault")ot+=" (0x"+(st.offVal>>>0).toString(16).toUpperCase().padStart(4,"0")+")";else if(st.off==="angle")ot+=" ("+st.offVal+"°)";else if(st.off==="fast")ot+=" ("+st.offVal+" km/h)";else if(st.off==="encoder")ot+=" ("+st.offVal+" pulses"+")";else if(st.off==="wasjump")ot+=" ("+st.offVal+"°)";else if(st.off==="wheelimu"||st.off==="tractor")ot=st.offTxt||ot;else if(st.off==="stuck")ot=(st.offTxt||ot)+" (PWM "+st.offVal+")";else if(st.off==="wastest")ot+=" (PWM "+st.offVal+")";if(st.offAgo>=0)ot+=" ("+ago(st.offAgo)+")";}
+ set("off",ot,st.off==="keyafault"?"bad":["pressure","current","encoder","was","silent","keya","angle","fast","keyalost","wasjump","stuck","wastest","keyazero","wheelimu","tractor"].includes(st.off)?"warn":"");
  set("hwMsg",b&&b.hwMsg?b.hwMsg:"–");
  const k=st.keya;
  if(!k||!k.found){set("keya","not detected");set("gpsWas","–");}
@@ -829,6 +836,7 @@ function render(s){
  if(!impl&&st.adc&&!st.wasBlock&&!st.wasJump&&st.wasTest)al.push("The WAS angle jumped "+fmt(st.wasJumpDeg,0,"°")+" and has not been checked since: the next engage starts with a short, gentle test push, and autosteer steers on only if the wheel angle follows it (else it goes off again, and the next engage tests again). Check the WAS plug first.");
  if(!impl&&st.keyaBlock)al.push(st.keyaLost?"Autosteer blocked: the Keya motor does not answer on the CAN bus. Check the CAN cable, its plug and the motor's power.":"Keya answers again: turn the steer switch off and on to engage autosteer.");
  if(!impl&&st.kzBlock&&!st.keyaBlock)al.push(st.kzKnown?"Keya wheel zero found: turn the steer switch off and on to engage autosteer.":"Autosteer blocked: the Keya's wheel zero is not known yet (a Keya without a WAS: the program's WAS on Differential). Drive straight, forward, above 2.5 km/h for 5 m, or stop with the wheels straight and press \"The wheels are straight now\" (Status, Steering card).");
+ if(!impl&&tu&&tc.block)al.push(tc.why?"Autosteer blocked: "+tc.why+" ("+tc.name+"). The steering wheel works as usual. The CAN tab shows what is heard.":"The tractor's steering is ready: turn the steer switch off and on, or press the tractor's steer button, to engage autosteer.");
  if(!impl&&st.imuBlock)al.push(st.imuWhy?"Autosteer blocked, the wheel angle is not known: "+st.imuWhy+". The steering wheel works as usual.":"The wheel IMU's angle is known: turn the steer switch off and on to engage autosteer.");
  if(!impl&&s.dual&&s.dual.rck&&s.dual.rck.warn)al.push("Roll check: the IMU's roll is "+fmt(Math.abs(s.dual.rck.dev),1,"°")+" away from the antennas' roll. The AiO box (the IMU) or an antenna has moved: the roll sent to the program is off by about that much, so on side slopes the tractor runs to one side. Put it back; after a planned move, zero the roll in the program again and press Learn the roll check again (Dual-antenna heading).");
  if(!impl&&st.kickRest)al.push("Autosteer cannot come on: the "+(st.sensor==="pressure"?"pressure":"current")+" sensor reads "+pct255(st.sensorV)+" with autosteer off, above its limit ("+pct255(st.kick)+"). No sensor fitted? Untick it in the program's steer settings. With one fitted, its limit is too low.");
@@ -1585,7 +1593,7 @@ function fillSettings(s){
  if(f.epochWaitMs.value!==String(s.epochWaitMs)){const o=document.createElement("option");o.textContent=s.epochWaitMs;f.epochWaitMs.appendChild(o);f.epochWaitMs.value=String(s.epochWaitMs);}
  f.tm171YawSign.value=String(s.tm171YawSign);f.xiaoOff.value=String(s.xiaoOff);
  f.wasCheckOn.checked=s.wasCheckOff!=1;f.wdtOn.checked=s.wdtOff!=1;f.simMode.checked=s.simMode==1;
- selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);selVal(f.wasFrom,s.wasFrom===undefined?0:s.wasFrom);lastSet=s;
+ selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);selVal(f.wasFrom,s.wasFrom===undefined?0:s.wasFrom);selVal(f.tractorBrand,s.tractorBrand===undefined?0:s.tractorBrand);lastSet=s;
  selVal(f.ledMode,s.ledMode===undefined?0:s.ledMode);ledHelp();
 }
 /* the board LEDs (zLeds.ino): what each one means with the choice shown */
@@ -1603,6 +1611,15 @@ async function postSettings(body){
   if(j.ok){fillSettings(j.settings);roleShow(j);m.textContent="Saved.";m.className="note ok";}else{m.textContent="Error"+": "+ptErr(j.error);m.className="note bad";}
  }catch(e){m.textContent="No connection to the module.";m.className="note bad";}
 }
+// the question before a tractor's brand is chosen: what its CAN bus says now, what then happens, and how to begin
+async function trAsk(e){
+ const v=+e.value,name=e.options[e.selectedIndex].textContent;let h="";
+ try{canJ=await getJ("/api/can");const on=canCtl();
+  h=on.length?on.some(f=>CAN_STEER[canKey(f)]===v)?"Its steering controller is heard on the CAN bus now.":"Careful: the CAN bus has a "+CAN_KNOWN[canKey(on[0])]+", not this one. Autosteer would stay off."
+   :"No steering controller is heard on the CAN bus now: autosteer stays off until it is. One may answer only once the module calls it.";}catch(x){}
+ const k=lastS&&lastS.steer&&lastS.steer.keya;
+ return "Steer a "+name+" through its own CAN bus?\n\n"+(h?h+"\n\n":"")+(k&&k.found?"A Keya is on the CAN bus: it goes on steering, and nothing is sent to the tractor while it does.\n\n":"The module then sends steering commands on that bus, and the WAS, the wheel IMU and the board's motor output are not used.\n\n")
+  +"New, and not yet tried on a tractor. First with nobody near the wheels, then slowly in an open field, a hand near the wheel. In the program: Steer Switch on Button, Proportional Gain 15, Max Limit 254, Min To Move 5."+(v===4?" A Fendt's own button is on another CAN bus: engage on the screen.":"");}
 $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
  // an implement's GPS: what its page does not show (.noImpl) is not sent, so a Save there cannot change it (the module keeps what is not sent)
  const impl=document.body.classList.contains("impl"),sent=el=>!(impl&&el.closest(".noImpl"));
@@ -1628,6 +1645,10 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   const wn=lastS&&lastS.steer&&lastS.steer.wimu;
   if(f.wasFrom.value==="1"&&!await ask((wn&&wn.heard&&!wn.lost?"":"No wheel IMU node is heard on the CAN bus now: autosteer stays off until one is. ")+"Steer by the wheel IMU instead of the WAS? New, and not yet proven in the field: compare the two angles on the Status tab first, then try it slowly in an open field, a hand near the wheel. Autosteer waits for a turn and 5 m straight after every start."))return;
   p.set("wasFrom",f.wasFrom.value);}
+ // the tractor steered through its own CAN bus, the same: before it sends anything there, what is heard on it now
+ if(sent(f.tractorBrand)&&lastSet&&f.tractorBrand.value!==String(lastSet.tractorBrand===undefined?0:lastSet.tractorBrand)){
+  if(f.tractorBrand.value!=="0"&&!await askShow({text:await trAsk(f.tractorBrand)}))return;
+  p.set("tractorBrand",f.tractorBrand.value);}
  // the LEDs only when chosen here (as the role): a page open since before another changed them keeps theirs
  if(lastSet&&f.ledMode.value!==String(lastSet.ledMode===undefined?0:lastSet.ledMode))p.set("ledMode",f.ledMode.value);
  postSettings(p.toString());});
@@ -1832,7 +1853,8 @@ $("kzBtn").addEventListener("click",async()=>{
  const r=await getJ("/api/keya",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=zero"});
  set("kzNote",r.ok?"Zero set: the wheel angle is 0° now.":"Not set: "+(r.error||"no answer"),r.ok?"ok":"bad");});
 
-// ---- CAN tab (zCanMonitor.ino): what the module hears on the CAN bus; the page names what it knows. Only listens.
+// ---- CAN tab (zCanMonitor.ino): what the module hears on the CAN bus; the page names what it knows, and shows the tractor
+// steered through it (zTractorCan.ino, its brand chosen in Settings). The tab itself only listens.
 // The steering controllers and their messages: the identifiers of the AgOpenGPS CANBUS firmware (AgOpenGPS-Official/Boards).
 const CAN_KNOWN={x07000001:"Keya motor: heartbeat",x06000001:"Keya motor: commands",s300:"Wheel IMU node: yaw",s301:"Wheel IMU node: health",
  x0CAC1E13:"Claas steering controller",x0CAC1C13:"Valtra / Massey Ferguson / McCormick steering controller (or an AgOpenGPS CAN module)",x0CACAA08:"Case IH / New Holland steering controller",
@@ -1841,8 +1863,9 @@ const CAN_KNOWN={x07000001:"Keya motor: heartbeat",x06000001:"Keya motor: comman
  x18FF8306:"McCormick joystick",x18FFBB03:"Case IH / New Holland engage message",x0CEFAB27:"JCB engage message",x18EFAB27:"JCB engage message",x0CEFF021:"Lindner engage message",x19EF1C13:"AgOpenGPS CAN module error",
  x0CAC1CD2:"Claas Xerion steering controller",x0CFFA25A:"Claas Xerion curve, yaw rate and heading",x18FFE1D2:"Claas Xerion steering state",x18EF1C13:"Massey Ferguson 5S engage message",
  x10613173:"Claas Xerion autosteer button (cab bus)",x18FF5806:"Deutz engage message (cab bus)",x14FF7706:"Case IH / New Holland engage message (cab bus)",s613:"Fendt engage message (cab bus)"};
-const CAN_STEER=["x0CAC1E13","x0CAC1C13","x0CACAA08","x0CEF2CF0","x0CACAB13","x0CACF013","x18EF1CF0","x0CEFFF76","x0CAC1CD2"];
-// what a guidance system sends to those controllers: heard here, another one is on the tractor (this module never sends them)
+// ...and the brand to choose for each (tractorBrand, zSettings.h; 0: named only, this firmware does not steer it)
+const CAN_STEER={x0CAC1E13:1,x0CAC1C13:2,x0CACAA08:3,x0CEF2CF0:4,x0CACAB13:5,x0CACF013:6,x18EF1CF0:7,x0CEFFF76:8,x0CAC1CD2:0};
+// what a guidance system sends to those controllers: heard here, another one is on the tractor (a module does not hear its own)
 const CAN_CMD={x0CAD131E:"a Claas",x0CAD131B:"a Claas",x0CAD131C:"a Valtra / Massey Ferguson / McCormick",x0CAD08AA:"a Case IH / New Holland",x0CEFF02C:"a Fendt",x0CAD13AB:"a JCB",x0CAD13F0:"a Lindner",
  x1CEFF01C:"a Cat MT (late)",x0CEF762C:"a Cat MT (early)",x0CADD21C:"a Claas Xerion"};
 for(const k in CAN_CMD)CAN_KNOWN[k]="Guidance commands to "+CAN_CMD[k];
@@ -1851,6 +1874,8 @@ const canKey=f=>(f.x?"x"+hx(f.id,8):"s"+hx(f.id,3));
 function canWhat(f){const k=canKey(f);if(CAN_KNOWN[k])return CAN_KNOWN[k];if(!f.x)return "";
  const pf=(f.id>>>16)&255,ps=(f.id>>>8)&255,sa=f.id&255,dp=(f.id>>>24)&3;   /* J1939: priority, data page, PDU format, PDU specific, source */
  return pf<240?"PGN "+hx(dp<<16|pf<<8,5)+" to "+hx(ps,2)+" from "+hx(sa,2):"PGN "+hx(dp<<16|pf<<8|ps,5)+" from "+hx(sa,2);}
+const canHeard=k=>canJ&&canJ.list?canJ.list.find(f=>canKey(f)===k&&f.ago<3000):undefined;   /* (the Xerion's comes once a second) */
+const canCtl=()=>Object.keys(CAN_STEER).map(canHeard).filter(f=>f);
 let canJ=null,canPaused=false;
 async function pollCan(){if(canPaused)return;const j=await getJ("/api/can");if(j&&j.list){canJ=j;renderCan();}}
 function renderCan(){
@@ -1868,10 +1893,29 @@ function renderCan(){
   td(f.ago<1000?"now":dur(Math.round(f.ago/1000))+" ago");
   tb.appendChild(tr);}
  set("canNote",j.list.length+" identifiers"+(shown<j.list.length?", "+shown+" shown":"")+" · "+j.hz+" frames a second · listening since "+dur(j.since)+(j.full?" · "+j.full+" frames of more identifiers than the table holds":"")+(canPaused?" · paused":""));
- const heard=k=>j.list.find(f=>canKey(f)===k&&f.ago<3000),st=CAN_STEER.map(heard).filter(f=>f),cmd=Object.keys(CAN_CMD).map(heard).filter(f=>f);   /* (the Xerion's comes once a second) */
- set("canFind",(st.length?"Heard: "+st.map(f=>CAN_KNOWN[canKey(f)]+" (0x"+canKey(f).slice(1)+", "+f.hz+" Hz)").join("; "):"No steering controller heard")
-  +(cmd.length?". Another guidance system talks to it (0x"+cmd.map(f=>canKey(f).slice(1)).join(", 0x")+")":""),st.length?"ok":"");
- set("canSteer",st.length?CAN_KNOWN[canKey(st[0])]:"none heard");}
+ renderTr();}
+// the card on top: the steering controller heard, and with its brand chosen how its steering goes
+function renderTr(){
+ const on=canCtl(),cmd=Object.keys(CAN_CMD).map(canHeard).filter(f=>f),st=lastS&&lastS.steer||{},t=st.tractor,u=!!(t&&t.used),impl=!!(lastS&&lastS.impl&&lastS.impl.on);
+ const other=cmd.length?" Another guidance system talks to it (0x"+cmd.map(f=>canKey(f).slice(1)).join(", 0x")+").":"";
+ $("trRows").classList.toggle("hidden",!u);
+ const tip=(x,go,c)=>{const e=$("trTip");e.textContent=x;e.className="note "+(c||"");if(go){const a=document.createElement("a");a.href="#";a.dataset.go="settings";a.textContent="Settings";e.append(" ",a);}};
+ if(u){
+  set("canFind",t.name+": "+(t.on?"steering":t.block&&t.why?"autosteer blocked":t.ready?"ready":"not ready"),t.on||t.ready&&!t.block?"ok":"bad");
+  tip(t.block?(t.why?t.why.charAt(0).toUpperCase()+t.why.slice(1)+".":"Ready again: turn the steer switch off and on.")+(t.other?" Heard: "+t.other+". Choose the tractor's brand in":""):"The module steers it through this bus."+other,t.block&&!!t.other,t.block?"warn":"");
+  set("trCtl",!t.heard?"not heard":t.ready?"heard · ready":"heard · not ready (state "+t.state+")",!t.heard?"bad":t.ready?"":"warn");
+  set("trDeg",!t.heard?"–":"measured "+fmt(t.now,1,"°")+" · commanded "+fmt(t.cmd,1,"°"));
+  set("trBtn",t.brand===4?"on another CAN bus: engage on the program's screen":t.presses?"heard · pressed "+t.presses+"×":"not heard yet: press it");
+  set("trSent",t.sent+(t.on?" · steer":" · do not steer"));
+  return;}
+ set("canFind",on.length?"Heard: "+on.map(f=>CAN_KNOWN[canKey(f)]+" (0x"+canKey(f).slice(1)+", "+f.hz+" Hz)").join("; "):"No steering controller heard",on.length?"ok":"");
+ const b=on.map(f=>CAN_STEER[canKey(f)]).find(x=>x),o=b&&$("fs").tractorBrand.querySelector('option[value="'+b+'"]');
+ if(impl)tip("This module is an implement's GPS: it steers nothing."+other);
+ else if(t)tip("A Keya is on the bus and steers: the brand chosen ("+t.name+") is not used.",false,"warn");
+ else if(o)tip("To steer it: Tractor's own steering, "+o.textContent+", in",true);
+ else if(on.length)tip("This firmware does not steer it: a recording of its bus (below) is what it takes to add it."+other);
+ else tip("Only a tractor sold ready for autosteer has one. One may stay silent until its brand is chosen in",true);
+ if(o&&other)$("trTip").append("."+other);}
 $("canPause").addEventListener("click",()=>{canPaused=!canPaused;$("canPause").textContent=canPaused?"Go on":"Pause";if(canJ)renderCan();});
 $("canClear").addEventListener("click",async()=>{await getJ("/api/can",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=clear"});canPaused=false;$("canPause").textContent="Pause";await pollCan();});
 $("canFilter").addEventListener("input",()=>{if(canJ)renderCan();});
