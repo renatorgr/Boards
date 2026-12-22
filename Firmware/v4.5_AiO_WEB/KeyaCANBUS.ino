@@ -104,7 +104,9 @@ void KeyaBus_Receive()
     for (uint8_t f = 0; f < 4 && Keya_Bus.read(KeyaBusReceiveData); f++)
     {
         // every frame counted by its identifier for the web page's CAN tab (zCanMonitor.ino; it only listens)
-        canMonitorFrame(KeyaBusReceiveData.id, KeyaBusReceiveData.flags.extended, KeyaBusReceiveData.len, KeyaBusReceiveData.buf, millis());
+        canMonitorFrame(KeyaBusReceiveData.id, KeyaBusReceiveData.flags.extended, KeyaBusReceiveData.len, KeyaBusReceiveData.buf,
+                        KeyaBusReceiveData.flags.overrun, millis());
+        KeyaBusReceiveData.flags.overrun = 0;       // (read() only ever sets it)
         if (!KeyaBusReceiveData.flags.extended)
         {
             wimuFrame(KeyaBusReceiveData.id, KeyaBusReceiveData.buf, KeyaBusReceiveData.len, millis());

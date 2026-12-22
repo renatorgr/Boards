@@ -29,9 +29,11 @@ const Q = new URLSearchParams(location.search);
 // ---- the choices (bar at the top): what is connected to the module, and what the tractor does
 // the steer-ready tractors of the "CAN bus" choice (the Teensy's CAN tab): their steering controller and the messages heard
 // beside it, as in the AgOpenGPS CANBUS firmware (AgOpenGPS-Official/Boards). The bytes are made up (a curve near the centre
-// 32128, valve ready 16, a counter). A Fendt's and a Fendt One's engage buttons are on the K-Bus, which an AiO v4.5 cannot hear.
+// 32128, valve ready 16, a counter). The Claas Xerion's, with their rates and its own guidance commanding it, are from gunicsba's
+// notes on one (AOG_CAN_Teensy4.1, branch Xerion, XERION_AUTOSTEER_SPEC.md). A Fendt's and a Fendt One's engage buttons are on the K-Bus, which an AiO v4.5 cannot hear.
 const CAN_BRANDS = {
  claas:     {label: "a Claas",                  ctl: 0x0CAC1E13, more: [[0x18EF1CD2, 10], [0x1CFFE6D2, 10]]},
+ xerion:    {label: "a Claas Xerion",           ctl: 0x0CAC1CD2, hz: 1, ready: 0x74, more: [[0x18EF1CD2, 10], [0x0CFFA25A, 20], [0x18FFE1D2, 20], [0x0CADD21C, 10]]},
  valtra:    {label: "a Valtra",                 ctl: 0x0CAC1C13, more: [[0x18EF1C32, 10]]},
  mf:        {label: "a Massey Ferguson",        ctl: 0x0CAC1C13, more: [[0x18EF1C00, 10]]},
  mccormick: {label: "a McCormick",              ctl: 0x0CAC1C13, more: [[0x18EF1CFC, 10], [0x18FF8306, 20]]},
@@ -417,13 +419,34 @@ function Module(key) {
    L.push({id: 0x301, x: false, n: n(1), hz: 1, ago: 420, d: hex([1, 0, 4, 37, 0, 0, 0, 0]), chg: 0}); }
   const b = CAN_BRANDS[opt.can];
   if (b && t > 1) { const c = Math.round(32128 + wob(t, 300, 0.2));
-   L.push({id: b.ctl, x: true, n: n(50), hz: 50, ago: 12, d: hex([c, c >> 8, 0x10, Math.floor(t * 50), 0xFF, 0xFF, 0xFF, 0xFF]), chg: 11});
+   const chz = b.hz || 50;
+   L.push({id: b.ctl, x: true, n: n(chz), hz: chz, ago: Math.round(600 / chz), d: hex([c, c >> 8, b.ready || 0x10, Math.floor(t * 50), 0xFF, 0xFF, 0xFF, 0xFF]), chg: 11});
    for (const [id, hz] of b.more) L.push({id: id, x: true, n: n(hz), hz: hz, ago: Math.round(600 / hz), d: hex([0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]), chg: 0}); }
   return L.filter(f => f.n > 0);
  }
  function canShort(t) { const L = canFrames(t); return {hz: L.reduce((a, f) => a + f.hz, 0), ids: L.length, frames: L.reduce((a, f) => a + f.n, 0)}; }
- function canGet() { const t = T(), L = canFrames(t); return {baud: 250000, frames: L.reduce((a, f) => a + f.n, 0), hz: L.reduce((a, f) => a + f.hz, 0), full: 0,
+ function canGet() { const t = T(), L = canFrames(t); canLogTo(t);
+  return {baud: 250000, frames: L.reduce((a, f) => a + f.n, 0), hz: L.reduce((a, f) => a + f.hz, 0), full: 0, missed: 0, row: canLog.n,
   since: Math.floor(st.canFrom >= 0 ? t - st.canFrom : t), list: L}; }
+ // the frames one by one (canLogText): the last 4096, made up to now each time the page asks
+ const canLog = {t: 0, n: 0, rows: []};
+ function canLogTo(t) {
+  if (t < canLog.t) { canLog.t = 0; canLog.n = 0; canLog.rows = []; }   // the module restarted
+  const from = Math.max(canLog.t, t - 4), L = [];
+  for (const f of canFrames(t)) for (let k = Math.ceil(from * f.hz); k < t * f.hz; k++) {
+   const at = k / f.hz, g = canFrames(at).find(x => x.id === f.id);
+   if (g) L.push([at, g]);
+  }
+  L.sort((a, b) => a[0] - b[0]);
+  const h8 = v => (v >>> 0).toString(16).toUpperCase().padStart(8, "0");
+  for (const [at, f] of L) canLog.rows.push(h8(Math.round(at * 1e6)) + (f.x ? "x" : "s") + h8(f.id) + f.d.replace(/ /g, "") + "\n");
+  canLog.n += L.length; canLog.rows = canLog.rows.slice(-4096); canLog.t = Math.max(0, t);
+ }
+ function canLogGet(from) {
+  canLogTo(T());
+  const oldest = canLog.n - canLog.rows.length, a = Math.min(Math.max(from, oldest), canLog.n), part = canLog.rows.slice(a - oldest, a - oldest + 480);
+  return [a, a + part.length, 0].map(v => String(v).padStart(10, "0")).join(",") + "\n" + part.join("");
+ }
  function canPost(b) {
   if ((b.act || "") !== "clear") return err(400, b.act ? "unknown act" : "no act");
   st.canFrom = T(); line("[web] CAN monitor cleared"); return ok();
@@ -1179,7 +1202,7 @@ function Module(key) {
   st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < setupDone(),
   status: status, log: log, settingsJson: settingsJson, settingsPost: settingsPost, gps: gps, gpsPost: gpsPost, umPost: umPost, umGet: umGet,
   imuPost: imuPost, diag: diag, ota: ota, revert: revert, restart: restart, setSubnet: setSubnet, xiaoInfo: xiaoInfo,
-  noteJson: noteJson, notePost: notePost, rxPassGet: rxPassGet, rxPassPost: rxPassPost, wimuCsv: wimuCsv, canGet: canGet, canPost: canPost, keyaPost: keyaPost,
+  noteJson: noteJson, notePost: notePost, rxPassGet: rxPassGet, rxPassPost: rxPassPost, wimuCsv: wimuCsv, canGet: canGet, canLogGet: canLogGet, canPost: canPost, keyaPost: keyaPost,
   tractor: t => tractor(t, parked), engaged: steering, machineCmd: () => sprayerAt().cmd & 0xFFFF, machineCmd64: () => hex16(sprayerAt().cmd), sprayerAt: sprayerAt,
  };
 }

@@ -378,7 +378,9 @@ bool fakeCanRead(CAN_message_t& m)
     if (!cur->canBegun || cur->canRx.empty()) return false;
     const fake::CanFrame f = cur->canRx.front();
     cur->canRx.pop_front();
+    const bool was = m.flags.overrun;
     m = CAN_message_t();
+    m.flags.overrun = was || f.overrun;             // as FlexCAN_T4's read(): it only ever sets it
     m.id = f.id;
     m.flags.extended = f.ext;
     m.len = f.len;

@@ -279,7 +279,14 @@ p.chk{text-align:right;margin:4px 0 0}
   <p class="note">The module only listens on this tab.</p><p class="note why">Nothing here sends anything on the bus. On the bus it is a node at 250 kbit/s, as always for the Keya: never connect it to a bus of another speed (a Fendt One's K-Bus runs at 500 kbit/s). The board needs its CAN chip (U17, with D5).</p></div>
  <div class="card"><h2>Steer-ready tractors</h2>
   <div class="big" id="canFind">–</div>
-  <p class="note why" style="margin-top:8px">A tractor sold ready for autosteer (Claas, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has a steering controller on its CAN bus. This tab names it when it hears one, by the identifiers in the AgOpenGPS CANBUS firmware. </p><p class="note">Only named: this firmware does not steer such a tractor yet.</p></div>
+  <p class="note why" style="margin-top:8px">A tractor sold ready for autosteer (Claas, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has a steering controller on its CAN bus. This tab names it when it hears one, by the identifiers in the AgOpenGPS CANBUS firmware and in gunicsba's version of it. </p><p class="note">Only named: this firmware does not steer such a tractor yet.</p></div>
+ <div class="card span"><h2>Record the bus</h2>
+  <p class="note" style="margin-top:0">One button records every frame for under 2 minutes, says what to do at each step and saves one file. That file is what it takes to add a tractor this firmware does not steer yet.</p>
+  <div class="row"><input type="text" id="crWho" maxlength="120" placeholder="Tractor: make, model, year, what steers it now"></div>
+  <div class="big hidden" id="crStep" style="margin:10px 0"></div>
+  <div class="row"><button type="button" id="crGo">Record</button><button class="sec hidden" type="button" id="crNext">Next step</button><button class="sec hidden" type="button" id="crStop">Stop and save</button></div>
+  <p class="note" id="crNote"></p>
+  <p class="note why">The module only listens. The file opens in SavvyCAN; from its version 243 on, the steps show there as markers and the tractor's description in the notes. A guidance system already on the tractor can stay connected and steer: its commands and the steering controller's answers are then in the file too, the best recording there is. Frames that were lost on the way are counted in the file. Keep people away from the wheels.</p></div>
  <div class="card span"><h2>CAN monitor</h2>
   <div class="row"><button class="sec" type="button" id="canPause">Pause</button><button class="sec" type="button" id="canClear">Clear</button><button class="sec" type="button" id="canCsv">Save the table (CSV)</button><input type="text" id="canFilter" placeholder="Filter: identifier or name"></div>
   <p class="note" id="canNote"></p>
@@ -1831,8 +1838,14 @@ const CAN_KNOWN={x07000001:"Keya motor: heartbeat",x06000001:"Keya motor: comman
  x0CAC1E13:"Claas steering controller",x0CAC1C13:"Valtra / Massey Ferguson / McCormick steering controller (or an AgOpenGPS CAN module)",x0CACAA08:"Case IH / New Holland steering controller",
  x0CEF2CF0:"Fendt steering controller",x0CACAB13:"JCB steering controller",x0CACF013:"Lindner steering controller",x18EF1CF0:"Cat MT (late) steering controller",x0CEFFF76:"Cat MT (early) steering controller",
  x18EF1CD2:"Claas engage message",x1CFFE6D2:"Claas work message (CEBIS)",x18EF1C32:"Valtra engage message",x18EF1CFC:"McCormick engage message",x18EF1C00:"Massey Ferguson engage message",
- x18FF8306:"McCormick joystick",x18FFBB03:"Case IH / New Holland engage message",x0CEFAB27:"JCB engage message",x18EFAB27:"JCB engage message",x0CEFF021:"Lindner engage message",x19EF1C13:"AgOpenGPS CAN module error"};
-const CAN_STEER=["x0CAC1E13","x0CAC1C13","x0CACAA08","x0CEF2CF0","x0CACAB13","x0CACF013","x18EF1CF0","x0CEFFF76"];
+ x18FF8306:"McCormick joystick",x18FFBB03:"Case IH / New Holland engage message",x0CEFAB27:"JCB engage message",x18EFAB27:"JCB engage message",x0CEFF021:"Lindner engage message",x19EF1C13:"AgOpenGPS CAN module error",
+ x0CAC1CD2:"Claas Xerion steering controller",x0CFFA25A:"Claas Xerion curve, yaw rate and heading",x18FFE1D2:"Claas Xerion steering state",x18EF1C13:"Massey Ferguson 5S engage message",
+ x10613173:"Claas Xerion autosteer button (cab bus)",x18FF5806:"Deutz engage message (cab bus)",x14FF7706:"Case IH / New Holland engage message (cab bus)",s613:"Fendt engage message (cab bus)"};
+const CAN_STEER=["x0CAC1E13","x0CAC1C13","x0CACAA08","x0CEF2CF0","x0CACAB13","x0CACF013","x18EF1CF0","x0CEFFF76","x0CAC1CD2"];
+// what a guidance system sends to those controllers: heard here, another one is on the tractor (this module never sends them)
+const CAN_CMD={x0CAD131E:"a Claas",x0CAD131B:"a Claas",x0CAD131C:"a Valtra / Massey Ferguson / McCormick",x0CAD08AA:"a Case IH / New Holland",x0CEFF02C:"a Fendt",x0CAD13AB:"a JCB",x0CAD13F0:"a Lindner",
+ x1CEFF01C:"a Cat MT (late)",x0CEF762C:"a Cat MT (early)",x0CADD21C:"a Claas Xerion"};
+for(const k in CAN_CMD)CAN_KNOWN[k]="Guidance commands to "+CAN_CMD[k];
 const hx=(v,n)=>v.toString(16).toUpperCase().padStart(n,"0");
 const canKey=f=>(f.x?"x"+hx(f.id,8):"s"+hx(f.id,3));
 function canWhat(f){const k=canKey(f);if(CAN_KNOWN[k])return CAN_KNOWN[k];if(!f.x)return "";
@@ -1855,8 +1868,9 @@ function renderCan(){
   td(f.ago<1000?"now":dur(Math.round(f.ago/1000))+" ago");
   tb.appendChild(tr);}
  set("canNote",j.list.length+" identifiers"+(shown<j.list.length?", "+shown+" shown":"")+" · "+j.hz+" frames a second · listening since "+dur(j.since)+(j.full?" · "+j.full+" frames of more identifiers than the table holds":"")+(canPaused?" · paused":""));
- const st=CAN_STEER.map(k=>j.list.find(f=>canKey(f)===k&&f.hz>0)).filter(f=>f);
- set("canFind",st.length?"Heard: "+st.map(f=>CAN_KNOWN[canKey(f)]+" (0x"+canKey(f).slice(1)+", "+f.hz+" Hz)").join("; "):"No steering controller heard",st.length?"ok":"");
+ const heard=k=>j.list.find(f=>canKey(f)===k&&f.ago<3000),st=CAN_STEER.map(heard).filter(f=>f),cmd=Object.keys(CAN_CMD).map(heard).filter(f=>f);   /* (the Xerion's comes once a second) */
+ set("canFind",(st.length?"Heard: "+st.map(f=>CAN_KNOWN[canKey(f)]+" (0x"+canKey(f).slice(1)+", "+f.hz+" Hz)").join("; "):"No steering controller heard")
+  +(cmd.length?". Another guidance system talks to it (0x"+cmd.map(f=>canKey(f).slice(1)).join(", 0x")+")":""),st.length?"ok":"");
  set("canSteer",st.length?CAN_KNOWN[canKey(st[0])]:"none heard");}
 $("canPause").addEventListener("click",()=>{canPaused=!canPaused;$("canPause").textContent=canPaused?"Go on":"Pause";if(canJ)renderCan();});
 $("canClear").addEventListener("click",async()=>{await getJ("/api/can",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=clear"});canPaused=false;$("canPause").textContent="Pause";await pollCan();});
@@ -1870,6 +1884,68 @@ $("canCsv").addEventListener("click",()=>{
  a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
  set("canNote","saved in Downloads ("+name+")","ok");});
 
+// ---- "Record": every frame with its time (GET /api/can?from=N, zCanMonitor.ino canLogText) and the step it came in, saved as
+// one file in SavvyCAN's own CSV; the steps are its markers, in the notes at the file's end (SavvyCAN V243; lognotes.h)
+const CR_STEPS=[[10,"wheels straight","Engine running, tractor standing, wheels straight. Touch nothing."],[15,"turning to full left","Turn the steering wheel slowly to full left and hold it there."],
+ [20,"turning to full right","Turn it slowly to full right and hold it there."],[10,"back to straight","Back to straight."],
+ [15,"tractor's autosteer button, 3 times","Press the tractor's own autosteer button 3 times, 2 seconds apart."],
+ [30,"other guidance steering","If another guidance system is on the tractor: drive slowly in an open field and engage it. If not: Stop and save."]];
+const CR_HEAD="Time Stamp,ID,Extended,Dir,Bus,LEN,D1,D2,D3,D4,D5,D6,D7,D8\n";
+let cr=null;
+const crWait=ms=>new Promise(r=>setTimeout(r,ms));
+const crFetch=u=>Promise.race([fetch(u,{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.text();}),crWait(5000).then(()=>{throw new Error("no answer");})]);
+function crNextStep(){const c=cr;if(++c.step>=CR_STEPS.length){c.stop="done";return;}
+ c.until=Date.now()+CR_STEPS[c.step][0]*1000;c.marks.push([c.t,CR_STEPS[c.step][1]]);crShow();}
+function crShow(){const c=cr;$("crGo").classList.toggle("hidden",!!c);for(const i of ["crNext","crStop","crStep"])$(i).classList.toggle("hidden",!c);$("crWho").disabled=!!c;
+ if(!c||c.step<0||c.step>=CR_STEPS.length)return;
+ set("crStep",CR_STEPS[c.step][2]);$("crNext").classList.toggle("hidden",c.step===CR_STEPS.length-1);
+ const left=Math.max(0,Math.ceil((c.until-Date.now())/1000));
+ set("crNote","step "+(c.step+1)+" of "+CR_STEPS.length+" · "+left+" s left · "+(c.rows.length?c.rows.length+" frames of "+c.ids.size+" identifiers":"nothing heard yet: check CAN H and CAN L")+(c.lost+c.missed?" · "+(c.lost+c.missed)+" lost":""),c.rows.length?"":"warn");}
+function crRead(c,t){                                    // one answer; true: there is more to ask for at once
+ const nl=t.indexOf("\n"),h=t.slice(0,Math.max(0,nl)).split(",").map(Number);
+ if(h.length!==3||h.some(isNaN))throw new Error("not the module's answer");
+ if(h[1]<c.from){c.stop="the module restarted";return false;}
+ c.lost+=h[0]-c.from;c.from=h[1];c.missed=h[2]-c.missed0;
+ const L=t.slice(nl+1).split("\n");L.pop();
+ for(const l of L){
+  const us=parseInt(l.slice(0,8),16),x=l[8]==="x",id=l.slice(9,17),d=l.slice(17).match(/../g)||[];
+  if(c.us>=0)c.t+=(us-c.us)>>>0;c.us=us;                  /* the module's micros() starts again every 71 minutes */
+  c.rows.push(String(c.t).padStart(9,"0")+","+id+","+x+",Rx,0,"+d.length+","+d.map(b=>b+",").join("")+"\n");
+  const k=(x?"x":"s")+id,e=c.ids.get(k);if(e)e.n++;else c.ids.set(k,{id:parseInt(id,16),x:x,n:1});}
+ return L.length>=300;}
+function crSave(c){
+ const d=new Date(),p=x=>String(x).padStart(2,"0"),name="can-recording-"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())+".csv",lost=c.lost+c.missed;
+ const ids=[...c.ids.values()].sort((a,b)=>(a.x-b.x)||(a.id-b.id)).map(f=>"- 0x"+canKey(f).slice(1)+": "+f.n+" frames"+(canWhat(f)?" · "+canWhat(f):""));
+ const L=["# SavvyCAN log notes v1","title: Tractor CAN bus, recorded by the steer module","saved: "+d.toISOString().slice(0,19)+"Z","log: "+name,"frames: "+c.rows.length,"",
+  "## System",$("crWho").value.trim()||"tractor not written","","## Setup",fwNow()+" on an AiO v4.5, CAN3, 250 kbit/s, only listening","",
+  "## Observations",(lost?lost+" frames or more were lost on the way":"No frame lost")+(c.stop&&c.stop!=="done"?". Cut short: "+c.stop:""),...ids,"",
+  "## Markers",...c.marks.map(m=>"- "+(m[0]/1e6).toFixed(6)+" s: "+m[1])];
+ const notes=L.map(x=>x?"# "+x.replace(/%/g,"%25").replace(/,/g,"%2C"):"#").join("\n")+"\n";   /* (its way of writing commas there) */
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([CR_HEAD].concat(c.rows,notes),{type:"text/csv"}));
+ a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ set("crNote",c.rows.length+" frames of "+c.ids.size+" identifiers saved in Downloads ("+name+")"+(lost?" · "+lost+" or more lost on the way":"")+(c.stop&&c.stop!=="done"?" · cut short: "+c.stop:""),lost||(c.stop&&c.stop!=="done")?"warn":"ok");}
+async function crRun(){
+ if(cr||busy)return;
+ const c=cr={from:0,rows:[],ids:new Map(),t:0,us:-1,lost:0,missed0:0,missed:0,marks:[],step:-1,until:0,stop:"",fails:0};
+ crShow();set("crNote","asking the module…");
+ try{const j=JSON.parse(await crFetch("/api/can"));if(j.row===undefined)throw new Error("this firmware cannot record: install the newest");c.from=j.row;c.missed0=j.missed;}
+ catch(e){cr=null;crShow();set("crNote","not started: "+e.message,"bad");return;}
+ crNextStep();
+ while(!c.stop){
+  let more=false;
+  try{more=crRead(c,await crFetch("/api/can?from="+c.from));c.fails=0;}
+  catch(e){if(++c.fails>=5)c.stop="the module stopped answering ("+e.message+")";}
+  if(busy&&!c.stop)c.stop="a firmware update started";
+  if(!c.stop&&Date.now()>=c.until)crNextStep();
+  if(!c.stop){crShow();if(!more)await crWait(c.fails?1000:200);}
+ }
+ cr=null;crShow();
+ if(c.rows.length)crSave(c);else set("crNote",(c.stop==="done"?"nothing heard on the bus":c.stop)+": no file. Check CAN H and CAN L, the CAN chip (U17, with D5), and that the tractor's ignition is on.","bad");
+}
+$("crGo").addEventListener("click",crRun);
+$("crNext").addEventListener("click",()=>{if(cr&&!cr.stop)crNextStep();});
+$("crStop").addEventListener("click",()=>{if(cr)cr.stop="done";});
+
 // ---- one request at a time to the module, every second
 let tickN=0;
 async function tick(){
@@ -1880,7 +1956,7 @@ async function tick(){
  if(!online)return;
  if(tab==="log"||tickN%5===0)await pollLog();
  if(tab==="gps"){await pollGps();await pollRp();if(Date.now()<umUntil)await pollUm();}
- if(tab==="can")await pollCan();
+ if(tab==="can"&&!cr)await pollCan();                  // (a recording has the module to itself)
 }
 // after a reload for a restart: the same tab, and the update's result
 try{const t=sessionStorage.getItem("tab"),m=sessionStorage.getItem("fwMsg");sessionStorage.removeItem("tab");sessionStorage.removeItem("fwMsg");

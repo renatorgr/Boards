@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): a careful user on every right set-up (2592 with `--all-setups`), a careless one with 16 mistakes; its failures in the field. Every text must fit the program's screen. 3 "not told" left (were 19). 137 scenarios. |
+| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): every right set-up (2592 with `--all-setups`), 16 mistakes, its failures in the field. Every text must fit the program's screen. 3 "not told" left (were 19). `careful-can-record`: the CAN recording. 138 scenarios. |
 | 21 Dec 2026 | The roll check (`careful-roll-check`, `roll-check-box-tipped`, ...). A Keya with no WAS: `careful-keya-no-was-zero`, `keya-no-was-power-blip`, `keya-no-was-invert-was`; the CAN tab: `careful-can-monitor` ([The users](#the-users), [The bench](#the-bench)). 103 scenarios. |
 | 19 Dec 2026 | `wheel-imu-other-imu`: the wheel IMU node restarts with the board's chip instead of its TM171; the page says which and all is learned again ([The users](#the-users)). 96 scenarios, about 1875 checks. |
 | 18 Dec 2026 | The wheel IMU node on the CAN bus (6 scenarios, `careful-wheel-imu` and `wheel-imu-*`) and the LSM6DSK320X board on I2C (4, `*lsm6dsk320x*`) ([The bench](#the-bench), [The users](#the-users)). 95 scenarios, about 1870 checks. |
@@ -280,6 +280,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   steers onto the line; the page's button is refused while steering and sets the zero standing.
 - `careful-can-monitor`: the CAN tab with the Keya and a pretend Case IH steering controller (0x0CACAA08, 50 a second): both listed at about 50 a second,
   the controller's changing byte marked, the status's short form; Clear empties the table; the steering goes on.
+- `careful-can-record`: the CAN tab's recording, asked for as the page does while the Keya steers and a pretend tractor sends 700 frames a second: every
+  frame once, in order, with its time, kind and length; a frame the CAN chip lost is counted once (FlexCAN's overrun flag); asked for too late, or after a
+  restart, the answer says from which frame on it has them.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**

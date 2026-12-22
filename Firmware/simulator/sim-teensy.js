@@ -49,7 +49,7 @@ S.hook((method, path, q, body) => {
  else if (post && path === "/api/imu") r = M.imuPost(b);
  else if (get && path === "/api/note") r = S.ok(M.noteJson());
  else if (post && path === "/api/note") r = M.notePost(typeof body === "string" ? body : "");
- else if (get && path === "/api/can") r = S.ok(M.canGet());
+ else if (get && path === "/api/can") r = q.has("from") ? {text: M.canLogGet(Math.max(0, parseInt(q.get("from"), 10) || 0))} : S.ok(M.canGet());
  else if (post && path === "/api/can") r = M.canPost(b);
  else if (post && path === "/api/keya") r = M.keyaPost(b);
  else if (get && path === "/api/wimu") r = {text: M.wimuCsv(Math.max(0, parseInt(q.get("from") || "0", 10) || 0))};
