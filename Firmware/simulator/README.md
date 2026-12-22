@@ -120,7 +120,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | Choice [CAN bus](#choosing-the-set-up): every steer-ready tractor the firmware knows; and [Steering](#choosing-the-set-up) by the tractor's own; the smoke test goes through both and the recording. Choice [Wheel IMU](#choosing-the-set-up): it can steer instead of the WAS; its four steps on the card. |
+| 22 Dec 2026 | Choice [CAN bus](#choosing-the-set-up): every steer-ready tractor the firmware knows; and [Steering](#choosing-the-set-up) by the tractor's own. Choice [Wheel IMU](#choosing-the-set-up): it can steer instead of the WAS. The check runs its two halves side by side. |
 | 21 Dec 2026 | The roll check's row and button. Steering choice Keya motor with no WAS (its wheel zero, the button); choice [CAN bus](#choosing-the-set-up) and the CAN tab (`/api/can`, `/api/keya`). |
 | 19 Dec 2026 | The check: the .bat's last line, a receiver silent a minute after Stop needs a power cut. The pretend wheel IMU node is a v2 with the board's chip: its card says so. |
 | 18 Dec 2026 | The choice [Wheel IMU](#choosing-the-set-up): a pretend wheel IMU node with its card, its learning, its messages and the CSV (`/api/wimu`); the check reads its state. IMU choice LSM6DSK320X (I2C). |
@@ -170,7 +170,8 @@ The page's own JavaScript is not changed: what you see is the page as it is in t
 The Action `.github/workflows/simulator.yml`:
 
 - runs on every change under `Firmware/`, `Seeder/Seeder_ESP32/` or `Sprayer/Sprayer_ESP32/`
-- opens every tab in a browser as a check (`smoke-test.js`)
+- opens every tab in a browser as a check (`smoke-test.js`), the Teensy's pages and the modules' side by side
+  - on the Teensy page, for each set-up: the tabs and cards that show, and those left out with nothing on them
   - on the sprayer page, a flow meter test from Start to *Use this value*: the pulses counted, the result (the pulses divided by litres of the check's own) and its warning, the value in the field, the test in the list kept; then the *Sensors* card saved from a page with an older value (not sent, the test's value stays) and with a value typed (sent)
   - on the sprayer page, the rate control card: the lists offer the two valve pins and the 8 relays, automatic without a valve and one pin with one relay are refused, the valve saved on the pins, **+** counted, automatic on and off
   - in a web card, the module pages' own-network password: the pretend module's is changed first, so a box that offered the default by itself fails; another tab of the same browser must not have it; a refusal that comes after a newer one was typed keeps the newer; a Save whose answer is lost offers none; one typed in another card of the page is offered, also by a box already open (not over one typed in it); a wrong one typed over the kept one in the install box leaves the kept one
