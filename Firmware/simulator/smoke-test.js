@@ -78,6 +78,35 @@ async function expectSoon(pg, what, sel, re, ms = 5000) {
  } catch (e) { /* reported by expect() below */ }
  await expect(pg, what, sel, re);
 }
+// the CAN tab's "Record": through its steps with "Next step", then the saved file: SavvyCAN's CSV, every frame of the recording in
+// order of time, and its notes at the end with the tractor, the identifiers by name and a marker for each step
+async function canRecording(pg, what) {
+ what += ": Record";
+ await pg.fill("#crWho", "Test tractor, 100% stock");
+ await pg.click("#crGo");
+ await expectSoon(pg, what, "#crStep", /wheels straight/);
+ await expectSoon(pg, what, "#crNote", /^step 1 of 6 · \d+ s left · \d+ frames of 6 identifiers$/);
+ for (let k = 2; k <= 6; k++) { await pg.waitForTimeout(300); await pg.click("#crNext"); await expectSoon(pg, what, "#crNote", new RegExp("^step " + k + " of 6 ")); }
+ if (await pg.isVisible("#crNext")) fail.push(what + ": the last step still offers a next one");
+ let t = "";
+ try {
+  const [dl] = await Promise.all([pg.waitForEvent("download", {timeout: 8000}), pg.click("#crStop")]);
+  if (!/^can-recording-\d{8}-\d{4}\.csv$/.test(dl.suggestedFilename())) fail.push(what + ": the file is named " + dl.suggestedFilename());
+  t = fs.readFileSync(await dl.path(), "utf8");
+ } catch (e) { fail.push(what + ": no file saved: " + e.message); return; }
+ await expect(pg, what, "#crNote", /^\d+ frames of 6 identifiers saved in Downloads \(can-recording-[\d-]+\.csv\)$/);
+ const L = t.split("\n"), rows = L.filter(l => /^\d/.test(l)), notes = L.filter(l => l[0] === "#");
+ if (L[0] !== "Time Stamp,ID,Extended,Dir,Bus,LEN,D1,D2,D3,D4,D5,D6,D7,D8") fail.push(what + ": not SavvyCAN's first line: " + L[0]);
+ const bad = rows.find(l => !/^\d{9},[0-9A-F]{8},(true|false),Rx,0,8,([0-9A-F]{2},){8}$/.test(l));
+ if (bad || rows.length < 100) fail.push(what + ": " + rows.length + " frames, one of them wrong: " + bad);
+ if (rows.some((l, i) => i && +l.slice(0, 9) < +rows[i - 1].slice(0, 9))) fail.push(what + ": the frames are not in order of time");
+ // the Keya sends 50 a second: none left out between two answers of the module
+ const keya = rows.filter(l => l.slice(10, 18) === "07000001").map(l => +l.slice(0, 9)), gap = Math.max(...keya.slice(1).map((v, i) => v - keya[i]));
+ if (gap > 21000) fail.push(what + ": a hole of " + gap + " us between two frames of the Keya");
+ for (const w of ["# # SavvyCAN log notes v1", "# Test tractor%2C 100%25 stock", "# - 0x0CAC1CD2: ", "# ## Markers", "# - 0.000000 s: wheels straight", " s: other guidance steering"])
+  if (!notes.some(l => l.indexOf(w) >= 0)) fail.push(what + ": the notes lack " + w);
+ if (notes.some(l => l.indexOf(",") >= 0) || L.indexOf(notes[0]) <= L.lastIndexOf(rows[rows.length - 1])) fail.push(what + ": the notes are not at the end, or hold a comma");
+}
 // the pages' own question box (ask / askText / askShow in the pages) answered with OK as soon as it opens, as a person would;
 // `text` is typed into its field first (the module's password, when it asks for one). What each box said is kept for asked()
 // below. Stays on after the page reloads itself (a restart); holdAsk(pg, true) leaves the boxes to the check for a while
@@ -491,6 +520,7 @@ async function teensy(browser, port, q, name) {
  // the CAN tab with steer-ready tractors of the "CAN bus" choice: it names the steering controller, and each identifier the
  // pretend tractor sends has a name in the page's list (the AgOpenGPS CANBUS firmware's identifiers)
  for (const [can, re] of [["claas", /^Heard: Claas steering controller \(0x0CAC1E13, 50 Hz\)$/],
+  ["xerion", /^Heard: Claas Xerion steering controller \(0x0CAC1CD2, 1 Hz\)\. Another guidance system talks to it \(0x0CADD21C\)$/],
   ["mccormick", /^Heard: Valtra \/ Massey Ferguson \/ McCormick steering controller/], ["fendt", /^Heard: Fendt steering controller/],
   ["jcb", /^Heard: JCB steering controller/], ["catearly", /^Heard: Cat MT \(early\) steering controller/]]) {
   const q = "?motor=keya&can=" + can, what = "Teensy page " + q;
@@ -500,6 +530,7 @@ async function teensy(browser, port, q, name) {
   const unnamed = await pg.$$eval("#canTbl tbody tr", rs => rs.map(r => [r.cells[0].textContent, r.cells[1].textContent])
    .filter(c => !c[1] || /^PGN /.test(c[1])).map(c => c[0]));
   if (unnamed.length) fail.push(what + ": the CAN tab does not name " + unnamed.join(", "));
+  if (can === "xerion") await canRecording(pg, what);
   await pg.close();
  }
  // a restart with an X20P (Renato, 8 Dec 2026): until the receiver is identified again (its UBX-MON-VER answer), the GPS tab

@@ -890,25 +890,32 @@ static void apiGpsGet(Client& c)
     webSendJson(c, 200, webBuf);
 }
 
+// "from" of the address, a row number (unsigned 32-bit, as wimuCsv() and canLogText() count them): false for anything
+// else. Not there: 0, the oldest row
+FLASHMEM static bool webRowFrom(uint32_t& from)
+{
+    char v[16];
+    uint64_t f = 0;
+    from = 0;
+    if (!formValue(rq.query, "from", v, sizeof(v))) return true;
+    if (v[0] == '\0') return false;
+    for (const char* p = v; *p; p++)
+    {
+        if (*p < '0' || *p > '9') return false;
+        if ((f = f * 10 + (uint64_t)(*p - '0')) > 0xFFFFFFFFull) return false;
+    }
+    from = (uint32_t)f;
+    return true;
+}
+
 // GET /api/wimu?from=N: the wheel IMU's history (zWheelImu.ino) as CSV lines, from row N on, 120 at most. The
 // first line, "next,<row>" (always 16 bytes), says which row to ask for next: the page asks until no line comes and
 // saves them as one file; a "next" below the row it asked for means the module restarted meanwhile (the file is cut
 // short). A "from" that is not a row number: 400. Through the XIAO too (webBuf goes out in pieces from webLoop()).
 FLASHMEM static void apiWimu(Client& c)
 {
-    char v[16];
-    uint64_t f = 0;                                      // (a row number is unsigned 32-bit, as wimuCsv() counts them)
-    if (formValue(rq.query, "from", v, sizeof(v)))      // (no "from": from the oldest row)
-    {
-        bool good = v[0] != '\0';
-        for (const char* p = v; good && *p; p++)
-        {
-            if (*p < '0' || *p > '9') good = false;
-            else if ((f = f * 10 + (uint64_t)(*p - '0')) > 0xFFFFFFFFull) good = false;
-        }
-        if (!good) { webSendError(c, 400, "invalid value for from"); return; }
-    }
-    const uint32_t from = (uint32_t)f;
+    uint32_t from;
+    if (!webRowFrom(from)) { webSendError(c, 400, PSTR("invalid value for from")); return; }
     uint32_t next = 0;
     const size_t head = 16;
     const size_t n = wimuCsv(from, webBuf + head, sizeof(webBuf) - head, &next);
@@ -1165,9 +1172,18 @@ FLASHMEM static void apiSetPortConfig(Client& c, const char* body)
     webSend(c, 200, "text/plain", "OK", 2);
 }
 
-// GET /api/can: what is heard on the CAN bus, by identifier (zCanMonitor.ino). POST /api/can act=clear: the table afresh.
+// GET /api/can: what is heard on the CAN bus, by identifier (zCanMonitor.ino). GET /api/can?from=N: the frames one by one
+// from number N on, for the page's recording (canLogText). POST /api/can act=clear: the table afresh.
 FLASHMEM static void apiCanGet(Client& c)
 {
+    char v[2];
+    if (formValue(rq.query, "from", v, sizeof(v)))
+    {
+        uint32_t from;
+        if (!webRowFrom(from)) { webSendError(c, 400, PSTR("invalid value for from")); return; }
+        webSend(c, 200, "text/plain; charset=utf-8", webBuf, canLogText(from, webBuf, sizeof(webBuf)));
+        return;
+    }
     Json j(webBuf, sizeof(webBuf));
     canMonitorJson(j, millis());
     webSendJson(c, 200, webBuf);

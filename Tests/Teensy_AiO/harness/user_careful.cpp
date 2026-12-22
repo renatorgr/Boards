@@ -2065,3 +2065,103 @@ SCENARIO(User::Careful, "careful-can-monitor",
     must("steering-on", w.engaged(), "Still steering with the Keya");
     reportRules(w);
 }
+
+// "Record" on the CAN tab (zCanMonitor.ino canLogText): a busy tractor bus (three controllers, 700 frames a second beside the
+// Keya) read as the page does, answer after answer: every frame is there once, in order, with its time; one the chip lost is
+// counted; asked too late, the answer says from which frame on it still has them; steering with the Keya goes on.
+SCENARIO(User::Careful, "careful-can-record",
+         "The CAN tab's Record while steering with the Keya, 700 frames a second of a pretend tractor: every frame once, in order, with its time; lost ones counted",
+         { Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    w.tractor.kmh = 8;
+    engage(w, true);
+    uint32_t sent = 0;
+    auto traffic = [&](uint32_t ms) {            // 7 frames every 10 ms, their number in bytes 0-3
+        for (uint32_t t = 0; t < ms; t += 10)
+        {
+            for (int k = 0; k < 7; k++, sent++)
+            {
+                fake::CanFrame f;
+                f.id = k == 0 ? 0x613 : k == 1 ? 0x0CAC1CD2 : 0x18FF0000 + k; f.ext = k > 0; f.len = k == 0 ? 4 : 8;
+                memcpy(f.buf, &sent, 4);
+                w.aio.dev.canRx.push_back(f);
+            }
+            w.run(10);
+        }
+    };
+    traffic(1000);
+    const Http j = w.http("GET", "/api/can");
+    const uint32_t start = (uint32_t)j.json["row"].num(), missed0 = (uint32_t)j.json["missed"].num();
+    must("row", j.jsonOk && start >= sent && missed0 == 0, "The table's answer gives the next frame's number and no frame lost",
+         fmt("row %u after %u frames, missed %u", start, sent, missed0));
+
+    struct Row { uint32_t us, id, no; bool ext; size_t len; };
+    std::vector<Row> rows;
+    uint32_t from = start, first = 0, next = 0, missed = 0;
+    auto ask = [&](uint32_t n) {                 // one answer: how many lines, -1 = not as it should be
+        const Http h = w.http("GET", "/api/can?from=" + std::to_string(n));
+        if (h.code != 200 || h.body.size() < 33 || sscanf(h.body.c_str(), "%u,%u,%u", &first, &next, &missed) != 3 || h.body[32] != '\n') return -1;
+        int lines = 0;
+        for (size_t p = 33; p < h.body.size(); lines++)
+        {
+            const size_t e = h.body.find('\n', p);
+            if (e == std::string::npos || e - p < 17) return -1;
+            const std::string l = h.body.substr(p, e - p);
+            Row r;
+            r.us = (uint32_t)strtoul(l.substr(0, 8).c_str(), nullptr, 16);
+            r.ext = l[8] == 'x';
+            r.id = (uint32_t)strtoul(l.substr(9, 8).c_str(), nullptr, 16);
+            r.len = (l.size() - 17) / 2;
+            r.no = 0;
+            for (size_t b = 0; b < 4 && b < r.len; b++) r.no |= (uint32_t)strtoul(l.substr(17 + 2 * b, 2).c_str(), nullptr, 16) << (8 * b);
+            rows.push_back(r);
+            p = e + 1;
+        }
+        return lines == (int)(next - first) ? lines : -1;
+    };
+    const uint32_t sent0 = sent;
+    bool good = true, holes = false;
+    for (int k = 0; k < 40; k++)
+    {
+        traffic(250);
+        int n;
+        do { n = ask(from); good = good && n >= 0; holes = holes || first != from; from = next; } while (n >= 300);
+    }
+    must("answers", good && !holes, "40 answers in 10 s, as the page asks: each with its first line and as many frames as it says, none let go of between them");
+    uint32_t got = 0, keya = 0, wrong = 0;
+    bool order = true, kinds = true;
+    for (size_t i = 0; i < rows.size(); i++)
+    {
+        if (i && rows[i].us - rows[i - 1].us > 1000000) order = false;
+        if (rows[i].id == 0x07000001) { keya++; continue; }
+        if (rows[i].no != sent0 + got) wrong++;
+        got++;
+        if (rows[i].id == 0x613 ? (rows[i].ext || rows[i].len != 4) : (!rows[i].ext || rows[i].len != 8)) kinds = false;
+    }
+    must("every-frame", got + 21 >= sent - sent0 && wrong == 0, "Every frame of the tractor is there once and in order",
+         fmt("%u of %u, %u out of place", got, sent - sent0, wrong));
+    must("kinds", kinds && keya >= 450 && keya <= 550, "11-bit and 29-bit frames keep their kind and length; the Keya's 50 a second are there too", fmt("%u of the Keya", keya));
+    const uint32_t span = rows.empty() ? 0 : rows.back().us - rows.front().us;
+    must("times", order && span > 9000000 && span < 11500000, "Their times go forward and cover the 10 s", fmt("%.2f s", span / 1e6));
+
+    fake::CanFrame over;
+    over.id = 0x18FF0002; over.ext = true; over.len = 8; over.overrun = true;
+    w.aio.dev.canRx.push_back(over);
+    traffic(100);
+    ask(from);
+    must("lost-counted", missed == 1, "A frame the CAN chip lost is counted once", fmt("%u", missed));
+
+    from = next;
+    traffic(8000);                               // the page away for 8 s: more frames than are kept
+    const int late = ask(from);
+    must("asked-late", late > 0 && first > from && next > first, "Asked too late, the answer begins at the oldest frame it still has: the page counts the ones between",
+         fmt("asked %u, begins at %u", from, first));
+    ask(next + 1000000);
+    must("restarted", next < from + 1000000 && first == next, "Asked for a frame that is not there yet (the module restarted), it says where it is");
+    const Http bad = w.http("GET", "/api/can?from=12x");
+    must("bad-from", bad.code == 400, "A \"from\" that is not a number is refused (400)", fmt("HTTP %d", bad.code));
+    must("steering-on", w.engaged(), "Still steering with the Keya");
+    reportRules(w);
+}
