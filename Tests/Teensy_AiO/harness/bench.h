@@ -148,6 +148,7 @@ struct Lsm6dsk320x : fake::I2cChip
     void powerUp();                     // every register as at power-up (its 3.3 V back, or the software reset)
     bool fusing() const;                // accelerometer, gyro and the game rotation vector on
     void setAttitude(float rollDeg, float pitchDeg, float headingDeg);   // what its fusion gives (heading clockwise)
+    void setOutputs(const float* raw);  // gyro x y z, then accelerometer x y z, in its counts (OUTX_L_G 0x22 on)
     void write(const uint8_t* d, size_t n) override;
     size_t read(uint8_t* d, size_t n) override;
 private:
@@ -166,6 +167,8 @@ struct Tractor
     float turnScale = 1.0f;                 // soft ground: the front wheels slide and it turns this part of what they say
     float rollDeg = 0;
     float maxRateDps = 30;                  // the steering's top speed, degrees a second
+    float pitchDeg = 0;                     // the ground's slope along the tractor: + = nose up
+    float squatDegPerMps2 = 0.5f;           // its nose comes up this much (deg) for each m/s2 it speeds up (the rear tyres squat)
     float rightRateScale = 1.0f;            // the wheels turn this much faster to the right at the same output (a single-rod
                                             // cylinder: its rod side fills with less oil); under 1 = slower
     int   deadPwm = 20;                     // PWM under this does not move the wheels (valve / motor)
@@ -225,6 +228,27 @@ struct ImuDev
     uint64_t lastMs = 0, lastStatusMs = 0;
     uint8_t  rvcIndex = 0;
     float    frozenRoll = 0, frozenYaw = 0;
+    // What the accelerometer and the gyro measure (the start direction test reads them: zStartDir.ino)
+    bool     turnedRound = false;       // the box fitted the other way round: its X axis points to the back
+    float    accSign = 1;               // +1 it reports the specific force (+1 g up standing still), -1 the other way
+    float    vibrationG = 0.005f;       // the engine's shake on the accelerometer (g, each sample)
+    float    accF[3] = { 0, 0, 1 };     // the specific force now, in its own axes (g), smoothed as its filter does
+    float    gyroR[3] = { 0, 0, 0 };    // its turn rates now (rad/s)
+    float    gyroSum[3] = { 0, 0, 0 };  // ... added up since the last raw frame (its output is the mean over the frame)
+    float    gyroSumS = 0;
+    float    aFwdF = 0;                 // the tractor's acceleration as the body feels it (smoothed: the tyres and the hitch)
+    float    pitchSmoothDeg = 0, pitchPrevDeg = 0, headingPrevDeg = 0, vPrev = 0;
+    uint64_t lastPhysMs = 0;
+    // The TM171 talking back (its RXD wired to the Teensy TX5): off by definition, as the harness's TM171 never answered
+    bool     answers = false;
+    uint8_t  setRam[20] = {};           // its Setting object in use (switches, baud, gains, inhibit, rate)...
+    uint8_t  setFlash[20] = { 0x3B, 0xA8, 0x18, 0x00, 0, 0, 0x80, 0x04, 0, 0, 0x5E, 0x01, 0x64, 0x00, 0x0A, 0x00, 0, 0, 0x19, 0x00 };
+                                        // ...and in its flash: a real TM171 set up for AgOpenGPS (24 Oct 2026), raw data output off
+    bool     tmPowered = false;
+    bool     rawHalvesRpy = false;      // with the raw data output on it sends the roll-pitch-yaw half as often (not known)
+    std::vector<uint8_t> heard;         // what the Teensy sent it, not a whole frame yet
+    uint32_t requests = 0, writes = 0, writesSaved = 0, rawFrames = 0;
+    uint64_t lastRawMs = 0, skipRpy = 0;
 };
 
 struct Keya
@@ -483,6 +507,8 @@ private:
     void tickSteering(uint64_t ms);
     void tickGnss(uint64_t ms);
     void tickImu(uint64_t ms);
+    void imuPhysics(uint64_t ms);       // what the IMU's accelerometer and gyro measure now (imu.accF, imu.gyroR)
+    void tm171Hears(const uint8_t* d, size_t n);   // bytes from the Teensy's TX5 (imu.answers)
     void tickKeya(uint64_t ms);
     void tickWheelImu(uint64_t ms);
     void tickCanTractor(uint64_t ms);

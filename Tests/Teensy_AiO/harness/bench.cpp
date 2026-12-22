@@ -338,6 +338,18 @@ void Lsm6dsk320x::setAttitude(float rollDeg, float pitchDeg, float headingDeg)
     }
 }
 
+void Lsm6dsk320x::setOutputs(const float* raw)
+{
+    if (!(main[0x10] & 0x0F) || !(main[0x11] & 0x0F)) return;   // the accelerometer and the gyro off: nothing new
+    for (int k = 0; k < 6; k++)
+    {
+        const float r = raw[k] > 32767 ? 32767 : raw[k] < -32768 ? -32768 : raw[k];
+        const int16_t v = (int16_t)lroundf(r);
+        main[0x22 + 2 * k] = (uint8_t)v;
+        main[0x23 + 2 * k] = (uint8_t)((uint16_t)v >> 8);
+    }
+}
+
 void Lsm6dsk320x::put(uint8_t r, uint8_t v)
 {
     r &= 0x7F;
@@ -719,16 +731,96 @@ static void putF(std::vector<uint8_t>& v, float f)
     v.insert(v.end(), b, b + 4);
 }
 
+// The accelerometer (the specific force: +1 g up standing still on the level) and the gyro, in the IMU's own axes:
+// X forward, Y left, Z up (Chris's TM171 measurements, AgOpenWeb HAT repo). The tractor's speed changes as the
+// scenario sets it, so the acceleration is the speed's change, smoothed as the IMU's own filter would (15 ms); the
+// nose comes up as the rear squats (Tractor::squatDegPerMps2, eased over 0.25 s) and lies on the slope (pitchDeg).
+void World::imuPhysics(uint64_t ms)
+{
+    ImuDev& m = imu;
+    if (m.lastPhysMs == 0) { m.lastPhysMs = ms; m.vPrev = tractor.kmh / 3.6f; m.headingPrevDeg = tractor.headingDeg; m.pitchSmoothDeg = m.pitchPrevDeg = tractor.pitchDeg; return; }
+    if (ms - m.lastPhysMs < 4) return;
+    const float dt = (ms - m.lastPhysMs) / 1000.0f;
+    m.lastPhysMs = ms;
+    const float g = 9.80665f, d2r = (float)M_PI / 180.0f;
+    const float v = tractor.kmh / 3.6f;
+    m.aFwdF += ((v - m.vPrev) / dt - m.aFwdF) * std::min(1.0f, dt / 0.05f);
+    const float aFwd = m.aFwdF;
+    m.vPrev = v;
+    float dh = tractor.headingDeg - m.headingPrevDeg;
+    if (dh > 180) dh -= 360;
+    if (dh < -180) dh += 360;
+    m.headingPrevDeg = tractor.headingDeg;
+    const float yawRate = -dh * d2r / dt;                       // about up: + = turning left (anticlockwise)
+    const float pitchTarget = tractor.pitchDeg + tractor.squatDegPerMps2 * aFwd;
+    m.pitchSmoothDeg += (pitchTarget - m.pitchSmoothDeg) * std::min(1.0f, dt / 0.25f);
+    const float pitchRate = (m.pitchSmoothDeg - m.pitchPrevDeg) * d2r / dt;   // nose up +
+    m.pitchPrevDeg = m.pitchSmoothDeg;
+    const float th = m.pitchSmoothDeg * d2r, ph = (tractor.rollDeg + m.rollOffsetDeg) * d2r;
+    float f[3] = { (aFwd * cosf(th) + g * sinf(th)) / g,
+                   (v * yawRate * cosf(ph) + g * cosf(th) * sinf(ph)) / g,
+                   (g * cosf(th) * cosf(ph) - aFwd * sinf(th)) / g };
+    float w[3] = { 0, -pitchRate, yawRate };                    // about left: + = nose down
+    if (m.turnedRound) { f[0] = -f[0]; f[1] = -f[1]; w[0] = -w[0]; w[1] = -w[1]; }
+    const float k = std::min(1.0f, dt / 0.015f);
+    for (int i = 0; i < 3; i++) { m.accF[i] += (m.accSign * f[i] - m.accF[i]) * k; m.gyroR[i] = w[i]; m.gyroSum[i] += w[i] * dt; }
+    m.gyroSumS += dt;
+}
+
+// The TM171's side of its settings (EasyProtocol, TM171.ino): a request for object 21 is answered with it; a write of
+// object 21 is taken (bits 17 and 18 are commands: acknowledge it, keep it in the flash too); every frame checked
+void World::tm171Hears(const uint8_t* d, size_t n)
+{
+    ImuDev& m = imu;
+    m.heard.insert(m.heard.end(), d, d + n);
+    for (;;)
+    {
+        size_t i = 0;
+        while (i + 1 < m.heard.size() && !(m.heard[i] == 0xAA && m.heard[i + 1] == 0x55)) i++;
+        if (i) m.heard.erase(m.heard.begin(), m.heard.begin() + i);
+        if (m.heard.size() < 3) return;
+        const size_t len = m.heard[2], whole = 5 + len;
+        if (len < 4) { m.heard.erase(m.heard.begin()); continue; }
+        if (m.heard.size() < whole) return;
+        const uint16_t crc = modbusCrc(m.heard.data() + 2, 1 + len);
+        if ((uint8_t)crc != m.heard[3 + len] || (uint8_t)(crc >> 8) != m.heard[4 + len]) { m.heard.erase(m.heard.begin()); continue; }
+        const uint8_t cmd = m.heard[3] & 0x7F;
+        const uint8_t* c = m.heard.data() + 7;
+        const size_t cn = len - 4;
+        if (cmd == 12 && cn >= 1 && c[0] == 21)
+        {
+            m.requests++;
+            tmFrame(m.wire, 21, std::vector<uint8_t>(m.setRam, m.setRam + 20));
+        }
+        else if (cmd == 21 && cn == 20)
+        {
+            m.writes++;
+            const uint32_t sw = c[0] | c[1] << 8 | c[2] << 16 | (uint32_t)c[3] << 24;
+            memcpy(m.setRam, c, 20);
+            m.setRam[2] &= (uint8_t)~0x06;                     // bits 17 and 18: commands, not kept
+            if (sw & (1u << 18)) { memcpy(m.setFlash, m.setRam, 20); m.writesSaved++; }
+            if (sw & (1u << 17)) tmFrame(m.wire, 13, { 21, 0x01 });
+        }
+        m.heard.erase(m.heard.begin(), m.heard.begin() + whole);
+    }
+}
+
 void World::tickImu(uint64_t ms)
 {
     ImuDev& m = imu;
+    // the TM171 takes its settings from its flash as it gets its power (the AiO board's)
+    const bool tmPower = m.kind == Imu::TM171 && m.on && aio.on();
+    if (tmPower && !m.tmPowered) { memcpy(m.setRam, m.setFlash, 20); m.heard.clear(); }
+    m.tmPowered = tmPower;
+    imuPhysics(ms);
+    const bool tmRaw = (m.setRam[0] >> 6) & 1;
     if (m.on && m.kind != Imu::None)
     {
         float roll = tractor.rollDeg + m.rollOffsetDeg + 0.05f * frand(seed_), yaw = tractor.headingDeg + 0.05f * frand(seed_);
         if (m.onWheel) yaw = fmodf(yaw + tractor.wheelDeg + 360.0f, 360.0f);
         if (m.frozen) { roll = m.frozenRoll; yaw = m.frozenYaw; }
         else { m.frozenRoll = roll; m.frozenYaw = yaw; }
-        if (m.kind == Imu::TM171 && ms - m.lastMs >= 40)
+        if (m.kind == Imu::TM171 && ms - m.lastMs >= 40 && !(tmRaw && m.rawHalvesRpy && (m.skipRpy++ & 1)))
         {
             m.lastMs = ms;
             std::vector<uint8_t> c;
@@ -738,6 +830,23 @@ void World::tickImu(uint64_t ms)
             putF(c, yaw > 180 ? yaw - 360 : yaw);
             tmFrame(m.wire, 35, c);
         }
+        else if (m.kind == Imu::TM171 && ms - m.lastMs >= 40) m.lastMs = ms;     // the one left out (rawHalvesRpy)
+        // its raw data output (switch bit 6): object 41, time stamp (us), gyro (rad/s), accelerometer (g), magnetometer
+        if (m.kind == Imu::TM171 && tmRaw && ms - m.lastRawMs >= 40)
+        {
+            m.lastRawMs = ms;
+            m.rawFrames++;
+            std::vector<uint8_t> c;
+            const uint32_t ts = (uint32_t)(ms * 1000);
+            c.push_back((uint8_t)ts); c.push_back((uint8_t)(ts >> 8)); c.push_back((uint8_t)(ts >> 16)); c.push_back((uint8_t)(ts >> 24));
+            for (int i = 0; i < 3; i++) putF(c, (m.gyroSumS > 0 ? m.gyroSum[i] / m.gyroSumS : m.gyroR[i]) + 0.0005f * frand(seed_));
+            for (int i = 0; i < 3; i++) m.gyroSum[i] = 0;
+            m.gyroSumS = 0;
+            for (int i = 0; i < 3; i++) putF(c, m.accF[i] + m.vibrationG * frand(seed_));
+            putF(c, 0.21f); putF(c, -0.03f); putF(c, -0.38f);
+            tmFrame(m.wire, 41, c);
+        }
+        if (m.kind != Imu::TM171 || !tmRaw) { for (int i = 0; i < 3; i++) m.gyroSum[i] = 0; m.gyroSumS = 0; }
         if (m.kind == Imu::TM171 && ms - m.lastStatusMs >= 1000)
         {
             m.lastStatusMs = ms;
@@ -762,6 +871,12 @@ void World::tickImu(uint64_t ms)
         {
             m.lastMs = ms;
             lsm.setAttitude(roll, 0.3f, yaw);
+        }
+        if (m.kind == Imu::Lsm && ms % 4 == 0)                  // its output registers (240 Hz): 500 dps, 8 g
+        {
+            float raw[6];
+            for (int i = 0; i < 3; i++) { raw[i] = (m.gyroR[i] + 0.0005f * frand(seed_)) * 57.29578f / 0.0175f; raw[3 + i] = (m.accF[i] + m.vibrationG * frand(seed_)) / 0.000244f; }
+            lsm.setOutputs(raw);
         }
         if (m.wire.size() > 8000) m.wire.erase(m.wire.begin(), m.wire.begin() + 4000);
     }
@@ -1159,6 +1274,7 @@ void World::tickNetwork(uint64_t ms)
             if (rx.fromModule.size() > 4096) rx.fromModule.erase(0, 2048);
         }
         if (i == 2 && xiao.fitted && s.baud == 460800) xiaoHears(s.tx.data(), n, ms);
+        if (i == 5 && imu.kind == Imu::TM171 && imu.on && imu.answers && s.baud == imu.baud) tm171Hears(s.tx.data(), n);
         s.tx.erase(s.tx.begin(), s.tx.begin() + n);
     }
     // the USB serial: the log

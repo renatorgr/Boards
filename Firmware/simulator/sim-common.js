@@ -304,6 +304,7 @@ function Module(key) {
   kz: {at: -1},      // a Keya without a WAS: when "The wheels are straight now" was pressed (kzNow)
   canFrom: -1,       // the CAN monitor: when Clear was pressed (canGet)
   rck: {from: -1},   // the roll check: -1 = the saved difference, else when Learn again was pressed (rckJson)
+  sdir: {at: -1},    // the start direction test: -1 off, else when it was switched on (sdirJson)
   tm: {calib: "", kind: "gyro", end: 0, doneAt: -1, n: 0, sw: 0x0008083B, boot: 0, accGain: 350, magGain: 100, inhibit: 10, odr: 25,
    readAt: 4.6, ackAt: -1, pendEnd: 0, pend: null, fixAt: -1},
  });
@@ -752,6 +753,7 @@ function Module(key) {
   Object.assign(j.tm, {calib: tm.calib, calibKind: tm.kind, calibLeft: tm.calib === "running" ? Math.max(0, Math.ceil(tm.end - t)) : -1,
    calibAgo: tm.doneAt >= 0 && !busy ? Math.floor(t - tm.doneAt) : -1, calibN: tm.n});
   if (isTm) j.tm.set = tmSetJson(t);
+  if (full && imuOk) j.tm.sdir = sdirJson(t);   // the start direction test (zStartDir.ino startDirJson)
   if (isTm && imuOk) {   // the TM171's Status Output carries its temperature and its quality figure (QoS, 0..5)
    j.tm.temp = r2(37.5 + wob(t, 0.6, 0.02), 1);
    j.tm.qos = t < 20 ? 3 : 4;   // pretend: it climbs a little after start-up
@@ -1034,11 +1036,45 @@ function Module(key) {
   return j;
  }
 
+ // the start direction test (zStartDir.ino startDirJson): pretend, a start from standstill every minute once it is on, one in
+ // three backing off, every one told right; the antennas' answer only with two of them
+ function sdirJson(t) {
+  const sd = st.sdir || {at: -1}, on = sd.at >= 0, since = on ? t - sd.at : 0, data = on && since > 1.5;
+  const j = {on: on, st: "off", rate: 0, can: isTm || h.imu === "LSM6DSK320X", gyro: 0, gyroN: 0,
+   n: 0, fwd: 0, rev: 0, unk: 0, same: 0, opp: 0, noTruth: 0, false: 0};
+  if (isTm) Object.assign(j, {raw: data, rawOurs: data, rawRefused: false, rawNoTake: false, rawCant: false, rawRate: data ? 25 : 0, rpyRate: 25});
+  if (!on) return j;
+  if (!data) { j.st = "noData"; return j; }
+  const ph = since % 60, n = Math.floor(since / 60), dual = dualRx();
+  j.rate = 25;
+  j.st = ph < 3 ? "waitStill" : ph < 50 ? "ready" : ph < 53 ? "measuring" : ph < 58 ? "truth" : "waitStill";
+  if (since > 40) { j.gyro = 1; j.gyroN = Math.floor(since / 40); j.gyroR = 57.4; }
+  j.n = n; j.rev = Math.floor(n / 3); j.fwd = n - j.rev;
+  if (dual) j.same = n; else j.noTruth = n;
+  if (n > 0) {
+   const back = n % 3 === 0;
+   j.last = {dir: back ? -1 : 1, why: "", truth: dual ? (back ? -1 : 1) : 0, k: back ? -0.93 : 0.96, k0: back ? -0.81 : 1.12, ang: back ? 178 : 3,
+    tilt: back ? 0.4 : -0.6, g0: 1.00, secs: 2.4, time: "us", swapped: false, ago: Math.floor(ph)};
+  }
+  return j;
+ }
+
  // ---- /api/imu (zWeb.ino apiImuPost, TM171.ino)
  function imuPost(b) {
   const t = T(), a = b.act || "", tm = st.tm;
   if (!a) return err(400, "no act");
   if (a === "rollrelearn") { st.rck = {from: t}; line("[web] Roll check: learning again (which way the IMU's roll counts, then the normal difference); the saved values are forgotten"); return ok(); }
+  if (a === "startdir") {
+   if (b.on !== "1" && b.on !== "0") return err(400, "on=1 or on=0");
+   const on = b.on === "1", was = !!(st.sdir && st.sdir.at >= 0);
+   if (on !== was) {
+    st.sdir = {at: on ? t : -1};
+    line(on ? "[status] Start direction test: on (it measures each start from standstill; nothing goes to the program)" : "[status] Start direction test: off");
+    if (isTm) line(on ? "[status] TM171: raw data output switched on for this session (start direction test; switches 0x0008087B, not saved)"
+                      : "[status] TM171: raw data output switched off (switches 0x0008083B, not saved)");
+   }
+   return ok();
+  }
   if (!isTm) return err(409, "no TM171 found");
   if (a === "calib" || a === "install") {
    if (steering()) return err(409, ENGAGED);

@@ -517,6 +517,11 @@ p.chk{text-align:right;margin:4px 0 0}
    <p class="note">Settings are read from the TM171 at start-up (requires the TX5 wire). UART baud rate: <span id="tsBaud">–</span>. The baud rate is only changed by "Fix TM171 setup".</p>
    </div></details>
  </div>
+ <div class="card hidden" id="sdCard"><h2>Start direction test</h2>
+  <dl><dt>Test</dt><dd id="sdSt">–</dd><dt>IMU data</dt><dd id="sdData">–</dd><dt>Starts measured</dt><dd id="sdN">–</dd><dt>Against the antennas</dt><dd id="sdCmp">–</dd><dt>Last start</dt><dd id="sdLast">–</dd></dl>
+  <div class="row"><button class="sec" type="button" id="sdBtn" data-lock="b">Switch on</button><span class="note" id="sdMsg"></span></div>
+  <p class="note why">With one antenna the program takes the first metres after it starts as forward: a tractor that backs out of the shed first is turned round on the map. This test feels with the IMU's accelerometer which way the tractor speeds up at each start from standstill (3 s still, then drive off), and with two antennas compares it with their answer. It only measures: nothing goes to the program. A TM171 needs its raw data output, switched on here for the session only (never saved; the TX5 wire is needed). Off by definition.</p>
+ </div>
 </div>
 </section>
 
@@ -725,9 +730,11 @@ function render(s){
   set("tmQos2",qq?qt:miss?(off?"not sent: Status output is off in the TM171 settings":"not received from the TM171"):"–",qq?qc:miss?"warn":"");}
  {const tm=t.type==="TM171",busy=["starting","running","finishing"].includes(t.calib),inst=t.calibKind==="install";
   for(const id of ["tmCalT","tmCal","tmSetupT","tmSetup","tmGo","tmCalRow","tmInstRow","tmCalCard","tmSetCard","imuWire"])$(id).classList.toggle("hidden",!tm);
-  $("imuNone").classList.toggle("hidden",tm);set("imuNone",t.type?t.type+": nothing to set up here.":"No IMU found.");
+  const sd=t.sdir&&t.sdir.can?t.sdir:null;   /* the start direction test (zStartDir.ino): a TM171 or an LSM6DSK320X */
+  $("sdCard").classList.toggle("hidden",!sd);if(sd)renderSdir(sd,!!(s.steer&&s.steer.active));
+  $("imuNone").classList.toggle("hidden",tm||!!sd);set("imuNone",t.type?t.type+": nothing to set up here.":"No IMU found.");
   set("imuType2",t.type?t.type+" · "+t.port:"none");pill("tmState2",t.ok?"OK":t.seen?"no data":"not detected",t.ok?"ok":"bad");
-  if(tm)$("navImu").classList.remove("hidden");   /* only a TM171 has something to set up on that tab; Status shows any IMU, and a missing one */
+  if(tm||sd)$("navImu").classList.remove("hidden");   /* only a TM171 has something to set up on that tab (and the start direction test an LSM6DSK320X); Status shows any IMU, and a missing one */
   if(tm&&t.set)renderTmSet(t.set);
   const noWire=tm&&t.set&&t.set.noWire,why=tm&&t.set?t.set.setupWhy:"",fixed=tm&&t.set&&!why&&t.set.fixAgo>=0&&t.set.fixAgo<120;
   $("tmFixRow").classList.toggle("hidden",!(why||noWire||fixed));
@@ -1154,6 +1161,35 @@ $("tsWrite").addEventListener("click",async()=>{
  try{const j=await getJ("/api/imu",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:b});
   if(!j.ok){set("tsMsg","Error"+": "+ptErr(j.error),"bad");$("tsMsg").dataset.err="1";}else set("tsMsg","Sent. Reading back…","");}
  catch(e){set("tsMsg","Cannot reach the module.","bad");$("tsMsg").dataset.err="1";}});
+// The start direction test (zStartDir.ino): forward or reverse at a start, from the accelerometer; it only measures
+function renderSdir(d,steering){
+ const on=!!d.on;$("sdBtn").textContent=on?"Switch off":"Switch on";
+ const ST={noData:"on · no IMU data",waitStill:"on · waiting: stand still 3 s",ready:"on · ready: drive off",measuring:"on · measuring this start…",truth:"on · waiting for the antennas' answer…"};
+ set("sdSt",on?(ST[d.st]||"on"):"off",on&&d.st==="noData"?"warn":on&&d.st==="ready"?"ok":"");
+ let t="–",c="";
+ if(on&&d.raw!==undefined){   /* a TM171: its raw data output (TM171.ino tm171RawLoop) */
+  if(d.rawCant){t="the TM171 does not answer: its raw data output needs the TX5 wire (pin 20)";c="bad";}
+  else if(d.rawRefused){t="switched off again: roll-pitch-yaw fell to "+d.rpyRate+" a second with it on. Switch the test off and on to try again.";c="bad";}
+  else if(d.rawNoTake){t="the TM171 did not take its raw data output. Switch the test off and on to try again.";c="bad";}
+  else if(d.raw)t=d.rawRate+" a second (TM171 raw data"+(d.rawOurs?", on for this session":"")+") · roll-pitch-yaw "+d.rpyRate+" a second";
+  else{t="switching the TM171's raw data output on…"+(steering?" (waits for autosteer off)":"");}}
+ else if(on)t=d.rate+" a second";
+ if(on&&d.gyroN)t+=" · gyro in "+(d.gyro===1?"rad/s":d.gyro===2?"deg/s":"an unknown unit ("+d.gyroR+")");
+ set("sdData",t,c);
+ const n=d.n;
+ set("sdN",n?n+" · along the IMU's forward axis "+d.fwd+" · against it "+d.rev+" · can't tell "+d.unk+(d.false?" · stopped again before 1.5 km/h "+d.false:""):"none yet");
+ const cmp=d.same+d.opp;
+ set("sdCmp",cmp?(d.opp===0?"all "+d.same+" the same way as the antennas":d.same===0?"all "+d.opp+" the other way round: the IMU's forward axis points back (it works)":d.same+" the same way, "+d.opp+" the other way round: it does not tell them apart yet")+(d.noTruth?" · "+d.noTruth+" with no answer from the antennas":""):d.noTruth?d.noTruth+" with no answer from the antennas (one antenna, or too short)":"none yet",cmp&&d.same&&d.opp?"warn":cmp?"ok":"");
+ const l=d.last;
+ if(!l)set("sdLast","–");
+ else{const tr=l.truth===2?"antennas: waiting":l.truth>0?"antennas: forward":l.truth<0?"antennas: reverse":"antennas: no answer";
+  set("sdLast",(l.dir>0?"along the IMU's forward axis":l.dir<0?"against the IMU's forward axis":"can't tell: "+l.why)+" · k "+fmt(l.k,2,"")+" (without the tilt "+fmt(l.k0,2,"")+") · tilt "+fmt(l.tilt,1,"°")+" · "+fmt(l.secs,1," s")+" · "+tr+" · "+ago(l.ago),l.dir&&(l.truth===1||l.truth===-1)?(l.dir===l.truth?"ok":""):"");}
+}
+$("sdBtn").addEventListener("click",async()=>{
+ const on=$("sdBtn").textContent==="Switch on";
+ try{const j=await getJ("/api/imu",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=startdir&on="+(on?1:0)});
+  set("sdMsg",j.ok?(on?"Switched on.":"Switched off."):"Error"+": "+ptErr(j.error),j.ok?"ok":"bad");}
+ catch(e){set("sdMsg","Cannot reach the module.","bad");}});
 async function tmCalPost(act){
  try{const j=await getJ("/api/imu",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act="+act});
   if(!j.ok)set("tmCal","Error"+": "+ptErr(j.error),"bad");}catch(e){set("tmCal","Cannot reach the module.","bad");}}

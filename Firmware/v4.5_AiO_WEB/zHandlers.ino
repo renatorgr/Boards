@@ -1146,6 +1146,7 @@ void gnssProcess()
     wheelAngleFromHeading(now, track);
     keyaZeroEpoch(now);                                // a Keya without a WAS: its wheel zero (zKeyaZero.ino)
     rollCheckEpoch(now, r);                            // the IMU's roll against the antennas' (zRollCheck.ino)
+    startDirEpoch(now);                                // forward or reverse at a start, from the accelerometer (zStartDir.ino)
 
 
     // ---- out to AgOpenWeb / AgOpenGPS

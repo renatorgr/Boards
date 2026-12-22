@@ -68,10 +68,14 @@ static uint32_t bnoRetryMs = 0;
 #define LSM_SFLP_ODR       0x5E    // embedded bank: bits 3-5 its rate (3 = 120 Hz); the other bits keep their value
 #define LSM_EMB_INIT_A     0x66    // embedded bank: bit 1 starts the SFLP afresh
 #define LSM_QUAT           0x2A    // embedded bank: W, X, Y, Z, half-precision floats, low byte first (8 bytes)
+#define LSM_OUTX_L_G       0x22    // main bank: gyro X, Y, Z then accelerometer X, Y, Z, 16-bit, low byte first (12 bytes)
+#define LSM_GYRO_DPS_LSB   0.0175f   // 500 dps full scale
+#define LSM_ACC_G_LSB      0.000244f // 8 g full scale
+#define LSM_RAW_MS         40      // the start direction test's samples (zStartDir.ino): 25 a second, as the TM171's
 #define LSM_ODR_240HZ      0x07
 #define LSM_SFLP_120HZ     3
 #define LSM_READ_MS        10      // polled this often (the fusion gives 120 a second)
-static uint32_t lsmReadMs = 0, lsmRestartMs = 0, lsmRestarts = 0;
+static uint32_t lsmReadMs = 0, lsmRestartMs = 0, lsmRestarts = 0, lsmRawMs = 0;
 static uint8_t  lsmAddr = 0, lsmWho = 0;
 
 // AiO_WEB: a frozen IMU (imuFreezeCheck)
@@ -351,6 +355,25 @@ static void lsmRead()
     quatToImu(q[0], q[1], q[2], q[3], norm);
 }
 
+// The gyro and the accelerometer as measured, for the start direction test (zStartDir.ino), only while it is on: 12 more
+// bytes on I2C every LSM_RAW_MS, in the main bank (lsmRead leaves it there)
+FLASHMEM void lsmRawRead()
+{
+    if (!startDirWantsLsmRaw()) return;
+    const uint32_t now = millis();
+    if (now - lsmRawMs < LSM_RAW_MS) return;
+    lsmRawMs = now;
+    uint8_t b[12];
+    if (!lsmRegs(LSM_OUTX_L_G, b, sizeof(b))) return;
+    float gyro[3], acc[3];
+    for (uint8_t k = 0; k < 3; k++)
+    {
+        gyro[k] = (int16_t)(b[2 * k] | (b[2 * k + 1] << 8)) * LSM_GYRO_DPS_LSB * (float)DEG_TO_RAD;
+        acc[k]  = (int16_t)(b[6 + 2 * k] | (b[6 + 2 * k + 1] << 8)) * LSM_ACC_G_LSB;
+    }
+    startDirLsmRaw(gyro, acc);
+}
+
 // Silent (no answer, or zeros: it lost its settings in a power dip) for BNO_RESTART_MS with autosteer off: set up again
 static void lsmWatch()
 {
@@ -483,6 +506,7 @@ void imuProcess()
             break;
         case IMU_LSM_I2C:
             if (millis() - lsmReadMs >= LSM_READ_MS) { lsmReadMs = millis(); lsmRead(); }
+            lsmRawRead();                                   // the start direction test only (zStartDir.ino)
             lsmWatch();
             break;
         default:                                            // none yet: one may start later on Serial5, or answer on I2C
