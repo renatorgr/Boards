@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording; not on an implement. [Settings](#settings) shorter. |
+| 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording. Tabs and cards show [only with something on them](#the-tabs). |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU](#wheel-imu): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
@@ -179,6 +179,20 @@ After an update or *Go back* asked from the page, the page takes the module as r
 
 ### The tabs
 
+A tab or a card shows once it has something to show or to set, and it then stays: a part that goes silent is a fault to look at, never hidden. Seen from the module's last start:
+
+| What | Shows |
+|---|---|
+| **CAN** tab | with the first frame heard on the CAN bus, or with a [tractor's own steering](#a-tractors-own-steering) or the [wheel IMU](#steering-by-it) chosen in Settings. Nothing heard yet, while wiring it: the **CAN tab** link in Settings, *Tractor's own steering*, opens it |
+| **IMU** tab | with a TM171, the only IMU with something to set up there. Status shows any IMU, and says when none is found |
+| **Machine** tab | with a machine module heard on the network; its Sprayer card with PGN 160 |
+| XIAO card (Status) | with the XIAO's first hello. Settings, *GPS2 port*, says what the port has, and what to check when a XIAO is fitted and not found |
+| Dual-antenna heading (Status, and its settings) | with two antennas |
+| Wheel IMU (Status) | with its node heard |
+| Rows on Status: the radio's details, the Keya's *Angle from the GPS* | once the radio has received something; with a Keya |
+
+An implement's GPS shows less: [Implement mode](#implement-mode).
+
 **Status**
 
 - Warnings at the top: WAS blocking autosteer, a Keya without a WAS waiting for its [wheel zero](#keya-without-a-was), WAS check off, simulator mode on, no ADS1115, restarted after a fault, receiver at the wrong baud rate, IMU frozen, the IMU's roll away from the antennas' ([roll check](#roll-check)), Teensy hot.
@@ -193,7 +207,7 @@ After an update or *Go back* asked from the page, the page takes the module as r
 
 **Settings**: the settings below, and **Notes about this installation**: a free-text box (wiring, calibration values, what was changed and when). It is saved in the Teensy, kept through firmware updates and put in the diagnostic report. The box and its Save button stay off until the page has read the notes from the module (open the tab again if it could not), so a page that read nothing cannot save an empty note over them.
 
-**IMU**: the IMU found. With a TM171: gyro calibration, new install calibration, set-up check with "Fix TM171 setup", and the TM171 settings (requires the TX5 wire).
+**IMU**: only with a TM171: gyro calibration, new install calibration, set-up check with "Fix TM171 setup", and the TM171 settings (requires the TX5 wire).
 
 **GPS**: the receiver (model, firmware), the receiver check, the u-blox or UM982 settings, and a UM982 console (a command and its replies for 5 s; `FRESET`, `UNLOG` and baud rate changes ask first). The UM982 settings and console show only once the receiver is identified as a Unicore: not with a u-blox, and not in the first seconds after a start, before the receiver has answered.
 
@@ -979,7 +993,7 @@ for years, for the brands the AiO v4.5 can steer with its one CAN port:
 ### CAN tab
 
 The **CAN** tab shows what the module hears on its CAN bus (CAN3, AmpSeal 16 CAN H and 17 CAN L, 250 kbit/s,
-`zCanMonitor.ino`). The tab only listens. An implement's GPS ([Implement mode](#implement-mode)) steers nothing, so its page does not have it.
+`zCanMonitor.ino`). The tab only listens. It shows once something is heard there, or chosen in Settings ([the tabs](#the-tabs)). An implement's GPS ([Implement mode](#implement-mode)) steers nothing, so its page does not have it.
 
 - **Tractor's own steering**: a tractor sold ready for autosteer has a steering controller on its CAN bus.
   - No brand chosen: the card names the controller it hears and the brand to choose in Settings, by the identifiers in the AgOpenGPS CANBUS firmware (`AgOpenGPS-Official/Boards`, GPL v3) and in gunicsba's version of it (`gunicsba/AOG_CAN_Teensy4.1`: the Claas Xerion, the Massey Ferguson 5S). It also says when another guidance system on the tractor is talking to that controller.
@@ -1626,9 +1640,8 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
   - pins 10 / 11 = GND
 - **AiO v4.5 Standard:** header P8 (pin 1 = RX2 ← D6, pin 2 = TX2 → D7), 3.3 V and GND from another header.
 - Web page: Settings → GPS2 port: automatic (the default): the XIAO is found by its hello.
-- The XIAO card on Status says "waiting for its hello…" for the first 10 s after a start (it says hello every 2 s), then "not detected" if none came, and:
-  - when the XIAO runs another program version than this firmware (update it on the XIAO's page, or over USB-C)
-  - when no hello ever came, that a new XIAO has to be programmed first (`v4.5_XIAO_ESP32C3_USB.bin` / `S3_USB.bin`, see `v4.5_XIAO_ESP32_bin/README.md`), with a link to the files
+- The XIAO card shows on Status with its first hello (one every 2 s), and says "no hello" when they stop. It also says when the XIAO runs another program version than this firmware (update it on the XIAO's page, or over USB-C).
+- No XIAO card, with a XIAO fitted: Settings → GPS2 port, **A XIAO is fitted and nothing is found?** (20 s after a start). A new XIAO has to be programmed first (`v4.5_XIAO_ESP32C3_USB.bin` / `S3_USB.bin`, see `v4.5_XIAO_ESP32_bin/README.md`): it links to the files, and says which wires to check.
 - Powered from the board's 3.3 V: **a USB cable to the XIAO must not carry 5 V** while it is on the board. Program it off the board, or over WiFi from its own page.
 - The box is aluminium: use an external antenna on the XIAO's U.FL connector.
 - Bench without the board: XIAO on USB-C, and D6 → Teensy pin 7, D7 → pin 8, GND → GND.

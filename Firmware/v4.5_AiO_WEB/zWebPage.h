@@ -100,7 +100,6 @@ a.sec{display:inline-block;text-decoration:none}
 button.danger{border:1px solid var(--bad);background:transparent;color:var(--bad);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
 button.locked{opacity:.45;cursor:not-allowed}
-.card.dim{opacity:.55}
 input:disabled,select:disabled,textarea:disabled,label.opt:has(input:disabled){opacity:.5;cursor:default}
 input[type=text]{font:inherit;font-family:var(--mono);padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);flex:1;min-width:180px}
 .opt{display:flex;gap:10px;align-items:flex-start;padding:5px 0}
@@ -165,7 +164,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <body>
 <div id="top">
 <header><span class="dot" id="dot" title="No answer from the module"></span><h1 id="ttl">Teensy · connecting…</h1><span class="sub" id="hdr"></span><a class="tbtn" id="guide" href="https://renatorgr.github.io/AgOpenWeb-Fork-Doc/modules/steer-module-page/" target="_blank" rel="noopener" title="What this tab does, with pictures (needs internet)">Guide</a><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
-<nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="can" class="noImpl">CAN</button><button data-t="firmware">Firmware</button></nav>
+<nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu" id="navImu" class="hidden">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="can" id="navCan" class="noImpl hidden">CAN</button><button data-t="firmware">Firmware</button></nav>
 </div>
 <main>
 
@@ -190,7 +189,7 @@ p.chk{text-align:right;margin:4px 0 0}
    <dt>Switch</dt><dd id="sw">–</dd><dt>Speed (program)</dt><dd id="aogKmh">–</dd>
    <dt>WAS sensor</dt><dd id="wasV">–</dd><dt id="sensT">Pressure sensor</dt><dd id="sens">–</dd>
    <dt>Last turned off</dt><dd id="off">–</dd><dt>Message to the program</dt><dd id="hwMsg">–</dd>
-   <dt>Keya motor (CAN)</dt><dd id="keya">–</dd><dt>Angle from the GPS</dt><dd id="gpsWas">–</dd><dt id="kzT" class="hidden">Wheel zero (no WAS)</dt><dd id="kz" class="hidden">–</dd></dl>
+   <dt>Keya motor (CAN)</dt><dd id="keya">–</dd><dt id="gpsWasT" class="hidden">Angle from the GPS</dt><dd id="gpsWas" class="hidden">–</dd><dt id="kzT" class="hidden">Wheel zero (no WAS)</dt><dd id="kz" class="hidden">–</dd></dl>
   <div class="row hidden" id="kzRow"><button class="sec" type="button" id="kzBtn">The wheels are straight now</button><span class="note" id="kzNote">A Keya without a WAS: sets its wheel zero at once (autosteer off). Or drive straight, forward, above 2.5 km/h for 5 m.</span></div>
   <details><summary class="note">Settings received from the program</summary>
   <dl><dt>Received</dt><dd id="scGot">–</dd><dt>Gain (Kp)</dt><dd id="scKp">–</dd><dt>Maximum PWM</dt><dd id="scHi">–</dd><dt>Minimum PWM</dt><dd id="scMin">–</dd>
@@ -235,10 +234,10 @@ p.chk{text-align:right;margin:4px 0 0}
   <p class="note">The receiver sends (last 5 s):</p><div class="box mono" id="rx">–</div></div>
  <div class="card"><h2>RTCM corrections</h2>
   <dl><dt id="rtcmT">NTRIP (program)</dt><dd id="rtcm" class="nw">–</dd><dt>From</dt><dd id="rtcmFrom" class="nw">–</dd><dt>Received</dt><dd id="rtcmKB" class="nw">–</dd><dt>RTCM messages</dt><dd id="rtcmMsg">–</dd><dt>Types</dt><dd id="rtcmTypes">–</dd>
-   <dt>Radio (XBee)</dt><dd id="radio" class="nw">–</dd><dt>Received</dt><dd id="radioKB" class="nw">–</dd><dt>RTCM messages</dt><dd id="radioMsg">–</dd><dt>Types</dt><dd id="radioTypes">–</dd>
-   <dt class="noImpl">Shared on the network</dt><dd id="share" class="noImpl">–</dd></dl>
+   <dt>Radio (XBee)</dt><dd id="radio" class="nw">–</dd><dt class="rdRow hidden">Received</dt><dd id="radioKB" class="rdRow nw hidden">–</dd><dt class="rdRow hidden">RTCM messages</dt><dd id="radioMsg" class="rdRow hidden">–</dd><dt class="rdRow hidden">Types</dt><dd id="radioTypes" class="rdRow hidden">–</dd>
+   <dt class="rdRow noImpl hidden">Shared on the network</dt><dd id="share" class="rdRow noImpl hidden">–</dd></dl>
   <p class="note why">Messages with errors: bytes lost or changed on the way (weak radio signal, wrong port speed).<span class="noImpl"> The radio's messages are also sent on the network (UDP 2233), for an implement's GPS on the same cable (a seed drill's module): not while NTRIP arrives too.</span></p></div>
- <div class="card" id="xiaoCard"><h2>XIAO ESP32 (Serial2)</h2>
+ <div class="card hidden" id="xiaoCard"><h2>XIAO ESP32 (Serial2)</h2>
   <div class="big" id="xState">–</div>
   <dl style="margin-top:6px"><dt>Last hello</dt><dd id="xHello" class="nw">–</dd>
    <dt>Packets to the XIAO</dt><dd id="xTo">–</dd><dt>PGNs from the XIAO</dt><dd id="xFrom">–</dd><dt>Last PGN from the XIAO</dt><dd id="xLast">–</dd>
@@ -313,7 +312,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <label class="opt"><input type="radio" name="outputMode" value="1"><span>AgOpenGPS<small>Sends $PAOGI (two antennas) or $PANDA (one antenna).</small></span></label>
  <label class="opt"><input type="checkbox" name="simMode" value="1"><span>Simulator<small class="warn">Only for tests with the program's simulator: the GPS is not sent to the program. Switch it off before going to the field.</small></span></label>
 </div>
-<div class="card"><h2>Dual-antenna heading (UM982 / dual F9P)</h2>
+<div class="card hidden" id="dualSet"><h2>Dual-antenna heading (UM982 / dual F9P)</h2>
  <label class="opt"><input type="checkbox" name="hprAcceptFloat" value="1"><span>Accept a float heading (QF 5)<small>Off: only a fixed one (QF 4). UM982 only.</small></span></label>
  <div class="opt"><span>Longest wait for the heading<small>How long each position waits for its heading, in ms. Default 60.</small></span><select name="epochWaitMs"><option>20</option><option>30</option><option>40</option><option>50</option><option>60</option><option>70</option><option>80</option><option>100</option></select></div>
 </div>
@@ -323,6 +322,8 @@ p.chk{text-align:right;margin:4px 0 0}
 </div>
 <div class="card"><h2>GPS2 port (Serial2)</h2>
  <div class="opt"><span>On the GPS2 port: <b id="gps2Now">–</b><small>Automatic finds a XIAO or a second F9P. Off ignores the port.</small></span><select name="xiaoOff"><option value="0">automatic</option><option value="1">off</option></select></div>
+ <details id="g2Help" class="hidden"><summary class="note">A XIAO is fitted and nothing is found?</summary>
+  <p class="note">A new XIAO has to be programmed first, over USB-C: <a id="g2Files" href="#" target="_blank" rel="noopener">the files on GitHub</a>, and how, in the README there. Already programmed: check its power and the wires XIAO D6 → Teensy RX2, D7 ← TX2.</p></details>
 </div>
 <div class="card"><h2><span class="noImpl">Autosteer safety</span><span class="onlyImpl">Watchdog</span></h2>
  <label class="opt noImpl"><input type="checkbox" name="wasCheckOn" value="1"><span>Check the WAS sensor<small>Autosteer switches off when the WAS signal is lost (broken wire, short, loose plug). Off only on a bench without a WAS.</small></span></label>
@@ -330,7 +331,7 @@ p.chk{text-align:right;margin:4px 0 0}
 </div>
 <div class="card noImpl"><h2>Steering</h2>
  <div class="opt"><span>Wheel angle from<small>WAS: the sensor on the board's plug, or a Keya without one. Wheel IMU: an IMU on the steered wheel; after every start it needs a turn and 5 m straight.</small></span><select name="wasFrom"><option value="0">WAS</option><option value="1">Wheel IMU</option></select></div>
- <div class="opt"><span>Tractor's own steering<small>Only for a tractor sold ready for autosteer: the module steers it through its CAN bus, with no WAS, valve or Keya. The CAN tab says which one it hears.</small></span><select name="tractorBrand"><option value="0">none</option><option value="1">Claas</option><option value="2">Valtra / Massey Ferguson / McCormick</option><option value="3">Case IH / New Holland</option><option value="4">Fendt</option><option value="5">JCB</option><option value="6">Lindner</option><option value="7">Cat MT (late)</option><option value="8">Cat MT (early)</option></select></div>
+ <div class="opt"><span>Tractor's own steering<small>Only for a tractor sold ready for autosteer: the module steers it through its CAN bus, with no WAS, valve or Keya. The <a href="#" data-go="can">CAN tab</a> says which one it hears.</small></span><select name="tractorBrand"><option value="0">none</option><option value="1">Claas</option><option value="2">Valtra / Massey Ferguson / McCormick</option><option value="3">Case IH / New Holland</option><option value="4">Fendt</option><option value="5">JCB</option><option value="6">Lindner</option><option value="7">Cat MT (late)</option><option value="8">Cat MT (early)</option></select></div>
  <div class="opt"><span>Minimum speed<small>Below it the wheels are not turned. Default 0.2 km/h.</small></span><select name="steerMinKmhX10"><option value="1">0.1 km/h</option><option value="2">0.2 km/h</option><option value="3">0.3 km/h</option><option value="5">0.5 km/h</option><option value="10">1.0 km/h</option><option value="15">1.5 km/h</option><option value="20">2.0 km/h</option><option value="30">3.0 km/h</option></select></div>
  <div class="opt"><span>Maximum speed<small>Above it autosteer switches off. Default 25 km/h.</small></span><select name="steerMaxKmh"><option value="10">10 km/h</option><option value="15">15 km/h</option><option value="20">20 km/h</option><option value="25">25 km/h</option><option value="30">30 km/h</option><option value="35">35 km/h</option><option value="40">40 km/h</option></select></div>
  <div class="opt"><span>Soft start<small>When autosteer engages, the steering output rises over this time instead of jumping. Default off.</small></span><select name="softStartX10ms"><option value="0">off</option><option value="20">0.2 s</option><option value="30">0.3 s</option><option value="50">0.5 s</option><option value="75">0.75 s</option><option value="100">1 s</option></select></div>
@@ -684,7 +685,7 @@ function render(s){
  const f9=d.src==="f9p"||(!d.src&&!!f2&&f2.on);
  // one antenna (F9P / X20P alone, UM980 / UM981, UM982 set to one): no card. A receiver not identified yet (the first seconds
  // after a start or a restart, before its VERSIONA / UBX-MON-VER answer) has none either, unless a second F9P or an HPR says two
- $("dualCard").classList.toggle("hidden",!!g.single||!(g.rxKind||f9||d.hpr));
+ for(const id of ["dualCard","dualSet"])$(id).classList.toggle("hidden",!!g.single||!(g.rxKind||f9||d.hpr));   /* on Status, and its settings */
  set("dualHdg",d.ok?Number(d.heading).toFixed(2)+"°":"–",d.ok?"ok":"");
  if(d.ok)pill("dualState",d.qf===4?"OK (fixed)":"OK (float)","ok");
  else if(!d.hpr)pill("dualState",(f9?"no RELPOSNED":"no HPR"),"warn");
@@ -726,6 +727,7 @@ function render(s){
   for(const id of ["tmCalT","tmCal","tmSetupT","tmSetup","tmGo","tmCalRow","tmInstRow","tmCalCard","tmSetCard","imuWire"])$(id).classList.toggle("hidden",!tm);
   $("imuNone").classList.toggle("hidden",tm);set("imuNone",t.type?t.type+": nothing to set up here.":"No IMU found.");
   set("imuType2",t.type?t.type+" · "+t.port:"none");pill("tmState2",t.ok?"OK":t.seen?"no data":"not detected",t.ok?"ok":"bad");
+  if(tm)$("navImu").classList.remove("hidden");   /* only a TM171 has something to set up on that tab; Status shows any IMU, and a missing one */
   if(tm&&t.set)renderTmSet(t.set);
   const noWire=tm&&t.set&&t.set.noWire,why=tm&&t.set?t.set.setupWhy:"",fixed=tm&&t.set&&!why&&t.set.fixAgo>=0&&t.set.fixAgo<120;
   $("tmFixRow").classList.toggle("hidden",!(why||noWire||fixed));
@@ -770,7 +772,8 @@ function render(s){
  set("off",ot,st.off==="keyafault"?"bad":["pressure","current","encoder","was","silent","keya","angle","fast","keyalost","wasjump","stuck","wastest","keyazero","wheelimu","tractor"].includes(st.off)?"warn":"");
  set("hwMsg",b&&b.hwMsg?b.hwMsg:"–");
  const k=st.keya;
- if(!k||!k.found){set("keya","not detected");set("gpsWas","–");}
+ for(const id of ["gpsWasT","gpsWas"])$(id).classList.toggle("hidden",!k||!k.found);
+ if(!k||!k.found)set("keya","not detected");
  else{const live=k.ago>=0&&k.ago<1000;
   set("keya",(k.lost?"NOT RESPONDING"+" · ":live?"":"no heartbeat"+" · ")+(k.lostCount?"lost "+k.lostCount+"× · ":"")+"position "+k.pos+" · "+"current "+(k.amps===undefined?k.current+" A":fmt(k.amps,1," A"))+" · "+"slip "+fmt(k.slip,0," rpm")+(k.faults?" · "+k.faults:""),k.faults||!live?"bad":"");
   set("gpsWas",k.gpsWasOk?fmt(k.gpsWas,1,"°"):"only above 1 km/h, with a heading");}
@@ -784,6 +787,8 @@ function render(s){
  if(cb){set("canState",cb.hz>0?"traffic":"silent",cb.hz>0?"ok":"warn");set("canHz",cb.hz+" a second · "+cb.frames+" since start-up or Clear");set("canIds",String(cb.ids));
   set("canKeya",!k||!k.found?"not heard":k.lost?"NOT RESPONDING":"heard · "+(st.wasless?"the wheel angle too (no WAS)":st.imuWas?"steers with the wheel IMU":"steers with the WAS"),k&&k.lost?"bad":"");
   set("canWimu",!st.wimu||!st.wimu.heard?"not heard":st.wimu.lost?"LOST":st.imuWas?"heard · gives the wheel angle":"heard (test only)",st.imuWas&&(!st.wimu||!st.wimu.heard||st.wimu.lost)?"bad":"");}
+ /* the CAN tab from the first frame heard, or with something chosen that comes over it; then it stays: a bus gone silent is a fault to look at */
+ if(cb&&cb.ids||k&&k.found||st.tractor||st.imuWas)$("navCan").classList.remove("hidden");
  const w=st.wimu;   /* the wheel IMU node on the CAN bus (zWheelImu.ino): a test, or the wheel angle sensor (st.imuWas) */
  $("wimuCard").classList.toggle("hidden",!w||!w.heard||!!w.impl);
  if(w&&w.heard&&!w.impl){
@@ -870,6 +875,8 @@ function render(s){
  pill("rtcm",(n.rtcm?"arriving":"stopped"),n.rtcm?"ok":"warn");set("rtcmKB",n.rtcmKB.toFixed(0)+" kB"+(n.rtcm?" · "+n.rtcmBps+" B/s":""));
  set("rtcmMsg",n.rtcmOk+" · "+n.rtcmBad+" "+"with errors",n.rtcmBad?"warn":"");set("rtcmTypes",n.rtcmTypes||"–");
  pill("radio",(n.radio?"arriving":n.radioKB>0?"stopped":"nothing received"),n.radio?"ok":n.radioKB>0?"warn":"");
+  /* its other rows once it has received something: most tractors have no radio */
+ {const rd=n.radioKB>0||n.radioOk>0||n.radioBad>0;for(const e of document.querySelectorAll(".rdRow"))e.classList.toggle("hidden",!rd);}
  set("radioKB",n.radioKB.toFixed(0)+" kB"+(n.radio?" · "+n.radioBps+" B/s":""));
  set("radioMsg",n.radioOk+" · "+n.radioBad+" "+"with errors",n.radioBad?"warn":"");set("radioTypes",n.radioTypes||"–");
  set("share",(n.share==="on"?"yes · "+n.shareOk+" messages · "+n.shareBps+" B/s":n.share==="held"?"no: NTRIP arrives too (two bases)":n.shareOk>0?"stopped · "+n.shareOk+" messages":"–")
@@ -885,11 +892,11 @@ function render(s){
  $("sent").textContent=s.out.lines.length?s.out.lines.join("\n"):"–";
  const x=s.xiao;
  if(x){
-  const xs=x.port===2?["GPS2 port: second F9P",""]:x.port===1?["GPS2 port off",""]:!x.on?["bridge off",""]:x.det?["connected","ok"]:x.hellos?["no hello","bad"]
-   :s.up<10?["waiting for its hello…",""]:["not detected",""];   /* the XIAO says hello every 2 s, and needs a few seconds to start after a power on */
-  set("xState",xs[0],xs[1]);
-  set("gps2Now",x.port===1?"ignored (off)":x.port===2?"a second F9P":x.det?"a XIAO ESP32":"nothing found yet");
-  $("xiaoCard").classList.toggle("dim",x.port===2||x.port===1);   /* the port has the second F9P, or is off: the card is greyed */
+  /* the card from the XIAO's first hello (one every 2 s), and it stays when the hellos stop; the GPS2 port card in Settings says what the port has */
+  $("xiaoCard").classList.toggle("hidden",x.port!==0||!x.hellos);
+  set("xState",x.det?"connected":"no hello",x.det?"ok":"bad");
+  set("gps2Now",x.port===1?"ignored (off)":x.port===2?"a second F9P":x.det?"a XIAO ESP32":x.hellos?"a XIAO ESP32, silent now":"nothing found yet");
+  $("g2Help").classList.toggle("hidden",x.port!==0||!!x.hellos||s.up<20);
   set("xHello",x.helloAgo<0?"never":ago(x.helloAgo));
   set("xTo",String(x.to));set("xFrom",String(x.from));set("xLast",x.lastPgn<0?"–":String(x.lastPgn));
   set("xCrc",String(x.crcErr),x.crcErr?"warn":"");set("xDrop",String(x.drop+x.cut),(x.drop+x.cut)?"warn":"");
@@ -909,10 +916,10 @@ function render(s){
    :"on · no program on the XIAO's WiFi",x.bridge===2?(x.brDrop?"warn":"ok"):"");
   // the XIAO program must be the one of this firmware version (same number): a new XIAO has to be programmed first
   const tv=s.fw.slice(s.fw.lastIndexOf(" ")+1),bins="https://github.com/renatorgr/Boards/tree/main/Firmware/v"+tv+"_AiO_WEB/v"+tv+"_XIAO_ESP32_bin";
+  $("g2Files").href=bins;
   let xn="",xnc="";
   if(x.port===0&&x.on&&xi&&xi.v&&xi.v!==tv){xn="The XIAO runs program "+xi.v+"; this firmware expects "+tv+". Update it on the XIAO's own page (its WiFi network, Firmware, Install from GitHub), or over USB-C with v"+tv+"_XIAO_ESP32C3_USB.bin / S3_USB.bin: ";xnc="warn";
    al.push("The XIAO runs program "+xi.v+", this firmware expects "+tv+": update it (see the XIAO card).");}
-  else if(x.port===0&&x.on&&!x.det&&!x.hellos&&s.up>20){xn="Nothing found on the GPS2 port (no XIAO hello, no GNSS data). A new XIAO has to be programmed first, over USB-C: v"+tv+"_XIAO_ESP32C3_USB.bin or v"+tv+"_XIAO_ESP32S3_USB.bin at address 0x0 (the README there says how). Already programmed: check its power and the wires XIAO D6 → Teensy RX2, D7 ← TX2: ";xnc="";}
   const xe=$("xNote");xe.textContent=xn;xe.className="note "+xnc+(xn?"":" hidden");
   if(xn){const a=document.createElement("a");a.href=bins;a.target="_blank";a.rel="noopener";a.textContent="the files on GitHub";xe.appendChild(a);xe.appendChild(document.createTextNode("."));}
  }
@@ -1564,7 +1571,7 @@ $("rpStop").addEventListener("click",async()=>{
  try{await getJ("/api/rxpass",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"act=stop"});}catch(e){}
  rpSay("Restarting…","warn");});
 function show(t){
- tab=t;for(const b of document.querySelectorAll("nav button"))b.classList.toggle("on",b.dataset.t===t);
+ tab=t;for(const b of document.querySelectorAll("nav button")){b.classList.toggle("on",b.dataset.t===t);if(b.dataset.t===t)b.classList.remove("hidden");}   /* a link opens a tab not shown yet too */
  $("guide").hash=t==="log"?"messages":t;   // the guide has a section for each tab, by its name
  for(const s of document.querySelectorAll("main>section"))s.classList.toggle("hidden",s.id!=="t-"+t);
  if(t==="settings"){loadSettings();if(!noteLoaded)loadNote();}
