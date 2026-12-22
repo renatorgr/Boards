@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [Wheel IMU](#wheel-imu), a BNO085 too, can [steer instead of the WAS](#steering-by-it), off by default. [Settings](#settings) and GPS: shorter texts. The screen says [why the wheels did not follow](#why-autosteer-went-off), or a sensor or the GPS wired wrong. |
+| 22 Dec 2026 | [Wheel IMU](#wheel-imu), a BNO085 too, can [steer instead of the WAS](#steering-by-it), off by default. [Settings](#settings), GPS: shorter texts; a **Guide** button. The screen says [why the wheels did not follow](#why-autosteer-went-off), or a sensor or the GPS wired wrong. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU](#wheel-imu): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
@@ -144,6 +144,9 @@ later they keep its role. Until 12 Dec 2026 both read *Teensy 4.1 Settings*, and
 
 Dark or light: the ☀ / ☾ button at the top (remembered by the browser), otherwise the device's setting.
 
+**Guide**, beside it, opens [the guide with pictures](https://renatorgr.github.io/AgOpenWeb-Fork-Doc/modules/steer-module-page/) at the
+section of the tab in view, in a new browser tab (needs internet).
+
 Every question the page asks opens in a box of the page itself, not a browser pop-up: write to the TM171, load the receiver's settings, switch the WAS check off, install firmware, restart…
 
 - Inside an AgOpenWeb web card the browser's pop-ups show nothing, so those buttons did nothing there (official `Docs/ADD_ON_CARDS.md`: the card's frame has no `allow-modals`).
@@ -233,7 +236,7 @@ After an update or *Go back* asked from the page, the page takes the module as r
 
 Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer settings), applied at once, kept through firmware updates.
 
-- Each setting has a short text under its name, here and on the GPS tab; this section and the guide linked at the foot of the page say
+- Each setting has a short text under its name, here and on the GPS tab; this section and the guide (the **Guide** button at the top) say
   more. On the other tabs the long notes are behind a **?** on the card's title.
 - The notes box at the bottom of the tab has its own place in the EEPROM (address 1024, up to 1200 bytes: an accented letter takes 2) and its own Save button.
 - The defaults are the `#define`s at the top of `zHandlers.ino` (the Steering card's: at the top of `Autosteer.ino`).
