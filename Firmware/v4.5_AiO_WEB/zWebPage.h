@@ -55,8 +55,8 @@ nav button.on{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 nav button.new::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-left:6px;vertical-align:middle}
 nav button.on.new::after{background:var(--accInk)}
 main{padding:14px 16px 40px;max-width:1100px;margin:0 auto}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}
-.grid.fill{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+.grid.fill{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
 .span{grid-column:1/-1}
 .ctbl{border-collapse:collapse;width:100%}.ctbl th,.ctbl td{text-align:left;padding:2px 10px 2px 0;white-space:nowrap;vertical-align:top}.ctbl th{font-weight:600}.ctbl .chg{color:var(--warn);font-weight:600}
 .grid.gps>form{display:contents}
