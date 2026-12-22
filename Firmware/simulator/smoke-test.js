@@ -551,7 +551,7 @@ async function teensy(browser, port, q, name) {
   await expectSoon(pg, what, "#trTip", /^To steer it: Tractor's own steering, Claas, in Settings$/);
   await pg.click("#trTip a");
   for (const [brand, ask, big, tip] of [["1", /^Steer a Claas through its own CAN bus\?\s+Its steering controller is heard/, /^Claas: ready$/, /^The module steers it through this bus\.$/],
-   ["3", /^Steer a Case IH \/ New Holland .*\s+Careful: the CAN bus has a Claas steering controller, not this one/, /^Case IH \/ New Holland: autosteer blocked$/, /^Another brand's steering is on the CAN bus\. Heard: Claas\.$/]]) {
+   ["3", /^Steer a Case IH \/ New Holland .*\s+Careful: the CAN bus has a Claas steering controller, not this one/, /^Case IH \/ New Holland: autosteer blocked$/, /^Another brand's steering is on the CAN bus\. Heard: Claas\. Choose the tractor's brand in Settings$/]]) {
    await pg.waitForTimeout(500);   // (the tab reads the settings again as it opens)
    await pg.selectOption('#fs select[name="tractorBrand"]', brand);
    await pg.click('#fs button[type="submit"]');
