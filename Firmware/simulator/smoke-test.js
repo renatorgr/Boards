@@ -487,6 +487,20 @@ async function teensy(browser, port, q, name) {
   if (/wimu=1/.test(q)) { await pg.click('nav button[data-t="status"]'); await expect(pg, "Teensy page " + q, "#wimuState", /^waiting for the tractor's IMU/); }
   await pg.close();
  }
+ // the CAN tab with steer-ready tractors of the "CAN bus" choice: it names the steering controller, and each identifier the
+ // pretend tractor sends has a name in the page's list (the AgOpenGPS CANBUS firmware's identifiers)
+ for (const [can, re] of [["claas", /^Heard: Claas steering controller \(0x0CAC1E13, 50 Hz\)$/],
+  ["mccormick", /^Heard: Valtra \/ Massey Ferguson \/ McCormick steering controller/], ["fendt", /^Heard: Fendt steering controller/],
+  ["jcb", /^Heard: JCB steering controller/], ["catearly", /^Heard: Cat MT \(early\) steering controller/]]) {
+  const q = "?motor=keya&can=" + can, what = "Teensy page " + q;
+  const pg = await teensy(browser, port, q, "can-" + can);
+  await pg.click('nav button[data-t="can"]');
+  await expectSoon(pg, what, "#canFind", re);
+  const unnamed = await pg.$$eval("#canTbl tbody tr", rs => rs.map(r => [r.cells[0].textContent, r.cells[1].textContent])
+   .filter(c => !c[1] || /^PGN /.test(c[1])).map(c => c[0]));
+  if (unnamed.length) fail.push(what + ": the CAN tab does not name " + unnamed.join(", "));
+  await pg.close();
+ }
  // a restart with an X20P (Renato, 8 Dec 2026): until the receiver is identified again (its UBX-MON-VER answer), the GPS tab
  // showed the UM982 command card and Status the dual-antenna heading card. Unknown receiver: neither shows; a UM982: both, once known
  for (const [q, um] of [["?gps=x20p", false], ["?gps=um982", true]]) {
