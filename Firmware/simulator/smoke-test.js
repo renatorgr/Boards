@@ -1503,6 +1503,12 @@ async function teensy(browser, port, q, name) {
    const bad = await pg.evaluate(t => { const s = document.getElementById("t-" + t); return [s.querySelectorAll(".q, .why").length, t === "gps" ? 0 : [...s.querySelectorAll(".opt")].filter(o => o.offsetParent && !(o.querySelector("small") || {innerText: ""}).innerText.trim()).length]; }, t);
    if (bad[0] || bad[1]) fail.push(what + ": the " + t + " tab has " + bad[0] + " folded texts and " + bad[1] + " options without a text");
   }
+  // the Guide button at the top opens the docs at the section of the tab in view
+  for (const [t, h] of [["log", "messages"], ["settings", "settings"]]) {
+   await pg.click('nav button[data-t="' + t + '"]');
+   const u = await pg.getAttribute("#guide", "href");
+   if (!u.endsWith("/AgOpenWeb-Fork-Doc/modules/steer-module-page/#" + h)) fail.push(what + ": the Guide button of the " + t + " tab goes to " + u);
+  }
   // the long notes of the other tabs are behind a "?" on the card's title: closed, open, closed
   await pg.click('nav button[data-t="can"]'); await pg.waitForTimeout(300);
   {

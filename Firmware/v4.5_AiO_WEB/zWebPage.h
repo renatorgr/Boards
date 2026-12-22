@@ -41,7 +41,7 @@ const char WEB_PAGE[] PROGMEM = R"WEBPAGE(<!doctype html>
 body{margin:0;background:var(--bg);color:var(--ink);accent-color:var(--acc);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{display:flex;align-items:center;gap:10px;padding:2px 16px;min-height:48px;background:var(--card);border-bottom:1px solid var(--line)}
 #top{position:sticky;top:0;z-index:3}   /* header and tabs stay in view while the page scrolls (small windows, the program's web cards) */
-header h1{font-size:16px;margin:0;font-weight:650;white-space:nowrap}
+header h1{font-size:16px;margin:0;font-weight:650;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 header .sub{color:var(--mute);font-size:13px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:11px;height:11px;border-radius:50%;background:var(--bad);flex:none}
 .dot.on{background:var(--ok)}
@@ -129,6 +129,8 @@ progress{width:100%;height:14px}
 .info{background:color-mix(in srgb,var(--acc) 16%,transparent);border:1px solid var(--acc);border-radius:12px;padding:9px 12px;margin:0 0 12px;font-weight:600}
 a{color:var(--acc)}
 .tbtn{margin-left:auto;flex:none;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:8px;min-width:44px;min-height:44px;padding:0;font:inherit;font-size:18px;font-weight:650;cursor:pointer}
+.tbtn+.tbtn{margin-left:0}
+a.tbtn{display:flex;align-items:center;padding:0 12px;font-size:14px;text-decoration:none}
 @media (max-width:520px){header .sub{display:none}}
 /* the page's own question box (ask / askText in the script): the browser's confirm() and prompt() show nothing inside an
    AgOpenWeb web card (its frame has no allow-modals), so the page never uses them; buttons 44 px high, as the cards ask */
@@ -162,7 +164,7 @@ p.chk{text-align:right;margin:4px 0 0}
 </head>
 <body>
 <div id="top">
-<header><span class="dot" id="dot" title="No answer from the module"></span><h1 id="ttl">Teensy · connecting…</h1><span class="sub" id="hdr"></span><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
+<header><span class="dot" id="dot" title="No answer from the module"></span><h1 id="ttl">Teensy · connecting…</h1><span class="sub" id="hdr"></span><a class="tbtn" id="guide" href="https://renatorgr.github.io/AgOpenWeb-Fork-Doc/modules/steer-module-page/" target="_blank" rel="noopener" title="What this tab does, with pictures (needs internet)">Guide</a><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
 <nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="can">CAN</button><button data-t="firmware">Firmware</button></nav>
 </div>
 <main>
@@ -1547,6 +1549,7 @@ $("rpStop").addEventListener("click",async()=>{
  rpSay("Restarting…","warn");});
 function show(t){
  tab=t;for(const b of document.querySelectorAll("nav button"))b.classList.toggle("on",b.dataset.t===t);
+ $("guide").hash=t==="log"?"messages":t;   // the guide has a section for each tab, by its name
  for(const s of document.querySelectorAll("main>section"))s.classList.toggle("hidden",s.id!=="t-"+t);
  if(t==="settings"){loadSettings();if(!noteLoaded)loadNote();}
  if(t==="gps"){pollGps();pollRp();}
