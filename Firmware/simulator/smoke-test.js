@@ -1595,9 +1595,13 @@ async function teensy(browser, port, q, name) {
   await pg.selectOption("select[name=role]", "1");
   await pg.click("#fs button[type=submit]");
   await expectSoon(pg, what, "#roleMsg", /^Implement saved: it takes effect when the module restarts\.$/);
-  await pg.click("#roleRestart");
+  await pg.click("#roleRestart"); await pg.waitForTimeout(300);
+  await pg.click('nav button[data-t="can"]');   // left on the CAN tab, which an implement's GPS does not have
   try { await pg.waitForFunction(() => document.body.classList.contains("impl"), null, {timeout: 15000}); }
   catch (e) { fail.push(what + ": the page does not know it is an implement's GPS after the restart"); }
+  if (await pg.isVisible('nav button[data-t="can"]') || await pg.isVisible("#t-can")) fail.push(what + ": the CAN tab still shows");
+  if (!(await pg.isVisible("#t-status"))) fail.push(what + ": the CAN tab was open and Status does not take its place");
+  await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(300);
   await expect(pg, what, "#hdr", /192\.168\.5\.130$/);
   await expect(pg, what, "#ttl", /^Teensy · Implement$/);
   const tab = "Simulator · Teensy · Implement · " + await pg.evaluate(async () => (await (await fetch("/api/status")).json()).net.mdns);

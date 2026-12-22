@@ -165,7 +165,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <body>
 <div id="top">
 <header><span class="dot" id="dot" title="No answer from the module"></span><h1 id="ttl">Teensy · connecting…</h1><span class="sub" id="hdr"></span><a class="tbtn" id="guide" href="https://renatorgr.github.io/AgOpenWeb-Fork-Doc/modules/steer-module-page/" target="_blank" rel="noopener" title="What this tab does, with pictures (needs internet)">Guide</a><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
-<nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="can">CAN</button><button data-t="firmware">Firmware</button></nav>
+<nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="can" class="noImpl">CAN</button><button data-t="firmware">Firmware</button></nav>
 </div>
 <main>
 
@@ -658,7 +658,8 @@ function render(s){
  $("hdr").textContent=(s.fw.lastIndexOf(" ")>0?s.fw.slice(0,s.fw.lastIndexOf(" ")):s.fw)+" · "+s.ip;
  /* implement mode (README "Implement mode"): a GPS on an implement, never a steer module */
  {const im=s.impl||{},n=$("implNote");let t="";
-  document.body.classList.toggle("impl",!!im.on);   /* .noImpl: no steering cards, no program sentences */
+  document.body.classList.toggle("impl",!!im.on);   /* .noImpl: no steering cards, no CAN tab, no program sentences */
+  if(im.on&&tab==="can")show("status");
   /* the role in the title and the browser tab, with the module's name: two boards open side by side, or a phone (no .sub line);
      "connecting…" in both until the module first answers (the role is only known from it), then its last role while it is silent */
   const role=im.on?"Implement":"Tractor";$("ttl").textContent="Teensy · "+role;
@@ -1896,7 +1897,7 @@ function renderCan(){
  renderTr();}
 // the card on top: the steering controller heard, and with its brand chosen how its steering goes
 function renderTr(){
- const on=canCtl(),cmd=Object.keys(CAN_CMD).map(canHeard).filter(f=>f),st=lastS&&lastS.steer||{},t=st.tractor,u=!!(t&&t.used),impl=!!(lastS&&lastS.impl&&lastS.impl.on);
+ const on=canCtl(),cmd=Object.keys(CAN_CMD).map(canHeard).filter(f=>f),st=lastS&&lastS.steer||{},t=st.tractor,u=!!(t&&t.used);
  const other=cmd.length?" Another guidance system talks to it (0x"+cmd.map(f=>canKey(f).slice(1)).join(", 0x")+").":"";
  $("trRows").classList.toggle("hidden",!u);
  const tip=(x,go,c)=>{const e=$("trTip");e.textContent=x;e.className="note "+(c||"");if(go){const a=document.createElement("a");a.href="#";a.dataset.go="settings";a.textContent="Settings";e.append(" ",a);}};
@@ -1910,8 +1911,7 @@ function renderTr(){
   return;}
  set("canFind",on.length?"Heard: "+on.map(f=>CAN_KNOWN[canKey(f)]+" (0x"+canKey(f).slice(1)+", "+f.hz+" Hz)").join("; "):"No steering controller heard",on.length?"ok":"");
  const b=on.map(f=>CAN_STEER[canKey(f)]).find(x=>x),o=b&&$("fs").tractorBrand.querySelector('option[value="'+b+'"]');
- if(impl)tip("This module is an implement's GPS: it steers nothing."+other);
- else if(t)tip("A Keya is on the bus and steers: the brand chosen ("+t.name+") is not used.",false,"warn");
+ if(t)tip("A Keya is on the bus and steers: the brand chosen ("+t.name+") is not used.",false,"warn");
  else if(o)tip("To steer it: Tractor's own steering, "+o.textContent+", in",true);
  else if(on.length)tip("This firmware does not steer it: a recording of its bus (below) is what it takes to add it."+other);
  else tip("Only a tractor sold ready for autosteer has one. One may stay silent until its brand is chosen in",true);
