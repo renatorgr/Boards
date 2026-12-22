@@ -96,6 +96,9 @@ void  steerNote251();
 void  steerOnNote(bool on);
 float pressureFiltered(float sample);
 void  sensorViewNote(float v);
+void  kickRestNote(bool high);         // the pressure / current sensor is at its limit now: with autosteer off = never on
+extern bool kickAtRest;                // zSafety.ino: ...and has been for 3 s (the page's warning, zWeb.ino)
+const char* steerStuckText();          // why the wheels did not follow, short (the page, zWeb.ino)
 float sensorPeakNow();
 void  safetyNoteHello();
 void  hwMessage(const char* text, uint8_t seconds, bool warning);

@@ -267,6 +267,23 @@ static void relPosNed(const uint8_t* p, uint16_t len)
 
 static inline void dCk(uint8_t b) { dCkA += b; dCkB += dCkA; }
 
+// The only receiver plugged into the GPS2 port: NMEA arrives here and nothing valid ever came in on the GPS port. The
+// port takes it for a second F9P and AgOpenWeb gets no position: said once (log, the program's screen), and on the page
+#define GPS2_WRONG_MS     15000   // since start-up: a receiver on the GPS port is heard long before
+static bool gps2Wrong = false;
+FLASHMEM static void gps2WrongPort(uint32_t now)
+{
+    static uint32_t lastMs = 0;
+    static bool said = false;
+    if (now - lastMs < 1000) return;
+    lastMs = now;
+    gps2Wrong = now > GPS2_WRONG_MS && dualF9pNmeaMs && now - dualF9pNmeaMs < 2000 && rxCkGood[RXCK_GPS] == 0;
+    if (!gps2Wrong || said) return;
+    said = true;
+    StatusLog.line(PSTR("[status] GPS2 port: NMEA from a receiver on it, and nothing valid on the GPS port: wrong port? The main receiver goes on the GPS port"));
+    hwMessage(PSTR("GPS receiver on the GPS2 port: move it to GPS"), 10, true);
+}
+
 // Called from loop(): the bytes of the second F9P (only while the GPS2 port is its)
 void dualF9pProcess()
 {
@@ -276,6 +293,7 @@ void dualF9pProcess()
     gps2Begin();
     if (!dualF9pOn() || rxCkOwns(RXCK_GPS2)) return;     // (the receiver check is searching for its baud rate)
     const uint32_t now = millis();
+    gps2WrongPort(now);
     if (dSt && now - dLastMs > 100) dSt = 0;               // a frame cut off: forget it
     // AiO_WEB 4 Nov 2026: its temperature, a UBX-MON-SYS poll every RX_TEMP_MS while its RELPOSNED arrives and the
     // receiver check is not talking to it; the answer comes in with the frames below. Never answered RX_TEMP_TRIES
@@ -367,6 +385,7 @@ FLASHMEM void dualF9pJson(Json& j)
     j.i("nmeaAgo", dualF9pNmeaMs ? (long)((now - dualF9pNmeaMs) / 1000) : -1);
     j.str("port", cfg.xiaoOff == GPS2_OFF ? "off" : gps2F9p ? "F9P" : xiaoDetected ? "XIAO" : "auto");   // the setting, or what automatic found
     j.bo("seen", gps2ReceiverSeen());                      // a receiver on the port while it is not the second F9P's
+    if (gps2Wrong) j.bo(PSTR("wrongPort"), true);          // the only receiver, on the wrong port (gps2WrongPort)
     j.num("heading", dualF9pHeading, 2);
     j.num("baseline", dualF9pBaseline, 1);
     j.num("roll", dualF9pRoll, 2);

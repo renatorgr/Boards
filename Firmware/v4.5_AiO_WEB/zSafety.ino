@@ -410,11 +410,50 @@ bool wasTestFailed()
     return true;
 }
 
-// The text when the wheels did not follow (rare: in flash)
-FLASHMEM void steerStuckSay(int pwm, uint32_t ms, float from, float to, float setPoint)
+static bool steerWasOn = false;          // steering now, as the last loop left it (steerOnNote)
+
+// How they did not follow, for the texts: a first start with a setting the wrong way round looks nothing like a WAS plug out
+#define STUCK_OTHER_DEG   3.0f    // they went this far the other way: a direction set wrong
+#define STUCK_STILL_DEG   0.5f    // they moved less than this: nothing drives them, or nothing reads them
+enum : uint8_t { STUCK_LITTLE = 0, STUCK_OTHER_WAY, STUCK_STILL };
+static uint8_t stuckHow = STUCK_LITTLE;
+
+// The text when the wheels did not follow (rare: in flash). toward: degrees they went towards the set point
+FLASHMEM void steerStuckSay(int pwm, uint32_t ms, float from, float to, float setPoint, float toward)
 {
-    StatusLog.line(PSTR("[status] Autosteer: PWM %d for %.1f s and the wheel angle went from %.1f to %.1f deg (asked %.1f): the wheels did not follow. %s, a hand on the wheel or the wheels at a stop? - autosteer off"),
-                   pwm, ms / 1000.0f, from, to, setPoint, wasIsImu() ? PSTR("The wheel IMU loose") : PSTR("WAS plug or wire"));
+    stuckHow = toward <= -STUCK_OTHER_DEG ? STUCK_OTHER_WAY : fabsf(toward) < STUCK_STILL_DEG ? STUCK_STILL : STUCK_LITTLE;
+    const bool imu = wasIsImu();
+    const char* why = stuckHow == STUCK_OTHER_WAY ? (imu ? PSTR("They went the OTHER way: is Motor direction the wrong way round in the program's steer settings? Or a hand on the wheel")
+                                                         : PSTR("They went the OTHER way: is Invert WAS or Motor direction the wrong way round in the program's steer settings? Or a hand on the wheel"))
+                    : stuckHow == STUCK_STILL     ? (isKeya ? PSTR("They did not move at all: the motor's power, a WAS plug or wire, a hand on the wheel or the wheels at a stop")
+                                                            : PSTR("They did not move at all: is the motor driver right in the program's steer settings (Cytron, IBT2, Danfoss)? Its power, a WAS plug or wire, a hand on the wheel or the wheels at a stop"))
+                    : imu                         ? PSTR("The wheel IMU loose, a hand on the wheel or the wheels at a stop")
+                                                  : PSTR("WAS plug or wire, a hand on the wheel or the wheels at a stop");
+    StatusLog.line(PSTR("[status] Autosteer: PWM %d for %.1f s and the wheel angle went from %.1f to %.1f deg (asked %.1f): the wheels did not follow. %s? - autosteer off"),
+                   pwm, ms / 1000.0f, from, to, setPoint, why);
+}
+
+// The same for the program's screen (45 characters after "Autosteer off: ") and the page
+FLASHMEM const char* steerStuckText()
+{
+    const bool imu = wasIsImu();
+    if (stuckHow == STUCK_OTHER_WAY) return imu ? PSTR("wrong way: check the Motor direction") : PSTR("wrong way: check Invert WAS, Motor direction");
+    if (stuckHow == STUCK_STILL)     return isKeya ? PSTR("wheels did not move: motor power, WAS plug?") : PSTR("wheels did not move: WAS plug, motor driver?");
+    return imu ? PSTR("wheels did not follow: wheel IMU?") : PSTR("wheels did not follow: WAS plug?");
+}
+
+// A pressure or current sensor (not a Keya's own current) that reads above the program's limit while autosteer is off: no
+// sensor on the input, or a limit too low. Autosteer then never comes on, and nothing said why: it was never on to go off.
+// Called every steering loop; the time leaves a kickout's own pressure go down first.
+#define KICK_REST_MS      3000
+bool kickAtRest = false;
+FLASHMEM void kickRestNote(bool high)
+{
+    static uint32_t since = 0;
+    if (!high || steerWasOn) { since = 0; kickAtRest = false; return; }
+    const uint32_t now = millis();
+    if (!since) since = msStamp(now);
+    if (now - since >= KICK_REST_MS) kickAtRest = true;
 }
 
 // Called every steering loop after the PID (Autosteer.ino). on: steering now, with a WAS or the wheel IMU; pwm: the PID's output
@@ -445,7 +484,7 @@ bool steerStuckCheck(bool on, int16_t pwm, float angle, float setPoint)
     const uint32_t waitMs = pushFirst ? STUCK_FIRST_MS : STUCK_MS;
     if (now - pushMs < waitMs) return false;
     pushMs = 0;
-    steerStuckSay(abs(pwm), waitMs, pushFrom, angle, setPoint);
+    steerStuckSay(abs(pwm), waitMs, pushFrom, angle, setPoint, (angle - pushFrom) * dir);
     steerKick(SO_STUCK, abs(pwm));
     stuckBlock = steerConfig.SteerSwitch;   // a steer switch would turn it on again at once: off until it is seen off
     return true;
@@ -474,7 +513,7 @@ FLASHMEM void blockedSay()
 {
     static uint32_t saidMs = 0;
     const uint32_t now = millis();
-    if (!wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock && !wimuBlock) return;
+    if (!wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock && !wimuBlock && !kickAtRest) return;
     if (saidMs && now - saidMs < 3000) return;
     saidMs = msStamp(now);
     // A fault still there (live) wins the screen's line over a "back again, switch off and on" line.
@@ -485,6 +524,15 @@ FLASHMEM void blockedSay()
         snprintf(m, sizeof(m), "Wheels did not follow: steer switch off and on");
         StatusLog.line(PSTR("[status] The program asks to steer: autosteer stays off, the wheels did not follow the last time - turn the steer switch off and on again (check the %s first)"),
                        wasIsImu() ? PSTR("wheel IMU") : PSTR("WAS plug"));
+    }
+    if (kickAtRest)                       // the kickout sensor never lets it on (kickRestNote)
+    {
+        const char* what = steerConfig.PressureSensor ? PSTR("pressure") : PSTR("current");
+        const int pc = pct255((int)sensorReading), lim = pct255(steerConfig.PulseCountMax);
+        snprintf(m, sizeof(m), PSTR("%s sensor at %d %% at rest: is one fitted?"), what, pc);
+        live = true;
+        StatusLog.line(PSTR("[status] The program asks to steer: autosteer cannot come on - the %s sensor reads %d %% with autosteer off, above its limit (%d %%): not fitted? Then untick it in the program's steer settings; else its limit is too low"),
+                       what, pc, lim);
     }
     if (wimuBlock)                        // the wheel IMU is the WAS (zWheelImu.ino)
     {
@@ -574,7 +622,7 @@ void blockedAskNote()
 {
     static bool asked = false;
     const bool ask = (guidanceStatus & 1) != 0;
-    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock)) blockedSay();
+    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock || kickAtRest)) blockedSay();
     asked = ask;
 }
 
@@ -626,7 +674,6 @@ uint32_t offMs    = 0;                 // ...when...
 int      offValue = 0;                 // ...with the value (kickouts)
 uint32_t offModuleCount = 0;           // times the module itself turned it off
 uint32_t pgn254Ms = 0, pgn252Ms = 0, pgn251Ms = 0;   // last steering data / settings / configuration
-static bool steerWasOn = false;
 
 void steerKick(uint8_t cause, int value) { kickCause = cause; kickMs = millis(); kickValue = value; }
 void steerNote254() { pgn254Ms = millis(); }
@@ -687,7 +734,7 @@ static void offText(char* b, size_t n, uint8_t c, int v)
         case SO_FAST:     snprintf(b, n, "speed %d km/h, above %u", v, (unsigned)cfg.steerMaxKmh); break;
         case SO_KEYA_LOST: snprintf(b, n, "Keya not responding (no heartbeat for 0.5 s)"); break;
         case SO_WAS_JUMP: snprintf(b, n, "WAS jump (%d deg, plug or wire?)", v); break;
-        case SO_STUCK:    snprintf(b, n, PSTR("wheels did not follow (PWM %d): %s?"), v, wasIsImu() ? PSTR("wheel IMU") : PSTR("WAS plug")); break;
+        case SO_STUCK:    snprintf(b, n, PSTR("%s"), steerStuckText()); break;
         case SO_WAS_TEST: snprintf(b, n, "WAS did not follow the test push: plug?"); break;
         case SO_KEYA_ZERO: snprintf(b, n, PSTR("Keya wheel zero not known (no WAS): drive straight")); break;
         case SO_WHEEL_IMU: snprintf(b, n, PSTR("%s"), wimuStateText((uint8_t)v)); break;

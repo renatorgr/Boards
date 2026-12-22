@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [Wheel IMU](#wheel-imu): it can [steer instead of the WAS](#steering-by-it), off by default; the screen says what is fitted or set wrong. [Settings](#settings) shorter: explanations behind a **?**, what the module finds by itself folded. |
+| 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [Settings](#settings) shorter, texts behind a **?**. The screen says [why the wheels did not follow](#why-autosteer-went-off), or a sensor or the GPS wired wrong. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU](#wheel-imu): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
@@ -785,6 +785,9 @@ The receiver check can load `DualPosition.txt` and `DualRelPos.txt` into them.
 
 **A GNSS receiver on the GPS2 port while the port is off** (valid NMEA or UBX arriving): Status says to set **GPS2 port** to automatic. While autosteer is on, Status says it becomes the second F9P once autosteer is off.
 
+**The only receiver plugged into the GPS2 port by mistake** (NMEA there, nothing valid on the GPS port): 15 s after the start-up the program's screen says
+`GPS receiver on the GPS2 port: move it to GPS`, and the Status tab warns of it.
+
 **The heading sent**:
 
 - `relPosHeading` **+ 90°** (antennas left and right, as in the AiO firmware), used only with RTK fixed between the antennas.
@@ -1097,7 +1100,14 @@ While a test is still needed, the STEER LED stays red, the Status line *WAS sens
 
 **Wheels that do not follow**: autosteer pushes at 90 % of the Max Limit or more for 0.5 s, and the angle moves less than 1° towards the set point, or moves away. (0.8 s from the start of a push: a valve or motor takes up to 0.3 s to react.) With *Soft start* on, a push counts from when the rising output gets to 90 % of the Max Limit, so after engaging the cut-off comes up to nine tenths of the soft start later: under that the wheels may only creep, and judged there a slow valve would be taken for a WAS that does not answer.
 
-- Autosteer off: `Autosteer off: wheels did not follow (PWM 99): WAS plug?`, with a `[status]` line that gives the PWM and the angles.
+- Autosteer off, with a `[status]` line that gives the PWM and the angles. The program's screen says how they did not follow:
+
+| What the angle did | Program's screen | Look at |
+|---|---|---|
+| went 3° or more the **other way** | `Autosteer off: wrong way: check Invert WAS, Motor direction` | the program's steer settings: one of the two is the wrong way round (with the [wheel IMU steering](#steering-by-it), only Motor direction) |
+| **did not move** (less than 0.5°) | `Autosteer off: wheels did not move: WAS plug, motor driver?` | the motor driver in the program's steer settings (Cytron, IBT2, Danfoss), its power, the WAS plug; with a Keya, its power and the WAS plug |
+| moved a little | `Autosteer off: wheels did not follow: WAS plug?` | the WAS plug or wire |
+
 - A hand that holds the steering wheel against autosteer, or wheels against a stop, turn it off the same way.
 - With a steer switch, autosteer stays off until the switch is turned off.
 - Not judged:
@@ -1148,7 +1158,8 @@ The reason goes to Messages, to the web page and to the program's screen:
 | wheel angle / speed beyond the limits | `Autosteer off: wheel angle 63 deg, beyond +-50` / `speed 27 km/h, above 25` (the maximum set on the web page) |
 | WAS out of range (also each time the program's AutoSteer button goes on while it blocks) | `WAS fault (0.03 V): autosteer blocked` |
 | WAS angle jump (also each time the program's AutoSteer button goes on while it blocks) | `WAS jumped 29 deg: plug or wire? Autosteer blocked` |
-| wheels did not follow at the Max Limit for 0.5 s | `Autosteer off: wheels did not follow (PWM 99): WAS plug?` |
+| wheels did not follow at the Max Limit for 0.5 s | `Autosteer off: wheels did not follow: WAS plug?`, `wrong way: check Invert WAS, Motor direction` or `wheels did not move: WAS plug, motor driver?` |
+| pressure / current sensor above its limit for 3 s with autosteer off: it can never come on (each time the program's AutoSteer button goes on) | `current sensor at 100 % at rest: is one fitted?` |
 | the wheel IMU, when it [steers](#steering-by-it) (also each time the program's AutoSteer button goes on while it blocks) | `Autosteer off: wheel IMU not on the CAN bus (cable, power?)`, or its other reasons |
 | after a WAS jump, the angle did not follow the test push | `Autosteer off: WAS did not follow the test push: plug?` |
 | no steering data for 2.5 s | `Autosteer off: no steering data from the program for 2.5 s` |

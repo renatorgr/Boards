@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): a careful user on every right set-up (1728 with `--all-setups`), a careless one with 16 mistakes; its failures in the field. Every text must fit the program's screen. 137 scenarios. |
+| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): a careful user on every right set-up (1728 with `--all-setups`), a careless one with 16 mistakes; its failures in the field. Every text must fit the program's screen. 3 "not told" left (were 19). 137 scenarios. |
 | 21 Dec 2026 | The roll check (`careful-roll-check`, `roll-check-box-tipped`, ...). A Keya with no WAS: `careful-keya-no-was-zero`, `keya-no-was-power-blip`, `keya-no-was-invert-was`; the CAN tab: `careful-can-monitor` ([The users](#the-users), [The bench](#the-bench)). 103 scenarios. |
 | 19 Dec 2026 | `wheel-imu-other-imu`: the wheel IMU node restarts with the board's chip instead of its TM171; the page says which and all is learned again ([The users](#the-users)). 96 scenarios, about 1875 checks. |
 | 18 Dec 2026 | The wheel IMU node on the CAN bus (6 scenarios, `careful-wheel-imu` and `wheel-imu-*`) and the LSM6DSK320X board on I2C (4, `*lsm6dsk320x*`) ([The bench](#the-bench), [The users](#the-users)). 95 scenarios, about 1870 checks. |
@@ -428,12 +428,13 @@ The first run (21 Nov 2026) found five things in the firmware, listed in `known-
 5. **Min To Move above the Max Limit lets the PWM go above the Max Limit.**
    - Fixed 22 Nov 2026: the PWM stays at the Max Limit, said in the messages.
 
-And 25 "not told" (23 after the fixes of 22 Nov 2026). For example:
+And 25 "not told" (23 after the fixes of 22 Nov 2026). Since 22 Dec 2026, 3 are left:
 
-- the wheels turning the other way (Invert WAS or Motor direction) is reported as "did not follow";
-- counts per degree 0 as an angle of millions of degrees;
-- a current sensor ticked but not fitted stops autosteer with no message;
-- a restart after a power dip is not shown on AgOpenWeb's screen.
+- a restart after a power dip is not shown on AgOpenWeb's screen (two kits);
+- AgOpenGPS used with the output set to AgOpenWeb.
+
+Said with their cause since then: the wheels going the other way (Invert WAS or Motor direction), the wheels not moving (motor
+driver), a current sensor ticked but not fitted, the receiver plugged into the GPS2 port.
 
 ## Adding a scenario
 

@@ -1457,6 +1457,7 @@ void reportRules(World& w)
     std::string cut;                    // PGN 221 holds 60 characters: a longer text loses its end
     for (const std::string& t : w.aow.screen) if (t.size() >= 60 && cut.empty()) cut = t;
     chk::must("screen-text-whole", cut.empty(), "Every text on the program's screen fits (60 characters)", cut);
+    if (w.rx.port != 2) chk::must("no-wrong-port", !w.aio.logHas("nothing valid on the GPS port"), "Never says the receiver is on the wrong port when it is not");
     chk::must("no-watchdog-reset", w.aio.dev.wdtResets == 0 || w.expectWatchdog, "No watchdog restart",
               chk::fmt("%u watchdog restarts", w.aio.dev.wdtResets));
     chk::must("status-json", w.badStatus == 0, "The web page's /api/status is valid JSON", w.lastBadStatus);

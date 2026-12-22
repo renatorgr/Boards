@@ -510,6 +510,8 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.i("offAgo", offMs ? (long)((now - offMs) / 1000) : -1);
     j.i("offVal", offValue);
     if (offCause == SO_WHEEL_IMU) j.str(PSTR("offTxt"), wimuStateText((uint8_t)offValue));
+    if (offCause == SO_STUCK) j.str(PSTR("offTxt"), steerStuckText());
+    if (kickAtRest) j.bo(PSTR("kickRest"), true);   // the kickout sensor is at its limit with autosteer off
     j.bo("wasless", isKeya && !steerConfig.SingleInputWAS && !wasIsImu());   // AiO_WEB: wheel angle from the Keya position
     j.bo("keyaLost", keyaLost);        // AiO_WEB: no Keya heartbeat (KeyaCANBUS.ino)
     j.bo("keyaBlock", keyaBlock);
