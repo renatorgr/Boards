@@ -530,7 +530,12 @@ async function teensy(browser, port, q, name) {
   const unnamed = await pg.$$eval("#canTbl tbody tr", rs => rs.map(r => [r.cells[0].textContent, r.cells[1].textContent])
    .filter(c => !c[1] || /^PGN /.test(c[1])).map(c => c[0]));
   if (unnamed.length) fail.push(what + ": the CAN tab does not name " + unnamed.join(", "));
-  if (can === "xerion") await canRecording(pg, what);
+  if (can === "xerion") {
+   // every button of the tabs has one of the page's looks: one without a class is the browser's own small grey button
+   const bare = await pg.$$eval("button:not([class]):not(nav button):not(#ask button)", bs => bs.map(x => x.id || x.textContent));
+   if (bare.length) fail.push(what + ": buttons without the page's look: " + bare.join(", "));
+   await canRecording(pg, what);
+  }
   await pg.close();
  }
  // a restart with an X20P (Renato, 8 Dec 2026): until the receiver is identified again (its UBX-MON-VER answer), the GPS tab
