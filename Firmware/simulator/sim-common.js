@@ -30,23 +30,25 @@ const Q = new URLSearchParams(location.search);
 // the steer-ready tractors of the "CAN bus" choice (the Teensy's CAN tab): their steering controller and the messages heard
 // beside it, as in the AgOpenGPS CANBUS firmware (AgOpenGPS-Official/Boards). The bytes are made up (a curve near the centre
 // 32128, valve ready 16, a counter). The Claas Xerion's, with their rates and its own guidance commanding it, are from gunicsba's
-// notes on one (AOG_CAN_Teensy4.1, branch Xerion, XERION_AUTOSTEER_SPEC.md). A Fendt's and a Fendt One's engage buttons are on the K-Bus, which an AiO v4.5 cannot hear.
+// notes on one (AOG_CAN_Teensy4.1, branch Xerion, XERION_AUTOSTEER_SPEC.md). brand: the firmware's number for the choice "Tractor's own steering" (zSettings.h). A Fendt's and a Fendt One's engage buttons are on the K-Bus, which an AiO v4.5 cannot hear.
 const CAN_BRANDS = {
- claas:     {label: "a Claas",                  ctl: 0x0CAC1E13, more: [[0x18EF1CD2, 10], [0x1CFFE6D2, 10]]},
+ claas:     {label: "a Claas",                  ctl: 0x0CAC1E13, brand: 1, more: [[0x18EF1CD2, 10], [0x1CFFE6D2, 10]]},
  xerion:    {label: "a Claas Xerion",           ctl: 0x0CAC1CD2, hz: 1, ready: 0x74, more: [[0x18EF1CD2, 10], [0x0CFFA25A, 20], [0x18FFE1D2, 20], [0x0CADD21C, 10]]},
- valtra:    {label: "a Valtra",                 ctl: 0x0CAC1C13, more: [[0x18EF1C32, 10]]},
- mf:        {label: "a Massey Ferguson",        ctl: 0x0CAC1C13, more: [[0x18EF1C00, 10]]},
- mccormick: {label: "a McCormick",              ctl: 0x0CAC1C13, more: [[0x18EF1CFC, 10], [0x18FF8306, 20]]},
- caseih:    {label: "a Case IH / New Holland",  ctl: 0x0CACAA08, more: [[0x18FFBB03, 10]]},
- fendt:     {label: "a Fendt (or a Fendt One)", ctl: 0x0CEF2CF0, more: []},
- jcb:       {label: "a JCB",                    ctl: 0x0CACAB13, more: [[0x0CEFAB27, 10], [0x18EFAB27, 10]]},
- lindner:   {label: "a Lindner",                ctl: 0x0CACF013, more: [[0x0CEFF021, 10]]},
- catlate:   {label: "a Cat MT (late)",          ctl: 0x18EF1CF0, more: []},
- catearly:  {label: "a Cat MT (early)",         ctl: 0x0CEFFF76, more: []}};
+ valtra:    {label: "a Valtra",                 ctl: 0x0CAC1C13, brand: 2, more: [[0x18EF1C32, 10]]},
+ mf:        {label: "a Massey Ferguson",        ctl: 0x0CAC1C13, brand: 2, more: [[0x18EF1C00, 10]]},
+ mccormick: {label: "a McCormick",              ctl: 0x0CAC1C13, brand: 2, more: [[0x18EF1CFC, 10], [0x18FF8306, 20]]},
+ caseih:    {label: "a Case IH / New Holland",  ctl: 0x0CACAA08, brand: 3, more: [[0x18FFBB03, 10]]},
+ fendt:     {label: "a Fendt (or a Fendt One)", ctl: 0x0CEF2CF0, brand: 4, more: []},
+ jcb:       {label: "a JCB",                    ctl: 0x0CACAB13, brand: 5, more: [[0x0CEFAB27, 10], [0x18EFAB27, 10]]},
+ lindner:   {label: "a Lindner",                ctl: 0x0CACF013, brand: 6, more: [[0x0CEFF021, 10]]},
+ catlate:   {label: "a Cat MT (late)",          ctl: 0x18EF1CF0, brand: 7, more: []},
+ catearly:  {label: "a Cat MT (early)",         ctl: 0x0CEFFF76, brand: 8, more: []}};
+// the brands' names on the Teensy's page (zTractorCan.ino TC_NAME)
+const TRACTOR_NAME = ["none", "Claas", "Valtra / Massey Ferguson / McCormick", "Case IH / New Holland", "Fendt", "JCB", "Lindner", "Cat MT (late)", "Cat MT (early)"];
 const CHOICES = {
  gps:   {label: "GPS", dflt: "um982", options: [["um982", "UM982 (two antennas)"], ["x20p", "X20P"], ["f9p", "F9P"], ["dualf9p", "Dual F9P"]]},
  imu:   {label: "IMU", dflt: "tm171", options: [["tm171", "TM171"], ["bno", "BNO085 (I2C)"], ["rvc", "BNO085 (RVC)"], ["lsm", "LSM6DSK320X (I2C)"], ["none", "none"]]},
- motor: {label: "Steering", dflt: "cytron", options: [["cytron", "Cytron"], ["ibt2", "IBT2"], ["danfoss", "Danfoss"], ["keya", "Keya motor"], ["keyanowas", "Keya motor, no WAS"]]},
+ motor: {label: "Steering", dflt: "cytron", options: [["cytron", "Cytron"], ["ibt2", "IBT2"], ["danfoss", "Danfoss"], ["keya", "Keya motor"], ["keyanowas", "Keya motor, no WAS"], ["can", "the tractor's own (CAN bus)"]]},
  prog:  {label: "Program", dflt: "aow", options: [["aow", "AgOpenWeb"], ["aog", "AgOpenGPS"]]},
  xiao:  {label: "XIAO", check: true, dflt: "1"},
  wimu:  {label: "Wheel IMU", dflt: "0", options: [["0", "none"], ["1", "a test beside the WAS"], ["steer", "steers instead of the WAS"]]},   // a wheel IMU node on the CAN bus (zWheelImu.ino)
@@ -282,13 +284,15 @@ function Module(key) {
  // what is connected (the choices): GPS, IMU, steering, program, XIAO on the GPS2 port, machine module
  const h = {rx: opt.gps, imu: {tm171: "TM171", bno: "BNO085", rvc: "BNO085", lsm: "LSM6DSK320X", none: ""}[opt.imu],
   imuPort: {tm171: "Serial5", bno: "I2C 0x4A", rvc: "Serial5 (RVC)", lsm: "I2C 0x6A", none: ""}[opt.imu],
-  host: opt.prog === "aog" ? "AgOpenGPS" : "AgOpenWeb", motor: {cytron: "Cytron", ibt2: "IBT2", danfoss: "Danfoss", keya: "Keya", keyanowas: "Keya"}[opt.motor], noWas: opt.motor === "keyanowas",
-  gps2: 0, xiao: opt.xiao === "1", mach: opt.mach !== "0", nano: opt.mach === "nano" || opt.mach === "two", wimu: opt.wimu !== "0"};
+  host: opt.prog === "aog" ? "AgOpenGPS" : "AgOpenWeb", motor: {cytron: "Cytron", ibt2: "IBT2", danfoss: "Danfoss", keya: "Keya", keyanowas: "Keya", can: "Cytron"}[opt.motor], noWas: opt.motor === "keyanowas",
+  gps2: 0, xiao: opt.xiao === "1", mach: opt.mach !== "0", nano: opt.mach === "nano" || opt.mach === "two", wimu: opt.wimu !== "0",
+  can: CAN_BRANDS[opt.motor === "can" && opt.can === "0" ? "caseih" : opt.can]};   // steered through its own CAN bus with no tractor chosen there: a Case IH
  const rx = RX[h.rx], parked = opt.park === "1";
  const fresh = () => ({
   t0: Date.now() - RUNNING * 1000, boot: "power", bootN: 1, net: "192.168.5", role: 0, roleNow: 0,
   cfg: {outputMode: 2, classicNoDual: 0, hprAcceptFloat: 1, epochWaitMs: 60, tm171SwapRollPitch: 0, tm171YawSign: 0, xiaoOff: h.gps2,
-   wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0, wasFrom: opt.wimu === "steer" ? 1 : 0},
+   wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0, wasFrom: opt.wimu === "steer" ? 1 : 0,
+   tractorBrand: opt.motor === "can" && h.can && h.can.brand || 0},
   wdt: true, saved: true, fwOver: null, prev: null, fwSize: 688128,
   log: [], logNext: 1, tlAt: -1,
   simSince: -1, heldBase: 0,
@@ -346,9 +350,12 @@ function Module(key) {
   return {gga: true, q: t < 22 || (w > 600 && w < 609) ? 5 : 4, sats: String(26 + Math.round(wob(t, 2, 0.05))),
    hdop: (0.6 + Math.abs(wob(t, 0.12, 0.03))).toFixed(1), age: (0.6 + Math.floor(t * 10 % 10) / 10).toFixed(1)};
  }
- const imuWas = () => !!cfg.wasFrom && !implNow();   // the wheel angle from the wheel IMU (zSettings.h wasIsImu)
+ // a tractor steered through its own CAN bus (zTractorCan.ino): its brand chosen, and no Keya; heard: that brand is on the bus
+ const tractorSteer = () => !!cfg.tractorBrand && !keya && !implNow();
+ const tractorHeard = t => !!h.can && h.can.brand === cfg.tractorBrand && t > 2;
+ const imuWas = () => !!cfg.wasFrom && !implNow() && !tractorSteer();   // the wheel angle from the wheel IMU (zSettings.h wasIsImu)
  const wimuReady = t => h.wimu && t >= WIMU_HEARD && wimuAt(t).state === "ready";
- const autosteerOn = t => !parked && !implNow() && t > START + 3 && (!imuWas() || wimuReady(t));
+ const autosteerOn = t => !parked && !implNow() && t > START + 3 && (!imuWas() || wimuReady(t)) && (!tractorSteer() || tractorHeard(t));
  const imuOn = t => hasImu && t > 1.6;
  // the dual heading: UM982 HPR (QF 4 fixed, 5 float) from 12 s; second F9P RELPOSNED fixed only
  function dualAt(t, f) {
@@ -417,8 +424,8 @@ function Module(key) {
   if (h.wimu && t > 2) { const y = Math.round(wob(t, 9000, 0.1)) & 0xFFFF;
    L.push({id: 0x300, x: false, n: n(100), hz: 100, ago: 4, d: hex([y >> 8, y, 0, 12, 1, 0, 0, 0]), chg: 3});
    L.push({id: 0x301, x: false, n: n(1), hz: 1, ago: 420, d: hex([1, 0, 4, 37, 0, 0, 0, 0]), chg: 0}); }
-  const b = CAN_BRANDS[opt.can];
-  if (b && t > 1) { const c = Math.round(32128 + wob(t, 300, 0.2));
+  const b = h.can;
+  if (b && t > 1) { const c = Math.round(32128 + tractor(t, parked).steer * 110 + wob(t, 6, 0.2));
    const chz = b.hz || 50;
    L.push({id: b.ctl, x: true, n: n(chz), hz: chz, ago: Math.round(600 / chz), d: hex([c, c >> 8, b.ready || 0x10, Math.floor(t * 50), 0xFF, 0xFF, 0xFF, 0xFF]), chg: 11});
    for (const [id, hz] of b.more) L.push({id: id, x: true, n: n(hz), hz: hz, ago: Math.round(600 / hz), d: hex([0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]), chg: 0}); }
@@ -486,6 +493,9 @@ function Module(key) {
   else L.push([0.4, "[boot] Settings from the EEPROM: output " + out + ", GPS2 port " + gps2]);
   if (!implNow()) L.push([0.4, "[boot] Steering: minimum " + (cfg.steerMinKmhX10 / 10).toFixed(1) + " km/h, maximum " + cfg.steerMaxKmh + " km/h, soft start " + cfg.softStartX10ms * 10 + " ms (0 = off), current kickout delay " + cfg.currentKickX10ms * 10 + " ms, loop " + (cfg.steerLoop100 ? 100 : 40) + " Hz"]);
   if (cfg.wasCheckOff && !implNow()) L.push([0.4, "[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer"]);
+  if (tractorSteer()) L.push([3.7, "[boot] Steering through the tractor's own CAN bus: " + TRACTOR_NAME[cfg.tractorBrand] + ", chosen on the Settings tab"]);
+  if (tractorSteer()) L.push(tractorHeard(9) ? [3.8, "[status] " + TRACTOR_NAME[cfg.tractorBrand] + " steering heard on the CAN bus: ready"]
+   : [8.7, "[status] No " + TRACTOR_NAME[cfg.tractorBrand] + " steering heard on the CAN bus (CAN H and CAN L, the ignition, the brand chosen on the web page?) - autosteer blocked"]);
   if (imuWas()) L.push([0.4, "[boot] Wheel angle from the wheel IMU (the node on the CAN bus), chosen on the Settings tab: autosteer blocked until a turn and a straight stretch have set its angle"]);
   if (cfg.ledMode) L.push([0.4, "[boot] Board LEDs: the old meanings (AiO v4 firmware), chosen on the Settings tab"]);
   if (cfg.simMode) L.push([0.4, implNow() ? "[boot] Simulator mode is on, but not used: an implement's GPS sends its positions to UDP 9990"
@@ -677,7 +687,7 @@ function Module(key) {
   const yaw = wrap360(tr.hdg - IMU_OFF + wob(t, 0.3, 0.2)), outH = aligned ? wrap360(tr.hdg + wob(t, 0.2, 0.25)) : yaw;
   const engaged = autosteerOn(t), sp = engaged ? tractor(t + 0.25, parked).steer : 0;
   const wi = imuWas() && h.wimu && t >= WIMU_HEARD ? wimuAt(t) : null;   // the wheel IMU's angle, 0 while not known (wimuSteerAngle)
-  const was = !imuWas() ? tr.steer + wob(t, 0.08, 2.1) : wi && wi.known ? wi.angle : 0;
+  const was = tractorSteer() && !tractorHeard(t) ? 0 : !imuWas() ? tr.steer + wob(t, 0.08, 2.1) : wi && wi.known ? wi.angle : 0;
   const sc = steerCfg(), host = t >= 6 ? hostName : "";
   // the largest change of this pretend WAS within 0.15 s over the last 10 s, as the module's jump check keeps it (zSafety.ino)
   const wasAt = x => tractor(x, parked).steer + wob(x, 0.08, 2.1);
@@ -747,9 +757,9 @@ function Module(key) {
    j.tm.qos = t < 20 ? 3 : 4;   // pretend: it climbs a little after start-up
   }
   j.steer = {was: r2(was, 2), set: r2(sp, 2), pwm: engaged ? Math.round(clamp((sp - was) * sc.kp * 3 + Math.sign(sp - was) * sc.minPwm, -sc.hiPwm, sc.hiPwm)) : 0,
-   switchOn: engaged, active: engaged, moving: !parked && tr.moving && !sim, motor: h.motor, aogKmh: t >= 6 ? r2(tr.kmh, 1) : 0, guidance: engaged ? 1 : 0,
+   switchOn: engaged, active: engaged, moving: !parked && tr.moving && !sim, motor: tractorSteer() ? "the tractor's own (CAN)" : h.motor, aogKmh: t >= 6 ? r2(tr.kmh, 1) : 0, guidance: engaged ? 1 : 0,
    line: engaged ? 127 + Math.round(Math.sin(t / 2) * 5) : 255,   // the lightbar byte: 127 on the line, 2 cm per step, 255 no line
-   loopMs: cfg.steerLoop100 ? 10 : 25, loopHz: cfg.steerLoop100 ? 100 : 40,
+   loopMs: tractorSteer() ? 40 : cfg.steerLoop100 ? 10 : 25, loopHz: tractorSteer() ? 25 : cfg.steerLoop100 ? 100 : 40,
    adc: true, wasRaw: wasRaw, wasV: r2(wasV, 2), wasOut: false, wasBlock: false, wasZero: false, wasCheck: !cfg.wasCheckOff,
    wasJump: false, wasJumps: 0, wasJumpDeg: 0, wasTest: false, wasStep: r2(wasStep, 1),   // jump check (zSafety.ino): the largest change in 0.15 s
    sensor: sc.pressure ? "pressure" : sc.current ? "current" : "",
@@ -758,6 +768,13 @@ function Module(key) {
    sensorMax: !kick ? 0 : keya ? 83 : 31, kick: kick, enc: -1, off: "", offAgo: -1, offVal: 0, wasless: noWas && !imuWas(), keyaLost: false, keyaBlock: false,
    kzKnown: noWas && kz.known, kzBlock: noWas && !imuWas() && !kz.known, imuWas: imuWas()};
   if (imuWas()) Object.assign(j.steer, {imuBlock: !wimuReady(t), imuWhy: WIMU_TEXT[wi ? wi.state : "lost"]});
+  if (cfg.tractorBrand) {   // zTractorCan.ino tcanJson
+   j.steer.tractor = {brand: cfg.tractorBrand, name: TRACTOR_NAME[cfg.tractorBrand], used: tractorSteer()};
+   if (tractorSteer()) { const heard = tractorHeard(t), other = !heard && h.can && h.can.brand && t > 2;
+    Object.assign(j.steer.tractor, {heard: heard, ready: heard, state: heard && cfg.tractorBrand !== 4 ? 16 : 0, now: r2(was, 1), cmd: r2(engaged ? sp : was, 1), on: engaged,
+     sent: Math.max(0, Math.floor((t - 4) * 25)), presses: engaged && cfg.tractorBrand !== 4 ? 1 : 0, block: !heard,
+     why: heard ? "" : other ? "another brand's steering is on the CAN bus" : "tractor's steering not heard on the CAN bus"}, other ? {other: TRACTOR_NAME[h.can.brand]} : {}); }
+  }
   if (full) j.steer.keya = keya ? {found: true, lost: false, block: false, lostCount: 0, ago: 12, pos: Math.round(was * 25), speed: engaged ? Math.round((sp - was) * 20) : 0,
    set: engaged ? Math.round((sp - was) * 22) : 0, current: Math.round(keyaAmps), amps: r2(keyaAmps, 1), slip: 0, faults: "",
    gpsWas: r2(tr.steer + wob(t, 0.4, 0.5), 1), gpsWasOk: tr.kmh > 1, zero: kz.json}
@@ -1056,9 +1073,9 @@ function Module(key) {
  const FIELDS = [["outputMode", 0, 2], ["classicNoDual", 0, 1], ["hprAcceptFloat", 0, 1], ["epochWaitMs", 20, 100], ["tm171SwapRollPitch", 0, 1],
   ["tm171YawSign", -1, 1], ["xiaoOff", 0, 1], ["wasCheckOff", 0, 1], ["wdtOff", 0, 1], ["umSingle", 0, 1], ["simMode", 0, 1],
   ["steerMinKmhX10", 1, 30], ["steerMaxKmh", 5, 40], ["softStartX10ms", 0, 100], ["currentKickX10ms", 0, 200], ["steerLoop100", 0, 1],
-  ["ledMode", 0, 1], ["wasFrom", 0, 1]];   // the board LEDs' meanings and where the wheel angle comes from: their own places in the EEPROM, but reset by "defaults" (zWeb.ino apiSettingsPost)
+  ["ledMode", 0, 1], ["wasFrom", 0, 1], ["tractorBrand", 0, 8]];   // the board LEDs' meanings, where the wheel angle comes from and the tractor's own steering: their own places in the EEPROM, but reset by "defaults" (zWeb.ino apiSettingsPost)
  const DEFAULTS = {outputMode: 2, classicNoDual: 0, hprAcceptFloat: 1, epochWaitMs: 60, tm171SwapRollPitch: 0, tm171YawSign: 0, xiaoOff: 0,
-  wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0, wasFrom: 0};
+  wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0, wasFrom: 0, tractorBrand: 0};
  const settingsJson = () => ({ok: true, settings: Object.assign({}, cfg, {role: st.role || 0}), roleNow: st.roleNow || 0, saved: st.saved, wdt: st.wdt});
  function settingsPost(b) {
   const s = b.defaults === "1" ? Object.assign({}, DEFAULTS) : Object.assign({}, cfg);
@@ -1075,7 +1092,7 @@ function Module(key) {
    role = parseInt(b.role, 10);
   }
   const t = T(), was = Object.assign({}, cfg);
-  if (s.wasFrom !== (was.wasFrom || 0) && steering()) return err(409, ENGAGED);
+  if ((s.wasFrom !== (was.wasFrom || 0) || s.tractorBrand !== (was.tractorBrand || 0)) && steering()) return err(409, ENGAGED);
   if (role !== (st.role || 0)) {
    st.role = role;
    line(role === (st.roleNow || 0) ? "[web] Module role: back to " + (role ? "implement" : "tractor") + ", as running now"
@@ -1104,6 +1121,10 @@ function Module(key) {
   if ((cfg.wasFrom || 0) !== (was.wasFrom || 0) && !implNow())
    line(cfg.wasFrom ? "[web] Wheel angle from the wheel IMU (the node on the CAN bus), not the WAS: autosteer blocked until a turn and a straight stretch have set its angle"
     : "[web] Wheel angle from the WAS again (or a Keya without a WAS): the wheel IMU is only shown");
+  if ((cfg.tractorBrand || 0) !== (was.tractorBrand || 0) && !implNow())
+   line(!cfg.tractorBrand ? "[web] Tractor's own steering: off, nothing more is sent on its CAN bus"
+    : keya ? "[web] Tractor's own steering: " + TRACTOR_NAME[cfg.tractorBrand] + " chosen, but a Keya is on the CAN bus and steers: nothing is sent to the tractor"
+    : "[web] Tractor's own steering: " + TRACTOR_NAME[cfg.tractorBrand] + ", through its CAN bus - the WAS, the wheel IMU and the board's motor output are not used");
   return ok(settingsJson());
  }
 

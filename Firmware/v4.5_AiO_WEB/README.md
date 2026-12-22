@@ -30,7 +30,7 @@ The board accepts:
 - **GPS**: UM982 (dual antenna), u-blox F9P / X20P (single antenna), or a second F9P on the GPS2 port
 - **IMU**: TM171, BNO085 or LSM6DSK320X
 - **wheel angle**: a WAS, a Keya's own position, or an IMU on the wheel ([wheel IMU](#wheel-imu))
-- **steering**: hydraulic valve or motor through a Cytron or IBT2 driver, Danfoss valve, or Keya motor on CAN
+- **steering**: hydraulic valve or motor through a Cytron or IBT2 driver, Danfoss valve, Keya motor on CAN, or a [tractor's own steering](#a-tractors-own-steering) through its CAN bus
 - **optional**: a Seeed XIAO ESP32C3 / ESP32S3 on the GPS2 port (the port takes the XIAO or the second F9P, one at a time)
 
 ## Changelog
@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [Wheel IMU](#wheel-imu), a BNO085 too, can [steer instead of the WAS](#steering-by-it), off by default. One button [records the CAN bus](#can-tab). [Settings](#settings): shorter; **Guide** button. [Why the wheels did not follow](#why-autosteer-went-off). |
+| 22 Dec 2026 | [Wheel IMU](#wheel-imu), a BNO085 too, can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording. [Settings](#settings) shorter. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU](#wheel-imu): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
@@ -211,7 +211,7 @@ After an update or *Go back* asked from the page, the page takes the module as r
 - The Sprayer card (pressure, flow, total litres, main switch) appears once PGN 160 arrives. With every machine module silent its last readings stay, all four in orange (before 5 Dec 2026 only the pressure was: the flow, the total and the main switch read as fresh).
 - Only to look at.
 
-**CAN** ([CAN tab](#can-tab)): what the module hears on the CAN bus, by identifier, and a recording of all of it in one file. It only listens.
+**CAN** ([CAN tab](#can-tab)): the [tractor's own steering](#a-tractors-own-steering), what the module hears on the CAN bus, by identifier, and, for a tractor not on the list, a recording of all of it in one file. It only listens.
 
 **Firmware**:
 
@@ -254,6 +254,7 @@ Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer setting
 | Watchdog | on | Off from the next start. |
 | UM982 antennas | two | Set on the GPS tab. One: no dual heading card, `ConfigUM982S.txt`; two: `ConfigUM982D.txt`. |
 | Wheel angle from (Steering) | WAS | WAS (or a Keya without one) or Wheel IMU; its own place in the EEPROM (288), applied at once; see [Steering by it](#steering-by-it) |
+| Tractor's own steering (Steering) | none | none, or the brand of a tractor sold ready for autosteer; its own place in the EEPROM (292), applied at once. Asks first. See [A tractor's own steering](#a-tractors-own-steering) |
 | Minimum speed (Steering) | 0.2 km/h | 0.1-3 km/h. Below it (the program's speed) the wheels are not turned. |
 | Maximum speed (Steering) | 25 km/h | 10-40 km/h. Above it autosteer is cut. |
 | Soft start (Steering) | off | 0.2-1 s; see [below](#soft-start) |
@@ -928,18 +929,67 @@ At the top of `Autosteer.ino`:
 - `PWM_Frequency` 1 = **122 Hz** (0 = 490 Hz, 2 = 3921 Hz). On a proportional valve 122 Hz acts as dither; a DC motor runs smoother at 490 Hz.
 - `LOW_HIGH_DEGREES` **1.5**: within 1.5° of the requested angle the highest PWM drops towards the program's "low PWM". If the steering snakes, lower Kp or the maximum PWM, or go back to 3.0.
 
+### A tractor's own steering
+
+For a tractor **sold ready for autosteer**: it has its own steering controller, and the module steers it through the tractor's
+CAN bus (`zTractorCan.ino`, since 22 Dec 2026). No WAS, no valve, no Keya. Off by default: with no brand chosen nothing is
+sent on that bus. **It has not been tried on a tractor yet.**
+
+The messages are those of the AgOpenGPS CANBUS firmware (`AgOpenGPS-Official/Boards`, GPL v3), which has steered these tractors
+for years, for the brands the AiO v4.5 can steer with its one CAN port:
+
+| Brand | Engaged by |
+|---|---|
+| Claas | the tractor's button, or the program's screen |
+| Valtra / Massey Ferguson / McCormick | the tractor's button, or the screen |
+| Case IH / New Holland | the tractor's button, or the screen |
+| Fendt, Fendt One | the screen: its button is on another CAN bus (the K-Bus) |
+| JCB, Lindner | the tractor's button, or the screen |
+| Cat MT, late and early | the tractor's button, or the screen |
+
+**Setting it up**
+
+1. Wire the tractor's steering CAN bus (the *V-Bus* in the AgOpenGPS CANBUS documents) to the AiO: AmpSeal 16 CAN H, 17 CAN L, and ground.
+   The board needs its CAN chip (U17, with D5). Never a bus of another speed than 250 kbit/s. Take any other guidance system off that bus.
+2. Turn the ignition and the tractor's own autosteer switch on. The [CAN tab](#can-tab) names the brand it hears.
+3. **Settings, Steering, Tractor's own steering**: choose the brand, Save. It is taken at once, kept through restarts, refused while autosteer
+   is engaged. The CAN tab's card then says *ready*, and the angle there follows the wheels.
+4. In the program: Steer Switch on **Button**, Proportional Gain 15, Max Limit 254, Min To Move 1, and Zero WAS with the wheels straight. Set the
+   Counts per Degree until the angle on the screen is the wheels' own, as with a WAS.
+5. First standing with nobody near the wheels, then slowly in an open field, a hand near the wheel.
+
+- The program's motor settings (driver, direction, Danfoss) and Invert WAS are not used. The steering loop runs at 25 Hz, as in that firmware.
+- With a Keya on the bus the Keya steers, and nothing is sent to the tractor.
+- With the Steer Switch on None or Switch the tractor's button only turns autosteer off.
+- Left out: the hitch, the work switch by CAN, and everything on the K-Bus and the ISOBUS (other CAN ports).
+
+**Autosteer goes off**, and the program's screen and the CAN tab say why:
+
+| On the screen, after `Autosteer off:` | What to look at |
+|---|---|
+| `tractor's steering not heard on the CAN bus` | nothing from it for 1 s: the ignition, CAN H and L not swapped, the plug, the brand |
+| `another brand's steering is on the CAN bus` | the brand chosen; the CAN tab names the one heard |
+| `tractor's steering not ready: switched on?` | the tractor's own autosteer switch, its seat and road-mode locks |
+| `the tractor switched its steering off` | the same, while it steered: the driver turned the wheel, or a fault of the tractor |
+| `the tractor's steer button` | pressed |
+| `the tractor's wheels did not follow` | 5° or more from the command for 3 s: the tractor's steering valve, oil, its fuse |
+| `another guidance system steers on the bus` | another display or steer module still connected |
+| `a Keya answered: it steers, not the tractor` | set the brand to none, or take the Keya off the bus |
+
 ### CAN tab
 
 The **CAN** tab shows what the module hears on its CAN bus (CAN3, AmpSeal 16 CAN H and 17 CAN L, 250 kbit/s,
-`zCanMonitor.ino`). Nothing on this tab sends anything on the bus.
+`zCanMonitor.ino`). The tab only listens.
 
-- **CAN bus**: frames a second, how many identifiers, and what it knows: the Keya, the [wheel IMU node](#wheel-imu), a tractor's steering controller.
-- **Steer-ready tractors**: a tractor sold ready for autosteer (Claas and Claas Xerion, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has a steering controller on its CAN bus. The card names it when it hears one, by the identifiers in the AgOpenGPS CANBUS firmware (`AgOpenGPS-Official/Boards`, GPL v3) and in gunicsba's version of it (`gunicsba/AOG_CAN_Teensy4.1`: the Claas Xerion, the Massey Ferguson 5S). It also says when another guidance system on the tractor is talking to that controller. This firmware does not steer such a tractor yet: that waits for a test on a real tractor of the brand.
-- **Record the bus**: for a tractor this firmware does not know yet. Write the tractor's make, model and year, press **Record** and do what each of its 6 steps says: wheels straight, full left, full right, straight again, the tractor's own autosteer button 3 times, and, when another guidance system is on the tractor, that one steering. A step ends by itself (10 to 30 s, 100 s in all) or with **Next step**; **Stop and save** ends it at any time. The browser saves one file, `can-recording-<date>-<time>.csv`:
+- **Tractor's own steering**: a tractor sold ready for autosteer has a steering controller on its CAN bus.
+  - No brand chosen: the card names the controller it hears and the brand to choose in Settings, by the identifiers in the AgOpenGPS CANBUS firmware (`AgOpenGPS-Official/Boards`, GPL v3) and in gunicsba's version of it (`gunicsba/AOG_CAN_Teensy4.1`: the Claas Xerion, the Massey Ferguson 5S). It also says when another guidance system on the tractor is talking to that controller.
+  - A brand chosen ([A tractor's own steering](#a-tractors-own-steering)): ready, steering or blocked and why, the angle measured and the one commanded, the tractor's steer button, the commands sent.
+- **CAN bus**: frames a second, how many identifiers, the Keya, the [wheel IMU node](#wheel-imu).
+- **CAN monitor**: every identifier heard since start-up or **Clear** (up to 64): how many frames, how many a second, the last bytes (those that changed in the last second are marked), when it was last heard. A 29-bit identifier is read as J1939 (its PGN, the address it went to and the one that sent it). **Pause**, a filter, and **Save the table (CSV)**.
+- **Tractor not on the list?**, folded at the end: a recording of the bus, only for a tractor that is not in the list of brands, or whose steer button does nothing here. Set the brand to none, open **Record its CAN bus**, write the tractor's make, model and year, press **Record** and do what each of its 6 steps says: wheels straight, full left, full right, straight again, the tractor's own autosteer button 3 times, and, when another guidance system is on the tractor, that one steering. A step ends by itself (10 to 30 s, 100 s in all) or with **Next step**; **Stop and save** ends it at any time. The browser saves one file, `can-recording-<date>-<time>.csv`:
   - every frame with its time, in the format of [SavvyCAN](https://github.com/collin80/SavvyCAN), a free program to look into a CAN bus. At the file's end, its notes: the tractor, the firmware, each identifier with its name and number of frames, and the time each step began. SavvyCAN shows the notes and the steps from its version 243 on; an older one may refuse the file until the last lines, the ones starting with `#`, are deleted.
   - nothing is sent for it, and another guidance system can stay connected and steer: its commands and the steering controller's answers are then in the file too. A controller may stay silent until a guidance system talks to it, so that is the best recording.
   - the module keeps the last 4096 frames (4 s of a very busy bus) and the page asks for them 5 times a second. Frames lost on the way, in the CAN chip or because the page could not keep up, are counted on the page and in the file. If there are any, use the network cable instead of the XIAO's WiFi.
-- **CAN monitor**: every identifier heard since start-up or **Clear** (up to 64): how many frames, how many a second, the last bytes (those that changed in the last second are marked), when it was last heard. A 29-bit identifier is read as J1939 (its PGN, the address it went to and the one that sent it). **Pause**, a filter, and **Save the table (CSV)**.
 - The board needs its CAN chip (U17, with D5): the official READ ME lists them as parts to leave out without CAN.
 - On the bus the module is a node at 250 kbit/s, as always for the Keya (it acknowledges frames). Never connect it to a bus of another speed: a Fendt One's K-Bus runs at 500 kbit/s.
 
@@ -1165,6 +1215,7 @@ The reason goes to Messages, to the web page and to the program's screen:
 | wheels did not follow at the Max Limit for 0.5 s | `Autosteer off: wheels did not follow: WAS plug?`, `wrong way: check Invert WAS, Motor direction` or `wheels did not move: WAS plug, motor driver?` |
 | pressure / current sensor above its limit for 3 s with autosteer off: it can never come on (each time the program's AutoSteer button goes on) | `current sensor at 100 % at rest: is one fitted?` |
 | the wheel IMU, when it [steers](#steering-by-it) (also each time the program's AutoSteer button goes on while it blocks) | `Autosteer off: wheel IMU not on the CAN bus (cable, power?)`, or its other reasons |
+| the [tractor's own steering](#a-tractors-own-steering) (also each time the program's AutoSteer button goes on while it blocks) | `Autosteer off: tractor's steering not heard on the CAN bus`, or its other reasons |
 | after a WAS jump, the angle did not follow the test push | `Autosteer off: WAS did not follow the test push: plug?` |
 | no steering data for 2.5 s | `Autosteer off: no steering data from the program for 2.5 s` |
 
@@ -1512,7 +1563,7 @@ The AiO 26 firmware's LED guide, as far as red and green allow.
 |---|---|---|---|---|
 | PWR/ETH | no Ethernet link | link, but no program talking (5 s without UDP) | AgOpenWeb or AgOpenGPS talking | |
 | GPS | GGA without a fix | fix, not RTK fixed (GPS, DGPS, RTK float) | RTK fixed | corrections arriving (NTRIP or radio): once a second |
-| STEER | fault: no ADS1115 (WAS), WAS voltage out of range or a jump of its angle (until the wheels have followed a test push), Keya heartbeat lost, the wheel IMU's node or its IMU silent when it steers | ready, autosteer off | autosteer on | steer button or switch used |
+| STEER | fault: no ADS1115 (WAS), WAS voltage out of range or a jump of its angle (until the wheels have followed a test push), Keya heartbeat lost, the wheel IMU's node or its IMU silent when it steers, the tractor's own steering chosen and not heard | ready, autosteer off | autosteer on | steer button or switch used |
 
 - The GPS LED is off when no GGA has arrived for 10 s.
 - The Teensy's own LED (pin 13) blinks with every GGA.
@@ -1547,6 +1598,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `KeyaCANBUS.ino` | Keya motor; hands the wheel IMU's frames on (CAN3) |
 | `zKeyaZero.ino` | a [Keya without a WAS](#keya-without-a-was): its wheel zero |
 | `zCanMonitor.ino` | the [CAN tab](#can-tab): what is heard on the CAN bus |
+| `zTractorCan.ino` / `.h` | [a tractor's own steering](#a-tractors-own-steering) through its CAN bus |
 | `zWheelImu.ino` / `.h` | [wheel IMU](#wheel-imu): the wheel angle from a node on the knuckle, a test or instead of the WAS |
 | `zSafety.ino` / `.h` | WAS check, autosteer off, program's screen messages, watchdog, crash, start reason, the chip's temperature |
 | `zNet.h`, `zEthernet.ino` | Ethernet, network stack run from the loop, mDNS (`aio.local`) |
@@ -1661,7 +1713,7 @@ This firmware is built on other people's work:
 | UM982 dual heading from HPR, the first `zHandlers.ino` | chriskinal, AOG_Teensy_UM982 (github.com/chriskinal/AOG_Teensy_UM982), Copyright 2024 chriskinal, GPL v3 |
 | TM171, Danfoss and IBT2 output, the version of the AgOpenGPS files used here | Balázs Gunics, fork of the AgOpenGPS boards (github.com/gunicsba/agopengps_boards, firmware V4.1) |
 | Reading the TM171 (origin) | Paulius a.k.a. babtai |
-| The identifiers by which the CAN tab names a steer-ready tractor | the AgOpenGPS CANBUS firmware (github.com/AgOpenGPS-Official/Boards, GPL v3); the Claas Xerion, the Massey Ferguson 5S and the cab buses' buttons: Balázs Gunics (github.com/gunicsba/AOG_CAN_Teensy4.1 and CAN-Autosteer-Activation) |
+| A tractor's own steering: each brand's messages, the set curve and its steps, a Fendt's angle map (`zTractorCan.ino`), and the identifiers by which the CAN tab names a tractor | the AgOpenGPS CANBUS firmware `AIO_v4_CANBUS_Firmware` (github.com/AgOpenGPS-Official/Boards, GPL v3) by Brian Tischler, MechanicTony (CommonRail), Ryan and others; the Claas Xerion, the Massey Ferguson 5S and the cab buses' buttons: Balázs Gunics (github.com/gunicsba/AOG_CAN_Teensy4.1 and CAN-Autosteer-Activation) |
 | BNO085 reading, RVC on Serial5 and I2C, with their roll / pitch / heading conventions | the AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBUS_HPR_Dual_27.04.2025`, its `BNO_RVC.cpp` from the Adafruit BNO08x RVC library) |
 | LSM6DSK320X registers, set-up steps and half-precision quaternion (written anew in `zImu.ino`) | ST's `lsm6dsk320x-pid` driver (github.com/STMicroelectronics/lsm6dsk320x-pid, Copyright 2019 / 2025 STMicroelectronics, BSD 3-Clause) |
 | BNO080 / BNO085 I2C library (`BNO08x_AOG.*`) | Nathan Seidle, SparkFun Electronics (SparkFun_BNO080_Arduino_Library, MIT License), in the AgOpenGPS version |

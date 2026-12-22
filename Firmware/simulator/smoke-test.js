@@ -82,6 +82,8 @@ async function expectSoon(pg, what, sel, re, ms = 5000) {
 // order of time, and its notes at the end with the tractor, the identifiers by name and a marker for each step
 async function canRecording(pg, what) {
  what += ": Record";
+ if (await pg.isVisible("#crGo")) fail.push(what + ": the recording is not folded away at first");
+ await pg.click("#crDet summary");
  await pg.fill("#crWho", "Test tractor, 100% stock");
  await pg.click("#crGo");
  await expectSoon(pg, what, "#crStep", /wheels straight/);
@@ -519,14 +521,15 @@ async function teensy(browser, port, q, name) {
  }
  // the CAN tab with steer-ready tractors of the "CAN bus" choice: it names the steering controller, and each identifier the
  // pretend tractor sends has a name in the page's list (the AgOpenGPS CANBUS firmware's identifiers)
- for (const [can, re] of [["claas", /^Heard: Claas steering controller \(0x0CAC1E13, 50 Hz\)$/],
-  ["xerion", /^Heard: Claas Xerion steering controller \(0x0CAC1CD2, 1 Hz\)\. Another guidance system talks to it \(0x0CADD21C\)$/],
+ for (const [can, re, tip] of [["claas", /^Heard: Claas steering controller \(0x0CAC1E13, 50 Hz\)$/, /^A Keya|^To steer it: Tractor's own steering, Claas, in Settings$/],
+  ["xerion", /^Heard: Claas Xerion steering controller \(0x0CAC1CD2, 1 Hz\)$/, /^This firmware does not steer it: .* Another guidance system talks to it \(0x0CADD21C\)\.$/],
   ["mccormick", /^Heard: Valtra \/ Massey Ferguson \/ McCormick steering controller/], ["fendt", /^Heard: Fendt steering controller/],
   ["jcb", /^Heard: JCB steering controller/], ["catearly", /^Heard: Cat MT \(early\) steering controller/]]) {
   const q = "?motor=keya&can=" + can, what = "Teensy page " + q;
   const pg = await teensy(browser, port, q, "can-" + can);
   await pg.click('nav button[data-t="can"]');
   await expectSoon(pg, what, "#canFind", re);
+  if (tip) await expect(pg, what, "#trTip", tip);
   const unnamed = await pg.$$eval("#canTbl tbody tr", rs => rs.map(r => [r.cells[0].textContent, r.cells[1].textContent])
    .filter(c => !c[1] || /^PGN /.test(c[1])).map(c => c[0]));
   if (unnamed.length) fail.push(what + ": the CAN tab does not name " + unnamed.join(", "));
@@ -536,6 +539,39 @@ async function teensy(browser, port, q, name) {
    if (bare.length) fail.push(what + ": buttons without the page's look: " + bare.join(", "));
    await canRecording(pg, what);
   }
+  await pg.close();
+ }
+ // a tractor steered through its own CAN bus (zTractorCan.ino): its brand chosen on the Settings tab, after the page's own question
+ // (what the bus says, what then happens), its card on the CAN tab, and another brand than the one heard
+ {
+  const q = "?can=claas&park=1", what = "Teensy page " + q;
+  const pg = await teensy(browser, port, q, "tractor-can"), nav = t => pg.click('nav button[data-t="' + t + '"]');
+  await answerAsk(pg);
+  await nav("can");
+  await expectSoon(pg, what, "#trTip", /^To steer it: Tractor's own steering, Claas, in Settings$/);
+  await pg.click("#trTip a");
+  for (const [brand, ask, big, tip] of [["1", /^Steer a Claas through its own CAN bus\?\s+Its steering controller is heard/, /^Claas: ready$/, /^The module steers it through this bus\.$/],
+   ["3", /^Steer a Case IH \/ New Holland .*\s+Careful: the CAN bus has a Claas steering controller, not this one/, /^Case IH \/ New Holland: autosteer blocked$/, /^Another brand's steering is on the CAN bus\. Heard: Claas\.$/]]) {
+   await pg.waitForTimeout(500);   // (the tab reads the settings again as it opens)
+   await pg.selectOption('#fs select[name="tractorBrand"]', brand);
+   await pg.click('#fs button[type="submit"]');
+   await expectSoon(pg, what, "#setMsg", /^Saved\.$/);
+   const said = (await asked(pg)).join(" | ");
+   if (!ask.test(said)) fail.push(what + ": brand " + brand + ": the question says «" + said + "»");
+   await nav("can");
+   await expectSoon(pg, what, "#canFind", big); await expect(pg, what, "#trTip", tip);
+   await nav("settings");
+  }
+  await nav("status");
+  await expectSoon(pg, what, "#alert", /Autosteer blocked: another brand's steering is on the CAN bus \(Case IH \/ New Holland\)/);
+  await pg.close();
+ }
+ {
+  const q = "?motor=can", what = "Teensy page " + q, pg = await teensy(browser, port, q, "tractor-can-steers");
+  await pg.click('nav button[data-t="can"]');
+  await expectSoon(pg, what, "#canFind", /^Case IH \/ New Holland: steering$/);
+  await expect(pg, what, "#trDeg", /^measured -?[\d.]+° · commanded -?[\d.]+°$/);
+  await expect(pg, what, "#trBtn", /^heard · pressed 1×$/);
   await pg.close();
  }
  // a restart with an X20P (Renato, 8 Dec 2026): until the receiver is identified again (its UBX-MON-VER answer), the GPS tab
