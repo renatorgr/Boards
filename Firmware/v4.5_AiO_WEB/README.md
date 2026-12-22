@@ -943,7 +943,7 @@ for years, for the brands the AiO v4.5 can steer with its one CAN port:
 | Claas | the tractor's button, or the program's screen |
 | Valtra / Massey Ferguson / McCormick | the tractor's button, or the screen |
 | Case IH / New Holland | the tractor's button, or the screen |
-| Fendt, Fendt One | the screen: its button is on another CAN bus (the K-Bus) |
+| Fendt (SCR, S4, Gen6), Fendt One | the screen: its button is on another CAN bus (the K-Bus). That firmware says these need Fendt's part ACP0595080, the unlock for steering by others |
 | JCB, Lindner | the tractor's button, or the screen |
 | Cat MT, late and early | the tractor's button, or the screen |
 
@@ -954,7 +954,7 @@ for years, for the brands the AiO v4.5 can steer with its one CAN port:
 2. Turn the ignition and the tractor's own autosteer switch on. The [CAN tab](#can-tab) names the brand it hears.
 3. **Settings, Steering, Tractor's own steering**: choose the brand, Save. It is taken at once, kept through restarts, refused while autosteer
    is engaged. The CAN tab's card then says *ready*, and the angle there follows the wheels.
-4. In the program: Steer Switch on **Button**, Proportional Gain 15, Max Limit 254, Min To Move 1, and Zero WAS with the wheels straight. Set the
+4. In the program: Steer Switch on **Button**, Proportional Gain 15, Max Limit 254, Min To Move 5 (that firmware's own advice), and Zero WAS with the wheels straight. Set the
    Counts per Degree until the angle on the screen is the wheels' own, as with a WAS.
 5. First standing with nobody near the wheels, then slowly in an open field, a hand near the wheel.
 

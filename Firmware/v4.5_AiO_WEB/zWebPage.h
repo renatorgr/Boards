@@ -276,7 +276,7 @@ p.chk{text-align:right;margin:4px 0 0}
   <div class="big" id="canFind">–</div>
   <p class="note" id="trTip"></p>
   <dl id="trRows" class="hidden" style="margin-top:6px"><dt>Steering controller</dt><dd id="trCtl">–</dd><dt>Wheel angle</dt><dd id="trDeg">–</dd><dt>Tractor's steer button</dt><dd id="trBtn">–</dd><dt>Commands sent</dt><dd id="trSent">–</dd></dl>
-  <p class="note why">A tractor sold ready for autosteer (Claas, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has its own steering controller on its CAN bus: it needs no WAS, no valve and no Keya. This tab names it when it hears one; choose its brand in Settings and the module steers it, as the AgOpenGPS CANBUS firmware does. In the program: Steer Switch on Button, Proportional Gain 15, Max Limit 254, Min To Move 1 to begin with. Its own button then engages autosteer, except a Fendt's, which is on another CAN bus: engage it on the program's screen.</p></div>
+  <p class="note why">A tractor sold ready for autosteer (Claas, Valtra, Massey Ferguson, McCormick, Case IH, New Holland, Fendt, JCB, Lindner, Cat MT) has its own steering controller on its CAN bus: it needs no WAS, no valve and no Keya. This tab names it when it hears one; choose its brand in Settings and the module steers it, as the AgOpenGPS CANBUS firmware does. In the program: Steer Switch on Button, Proportional Gain 15, Max Limit 254, Min To Move 5 to begin with. Its own button then engages autosteer, except a Fendt's, which is on another CAN bus: engage it on the program's screen.</p></div>
  <div class="card"><h2>CAN bus</h2>
   <div class="big" id="canState">–</div>
   <dl style="margin-top:6px"><dt>Speed</dt><dd>250 kbit/s (CAN3: AmpSeal 16 CAN H, 17 CAN L)</dd><dt>Frames</dt><dd id="canHz">–</dd><dt>Identifiers</dt><dd id="canIds">–</dd>
@@ -1619,7 +1619,7 @@ async function trAsk(e){
    :"No steering controller is heard on the CAN bus now: autosteer stays off until it is. One may answer only once the module calls it.";}catch(x){}
  const k=lastS&&lastS.steer&&lastS.steer.keya;
  return "Steer a "+name+" through its own CAN bus?\n\n"+(h?h+"\n\n":"")+(k&&k.found?"A Keya is on the CAN bus: it goes on steering, and nothing is sent to the tractor while it does.\n\n":"The module then sends steering commands on that bus, and the WAS, the wheel IMU and the board's motor output are not used.\n\n")
-  +"New, and not yet tried on a tractor. First with nobody near the wheels, then slowly in an open field, a hand near the wheel. In the program: Steer Switch on Button, Proportional Gain 15, Max Limit 254, Min To Move 1."+(v===4?" A Fendt's own button is on another CAN bus: engage on the screen.":"");}
+  +"New, and not yet tried on a tractor. First with nobody near the wheels, then slowly in an open field, a hand near the wheel. In the program: Steer Switch on Button, Proportional Gain 15, Max Limit 254, Min To Move 5."+(v===4?" A Fendt's own button is on another CAN bus: engage on the screen.":"");}
 $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
  // an implement's GPS: what its page does not show (.noImpl) is not sent, so a Save there cannot change it (the module keeps what is not sent)
  const impl=document.body.classList.contains("impl"),sent=el=>!(impl&&el.closest(".noImpl"));

@@ -492,11 +492,11 @@ void World::setUpProgram()
     aow.sc.steerSwitch = ki.steerMode == 1;
     aow.sc.steerButton = ki.steerMode == 2;
     if (ki.act == Act::Danfoss) aow.ss.highPwm = 250;
-    if (ki.act == Act::Can)             // the AgOpenGPS CANBUS firmware's advice: P 15, Max 254, Min 1
+    if (ki.act == Act::Can)             // the AgOpenGPS CANBUS firmware's advice: P 15, Max 254, Min To Move 5 (its "Low")
     {
         aow.ss.kp = 15;
         aow.ss.highPwm = 254;
-        aow.ss.minPwm = 1;
+        aow.ss.minPwm = 5;
         aow.ss.counts = 100;
         aow.ss.wasOffset = 0;
     }
