@@ -31,7 +31,7 @@ enum TractorWhy : uint8_t
     TW_COUNT
 };
 
-void    tcanBegin();                       // start-up and a change of the choice: starts again, claims the module's address
+void    tcanBegin();                       // start-up and a change of the choice: starts again: listens, then claims the module's address
 void    tcanFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now);   // a 29-bit frame (KeyaCANBUS.ino)
 bool    tcanPressed(uint32_t now);         // the tractor's steer button was pressed (once per press)
 void    tcanButtonOff();                   // ...in another steer switch mode than Button: it only turns autosteer off

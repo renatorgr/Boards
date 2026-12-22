@@ -1624,6 +1624,7 @@ async function trAsk(e){
  const v=+e.value,name=e.options[e.selectedIndex].textContent;let h="";
  try{canJ=await getJ("/api/can");const on=canCtl();
   h=on.length?on.some(f=>CAN_STEER[canKey(f)]===v)?"Its steering controller is heard on the CAN bus now.":"Careful: the CAN bus has a "+CAN_KNOWN[canKey(on[0])]+", not this one. Autosteer would stay off."
+   :!canJ.row?"Nothing at all is heard on the CAN bus now: check the ignition, the plug, and that CAN H and CAN L are not swapped. Nothing is sent until something is heard."
    :"No steering controller is heard on the CAN bus now: autosteer stays off until it is. One may answer only once the module calls it.";}catch(x){}
  const k=lastS&&lastS.steer&&lastS.steer.keya;
  return "Steer a "+name+" through its own CAN bus?\n\n"+(h?h+"\n\n":"")+(k&&k.found?"A Keya is on the CAN bus: it goes on steering, and nothing is sent to the tractor while it does.\n\n":"The module then sends steering commands on that bus, and the WAS, the wheel IMU and the board's motor output are not used.\n\n")
@@ -1903,6 +1904,7 @@ function renderCan(){
  set("canNote",j.list.length+" identifiers"+(shown<j.list.length?", "+shown+" shown":"")+" · "+j.hz+" frames a second · listening since "+dur(j.since)+(j.full?" · "+j.full+" frames of more identifiers than the table holds":"")+(canPaused?" · paused":""));
  renderTr();}
 // the card on top: the steering controller heard, and with its brand chosen how its steering goes
+const CAN_MUTE="Not one frame since start-up. Is the ignition on? Then swap CAN H and CAN L: some tractors have them the wrong way round inside the plug. Still nothing: try the next plug.";
 function renderTr(){
  const on=canCtl(),cmd=Object.keys(CAN_CMD).map(canHeard).filter(f=>f),st=lastS&&lastS.steer||{},t=st.tractor,u=!!(t&&t.used);
  const other=cmd.length?" Another guidance system talks to it (0x"+cmd.map(f=>canKey(f).slice(1)).join(", 0x")+").":"";
@@ -1910,17 +1912,18 @@ function renderTr(){
  const tip=(x,go,c)=>{const e=$("trTip");e.textContent=x;e.className="note "+(c||"");if(go){const a=document.createElement("a");a.href="#";a.dataset.go="settings";a.textContent="Settings";e.append(" ",a);}};
  if(u){
   set("canFind",t.name+": "+(t.on?"steering":t.block&&t.why?"autosteer blocked":t.ready?"ready":"not ready"),t.on||t.ready&&!t.block?"ok":"bad");
-  tip(t.block?(t.why?t.why.charAt(0).toUpperCase()+t.why.slice(1)+".":"Ready again: turn the steer switch off and on.")+(t.other?" Heard: "+t.other+". Choose the tractor's brand in":t.why&&!t.ready?" Switched on and wired, and still so? Newer tractors need their maker's unlock before another make's guidance can steer them.":""):"The module steers it through this bus."+other,t.block&&!!t.other,t.block?"warn":"");
+  tip(t.block&&!t.heard&&!canJ.row?CAN_MUTE:t.block?(t.why?t.why.charAt(0).toUpperCase()+t.why.slice(1)+".":"Ready again: turn the steer switch off and on.")+(t.other?" Heard: "+t.other+". Choose the tractor's brand in":t.why&&!t.ready?" Switched on and wired, and still so? Newer tractors need their maker's unlock before another make's guidance can steer them.":""):"The module steers it through this bus."+other,t.block&&!!t.other,t.block?"warn":"");
   set("trCtl",!t.heard?"not heard":t.ready?"heard · ready":"heard · not ready (state "+t.state+")",!t.heard?"bad":t.ready?"":"warn");
   set("trDeg",!t.heard?"–":"measured "+fmt(t.now,1,"°")+" · commanded "+fmt(t.cmd,1,"°"));
   set("trBtn",t.brand===4?"on another CAN bus: engage on the program's screen":t.presses?"heard · pressed "+t.presses+"×":"not heard yet: press it");
   set("trSent",t.sent+(t.on?" · steer":" · do not steer"));
   return;}
- set("canFind",on.length?"Heard: "+on.map(f=>CAN_KNOWN[canKey(f)]+" (0x"+canKey(f).slice(1)+", "+f.hz+" Hz)").join("; "):"No steering controller heard",on.length?"ok":"");
+ set("canFind",on.length?"Heard: "+on.map(f=>CAN_KNOWN[canKey(f)]+" (0x"+canKey(f).slice(1)+", "+f.hz+" Hz)").join("; "):canJ.row?"No steering controller heard":"Nothing heard on the CAN bus",on.length?"ok":canJ.row?"":"warn");
  const b=on.map(f=>CAN_STEER[canKey(f)]).find(x=>x),o=b&&$("fs").tractorBrand.querySelector('option[value="'+b+'"]');
  if(t)tip("A Keya is on the bus and steers: the brand chosen ("+t.name+") is not used.",false,"warn");
  else if(o)tip("To steer it: Tractor's own steering, "+o.textContent+", in",true);
  else if(on.length)tip("This firmware does not steer it: a recording of its bus (below) is what it takes to add it."+other);
+ else if(!canJ.row)tip(CAN_MUTE,false,"warn");
  else tip("Only a tractor sold ready for autosteer has one. One may stay silent until its brand is chosen in",true);
  if(o&&other)$("trTip").append("."+other);}
 $("canPause").addEventListener("click",()=>{canPaused=!canPaused;$("canPause").textContent=canPaused?"Go on":"Pause";if(canJ)renderCan();});

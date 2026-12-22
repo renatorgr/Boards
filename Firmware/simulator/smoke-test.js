@@ -548,6 +548,16 @@ async function teensyPages(browser, port) {
   }
   await pg.close();
  }
+ // nothing at all on the CAN bus, as with CAN H and CAN L swapped: the tab, opened from Settings, says what to try
+ {
+  const what = "Teensy page (nothing on the CAN bus)", pg = await teensy(browser, port, "?park=1", "can-nothing");
+  await answerAsk(pg);
+  await pg.click('nav button[data-t="settings"]');
+  await pg.click('#fs a[data-go="can"]');
+  await expectSoon(pg, what, "#canFind", /^Nothing heard on the CAN bus$/);
+  await expect(pg, what, "#trTip", /^Not one frame since start-up\. .* swap CAN H and CAN L/);
+  await pg.close();
+ }
  // a tractor steered through its own CAN bus (zTractorCan.ino): its brand chosen on the Settings tab, after the page's own question
  // (what the bus says, what then happens), its card on the CAN tab, and another brand than the one heard
  {

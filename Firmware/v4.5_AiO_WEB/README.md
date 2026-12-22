@@ -990,6 +990,7 @@ None of it has been checked on a tractor with this board: measure the pins befor
 
 - The program's motor settings (driver, direction, Danfoss) and Invert WAS are not used. The steering loop runs at 25 Hz, as in that firmware.
 - With a Keya on the bus the Keya steers, and nothing is sent to the tractor.
+- Nothing is sent before the module hears something on the bus, and again after 2 s without a frame: on swapped wires, or at another speed, it would only disturb the tractor's own controllers.
 - With the Steer Switch on None or Switch the tractor's button only turns autosteer off.
 - Left out: the hitch, the work switch by CAN, and everything on the K-Bus and the ISOBUS (other CAN ports).
 
@@ -1012,6 +1013,7 @@ The **CAN** tab shows what the module hears on its CAN bus (CAN3, AmpSeal 16 CAN
 `zCanMonitor.ino`). The tab only listens. It shows once something is heard there, or chosen in Settings ([the tabs](#the-tabs)). An implement's GPS ([Implement mode](#implement-mode)) steers nothing, so its page does not have it.
 
 - **Tractor's own steering**: a tractor sold ready for autosteer has a steering controller on its CAN bus.
+  - Nothing heard at all since start-up: the card says so, and what to try: the ignition, CAN H and CAN L swapped (some tractors have them the wrong way round inside the plug), the next plug.
   - No brand chosen: the card names the controller it hears and the brand to choose in Settings, by the identifiers in the AgOpenGPS CANBUS firmware (`AgOpenGPS-Official/Boards`, GPL v3) and in gunicsba's version of it (`gunicsba/AOG_CAN_Teensy4.1`: the Claas Xerion, the Massey Ferguson 5S). It also says when another guidance system on the tractor is talking to that controller.
   - A brand chosen ([A tractor's own steering](#a-tractors-own-steering)): ready, steering or blocked and why, the angle measured and the one commanded, the tractor's steer button, the commands sent.
 - **CAN bus**: frames a second, how many identifiers, the Keya, the [wheel IMU node](#wheel-imu).
