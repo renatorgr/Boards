@@ -1902,7 +1902,7 @@ function renderTr(){
  const tip=(x,go,c)=>{const e=$("trTip");e.textContent=x;e.className="note "+(c||"");if(go){const a=document.createElement("a");a.href="#";a.dataset.go="settings";a.textContent="Settings";e.append(" ",a);}};
  if(u){
   set("canFind",t.name+": "+(t.on?"steering":t.block&&t.why?"autosteer blocked":t.ready?"ready":"not ready"),t.on||t.ready&&!t.block?"ok":"bad");
-  tip(t.block?(t.why?t.why.charAt(0).toUpperCase()+t.why.slice(1)+".":"Ready again: turn the steer switch off and on.")+(t.other?" Heard: "+t.other+". Choose the tractor's brand in":""):"The module steers it through this bus."+other,t.block&&!!t.other,t.block?"warn":"");
+  tip(t.block?(t.why?t.why.charAt(0).toUpperCase()+t.why.slice(1)+".":"Ready again: turn the steer switch off and on.")+(t.other?" Heard: "+t.other+". Choose the tractor's brand in":t.why&&!t.ready?" Switched on and wired, and still so? Newer tractors need their maker's unlock before another make's guidance can steer them.":""):"The module steers it through this bus."+other,t.block&&!!t.other,t.block?"warn":"");
   set("trCtl",!t.heard?"not heard":t.ready?"heard · ready":"heard · not ready (state "+t.state+")",!t.heard?"bad":t.ready?"":"warn");
   set("trDeg",!t.heard?"–":"measured "+fmt(t.now,1,"°")+" · commanded "+fmt(t.cmd,1,"°"));
   set("trBtn",t.brand===4?"on another CAN bus: engage on the program's screen":t.presses?"heard · pressed "+t.presses+"×":"not heard yet: press it");
