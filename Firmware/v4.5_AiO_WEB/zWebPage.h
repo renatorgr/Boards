@@ -284,7 +284,7 @@ p.chk{text-align:right;margin:4px 0 0}
   <p class="note" style="margin-top:0">One button records every frame for under 2 minutes, says what to do at each step and saves one file. That file is what it takes to add a tractor this firmware does not steer yet.</p>
   <div class="row"><input type="text" id="crWho" maxlength="120" placeholder="Tractor: make, model, year, what steers it now"></div>
   <div class="big hidden" id="crStep" style="margin:10px 0"></div>
-  <div class="row"><button type="button" id="crGo">Record</button><button class="sec hidden" type="button" id="crNext">Next step</button><button class="sec hidden" type="button" id="crStop">Stop and save</button></div>
+  <div class="row"><button class="act" type="button" id="crGo">Record</button><button class="sec hidden" type="button" id="crNext">Next step</button><button class="sec hidden" type="button" id="crStop">Stop and save</button></div>
   <p class="note" id="crNote"></p>
   <p class="note why">The module only listens. The file opens in SavvyCAN; from its version 243 on, the steps show there as markers and the tractor's description in the notes. A guidance system already on the tractor can stay connected and steer: its commands and the steering controller's answers are then in the file too, the best recording there is. Frames that were lost on the way are counted in the file. Keep people away from the wheels.</p></div>
  <div class="card span"><h2>CAN monitor</h2>
