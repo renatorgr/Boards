@@ -27,6 +27,20 @@ const BUILT = BUILD.built || "Oct 25 2026 09:00:00";
 const Q = new URLSearchParams(location.search);
 
 // ---- the choices (bar at the top): what is connected to the module, and what the tractor does
+// the steer-ready tractors of the "CAN bus" choice (the Teensy's CAN tab): their steering controller and the messages heard
+// beside it, as in the AgOpenGPS CANBUS firmware (AgOpenGPS-Official/Boards). The bytes are made up (a curve near the centre
+// 32128, valve ready 16, a counter). A Fendt's and a Fendt One's engage buttons are on the K-Bus, which an AiO v4.5 cannot hear.
+const CAN_BRANDS = {
+ claas:     {label: "a Claas",                  ctl: 0x0CAC1E13, more: [[0x18EF1CD2, 10], [0x1CFFE6D2, 10]]},
+ valtra:    {label: "a Valtra",                 ctl: 0x0CAC1C13, more: [[0x18EF1C32, 10]]},
+ mf:        {label: "a Massey Ferguson",        ctl: 0x0CAC1C13, more: [[0x18EF1C00, 10]]},
+ mccormick: {label: "a McCormick",              ctl: 0x0CAC1C13, more: [[0x18EF1CFC, 10], [0x18FF8306, 20]]},
+ caseih:    {label: "a Case IH / New Holland",  ctl: 0x0CACAA08, more: [[0x18FFBB03, 10]]},
+ fendt:     {label: "a Fendt (or a Fendt One)", ctl: 0x0CEF2CF0, more: []},
+ jcb:       {label: "a JCB",                    ctl: 0x0CACAB13, more: [[0x0CEFAB27, 10], [0x18EFAB27, 10]]},
+ lindner:   {label: "a Lindner",                ctl: 0x0CACF013, more: [[0x0CEFF021, 10]]},
+ catlate:   {label: "a Cat MT (late)",          ctl: 0x18EF1CF0, more: []},
+ catearly:  {label: "a Cat MT (early)",         ctl: 0x0CEFFF76, more: []}};
 const CHOICES = {
  gps:   {label: "GPS", dflt: "um982", options: [["um982", "UM982 (two antennas)"], ["x20p", "X20P"], ["f9p", "F9P"], ["dualf9p", "Dual F9P"]]},
  imu:   {label: "IMU", dflt: "tm171", options: [["tm171", "TM171"], ["bno", "BNO085 (I2C)"], ["rvc", "BNO085 (RVC)"], ["lsm", "LSM6DSK320X (I2C)"], ["none", "none"]]},
@@ -34,7 +48,7 @@ const CHOICES = {
  prog:  {label: "Program", dflt: "aow", options: [["aow", "AgOpenWeb"], ["aog", "AgOpenGPS"]]},
  xiao:  {label: "XIAO", check: true, dflt: "1"},
  wimu:  {label: "Wheel IMU (test)", check: true, dflt: "0"},   // a wheel IMU node on the CAN bus (zWheelImu.ino)
- can:   {label: "CAN bus", dflt: "0", options: [["0", "nothing else"], ["caseih", "a Case IH steering controller too"]]},   // the CAN tab (zCanMonitor.ino)
+ can:   {label: "CAN bus", dflt: "0", options: [["0", "nothing else"]].concat(Object.keys(CAN_BRANDS).map(k => [k, CAN_BRANDS[k].label + " steering controller too"]))},   // the CAN tab (zCanMonitor.ino)
  mach:  {label: "Machine module", dflt: "nano", options: [["nano", "our module (Sprayer_ESP32 or Seeder_ESP32)"], ["two", "two of our modules (.123 and .124)"],
   ["v26", "AgOpenGPS AiO v26 (its machine part)"], ["aog", "official Machine_UDP_v5"], ["0", "none"]]},
  impl:  {label: "Implement", dflt: "seeder", options: [["seeder", "no-till seed drill, 19 sections"], ["sprayer", "sprayer, 8 m, 8 sections"]]},
@@ -396,9 +410,10 @@ function Module(key) {
   if (h.wimu && t > 2) { const y = Math.round(wob(t, 9000, 0.1)) & 0xFFFF;
    L.push({id: 0x300, x: false, n: n(100), hz: 100, ago: 4, d: hex([y >> 8, y, 0, 12, 1, 0, 0, 0]), chg: 3});
    L.push({id: 0x301, x: false, n: n(1), hz: 1, ago: 420, d: hex([1, 0, 4, 37, 0, 0, 0, 0]), chg: 0}); }
-  if (opt.can === "caseih" && t > 1) { const c = Math.round(32128 + wob(t, 300, 0.2));
-   L.push({id: 0x0CACAA08, x: true, n: n(50), hz: 50, ago: 12, d: hex([c, c >> 8, 0x10, Math.floor(t * 50), 0xFF, 0xFF, 0xFF, 0xFF]), chg: 11});
-   L.push({id: 0x18FFBB03, x: true, n: n(10), hz: 10, ago: 60, d: hex([0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]), chg: 0}); }
+  const b = CAN_BRANDS[opt.can];
+  if (b && t > 1) { const c = Math.round(32128 + wob(t, 300, 0.2));
+   L.push({id: b.ctl, x: true, n: n(50), hz: 50, ago: 12, d: hex([c, c >> 8, 0x10, Math.floor(t * 50), 0xFF, 0xFF, 0xFF, 0xFF]), chg: 11});
+   for (const [id, hz] of b.more) L.push({id: id, x: true, n: n(hz), hz: hz, ago: Math.round(600 / hz), d: hex([0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]), chg: 0}); }
   return L.filter(f => f.n > 0);
  }
  function canShort(t) { const L = canFrames(t); return {hz: L.reduce((a, f) => a + f.hz, 0), ids: L.length, frames: L.reduce((a, f) => a + f.n, 0)}; }
