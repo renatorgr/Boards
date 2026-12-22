@@ -18,13 +18,14 @@
 enum ImuType : uint8_t
 {
     IMU_NONE = 0,
-    IMU_TM171,      // TM171 on Serial5 (115200)
+    IMU_TM171,      // TM171 on Serial5 or Serial2
     IMU_BNO_RVC,    // BNO085 in RVC mode on Serial5 (115200, 100 Hz)
     IMU_BNO_I2C,    // BNO085 on I2C (Wire, pins 18 / 19, address 0x4A or 0x4B)
     IMU_LSM_I2C     // ST LSM6DSK320X on I2C (Wire, address 0x6A or 0x6B): board AiO_Micro45_IMU in the BNO085 slot
 };
 
 extern uint8_t imuType;
+extern bool imuOnSerial2;       // TM171 is using the GPS2 port instead of Serial5
 extern uint8_t imuBnoAddr;  // the I2C IMU's address (BNO085 or LSM6DSK320X)
 extern uint32_t imuYawUs;   // micros() when the IMU's yaw (YawV) was last set (TM171.ino, zImu.ino; used by zWheelImu.ino)
 

@@ -22,6 +22,7 @@
 //      that rate and the web page offers "Fix TM171 setup".
 //   3. If none: a BNO085 on I2C (Wire, pins 18 / 19), address 0x4A then 0x4B.
 //   4. If none: an ST LSM6DSK320X on I2C (the AiO_Micro45_IMU board in the BNO085 slot), 0x6A then 0x6B.
+//   5. If none: a TM171 on Serial2 (the GPS2 port), at 115200 or another baud scanned in TM171.ino.
 // Whatever it finds fills the same values (roll, pitch, yaw), so the heading alignment, the yaw
 // direction learning and the output (zHandlers.ino) work the same with any of them.
 // With none found, the firmware keeps listening on Serial5: a TM171 / BNO085 that starts later
@@ -43,6 +44,7 @@
 #define BNO_RESTART_EVERY  10000   // ...at most this often
 
 uint8_t imuType    = IMU_NONE;
+bool imuOnSerial2  = false;
 uint8_t imuBnoAddr = 0;
 
 static uint32_t rvcGood = 0, rvcBad = 0;
@@ -98,7 +100,7 @@ const char* imuWhere()
     static char w[12];
     switch (imuType)
     {
-        case IMU_TM171:   return "Serial5";
+        case IMU_TM171:   return imuOnSerial2 ? "Serial2" : "Serial5";
         case IMU_BNO_RVC: return "Serial5 (RVC)";
         case IMU_BNO_I2C:
         case IMU_LSM_I2C: snprintf(w, sizeof(w), "I2C 0x%02X", imuBnoAddr); return w;
@@ -433,8 +435,39 @@ static void imuListen()
     }
 }
 
+// TM171 fallback on the GPS2 port (Serial2). Serial5 keeps the normal RVC-BNO085
+// detection and I2C stays after it. If there is no TM171 on Serial2, put GPS2 back
+// at 460800 for its normal XIAO / second-F9P use.
+static bool imuListenSerial2()
+{
+    SerialImu = &Serial2;
+    TM171setup();
+    while (SerialImu->available()) SerialImu->read();
+    TM171DataSeen = false;
+    TM171lastData = 0;
+    TM171goodPackets = 0;
+    parseState = WAIT_HEADER_1;
+    const uint32_t t0 = millis();
+    while (millis() - t0 < IMU_DETECT_MS)
+    {
+        TM171process();
+        if (TM171goodPackets > 0) { imuOnSerial2 = true; return true; }
+        delay(1);
+    }
+    if (tm171ScanBaud())
+    {
+        imuOnSerial2 = true;
+        return true;
+    }
+    dualF9pRestart();
+    SerialImu = &Serial5;
+    return false;
+}
+
 void imuSetup()
 {
+    imuOnSerial2 = false;
+    tm171Baud = 115200;
     SerialImu = &Serial5;
     TM171setup();                                           // 115200, larger buffers (the BNO085 RVC uses the same)
     while (SerialImu->available()) SerialImu->read();
@@ -449,11 +482,12 @@ void imuSetup()
     if (imuType == IMU_NONE && tm171ScanBaud()) imuType = IMU_TM171;   // a TM171 at another baud rate (TM171.ino)
     if (imuType == IMU_NONE) bnoProbe();
     if (imuType == IMU_NONE) lsmProbe();
+    if (imuType == IMU_NONE && imuListenSerial2()) imuType = IMU_TM171;
     switch (imuType)
     {
         case IMU_TM171:
-            if (tm171Baud == 115200) StatusLog.println("[boot] IMU: TM171 on Serial5");
-            else StatusLog.line("[boot] IMU: TM171 on Serial5 at %lu baud (not 115200: IMU tab, Fix TM171 setup)", (unsigned long)tm171Baud);
+            if (tm171Baud == 115200) StatusLog.line("[boot] IMU: TM171 on %s", imuOnSerial2 ? "Serial2" : "Serial5");
+            else StatusLog.line("[boot] IMU: TM171 on %s at %lu baud (not 115200: IMU tab, Fix TM171 setup)", imuOnSerial2 ? "Serial2" : "Serial5", (unsigned long)tm171Baud);
             break;
         case IMU_BNO_RVC: StatusLog.println("[boot] IMU: BNO085 on Serial5 (RVC mode)"); break;
         case IMU_BNO_I2C: StatusLog.line("[boot] IMU: BNO085 on I2C 0x%02X (pins 18 / 19)", imuBnoAddr); bnoReadMs = millis(); break;

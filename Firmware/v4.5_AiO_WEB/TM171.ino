@@ -1,9 +1,9 @@
-/* TM171.ino - reads the TM171 IMU (Serial5).
+/* TM171.ino - reads the TM171 IMU (Serial5 or Serial2).
    Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.
    Based on the TM171.ino of Balázs Gunics' fork of the AgOpenGPS boards
    (github.com/gunicsba/agopengps_boards, firmware V4.1),
    which is based on the work of Paulius a.k.a. babtai (original line kept below).
-   Changes 2026 by Claude (Anthropic) for renatorgr: Serial5, bad CRC packets and over-long frames counted instead of printed; the port type
+   Changes 2026 by Claude (Anthropic) for renatorgr: Serial5 or Serial2, bad CRC packets and over-long frames counted instead of printed; the port type
    TeensySerial (so it compiles with Teensyduino 1.58 and 1.59 or newer); one byte at a
    time (TM171byte), so zImu.ino can listen for a TM171 and a BNO085 on Serial5 at the same time; two compiler
    warnings removed (same code).
@@ -245,7 +245,8 @@ void TM171process() {
 // it sends (tm171Id; SYD's examples address the module by its node ID): a real TM171 answered requests sent
 // to everyone (TO_ID 0) but ignored every settings write sent that way (24 Oct 2026). Until a frame has been
 // received the commands go to everyone.
-// Only works with the Teensy TX5 (pin 20) wired to the TM171 RXD: the board joins the TM171 TXD to RX5
+// Calibration and settings need the Teensy's TX pin for the detected port wired to the TM171 RXD:
+// TX5 pin 20 for Serial5, or TX2 pin 8 for Serial2. The board joins the TM171 TXD to the RX pin.
 // (jumper SJ1), the other direction may need a wire.
 static uint16_t MODBUS_CRC16_v3(const unsigned char* buf, unsigned int len);   // below
 static void tm171Send(uint8_t cmd, const uint8_t* content, uint8_t n)
@@ -494,7 +495,7 @@ void tm171SettingLoop()
         SerialImu->begin(tm171Baud);
         while (SerialImu->available()) SerialImu->read();
         parseState = WAIT_HEADER_1;
-        StatusLog.line("[status] TM171: Serial5 now at %lu baud", (unsigned long)tm171Baud);
+        StatusLog.line("[status] TM171: %s now at %lu baud", imuOnSerial2 ? "Serial2" : "Serial5", (unsigned long)tm171Baud);
     }
     if (tmSetWriteMs && tmElapsed(now, tmSetWriteMs, 500)) { tmSetWriteMs = 0; tm171SettingRead(); }
     // Set-up warning on the program's screen (PGN 221): once a minute while something differs

@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording. Tabs and cards show [only with something on them](#the-tabs). One antenna: [backing out first](#steering-by-it) works. |
+| 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through CAN, 8 brands, off by default. [CAN tab](#can-tab): a recording. The [TM171](#imu-tm171-or-bno085) is found on Serial5 or Serial2. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU](#wheel-imu): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
@@ -606,7 +606,8 @@ At start-up the firmware looks for:
 2. Then a **BNO085 on I2C** (pins 18 / 19), at 0x4A or 0x4B; up to 3 tries.
    - When something answers there but not as a BNO085 (a BNO085 that kept running while the Teensy restarted by software): 3 more tries from the loop, 10 s apart, with autosteer off (since 3 Nov 2026).
 3. Then an **LSM6DSK320X on I2C** at 0x6A or 0x6B: the `AiO_Micro45_IMU` board in the BNO085 slot (since 18 Dec 2026, see below).
-4. Nothing: `[boot] IMU NOT detected`, and a second line: an I2C IMU in the slot needs SJ1 on I2C-SDA0 and SLC bridged. Serial5 is still listened to, so an IMU that starts later is picked up then.
+4. **Serial2** (GPS2 port) for 1.5 s: if there is no I2C IMU, a **TM171** is detected here too. A TM171 on Serial2 stops the XIAO / second-F9P use of the GPS2 port.
+5. Nothing: `[boot] IMU NOT detected`, and a second line: an I2C IMU in the slot needs SJ1 on I2C-SDA0 and SLC bridged. Serial5 is still listened to, so an IMU that starts later is picked up then.
 
 **Axes**
 

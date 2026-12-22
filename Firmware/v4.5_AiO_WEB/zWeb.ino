@@ -829,7 +829,7 @@ static void apiSettingsPost(Client& c, const char* body)
                            tcanBrandName((uint8_t)brand));
     }
     if (loopChanged) steerLoopApply();   // Autosteer.ino: the loop time, the ADS1115 rate, the kickout filters
-    if (xiaoChanged) { gps2Begin(); xiaoSettingsChanged(); }   // AiO_WEB: Serial2 at the new speed (zDualF9P.ino)
+    if (xiaoChanged && !imuOnSerial2) { gps2Begin(); xiaoSettingsChanged(); }   // A Serial2 TM171 owns this port
     // zSafety.ino. An implement's GPS has no WAS check, no simulator mode and no steering (its page does not show them;
     // only Restore defaults changes them there): it says nothing of them
     if (wasChanged && !implementMode())

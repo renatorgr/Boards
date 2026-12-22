@@ -103,6 +103,7 @@ const char* gps2Name()
 // for both, it restarts the port anyway)
 void gps2Begin()
 {
+    if (imuOnSerial2) return;
     const uint8_t want = dualF9pOn() ? 2 : 1;
     if (want == dualBaud) return;
     Serial2.begin(want == 2 ? DUALF9P_BAUD : XIAO_BAUD);         // (its buffers: xiaoSetup, zXiao.ino)

@@ -32,7 +32,7 @@
 //   GPS / heading: UM982 dual antenna (GGA + VTG + HPR on Serial7), or
 //                  dual F9P: first F9P on Serial7 (GGA + VTG), second F9P on Serial2 (RELPOSNED), or
 //                  single F9P / X20P (GGA + VTG) - told apart by what arrives.
-//   IMU          : TM171 or BNO085 (Serial5, RVC mode) or BNO085 on I2C - found at start-up.
+//   IMU          : TM171 (Serial5 or Serial2) or BNO085 (Serial5 RVC / I2C) - found at start-up.
 //   Output       : per GGA epoch to AgOpenWeb / AgOpenGPS (UDP 9999), see zHandlers.ino.
 //                  Standard set (AgOpenWeb with the epoch assembler, PR #300):
 //                    $GNGGA  position          $GNVTG  speed
@@ -288,8 +288,11 @@ void setup()
             // ~25 packets/s (a BNO085 in RVC mode 100) and the 512-byte buffer fills in under
             // a second; the bytes dropped when it overflows cut a packet in half (bad CRC at start-up).
             imuProcess();
-            dualF9pProcess();   // same for the GPS2 port: the second F9P,
-            xiaoProcess();      // or the XIAO (its boot lines and first hello)
+            if (!imuOnSerial2)
+            {
+                dualF9pProcess();   // same for the GPS2 port: the second F9P,
+                xiaoProcess();      // or the XIAO (its boot lines and first hello)
+            }
             netPoll();          // the network stack (zNet.h)
 
             KeyaBus_Receive();  // a heartbeat sets isKeya (KeyaCANBUS.ino)
@@ -455,8 +458,11 @@ void loop()
     // GPS2 port (Serial2): the second F9P of a dual F9P (zDualF9P.ino), or the XIAO ESP32: its hello,
     // its PGNs to UDP 9999, its text lines to the log (zXiao.ino) - one of them, chosen on the web page
     loopAt(7);
-    dualF9pProcess();
-    xiaoProcess();
+    if (!imuOnSerial2)
+    {
+        dualF9pProcess();
+        xiaoProcess();
+    }
 
     // Per GGA epoch: $GNGGA, $GNVTG, $GNTHS (dual heading), $INHPR (TM171) to AgOpenWeb
     loopAt(8);

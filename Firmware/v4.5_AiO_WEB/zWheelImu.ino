@@ -15,7 +15,7 @@
 // README "Wheel IMU" says what it is for and how to fit it. In short:
 //  - the node sends its IMU's yaw (the board's own chip, or a TM171 or BNO085 wired to it; byte 7 says which) up to 100 times a
 //    second (CAN id 0x300, KeyaCANBUS.ino hands it here); the
-//    tractor's own IMU (Serial5, zImu.ino) gives the tractor's yaw. Both turn with the tractor; only the wheel IMU turns
+//    tractor's own IMU (Serial5 or Serial2, zImu.ino) gives the tractor's yaw. Both turn with the tractor; only the wheel IMU turns
 //    with the wheels too. So the difference of their changes, added up, is the wheel angle plus a constant (the zero)
 //    plus the two IMUs' drift.
 //  - the direction: the node may be fitted the other way up. Driving a turn, the wheel IMU turns with the tractor, so the
