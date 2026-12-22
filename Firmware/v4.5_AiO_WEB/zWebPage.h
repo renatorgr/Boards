@@ -330,7 +330,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="row"><button class="act" type="submit" data-lock="b">Save</button><button class="sec" type="button" id="defaults" data-lock="b">Restore defaults</button><span id="setMsg" class="note"></span></div>
 <p class="note">Saved in the Teensy (EEPROM) and applied at once, without a restart.<span class="noImpl"> The steering settings still come from AgOpenWeb / AgOpenGPS.</span></p>
 </form>
-<div class="card"><h2>Notes about this installation</h2>
+<div class="card" style="margin-top:12px"><h2>Notes about this installation</h2>
  <p class="note why">Wiring, calibration values, what was changed and when: whatever the next person at this module should know. Kept in the Teensy (EEPROM) through firmware updates, and put in the diagnostic report.</p>
  <textarea id="noteTxt" maxlength="1000" rows="6" spellcheck="false" disabled placeholder="e.g. WAS: 3-wire sensor, Single input, zero 2550. Pressure sensor 0-100 bar on A10, reads 25 at rest. TM171 on Serial5, TX5 wire fitted 23 Oct."></textarea>
  <div class="row"><button class="act" type="button" id="noteSave" data-lock="b" disabled>Save the notes</button><span id="noteMsg" class="note"></span></div>
@@ -732,7 +732,7 @@ function render(s){
  const st=s.steer;
  set("was",fmt(st.was,1,"°"));set("setp",fmt(st.set,1,"°"));set("pwm",String(st.pwm));
  set("lineDist",lineText(st.line));
- set("loopHz",st.loopMs?Math.round(1000/st.loopMs)+" Hz"+(st.loopHz?" · "+st.loopHz+"/s":""):"–",st.loopMs&&st.loopHz&&st.loopHz<Math.round(1000/st.loopMs)-2?"warn":"");
+ set("loopHz",st.loopMs?Math.round(1000/st.loopMs)+" Hz"+(st.loopHz?" · measured "+st.loopHz+" Hz":""):"–",st.loopMs&&st.loopHz&&st.loopHz<Math.round(1000/st.loopMs)-2?"warn":"");
  pill("active",(st.active?"steering":"off"),st.active?"ok":"");
  set("sw",(st.switchOn?"on":"off"));set("aogKmh",fmt(st.aogKmh,1," km/h"));
  // WAS check, kickout sensor, why it went off, the steering settings, warnings at the top
