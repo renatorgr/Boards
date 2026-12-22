@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): every right set-up (`--all-setups`), 16 mistakes, its failures. [A tractor's own steering](#a-tractor-steered-through-its-own-can-bus). `careful-can-record`. 3 "not told" left (were 19). 164 scenarios. |
+| 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): every right set-up (`--all-setups`), 16 mistakes, its failures. [A tractor's own steering](#a-tractor-steered-through-its-own-can-bus). `careful-can-record`. 3 "not told" left (were 19). The tractor can reverse. 169 scenarios. |
 | 21 Dec 2026 | The roll check (`careful-roll-check`, `roll-check-box-tipped`, ...). A Keya with no WAS: `careful-keya-no-was-zero`, `keya-no-was-power-blip`, `keya-no-was-invert-was`; the CAN tab: `careful-can-monitor` ([The users](#the-users), [The bench](#the-bench)). 103 scenarios. |
 | 19 Dec 2026 | `wheel-imu-other-imu`: the wheel IMU node restarts with the board's chip instead of its TM171; the page says which and all is learned again ([The users](#the-users)). 96 scenarios, about 1875 checks. |
 | 18 Dec 2026 | The wheel IMU node on the CAN bus (6 scenarios, `careful-wheel-imu` and `wheel-imu-*`) and the LSM6DSK320X board on I2C (4, `*lsm6dsk320x*`) ([The bench](#the-bench), [The users](#the-users)). 95 scenarios, about 1870 checks. |
@@ -387,11 +387,16 @@ what is wrong on the program's screen and on its page:
 - set wrong: the yaw direction by hand, half the wheelbase, the motor's direction, the motor's driver, the module's role, values that
   mean nothing;
 - used wrong: the choice forgotten, "Zero WAS" pressed in a curve, AutoSteer pressed standing, creeping, or without a GPS fix, the
-  steer switch left on.
+  steer switch left on;
+- one antenna, backing out of the shed before driving off: straight, in a curve, and with the two IMUs swapped as well (never steers).
+
+**Two more careful drives**: `wimu-long-road-first` (a long straight road before the first turn: no false fault) and
+`wimu-backs-up-in-the-field` (one antenna, 70 m in reverse along a pass, then on: it goes on steering).
 
 What it found before the firmware had its checks of the fitting: on the frame, with the IMUs swapped or with the yaw direction wrong,
 the wheels went 14 to 24 deg out before autosteer went off; "Zero WAS" pressed in a curve turned the wheels 5 deg at once. Now they do
-not move.
+not move. The tractor of the bench could not reverse until 22 Dec 2026; the first time it did, with one antenna, the wheel IMU never
+got ready until a restart. And on a long straight road the BNO085's tremor added up to "fit it lying flat".
 
 ### A tractor steered through its own CAN bus
 

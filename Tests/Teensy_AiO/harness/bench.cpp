@@ -426,7 +426,7 @@ void Program::scan()
 
 std::vector<uint8_t> Program::packet254(float kmh) const
 {
-    const uint16_t sp = (uint16_t)lroundf(kmh * 10.0f);
+    const uint16_t sp = (uint16_t)lroundf(fabsf(kmh) * 10.0f);
     const int16_t sa = (int16_t)lroundf(setDeg * 100.0f);
     return pgn(254, { (uint8_t)sp, (uint8_t)(sp >> 8), (uint8_t)(engage ? 1 : 0), (uint8_t)sa, (uint8_t)((uint16_t)sa >> 8),
                       (uint8_t)(engage ? 127 : 255), 0, 0 });
@@ -657,9 +657,10 @@ void World::tickGnss(uint64_t ms)
             snprintf(b, sizeof(b), "%sGGA,%s,%s,N,%s,W,%c,%02d,0.6,120.000,M,50.000,M,%s,0000", talker, t, latLon(lat, true).c_str(),
                      latLon(lon, false).c_str(), r.fix, r.fix == '0' ? 0 : r.sats, r.fix >= '2' ? "1.0" : "");
             s += nmeaSum(b);
-            const double kn = tractor.kmh / 1.852;
+            const double kmh = fabs(tractor.kmh), kn = kmh / 1.852;   // (reversing: the course is where it goes, behind it)
+            const double course = tractor.kmh < 0 ? fmod(tractor.headingDeg + 180.0, 360.0) : tractor.headingDeg;
             if (r.fix == '0') snprintf(b, sizeof(b), "%sVTG,,T,,M,,N,,K,N", talker);      // (no fix: no course, no speed)
-            else snprintf(b, sizeof(b), "%sVTG,%.2f,T,,M,%.3f,N,%.3f,K,D", talker, tractor.headingDeg, kn, tractor.kmh);
+            else snprintf(b, sizeof(b), "%sVTG,%.2f,T,,M,%.3f,N,%.3f,K,D", talker, course, kn, kmh);
             s += nmeaSum(b);
             if (r.kind == Gnss::UM982 && r.hpr)
             {

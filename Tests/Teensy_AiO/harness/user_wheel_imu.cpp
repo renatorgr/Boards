@@ -522,7 +522,7 @@ SCENARIO(User::Careless, "wimu-forgets-the-choice", "Fits the node and takes the
     reportRules(w);
 }
 
-SCENARIO(User::Careless, "wimu-never-drives-as-told", "Presses AutoSteer standing, creeping at 1 km/h, reversing, and without a GPS fix, instead of the turn and the straight stretch", KITS_IMU)
+SCENARIO(User::Careless, "wimu-never-drives-as-told", "Presses AutoSteer standing, creeping at 1 km/h, and without a GPS fix, instead of the turn and the straight stretch", KITS_IMU)
 {
     World w(kit);
     choose(w);
@@ -547,6 +547,107 @@ SCENARIO(User::Careless, "wimu-never-drives-as-told", "Presses AutoSteer standin
     w.aow.setDeg = 0;
     w.run(2000);
     must("then-steers", w.engaged(), "With the GPS back and driven straight it steers", w.status()["steer"]["imuWhy"].str());
+    reportRules(w);
+}
+
+// One antenna: nothing tells the module at first that the tractor is going backwards
+namespace
+{
+const std::vector<Kit> KITS_ONE_ANTENNA = { Kit::F9pIbt2, Kit::F9pDanfoss };
+
+// Backs out of the shed (straight, then with the wheels turned), stops, and drives off forwards as told
+void backsOut(World& w, float curveDeg)
+{
+    w.run(3000);
+    w.tractor.kmh = -5;
+    driveWheels(w, 0, 9000);
+    driveWheels(w, curveDeg, curveDeg != 0 ? 9000 : 0);
+    driveWheels(w, 0, 6000);
+    w.tractor.kmh = 0;
+    w.run(4000);
+}
+
+// Drives off to the field: round the yard, 80 m straight, then as told; it must steer then, by the wheels' angle
+void thenDrivesOff(World& w)
+{
+    w.tractor.kmh = 8;
+    driveWheels(w, 25, 9700);
+    driveWheels(w, 0, 36000);
+    must("told", w.aio.logHas("Forward and reverse turned round"), "The Messages say that the tractor had backed up first", w.aio.logLine("in reverse"));
+    driveAsTold(w);
+    engage(w, true);
+    w.aow.guide = false;
+    w.aow.setDeg = 8;
+    w.run(4000);
+    const Json st = w.status();
+    must("then-steers", w.engaged(), "Driven off forwards, it steers", st["steer"]["imuWhy"].str() + " / " + st["steer"]["wimu"]["state"].str());
+    must("right-angle", fabsf(w.tractor.wheelDeg - 8) < 1.5f, "Asked for 8 deg to the right, the wheels go there", fmt("%.1f deg", w.tractor.wheelDeg));
+    engage(w, false);
+}
+}
+
+SCENARIO(User::Careful, "wimu-long-road-first", "Drives a long straight road to the field before the first turn", KITS_IMU)
+{
+    World w(kit);
+    choose(w);
+    w.tractor.kmh = 25;
+    driveWheels(w, 0, 90000);
+    must("no-false-fault", !w.aio.logHas("lying flat"), "On a long straight road it does not say that the node is fitted wrong", w.aio.logLine("lying flat"));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-backs-out-first", "One antenna: starts the tractor and backs straight out of the shed before driving off", KITS_ONE_ANTENNA)
+{
+    World w(kit);
+    choose(w);
+    backsOut(w, 0);
+    thenDrivesOff(w);
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-backs-out-in-a-curve", "One antenna: backs out of the shed in a curve before driving off", KITS_ONE_ANTENNA)
+{
+    World w(kit);
+    choose(w);
+    backsOut(w, 25);
+    must("not-in-reverse", !w.engaged(), "Backing out, it does not steer");
+    thenDrivesOff(w);
+    reportRules(w);
+}
+
+SCENARIO(User::Careful, "wimu-backs-up-in-the-field", "One antenna: backs up 70 m along a pass with the wheel IMU already steering, then goes on", KITS_ONE_ANTENNA)
+{
+    World w(kit);
+    choose(w);
+    w.run(3000);
+    driveAsTold(w);
+    w.tractor.kmh = -6;
+    driveWheels(w, 0, 42000);
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 5000);
+    must("not-turned", !w.aio.logHas("Forward and reverse turned round"), "Backing up does not turn its forward and reverse round", w.aio.logLine("turned round"));
+    engage(w, true);
+    w.aow.guide = false;
+    w.aow.setDeg = 8;
+    w.run(4000);
+    must("still-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 8) < 1.5f, "It goes on steering, the wheels where they are asked",
+         fmt("engaged %d, %.1f deg, ", (int)w.engaged(), w.tractor.wheelDeg) + w.status()["steer"]["imuWhy"].str());
+    engage(w, false);
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-backs-out-imus-swapped", "One antenna, the two IMUs swapped, and backs out of the shed in a curve first", KITS_ONE_ANTENNA)
+{
+    World w(kit);
+    w.wimu.loose = true;
+    w.imu.onWheel = true;
+    choose(w);
+    backsOut(w, 25);
+    w.tractor.kmh = 8;
+    driveWheels(w, 25, 9700);
+    driveWheels(w, 0, 36000);
+    driveAsTold(w);
+    triesInVain(w, "never", "Never steers by the wrong IMU, whichever way it first drove");
     reportRules(w);
 }
 

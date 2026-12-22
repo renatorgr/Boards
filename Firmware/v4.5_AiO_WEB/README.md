@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording. Tabs and cards show [only with something on them](#the-tabs). |
+| 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording. Tabs and cards show [only with something on them](#the-tabs). One antenna: [backing out first](#steering-by-it) works. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU](#wheel-imu): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
@@ -1083,6 +1083,9 @@ is only shown for comparison.
    is on, and Restore defaults goes back to the WAS.
 3. **After every start** drive a turn of about 90° and then 5 m straight, above 3 km/h. Until then autosteer is blocked, and the
    card shows the four steps with the one it waits for. The program's screen says *Wheel IMU ready: autosteer can be engaged*.
+4. **With one antenna, start off forwards if you can.** The module takes the first movement for forward. If the tractor backs out
+   of the shed first, it takes a turn, about 50 m driven on above 5 km/h (the way to the field), then step 3; the Messages say
+   *Forward and reverse turned round*. With two antennas it knows from the start. Reversing teaches it nothing either way.
 
 Nothing of the program's WAS settings is used (counts per degree, Invert WAS, Ackermann, WAS offset): the angle comes in real
 degrees and the zero from the GPS. So **Zero WAS** and **Smart WAS** in the program do nothing here; pressing them only shows
