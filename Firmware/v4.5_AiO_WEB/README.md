@@ -970,12 +970,20 @@ their maker's unlock, and each model has its own plug. Ask the dealer about the 
 | Claas Arion / Axion, MR models (Axion A44, A50, A51, A60, A61, A64; Arion A74 to A77, A94 to A97) | parameter 64007 of its steering controller (a Danfoss PVED-CL) changed from 27 to 30, saved, its power off and on; only tried on an Axion A60 (1) | not known here |
 | Claas, before those (Arion A34 to A37, Axion A23, A40, A41) | not known here | at the ATP module, and the steer rocker switch has to power the controller (1) |
 | Case IH | not known here | diagnostic plug behind the seat: pin H CAN H, pin J CAN L; or the guidance controller's 40-pin plug X-716: pin 3 CAN H, pin 13 CAN L (2) |
+| New Holland, the newest generation | a code that seems to be for that tractor on that day only; no way round it known (3) | not known here |
 | The other brands | not known here | not known here |
 
 (1) the notes in the AgOpenGPS CANBUS firmware. For the Claas parameter they warn: it changes the tractor's own safety checks, the
 driver has to keep the steering switched off when it is not in use, and the variable-ratio steering most likely stops working.
 This firmware does not change it. (2) [MechanicTony/AOG_CAN_Teensy4.1](https://github.com/MechanicTony/AOG_CAN_Teensy4.1).
+(3) an installer's experience. A tractor that stays locked can still have a Keya motor or a valve of its own.
 None of it has been checked on a tractor with this board: measure the pins before connecting.
+
+**Finding the plug.** On most tractors the steering bus is on pins **C** (CAN H) and **D** (CAN L) of a round 9-pin diagnostic plug (3).
+Often there are two or three plugs that look the same, and some tractors left the factory with them in each other's place (a JCB
+Fastrac and a Massey Ferguson, for instance), so where a plug sits does not prove which one it is. To check one: leave the brand on
+none, connect the board to it with the ignition on, and open the [CAN tab](#can-tab): it names the steering controller when it hears
+one. Only on a bus of 250 kbit/s, the speed the board uses: on another speed it disturbs what is there (Fendt One's K-Bus has 500).
 
 **Setting it up**
 
