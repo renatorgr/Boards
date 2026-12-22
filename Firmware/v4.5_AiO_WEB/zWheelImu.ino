@@ -93,6 +93,8 @@
 #define WIMU_FIT_AVG_S        0.7f    // ...averaged over this
 #define WIMU_FIT_MIN          0.4f    // its angle there against that one: from this... (a wheelbase set at half or twice
 #define WIMU_FIT_MAX          2.5f    // ...to this   the tractor's, or the front wheels sliding, stay inside)
+#define WIMU_SIGN_DPS         1.5f    // the node's direction is learned while the tractor turns faster than this (its IMU's
+                                      // tremor on a straight road is no turn: it added up to "the node stands on its side")
 #define WIMU_FLAT_DEG         120.0f  // the tractor turned this much and the node's yaw hardly: it stands on its side
 #define WIMU_TRACK_STEP       10.0f   // the GPS track against the tractor IMU, in steps of this many degrees...
 #define WIMU_TRACK_DEG        45.0f   // ...judged after this many
@@ -274,6 +276,11 @@ FLASHMEM static void wimuRelearn()
     outSaid = false;
 }
 
+// For the tractor's direction with one antenna (zHandlers.ino dirCheck): how the node is fitted has been checked, and
+// "forward and reverse were the wrong way round": what was learned meanwhile had its signs from the wrong one
+FLASHMEM bool wimuFitted() { return wFit == 1; }
+FLASHMEM void wimuDirTurned() { wimuRelearn(); wFaultSaid = 0; }
+
 // The tractor IMU's new yaw (any IMU: TM171.ino and zImu.ino stamp imuYawUs when they set YawV)
 FLASHMEM static void wimuTractor(uint32_t now)
 {
@@ -304,7 +311,7 @@ FLASHMEM static void wimuTractor(uint32_t now)
     turnAcc += dH;
     // the node's direction: in a turn the wheel IMU turns with the tractor (the wheels' own turn is small beside it).
     // Only intervals the node measured count (its IMU sending, on the bus): a silent node is no vote against
-    if (knRel == 0 && lastSpeedKmh > 1.0f && fabsf(d) >= 0.02f && kAcc != 0.0 && wValid && !wLost && kHave)
+    if (knRel == 0 && lastSpeedKmh > 1.0f && fabsf(cRate) >= WIMU_SIGN_DPS && fabsf(d) >= 0.02f && kAcc != 0.0 && wValid && !wLost && kHave)
     {
         sCorr += (kAcc * d > 0) ? fabsf(d) : -fabsf(d);
         sMag  += fabsf(d);

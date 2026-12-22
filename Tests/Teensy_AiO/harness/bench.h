@@ -159,7 +159,7 @@ private:
 struct Tractor
 {
     float x = 0, y = -20, headingDeg = 0;   // metres east / north of the field's origin, degrees from north
-    float kmh = 0;                          // ground speed (the scenario sets it)
+    float kmh = 0;                          // ground speed (the scenario sets it; under 0 = in reverse)
     float wheelDeg = 0;                     // front wheel angle, + = right
     float lockDeg = 40;                     // the wheels stop at +-lockDeg
     float wheelbase = 3.0f;
