@@ -1,9 +1,9 @@
 # The wheel IMU node, already compiled
 
-The program in [`../WheelImu_Node`](../WheelImu_Node) (node v2), compiled for the wheel IMU board's ESP32-C3. How to
+The program in [`../WheelImu_Node`](../WheelImu_Node) (node v3), compiled for the wheel IMU board's ESP32-C3. How to
 install it: that folder's README, [Install (USB-C)](../WheelImu_Node/README.md#install-usb-c).
 
-**Built:** 18 Dec 2026, 22:08 UTC, with the ESP32 core 3.3.12 (arduino-cli, board XIAO_ESP32C3, its default settings).
+**Built:** 22 Dec 2026, 09:34 UTC, with the ESP32 core 3.3.12 (arduino-cli, board XIAO_ESP32C3, its default settings).
 
 | File | What for |
 |---|---|

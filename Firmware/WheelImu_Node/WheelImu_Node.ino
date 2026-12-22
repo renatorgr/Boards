@@ -1,10 +1,10 @@
 /* WheelImu_Node.ino - the wheel IMU node: the wheel IMU board (WheelImu_Board) on the steered wheel's knuckle, its IMU's
-   yaw sent on the CAN bus. The IMU is the board's own LSM6DSK320X, or a TM171 on the board's J5.
+   yaw sent on the CAN bus. The IMU is the board's own LSM6DSK320X, or a TM171 or a BNO085 on the board's J5.
    Part of the wheel IMU node that goes with the Teensy firmware AiO_WEB (Firmware/v4.5_AiO_WEB, zWheelImu.ino).
    Written 2026 by Claude (Anthropic) for renatorgr. The CAN frame (id 0x300, 250 kbit/s) is the one of the wheel IMU
    node in NikName227/AOG_v4_Firmware_WebConfig, so either firmware can read this node (only the layout is taken from
    there, no code: that repository has no licence). The TM171's frames: SYD Dynamics TransducerM user guide
-   (EasyProtocol). The LSM6DSK320X's registers and set-up steps follow ST's lsm6dsk320x-pid driver (BSD 3-Clause,
+   (EasyProtocol). The BNO085's frames: its UART-RVC mode, as the Teensy firmware's zImu.ino reads them. The LSM6DSK320X's registers and set-up steps follow ST's lsm6dsk320x-pid driver (BSD 3-Clause,
    Copyright (c) 2019 STMicroelectronics; no code copied), as the Teensy firmware's zImu.ino does.
    The history of changes is in the README changelog and in the git log.
    Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING), WITHOUT ANY WARRANTY.
@@ -16,9 +16,9 @@
 // sums of the angle: it only passes the yaw on, quickly.
 //
 // Which IMU (chosen once, in the first 3 s after power-up, and kept until the next power-up):
-//  - a TM171 on J5 that sends in those 3 s;
+//  - a TM171, or a BNO085 in UART-RVC mode, on J5 that sends in those 3 s;
 //  - otherwise the board's own LSM6DSK320X (U3, on SPI), read 100 times a second;
-//  - neither (the board's IMU does not answer): it waits for a TM171.
+//  - neither (the board's IMU does not answer): it waits for one on J5.
 // One IMU for a whole run: two IMUs on one knuckle can turn opposite ways (one fitted upside down), and the Teensy learns
 // that way only once.
 //
@@ -28,11 +28,11 @@
 //   bytes 2-3  yaw rate x 100 (hundredths of a degree a second), signed, big-endian
 //   byte 4     bit 0: valid (a yaw from the IMU in the last 100 ms); other bits 0
 //   byte 5     a counter, +1 every frame (the Teensy counts the frames that did not arrive)
-//   byte 6     the TM171's quality figure (QoS, 0..5; 7 = not received, and always 7 with the board's IMU)
-//   byte 7     the IMU: 0 a TM171, 1 the board's LSM6DSK320X (node v2; v1 sent 0)
+//   byte 6     the TM171's quality figure (QoS, 0..5; 7 = not received, and always 7 with another IMU)
+//   byte 7     the IMU: 0 a TM171, 1 the board's LSM6DSK320X (node v2; v1 sent 0), 2 a BNO085 (node v3)
 // (NikName227's firmware reads bytes 0-4 and leaves 5-7 alone.)
 // CAN id 0x301 once a second: byte 0 the node's version, 1 the IMU's yaws in the last second (its rate, Hz), 2-3 bad
-// readings since start-up (TM171 frames with a bad checksum, or the board's IMU not answering; big-endian), 4 QoS, 5-6
+// readings since start-up (TM171 or BNO085 frames with a bad checksum, or the board's IMU not answering; big-endian), 4 QoS, 5-6
 // minutes since start-up (big-endian), 7 CAN frames that could not be sent in the last second.
 //
 // The board's ESP32-C3 pins (WheelImu_Board README, "ESP32-C3 pins"; the same chip and pins as a XIAO ESP32-C3, so the
@@ -47,9 +47,9 @@
 #error "This program is for the wheel IMU board's ESP32-C3 (Arduino IDE: board XIAO_ESP32C3)"
 #endif
 
-#define NODE_VERSION    2
-#define IMU_BAUD        115200      // the TM171's UART (AgOpenGPS set-up)
-#define IMU_RX_PIN      20          // <- TM171 TXD (J5)
+#define NODE_VERSION    3
+#define IMU_BAUD        115200      // the TM171's UART (AgOpenGPS set-up); a BNO085's in RVC mode is the same, fixed
+#define IMU_RX_PIN      20          // <- the TM171's or BNO085's TXD (J5)
 #define IMU_TX_PIN      21          // -> TM171 RXD (J5)
 #define CAN_TX_PIN      6           // -> TJA1051 TXD
 #define CAN_RX_PIN      7           // <- TJA1051 RXD
@@ -59,18 +59,18 @@
 #define IMU_FRESH_MS    100         // a yaw older than this is not "valid"
 #define SEND_EVERY_MS   20          // a frame at least this often, also while the IMU is silent
 #define INFO_EVERY_MS   1000
-#define CHOOSE_MS       3000        // a TM171 that sends within this after power-up is the node's IMU
+#define CHOOSE_MS       3000        // a TM171 or BNO085 that sends within this after power-up is the node's IMU
 
-enum ImuSource : uint8_t { SRC_TM171 = 0, SRC_CHIP = 1 };   // as sent in byte 7 of 0x300
+enum ImuSource : uint8_t { SRC_TM171 = 0, SRC_CHIP = 1, SRC_BNO = 2 };   // as sent in byte 7 of 0x300
 static uint8_t  src = SRC_TM171;
 static bool     chosen = false;
 
 // The yaw sent, whichever IMU gives it
-static uint32_t imuBad = 0;             // bad readings: TM171 frames with a bad checksum or too long; the chip not answering
+static uint32_t imuBad = 0;             // bad readings: frames on J5 with a bad checksum (or too long); the chip not answering
 static uint32_t imuYawCount = 0;        // yaws since start-up
 static float    yawDeg = 0, yawRateDps = 0;
 static uint32_t yawMs = 0;              // when the last yaw came (0 = never, or none to count on: invalid)
-static uint8_t  qos = 7;                // the TM171's; 7 = no status frame yet, or the board's IMU
+static uint8_t  qos = 7;                // the TM171's; 7 = no status frame yet, or another IMU
 
 static float wrap180(float a)
 {
@@ -151,6 +151,52 @@ static bool imuByte(uint8_t b)
     if (crc != (uint16_t)(fr[n - 2] | (fr[n - 1] << 8))) { if (src == SRC_TM171) imuBad++; return false; }
     imuFrame();
     return true;
+}
+
+// ---------------------------------------------------------------- a BNO085 in UART-RVC mode (its pin P0 at 3.3 V)
+// 100 frames a second of 19 bytes: AA AA, an index, yaw, pitch, roll (little-endian, hundredths of a degree), three
+// accelerations, 3 other bytes, the sum of the 16 bytes after AA AA. It sends no rate: taken from the yaws of the last
+// 0.1 s, as one step of 0.01 deg between two frames would read 1 deg/s (the Teensy takes a rate above 0.5 deg/s,
+// standing, for wheels being turned).
+#define RVC_FRAMES_NEEDED  3            // good frames before it counts as found
+#define RVC_RATE_N         10           // yaws back for the rate
+static uint8_t  rvc[19];
+static uint8_t  rvcPos = 0;
+static uint32_t rvcGood = 0;            // good frames since start-up (used or not)
+static float    rvcYaw[RVC_RATE_N];
+static uint32_t rvcUs[RVC_RATE_N];
+static uint8_t  rvcN = 0, rvcAt = 0;    // yaws kept, and where the next one goes (the oldest, once all are kept)
+
+static void rvcByte(uint8_t b)
+{
+    if (rvcPos < 2) { if (b == 0xAA) rvc[rvcPos++] = b; else rvcPos = 0; return; }
+    rvc[rvcPos++] = b;
+    if (rvcPos < sizeof(rvc)) return;
+    rvcPos = 0;
+    uint8_t sum = 0;
+    for (uint8_t k = 2; k < 18; k++) sum += rvc[k];
+    const int16_t raw = (int16_t)(rvc[3] | (rvc[4] << 8));
+    if (sum != rvc[18] || raw < -18000 || raw > 18000) { if (src == SRC_BNO) imuBad++; return; }
+    rvcGood++;
+    if (src != SRC_BNO) return;                           // not the IMU used: only counted
+    const float y = raw * 0.01f;
+    const uint32_t us = micros();
+    if (rvcN && us - rvcUs[(rvcAt + RVC_RATE_N - 1) % RVC_RATE_N] > IMU_FRESH_MS * 1000UL) rvcN = rvcAt = 0;   // a gap: afresh
+    if (rvcN)
+    {
+        const uint8_t old = rvcN < RVC_RATE_N ? 0 : rvcAt;
+        const float dt = (us - rvcUs[old]) * 1e-6f;
+        if (dt > 0.002f) yawRateDps = wrap180(y - rvcYaw[old]) / dt;
+    }
+    else yawRateDps = 0;
+    rvcYaw[rvcAt] = y;
+    rvcUs[rvcAt] = us;
+    rvcAt = (rvcAt + 1) % RVC_RATE_N;
+    if (rvcN < RVC_RATE_N) rvcN++;
+    yawDeg = y;
+    yawMs = millis();
+    if (yawMs == 0) yawMs = 1;
+    imuYawCount++;
 }
 
 // ---------------------------------------------------------------- the board's IMU: ST LSM6DSK320X on SPI
@@ -437,21 +483,27 @@ static void chipLoop(uint32_t now)
                   ok ? "it answers" : "NO ANSWER");
 }
 
-// Once, in the first CHOOSE_MS: a TM171 that sends is the node's IMU; without one, the board's IMU if there is one.
+// Once: the IMU on J5 that sends in the first CHOOSE_MS, a TM171 or a BNO085, is the node's; without one, the board's
+// IMU if it answers. With neither, whichever comes to J5 later.
 static void choose(uint32_t now)
 {
-    if (chosen || (tmYaws == 0 && now < CHOOSE_MS)) return;
-    chosen = true;
-    if (tmYaws == 0 && chipFound)
+    if (chosen) return;
+    if (tmYaws > 0) Serial.println("IMU used: the TM171 (it sends)");
+    else if (rvcGood >= RVC_FRAMES_NEEDED) { src = SRC_BNO; Serial.println("IMU used: the BNO085 (it sends, UART-RVC)"); }
+    else if (now < CHOOSE_MS) return;
+    else if (chipFound) { src = SRC_CHIP; Serial.println("IMU used: the board's LSM6DSK320X (nothing on J5 sent in the first 3 s)"); }
+    else
     {
-        src = SRC_CHIP;
-        yawMs = 0;
-        qos = 7;
-        imuBad = 0;                                       // (bytes from an empty TM171 socket were not the chip's)
-        Serial.println("IMU used: the board's LSM6DSK320X (no TM171 sent in the first 3 s)");
+        static bool said = false;
+        if (!said) Serial.println("IMU: nothing sends on J5 and the board's IMU does not answer: waiting for a TM171 or a BNO085 on J5");
+        said = true;
+        return;
     }
-    else if (tmYaws > 0) Serial.println("IMU used: the TM171 (it sends)");
-    else Serial.println("IMU: no TM171 sends and the board's IMU does not answer: waiting for a TM171 on J5");
+    chosen = true;
+    if (src == SRC_TM171) return;
+    yawMs = 0;
+    qos = 7;
+    imuBad = 0;                                           // (bytes from an empty J5, or not a TM171's: none of this IMU's)
 }
 
 // The status LED (LED2): on = the IMU sends and the AiO board takes the frames; slow blink
@@ -481,13 +533,18 @@ void setup()
     char chip[64];
     if (chipFound) snprintf(chip, sizeof(chip), "LSM6DSK320X found");
     else snprintf(chip, sizeof(chip), "NOT FOUND (WHO_AM_I 0x%02X, not 0x%02X)", chipWho, LSM_ID);
-    Serial.printf("Wheel IMU node v%d: board IMU %s, TM171 on J5 at %d baud, CAN at 250 kbit/s (%s)\n",
+    Serial.printf("Wheel IMU node v%d: board IMU %s, J5 (TM171 or BNO085) at %d baud, CAN at 250 kbit/s (%s)\n",
                   NODE_VERSION, chip, IMU_BAUD, canUp ? "started" : "NOT STARTED");
 }
 
 void loop()
 {
-    while (Serial1.available()) imuByte((uint8_t)Serial1.read());
+    while (Serial1.available())
+    {
+        const uint8_t b = (uint8_t)Serial1.read();
+        if (!chosen || src == SRC_TM171) imuByte(b);
+        if (!chosen || src == SRC_BNO) rvcByte(b);
+    }
     const uint32_t now = millis();
     choose(now);
     if (src == SRC_CHIP) chipLoop(now);
@@ -526,6 +583,9 @@ void loop()
         if (src == SRC_CHIP)
             Serial.printf("yaw %.2f deg, %.2f deg/s, board IMU %lu Hz, starts %lu, bad readings %lu",
                           yawDeg, yawRateDps, (unsigned long)rateHz, (unsigned long)chipStarts, (unsigned long)imuBad);
+        else if (src == SRC_BNO)
+            Serial.printf("yaw %.2f deg, %.2f deg/s, BNO085 %lu Hz, bad frames %lu",
+                          yawDeg, yawRateDps, (unsigned long)rateHz, (unsigned long)imuBad);
         else
             Serial.printf("yaw %.2f deg, %.2f deg/s, TM171 %lu Hz, QoS %u, bad frames %lu",
                           yawDeg, yawRateDps, (unsigned long)rateHz, qos, (unsigned long)imuBad);

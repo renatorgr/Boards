@@ -776,7 +776,7 @@ function render(s){
   set("wimuDiff",w.ok&&cmp?fmt(w.diff,1,"°"):"–",w.ok&&cmp&&Math.abs(w.diff)>2?"warn":"");
   const done=[!w.lost&&w.state!=="nodeImu",!["tractorImu","noTractorImu","tractorSign"].includes(w.state),!!w.fit,!!w.ok],now=done.indexOf(false),fault=now>=0&&WIMU.some(x=>x[1].includes(w.state));
   $("wimuSteps").textContent=WIMU.map((x,i)=>(now<0||i<now?"✓ ":i>now?"○ ":fault?"✗ ":"▸ ")+x[0]).join("\n");$("wimuSteps").classList.toggle("hidden",now<0);
-  set("wimuState",w.state==="nodeImu"&&w.src===0?"the node's TM171 sends nothing (its wire or power?)":w.state==="nodeImu"&&w.src===1?"the node's IMU chip sends nothing":(w.text||"ready"+(iw?"":" (test only)"))+(w.odd?" · did not match the GPS "+w.odd+"×":""),w.state==="ready"?"ok":fault?"bad":"warn");
+  set("wimuState",w.state==="nodeImu"&&(w.src===0||w.src===2)?"the node's "+(w.src?"BNO085":"TM171")+" sends nothing (its wire or power?)":w.state==="nodeImu"&&w.src===1?"the node's IMU chip sends nothing":(w.text||"ready"+(iw?"":" (test only)"))+(w.odd?" · did not match the GPS "+w.odd+"×":""),w.state==="ready"?"ok":fault?"bad":"warn");
   set("wimuRef",w.refOk?fmt(w.ref,1,"°"):"only forward above 2 km/h, under 15°");
   set("wimuZero",has?fmt(w.zero,2,"°")+" · learned "+dur(w.zeroS):"–");
   const ks=(k,s)=>s?fmt(k,3)+" ("+dur(s)+")":"–";
@@ -784,10 +784,10 @@ function render(s){
   set("wimuDrift",!w.dN?"not measured yet":fmt(w.dL,2,"°")+" / "+fmt(w.dR,2,"°")+" per 360° turned · from "+w.dN+(w.dN===1?" turn":" turns"));
   const hz=w.ver!==undefined&&w.infoAgo<3000;   /* its health frame (once a second): only a fresh one is shown as now */
   set("wimuNode",(w.lost?"LOST · ":"")+w.fps+" frames/s"+(w.missed?" · "+w.missed+" missed":"")+(w.lostN?" · lost "+w.lostN+"×":"")+(w.jumps?" · "+w.jumps+" jumps":"")+(hz?" · node v"+w.ver+(w.txFail?" · "+w.txFail+" not sent/s":""):w.ver!==undefined?" · its last health frame "+ago(Math.round(w.infoAgo/1000)):""),w.lost?"bad":w.fps<40||(w.ver!==undefined&&!hz)?"warn":"");
-  /* its IMU (byte 7 of the node's frames): the board's own chip has no QoS figure */
-  const chip=w.src===1,imu=[chip?"the board's chip (LSM6DSK320X)":w.src===0?"a TM171":"not known yet"];
+  /* its IMU (byte 7 of the node's frames): only a TM171 has a QoS figure */
+  const chip=w.src===1,imu=[chip?"the board's chip (LSM6DSK320X)":w.src===0?"a TM171":w.src===2?"a BNO085":"not known yet"];
   if(hz)imu.push(w.imuHz+" Hz");
-  if(!chip)imu.push("QoS "+(w.qos>5?"–":w.qos+" of 5"));
+  if(w.src===0)imu.push("QoS "+(w.qos>5?"–":w.qos+" of 5"));
   if(hz&&w.imuBad)imu.push(w.imuBad+(chip?" bad readings":" bad frames"));
   set("wimuImu",imu.join(" · "),hz&&w.imuHz<50?"warn":"");}
  if(sc){
