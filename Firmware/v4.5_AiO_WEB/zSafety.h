@@ -39,7 +39,8 @@ enum SteerOff : uint8_t
     SO_STUCK,       // AiO_WEB: pushed at the Max Limit and the WAS angle did not follow (WAS unplugged, wheels held)
     SO_WAS_TEST,    // AiO_WEB: after a WAS jump, the angle did not follow the test push of the next engage (plug still out?)
     SO_KEYA_ZERO,   // AiO_WEB: a Keya without a WAS, its wheel zero not known (zKeyaZero.ino)
-    SO_WHEEL_IMU    // AiO_WEB: the wheel IMU is the WAS and its angle is not known (zWheelImu.ino; the value: WimuState)
+    SO_WHEEL_IMU,   // AiO_WEB: the wheel IMU is the WAS and its angle is not known (zWheelImu.ino; the value: WimuState)
+    SO_TRACTOR      // AiO_WEB: a tractor steered through its own CAN bus (zTractorCan.ino; the value: TractorWhy)
 };
 #define SO_FROM_MODULE(c) (((c) >= SO_SWITCH && (c) <= SO_SILENT) || (c) >= SO_KEYA)
 

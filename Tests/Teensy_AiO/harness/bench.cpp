@@ -492,6 +492,14 @@ void World::setUpProgram()
     aow.sc.steerSwitch = ki.steerMode == 1;
     aow.sc.steerButton = ki.steerMode == 2;
     if (ki.act == Act::Danfoss) aow.ss.highPwm = 250;
+    if (ki.act == Act::Can)             // the AgOpenGPS CANBUS firmware's advice: P 15, Max 254, Min 1
+    {
+        aow.ss.kp = 15;
+        aow.ss.highPwm = 254;
+        aow.ss.minPwm = 1;
+        aow.ss.counts = 100;
+        aow.ss.wasOffset = 0;
+    }
 }
 
 bool World::relayOn() const
@@ -512,6 +520,7 @@ static int duty(const fake::Device& d, int pin)
 
 bool World::outputActive() const
 {
+    if (ki.act == Act::Can) return ct.steering;
     if (!aio.on()) return keya.fitted && keya.enabled && keya.speedCmd != 0;
     const auto& d = aio.dev;
     switch (ki.act)
@@ -520,6 +529,7 @@ bool World::outputActive() const
     case Act::Danfoss: return relayOn();
     case Act::IBT2:    return d.mode[PIN_DIR] == OUTPUT && d.level[PIN_DIR] && (duty(d, PIN_PWM1) > 0 || duty(d, PIN_PWM2) > 0);
     case Act::Keya:    return keya.enabled && keya.speedCmd != 0;
+    case Act::Can:     return ct.steering;
     }
     return false;
 }
@@ -532,6 +542,7 @@ bool World::engaged() const
 {
     if (outputActive()) return true;
     const auto& d = aio.dev;
+    if (ki.act == Act::Can) return ct.steering;
     if (ki.act == Act::Keya) return aio.on() && keya.enabled;
     return ki.act == Act::IBT2 && aio.on() && d.pwm[PIN_PWM2] >= 0 && d.mode[PIN_DIR] == OUTPUT && d.level[PIN_DIR];
 }
@@ -572,6 +583,13 @@ void World::tickSteering(uint64_t)
     }
     case Act::Keya:
         if (keya.fitted && keya.powered && keya.enabled) dps = -t.maxRateDps * 1.2f * keya.speedCmd / 1000.0f;
+        break;
+    case Act::Can:
+        if (ct.steering && !ct.stuck)
+        {
+            const float to = ct.cmdDeg - t.wheelDeg;
+            dps = fabsf(to) < ct.dps * 0.001f ? to * 1000.0f : to > 0 ? ct.dps : -ct.dps;
+        }
         break;
     }
     if (t.wiredBackwards) dps = -dps;
@@ -800,6 +818,110 @@ void World::tickKeya(uint64_t ms)
         f.buf[4] = (uint8_t)(cur >> 8); f.buf[5] = (uint8_t)cur;
         f.buf[6] = (uint8_t)(k.faults >> 8); f.buf[7] = (uint8_t)((k.faults & 0xFE) | (k.enabled ? 0 : 1));
         if (d.canRx.size() < 256) d.canRx.push_back(f);
+    }
+}
+
+// ---------------------------------------------------------------- a steer-ready tractor's steering controller
+// A Fendt's curve is not straight-line with the wheel angle (the table of the AgOpenGPS CANBUS firmware, a Fendt 720 SCR): degrees of the
+// wheels for each 5 degrees of the curve, and the way back
+static const float FENDT_DEG[] = { 0, 5.5f, 11.0f, 17.1f, 23.4f, 30.1f, 36.1f, 42.3f, 48.0f, 54.0f, 60.0f };
+static float fendtWheel(float curveDeg)
+{
+    const float a = fminf(fabsf(curveDeg), 49.99f);
+    const int i = (int)(a / 5);
+    return copysignf(FENDT_DEG[i] + (FENDT_DEG[i + 1] - FENDT_DEG[i]) * (a / 5 - i), curveDeg);
+}
+static float fendtCurve(float wheelDeg)
+{
+    const float a = fminf(fabsf(wheelDeg), 59.99f);
+    int i = 0;
+    while (FENDT_DEG[i + 1] <= a) i++;
+    return copysignf(5 * (i + (a - FENDT_DEG[i]) / (FENDT_DEG[i + 1] - FENDT_DEG[i])), wheelDeg);
+}
+
+// Before tickKeya(), which takes the frames the module sent off the wire
+void World::tickCanTractor(uint64_t ms)
+{
+    CanTractor& c = ct;
+    auto& d = aio.dev;
+    canSent += (uint32_t)d.canTx.size();
+    if (c.brand == CanTractor::None) return;
+    struct B { uint32_t status, command; uint8_t address; };
+    static const B T[] = { { 0, 0, 0 }, { 0x0CAC1E13, 0x0CAD131E, 0x1E }, { 0x0CAC1C13, 0x0CAD131C, 0x1C }, { 0x0CACAA08, 0x0CAD08AA, 0xAA },
+                           { 0x0CEF2CF0, 0x0CEFF02C, 0x2C }, { 0x0CACAB13, 0x0CAD13AB, 0xAB }, { 0x0CACF013, 0x0CAD13F0, 0xF0 },
+                           { 0x18EF1CF0, 0x1CEFF01C, 0x1C }, { 0x0CEFFF76, 0x0CEF762C, 0x2C } };
+    const B& b = T[c.brand];
+    const bool cat = c.brand == CanTractor::CatLate || c.brand == CanTractor::CatEarly, fendt = c.brand == CanTractor::Fendt;
+    const float per = fendt ? c.perDeg * 10 : c.perDeg;
+    const bool wire = c.powered && c.canWired && d.canBegun && d.canBaud == 250000;
+    bool stopped = false;
+    if (wire) for (const auto& f : d.canTx)
+    {
+        if (f.ext && (f.id & 0xFFFFFF00) == 0x18EEFF00) { c.claims++; c.claimedAs = (uint8_t)f.id; continue; }
+        int say = -1;                   // 1 steer, 0 do not
+        float curve = 0;                // counts from straight ahead
+        if (f.ext && f.id == b.command)
+        {
+            if (fendt)
+            {
+                if (f.len == 6 && f.buf[0] == 5 && f.buf[1] == 9 && f.buf[3] == 10) say = f.buf[2] == 3 ? 1 : f.buf[2] == 2 ? 0 : -1;
+                curve = (int16_t)(f.buf[4] << 8 | f.buf[5]);
+            }
+            else if (cat)
+            {
+                if (f.len == 8 && f.buf[0] == 0xF0 && f.buf[1] == 0x1F) say = f.buf[4] == 253 ? 1 : f.buf[4] == 252 ? 0 : -1;
+                curve = (float)(f.buf[2] << 8 | f.buf[3]) - 32128;
+            }
+            else
+            {
+                if (f.len == 8) say = f.buf[2] == 253 ? 1 : f.buf[2] == 252 ? 0 : -1;
+                curve = (float)(f.buf[1] << 8 | f.buf[0]) - 32128;
+            }
+        }
+        if (say < 0) { if (!c.badCmds++) c.badFirst = chk::fmt("0x%08X len %d %02X %02X %02X", (unsigned)f.id, f.len, f.buf[0], f.buf[1], f.buf[2]); continue; }
+        if (say) { c.steerCmds++; c.lastSteerMs = ms; c.cmdDeg = fendt ? fendtWheel(curve / per) : curve / per; }
+        else { c.idleCmds++; c.lastSteerMs = 0; c.tripped = false; }
+    }
+    const bool was = c.steering;
+    c.steering = wire && c.switchOn && c.lastSteerMs && ms - c.lastSteerMs <= 300 && !c.tripped && aio.on();
+    if (c.steering && tractor.handDps != 0) { c.tripped = true; c.steering = false; }      // the driver turns the wheel: it lets go
+    if (was && !c.steering && c.tripped) stopped = true;
+    if (!wire || !aio.on()) return;
+    auto put = [&](uint32_t id, std::initializer_list<int> bytes) {
+        fake::CanFrame f;
+        f.id = id;
+        f.ext = true;
+        f.len = (uint8_t)bytes.size();
+        int i = 0;
+        for (int v : bytes) f.buf[i++] = (uint8_t)v;
+        if (d.canRx.size() < 256) d.canRx.push_back(f);
+    };
+    if (fendt && stopped) put(b.status, { 5, 10, 0 });                                      // a Fendt only says when it stops
+    if (ms - c.lastStatusMs >= 100)
+    {
+        c.lastStatusMs = ms;
+        const int curve = (int)lroundf((fendt ? fendtCurve(tractor.wheelDeg) : tractor.wheelDeg) * per);
+        const bool ready = c.switchOn && !c.tripped;
+        if (fendt) put(b.status, { 5, 10, 0, 0, curve >> 8 & 255, curve & 255, 0, 0 });
+        else if (cat) put(b.status, { 0xF0, 0x20, (curve + 32128) >> 8, (curve + 32128) & 255, ready ? 5 : 1, c.reverse ? 2 : 1, 255, 255 });
+        else put(b.status, { (curve + 32128) & 255, (curve + 32128) >> 8, c.tripped ? 80 : ready ? 16 : 0, 255, 255, 255, 255, 255 });
+    }
+    // the cab's steer button (a Fendt's is on another bus): its messages every 100 ms, held or not as the brand does
+    if (ms - c.lastButtonMs >= 100)
+    {
+        c.lastButtonMs = ms;
+        const bool down = ms < c.buttonUntilMs;
+        switch (c.brand)
+        {
+        case CanTractor::Claas:   put(0x18EF1CD2, { down ? 4 : 0, 0, 0, 0, 0, 0, 0, 0 }); break;
+        case CanTractor::CaseNH:  put(0x18FFBB03, { down ? 4 : 0, 0, 0, 0, 0, 0, 0, 0 }); break;
+        case CanTractor::Valtra:  if (down) put(0x18EF1C32, { 0x0F, 0x60, 1, 255, 255, 255, 255, 255 }); break;
+        case CanTractor::Jcb:     if (down) put(0x18EFAB27, { 0x0F, 0x60, 1, 255, 255, 255, 255, 255 }); break;
+        case CanTractor::Lindner: if (down) put(0x0CEFF021, { 0x0F, 0x60, 1, 255, 255, 255, 255, 255 }); break;
+        case CanTractor::CatLate:
+        case CanTractor::CatEarly: if (down) put(b.status, { 0x0F, 0x60, 1, 255, 255, 255, 255, 255 }); break;
+        default: break;
+        }
     }
 }
 
@@ -1261,6 +1383,7 @@ void World::tickRules(uint64_t ms)
 void World::tick(uint64_t ms)
 {
     tickSteering(ms);
+    tickCanTractor(ms);
     tickKeya(ms);
     tickWheelImu(ms);
     tickGnss(ms);

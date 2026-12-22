@@ -129,9 +129,22 @@ void ledModeSave(uint8_t mode);       // the page (zWeb.ino): saved and used at 
 #define WAS_FROM_SENSOR     0
 #define WAS_FROM_IMU        1
 extern uint8_t wasFrom;               // the choice in use (zSettings.ino, wasFromLoad)
-inline bool wasIsImu() { return wasFrom == WAS_FROM_IMU && !implementMode(); }   // (an implement's GPS steers nothing)
 void wasFromLoad();                   // from settingsLoad()
 void wasFromSave(uint8_t from);       // the page (zWeb.ino): saved and used at once
+
+// A tractor sold ready for autosteer, steered through its own CAN bus (README "Steer-ready tractors", zTractorCan.ino): its
+// brand, chosen on the page's Settings tab and used at once; none (the default) sends nothing on the bus. A record of its
+// own, as the two above. "Restore defaults" sets it back to none. The numbers are saved: never change one, add at the end.
+// Not used while a Keya answers on the bus (it steers then), nor on an implement's module.
+#define TRACTOR_EEPROM_ADDR 292
+#define TRACTOR_MAGIC       0x4354      // "TC"
+enum TractorBrand : uint8_t { TB_NONE = 0, TB_CLAAS, TB_VALTRA, TB_CASE, TB_FENDT, TB_JCB, TB_LINDNER, TB_CAT_LATE, TB_CAT_EARLY, TB_COUNT };
+extern uint8_t tractorBrand;          // the choice in use (zSettings.ino, tractorLoad)
+extern bool    isKeya;                // main .ino: a Keya heard on the CAN bus since the start
+inline bool tractorSteer() { return tractorBrand != TB_NONE && !isKeya && !implementMode(); }   // the tractor's own steering is used
+inline bool wasIsImu() { return wasFrom == WAS_FROM_IMU && !implementMode() && !tractorSteer(); }   // (an implement's GPS steers nothing; such a tractor gives its own angle)
+void tractorLoad();                   // from settingsLoad()
+void tractorSave(uint8_t brand);      // the page (zWeb.ino): saved and used at once
 
 // AiO_WEB, 3 Nov 2026: a free-text note about this installation (wiring, calibration values, what was changed and when),
 // typed on the web page (Settings tab) and kept in the EEPROM away from the settings block:

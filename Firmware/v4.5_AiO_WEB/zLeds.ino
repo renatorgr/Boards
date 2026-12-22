@@ -131,7 +131,7 @@ void ledsUpdate()
 
     // STEER
     if (implementMode())                                      c = LED_OFF;   // an implement's GPS: no steering (zImplement.ino)
-    else if (!Autosteer_running || wasOut || wasJumpBlock || wasTestNeed || (isKeya && keyaLost) || wimuFault()) c = LED_RED;
+    else if (!Autosteer_running || wasOut || wasJumpBlock || wasTestNeed || (isKeya && keyaLost) || wimuFault() || tcanFault()) c = LED_RED;
     else if (watchdogTimer < WATCHDOG_THRESHOLD)              c = LED_GREEN;
     else                                                      c = LED_ORANGE;
     if (ledSteerFlickMs && now - ledSteerFlickMs < LED_FLICK_MS) c = LED_OFF;

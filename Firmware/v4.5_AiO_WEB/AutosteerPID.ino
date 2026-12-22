@@ -102,6 +102,9 @@ int16_t steerSideMax(bool toRight)
 
 void calcSteeringPID(void)
 {
+    // AiO_WEB: a tractor steered through its own CAN bus: the step of the commanded curve instead (zTractorCan.ino)
+    if (tractorSteer()) { pwmDrive = pwmAsk = tcanPid(steerAngleError); return; }
+
     //Proportional only
     pValue = steerSettings.Kp * steerAngleError;
     pwmDrive = (int16_t)pValue;
@@ -189,7 +192,13 @@ void motorDrive(void)
 	// Used with Cytron MD30C Driver
 	// Steering Motor
 	// Dir + PWM Signal
-	if (isKeya) {
+	if (tractorSteer()) {
+		// AiO_WEB: the command on the tractor's CAN bus, "steer" or "do not steer" (zTractorCan.ino); the board's own
+		// valve / motor output stays off
+		tcanDrive(pwmDrive, keyaIntendToSteer);
+		pwmDisplay = pwmDrive < 0 ? -pwmDrive : pwmDrive;
+	}
+	else if (isKeya) {
 		// AiO_WEB: the AiO firmware's Keya (KeyaCANBUS.ino): speed, and enable / disable
 		SteerKeya(pwmDrive, keyaIntendToSteer);
 		pwmDisplay = pwmDrive < 0 ? -pwmDrive : pwmDrive;

@@ -24,7 +24,7 @@ namespace bench
 {
 enum class Gnss { None, UM982, F9P };
 enum class Imu { None, TM171, BnoRvc, Lsm };   // Lsm: ST LSM6DSK320X on I2C (board AiO_Micro45_IMU in the BNO085 slot)
-enum class Act { Cytron, IBT2, Danfoss, Keya };
+enum class Act { Cytron, IBT2, Danfoss, Keya, Can };           // Can: the tractor's own steering, on its CAN bus (CanTractor)
 
 // An installation: what is fitted to the AiO board and how AgOpenWeb is set up for it when all is right
 enum class Kit { PumaCytron, F9pIbt2, Um982Keya, F9pDanfoss, Own };   // Own: the scenario makes its own (World(KitInfo))
@@ -267,6 +267,30 @@ struct WheelImu
     uint32_t sent = 0;
 };
 
+// A tractor sold ready for autosteer: its steering controller on the CAN bus (zTractorCan.ino). Ten times a second it says the
+// curve its wheels are at and whether it is ready; it turns the wheels to the curve it is sent, while "steer" commands keep
+// coming. The messages are written here from the AgOpenGPS CANBUS firmware's, not taken from the module's own table.
+struct CanTractor
+{
+    enum Brand { None, Claas, Valtra, CaseNH, Fendt, Jcb, Lindner, CatLate, CatEarly };   // in the order of the page's list
+    int      brand = None;
+    bool     powered = true;            // its ignition
+    bool     canWired = true;           // CAN H / L right and plugged in
+    bool     switchOn = true;           // its autosteer switched on in the cab (off: not ready)
+    bool     stuck = false;             // it takes the commands and the wheels do not turn
+    bool     reverse = false;           // a Cat MT says it drives backwards
+    float    perDeg = 100;              // curve counts a degree (a Fendt: ten times as many)
+    float    dps = 25;                  // how fast it turns the wheels
+    bool     tripped = false;           // the driver turned the wheel: not ready until it is told "do not steer"
+    bool     steering = false;          // it turns the wheels for the module
+    float    cmdDeg = 0;                // the last curve it was sent
+    uint64_t lastSteerMs = 0, lastStatusMs = 0, buttonUntilMs = 0, lastButtonMs = 0;
+    uint32_t claims = 0, steerCmds = 0, idleCmds = 0, badCmds = 0;   // what it was sent (badCmds: not one of its messages)
+    uint8_t  claimedAs = 0;
+    std::string badFirst;
+    void press(uint64_t now) { buttonUntilMs = now + 300; }          // the cab's steer button, held 0.3 s
+};
+
 struct Switches
 {
     bool steerClosed = false;           // the steer switch / button (pin 32): closed = LOW
@@ -387,6 +411,8 @@ public:
     Lsm6dsk320x lsm;                    // on Wire at 0x6A when imu.kind is Imu::Lsm and imu.on (its SDA reaches the Teensy)
     Keya     keya;
     WheelImu wimu;                      // on the CAN bus (not fitted unless a scenario says so)
+    CanTractor ct;                      // on the CAN bus (no brand unless a scenario says so)
+    uint32_t canSent = 0;               // frames the module put on the CAN bus
     Switches sw;
     Program  aow;
     Xiao     xiao;                      // on the GPS2 port (not fitted unless a scenario says so)
@@ -459,6 +485,7 @@ private:
     void tickImu(uint64_t ms);
     void tickKeya(uint64_t ms);
     void tickWheelImu(uint64_t ms);
+    void tickCanTractor(uint64_t ms);
     void tickNetwork(uint64_t ms);
     void tickXiao(uint64_t ms);
     void xiaoHears(const uint8_t* b, size_t n, uint64_t ms);

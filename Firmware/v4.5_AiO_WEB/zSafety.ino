@@ -304,7 +304,8 @@ bool wasJumpCheck(int16_t raw)
 FLASHMEM void wasChecksIdle()
 {
     if (wasOut || wasBlock || wasJumpBlock)
-        StatusLog.line(wasIsImu() ? PSTR("[status] WAS: not used any more, the wheel IMU gives the wheel angle - its fault is over")
+        StatusLog.line(tractorSteer() ? PSTR("[status] WAS: not read any more, the tractor's own steering gives the wheel angle - its fault is over")
+                     : wasIsImu() ? PSTR("[status] WAS: not used any more, the wheel IMU gives the wheel angle - its fault is over")
                                   : PSTR("[status] WAS: not read any more, the Keya gives the wheel angle (A/D converter on Differential) - its fault is over"));
     wasOut = wasBlock = wasJumpBlock = false;
     wasBadMs = wasGoodMs = 0;
@@ -335,7 +336,7 @@ FLASHMEM void wasTestSay(bool ok, float moved, uint32_t ms)
 // autosteer off. A test with the plug still out moves the real wheels a few degrees at most.
 int16_t wasTestPush(int16_t pwm, float angle, float setPoint)
 {
-    if (wasTestNeed && (cfg.wasCheckOff || wasIsImu() || (isKeya && !steerConfig.SingleInputWAS))) wasTestNeed = false;   // no jump check then
+    if (wasTestNeed && (cfg.wasCheckOff || wasIsImu() || tractorSteer() || (isKeya && !steerConfig.SingleInputWAS))) wasTestNeed = false;   // no jump check then
     if (!wasTestNeed) { testOn = false; return pwm; }
     // the PID asks for nothing (below the minimum steering speed it does not push): no push, the test pauses. The
     // last loop's push lasted until now and counts (else a PID output that flickers to 0 every other loop would
@@ -513,7 +514,7 @@ FLASHMEM void blockedSay()
 {
     static uint32_t saidMs = 0;
     const uint32_t now = millis();
-    if (!wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock && !wimuBlock && !kickAtRest) return;
+    if (!wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock && !wimuBlock && !tcBlock && !kickAtRest) return;
     if (saidMs && now - saidMs < 3000) return;
     saidMs = msStamp(now);
     // A fault still there (live) wins the screen's line over a "back again, switch off and on" line.
@@ -533,6 +534,21 @@ FLASHMEM void blockedSay()
         live = true;
         StatusLog.line(PSTR("[status] The program asks to steer: autosteer cannot come on - the %s sensor reads %d %% with autosteer off, above its limit (%d %%): not fitted? Then untick it in the program's steer settings; else its limit is too low"),
                        what, pc, lim);
+    }
+    if (tcBlock)                          // the tractor's own steering (zTractorCan.ino)
+    {
+        const char* why = tcanBlockText();
+        if (why[0])
+        {
+            snprintf(m, sizeof(m), PSTR("%s"), why);
+            live = true;
+            StatusLog.line(PSTR("[status] The program asks to steer: autosteer blocked - %s"), why);
+        }
+        else
+        {
+            if (!live) snprintf(m, sizeof(m), PSTR("Tractor's steering ready: steer switch off and on"));
+            StatusLog.line(PSTR("[status] The program asks to steer: the tractor's steering is ready - turn the steer switch off and on again to engage autosteer"));
+        }
     }
     if (wimuBlock)                        // the wheel IMU is the WAS (zWheelImu.ino)
     {
@@ -622,7 +638,7 @@ void blockedAskNote()
 {
     static bool asked = false;
     const bool ask = (guidanceStatus & 1) != 0;
-    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock || kickAtRest)) blockedSay();
+    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock || tcBlock || kickAtRest)) blockedSay();
     asked = ask;
 }
 
@@ -704,6 +720,7 @@ const char* offName(uint8_t c)          // for the web page
         case SO_WAS_TEST: return "wastest";
         case SO_KEYA_ZERO: return PSTR("keyazero");
         case SO_WHEEL_IMU: return PSTR("wheelimu");
+        case SO_TRACTOR:  return PSTR("tractor");
         default:          return "";
     }
 }
@@ -738,6 +755,7 @@ static void offText(char* b, size_t n, uint8_t c, int v)
         case SO_WAS_TEST: snprintf(b, n, "WAS did not follow the test push: plug?"); break;
         case SO_KEYA_ZERO: snprintf(b, n, PSTR("Keya wheel zero not known (no WAS): drive straight")); break;
         case SO_WHEEL_IMU: snprintf(b, n, PSTR("%s"), wimuStateText((uint8_t)v)); break;
+        case SO_TRACTOR:  snprintf(b, n, PSTR("%s"), tcanWhyText((uint8_t)v)); break;
         default:          snprintf(b, n, "other"); break;
     }
 }
@@ -756,6 +774,7 @@ void steerOnNote(bool on)
     else if (keyaBlock)                                     c = SO_KEYA_LOST;
     else if (kzBlock)                                       c = SO_KEYA_ZERO;
     else if (wimuBlock)                                     { c = SO_WHEEL_IMU; v = wimuBlockWhy; }
+    else if (tcBlock)                                       { c = SO_TRACTOR; v = tcBlockWhy; }
     else if (wasJumpBlock)                                  { c = SO_WAS_JUMP; v = (int)(wasJumpDeg + 0.5f); }
     else if (kickCause != SO_NONE && now - kickMs < 500)    { c = kickCause; v = kickValue; }
     else if (pgn254Ms == 0 || now - pgn254Ms > 1000)        c = SO_SILENT;
@@ -1078,6 +1097,7 @@ extern "C" __attribute__((used)) void faultHookC(const uint32_t* frame)
     CrashReport.breadcrumb(1, BC_FAULT);
     steerPinsOff();
     if (isKeya) disableKeyaSteer();                       // speed 0 and disable, on the CAN bus
+    else if (tractorSteer()) tcanDrive(0, false);         // a tractor's own steering: "do not steer"
 }
 
 #if defined(__arm__)

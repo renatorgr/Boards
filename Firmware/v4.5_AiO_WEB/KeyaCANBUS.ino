@@ -112,6 +112,8 @@ void KeyaBus_Receive()
             wimuFrame(KeyaBusReceiveData.id, KeyaBusReceiveData.buf, KeyaBusReceiveData.len, millis());
             continue;
         }
+        // a steer-ready tractor's own steering, with its brand chosen on the web page (zTractorCan.ino)
+        tcanFrame(KeyaBusReceiveData.id, KeyaBusReceiveData.buf, KeyaBusReceiveData.len, millis());
         // Heatbeat
         if (KeyaBusReceiveData.id == 0x07000001)
         {

@@ -143,6 +143,7 @@ void settingsLoad()
     roleLoad();                       // tractor or implement, its own place too (zSettings.h)
     ledModeLoad();                    // the LED meanings, their own place too (zSettings.h)
     wasFromLoad();                    // where the wheel angle comes from, its own place too (zSettings.h)
+    tractorLoad();                    // a steer-ready tractor's brand, its own place too (zSettings.h)
 }
 
 void settingsSave()
@@ -283,4 +284,16 @@ FLASHMEM void wasFromSave(uint8_t from)
     if (from > WAS_FROM_IMU || from == wasFrom) return;
     choiceSave(WASFROM_EEPROM_ADDR, WASFROM_MAGIC, from);
     wasFrom = from;
+}
+
+// A tractor steered through its own CAN bus (README "Steer-ready tractors"). Written only on a change
+uint8_t tractorBrand = TB_NONE;
+
+FLASHMEM void tractorLoad() { tractorBrand = choiceLoad(TRACTOR_EEPROM_ADDR, TRACTOR_MAGIC, TB_COUNT - 1); }
+
+FLASHMEM void tractorSave(uint8_t brand)
+{
+    if (brand >= TB_COUNT || brand == tractorBrand) return;
+    choiceSave(TRACTOR_EEPROM_ADDR, TRACTOR_MAGIC, brand);
+    tractorBrand = brand;
 }
