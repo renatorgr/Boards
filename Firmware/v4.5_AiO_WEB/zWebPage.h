@@ -103,14 +103,13 @@ button.locked{opacity:.45;cursor:not-allowed}
 .card.dim{opacity:.55}
 input:disabled,select:disabled,textarea:disabled,label.opt:has(input:disabled){opacity:.5;cursor:default}
 input[type=text]{font:inherit;font-family:var(--mono);padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);flex:1;min-width:180px}
-.opt{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:5px 0}
-.opt>span:not(.pair){flex:1 1 7em;min-width:0}
-.opt>.why{flex-basis:100%}
-/* the long texts (.why) are folded behind a "?" at the end of the label, or of the card's title (whyInit) */
+.opt{display:flex;gap:10px;align-items:flex-start;padding:5px 0}
+.opt input{margin-top:4px}
+.opt>span:not(.pair){flex:1;min-width:0}
+/* the long notes (.why) of the other tabs are folded behind a "?" on the card's title (whyInit); Settings and GPS keep theirs short and in view */
 .q{position:relative;margin-left:4px;width:22px;height:22px;padding:0;border:1.5px solid var(--acc);border-radius:50%;background:none;color:var(--acc);font:700 13px/1 inherit;font-family:inherit;cursor:pointer;vertical-align:1px}
 .q::after{content:"";position:absolute;inset:-11px}
 .q[aria-expanded=true]{background:var(--acc);color:var(--accInk)}
-#found h2{margin-top:14px}#found summary b{color:var(--ink)}
 .opt small{display:block;color:var(--mute)}
 .opt small.warn{color:var(--warn)}
 textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical;min-height:7em}
@@ -295,43 +294,47 @@ p.chk{text-align:right;margin:4px 0 0}
 <section id="t-settings" class="hidden">
 <p class="note warn hidden" data-locknote="b" style="margin:0 0 10px"></p>
 <form id="fs">
+<div class="card noImpl"><h2>Operating mode</h2>
+ <label class="opt"><input type="radio" name="outputMode" value="2"><span>Automatic<small>Finds by itself which program is connected.</small></span></label>
+ <label class="opt"><input type="radio" name="outputMode" value="0"><span>AgOpenWeb<small>Sends $GNGGA, $GNVTG, $GNTHS (antenna heading) and $INHPR (IMU).</small></span></label>
+ <label class="opt"><input type="radio" name="outputMode" value="1"><span>AgOpenGPS<small>Sends $PAOGI (two antennas) or $PANDA (one antenna).</small></span></label>
+ <label class="opt"><input type="checkbox" name="simMode" value="1"><span>Simulator<small class="warn">Only for tests with the program's simulator: the GPS is not sent to the program. Switch it off before going to the field.</small></span></label>
+</div>
+<div class="card"><h2>Dual-antenna heading (UM982 / dual F9P)</h2>
+ <label class="opt"><input type="checkbox" name="hprAcceptFloat" value="1"><span>Accept a float heading (QF 5)<small>Off: only a fixed one (QF 4). UM982 only.</small></span></label>
+ <div class="opt"><span>Longest wait for the heading<small>How long each position waits for its heading, in ms. Default 60.</small></span><select name="epochWaitMs"><option>20</option><option>30</option><option>40</option><option>50</option><option>60</option><option>70</option><option>80</option><option>100</option></select></div>
+</div>
+<div class="card"><h2>IMU (TM171 / BNO085)</h2>
+ <label class="opt"><input type="checkbox" name="tm171SwapRollPitch" value="1"><span>Swap roll and pitch<small>For an IMU turned 90° on the board. The "Use Y axis" of AgOpenGPS does the same.</small></span></label>
+ <div class="opt"><span>Yaw direction<small>Automatic: learned in the first turns.</small></span><select name="tm171YawSign"><option value="0">automatic</option><option value="1">+1</option><option value="-1">−1</option></select></div>
+</div>
+<div class="card"><h2>GPS2 port (Serial2)</h2>
+ <div class="opt"><span>On the GPS2 port: <b id="gps2Now">–</b><small>Automatic finds a XIAO or a second F9P. Off ignores the port.</small></span><select name="xiaoOff"><option value="0">automatic</option><option value="1">off</option></select></div>
+</div>
+<div class="card"><h2><span class="noImpl">Autosteer safety</span><span class="onlyImpl">Watchdog</span></h2>
+ <label class="opt noImpl"><input type="checkbox" name="wasCheckOn" value="1"><span>Check the WAS sensor<small>Autosteer switches off when the WAS signal is lost (broken wire, short, loose plug). Off only on a bench without a WAS.</small></span></label>
+ <label class="opt"><input type="checkbox" name="wdtOn" value="1"><span>Watchdog<small>Restarts the Teensy if the firmware stops for 2 s<span class="noImpl">, with the steering output off</span>. Switching it off takes effect after a restart.</small></span></label>
+</div>
 <div class="card noImpl"><h2>Steering</h2>
- <div class="opt"><span>Wheel angle from</span><select name="wasFrom"><option value="0">WAS</option><option value="1">Wheel IMU</option></select><small class="why">WAS: the sensor on the board's plug, or a Keya without one. Wheel IMU: an IMU on the steered wheel's knuckle, its node on the CAN bus, beside the tractor's own IMU. After every start drive a turn, then 5 m straight. Compare the two first: Status, Wheel IMU. Default: WAS.</small></div>
- <label class="opt"><input type="checkbox" name="wasCheckOn" value="1"><span>Check the WAS sensor</span><small class="why">A WAS voltage outside 0.2–4.8 V (broken wire, short, loose plug) switches autosteer off until the reading is normal again; the wheel always steers by hand. Switch it off only on a bench without a WAS: the page and the program warn, and the angle goes to the program as 0°. On Differential a reading below −0.5 V is a fault too (nothing on AmpSeal pin 3).</small></label>
- <div class="opt"><span>Minimum speed</span><select name="steerMinKmhX10"><option value="1">0.1 km/h</option><option value="2">0.2 km/h</option><option value="3">0.3 km/h</option><option value="5">0.5 km/h</option><option value="10">1.0 km/h</option><option value="15">1.5 km/h</option><option value="20">2.0 km/h</option><option value="30">3.0 km/h</option></select><small class="why">Below it (the program's speed) the wheels are not turned. Default 0.2 km/h.</small></div>
- <div class="opt"><span>Maximum speed</span><select name="steerMaxKmh"><option value="10">10 km/h</option><option value="15">15 km/h</option><option value="20">20 km/h</option><option value="25">25 km/h</option><option value="30">30 km/h</option><option value="35">35 km/h</option><option value="40">40 km/h</option></select><small class="why">Above it autosteer switches off. Default 25 km/h.</small></div>
- <div class="opt"><span>Soft start</span><select name="softStartX10ms"><option value="0">off</option><option value="20">0.2 s</option><option value="30">0.3 s</option><option value="50">0.5 s</option><option value="75">0.75 s</option><option value="100">1 s</option></select><small class="why">When autosteer engages, the valve or motor output rises over this time instead of jumping; on a big step or a change of direction, over half of it. Try 0.5 s in the field. Default: off.</small></div>
- <div class="opt"><span>Kickout delay</span><select name="currentKickX10ms"><option value="0">0 (at once)</option><option value="25">0.25 s</option><option value="50">0.5 s</option><option value="100">1 s</option></select><small class="why">Pressure or current sensor, a Keya's own current too (not its slip): autosteer switches off only when the reading stays above the limit this long, so a short peak does not stop it. Default 0.5 s.</small></div>
- <div class="opt"><span>Steering loop</span><select name="steerLoop100"><option value="0">40 Hz</option><option value="1">100 Hz</option></select><small class="why">How often the wheel angle is read and the valve or motor output updated. 100 Hz: as the AiO 26 firmware and AgOpenWeb's steering packets (the WAS read 250 times a second instead of 128); the gains stay the same. Try it once the tractor steers well. Default 40 Hz.</small></div>
+ <div class="opt"><span>Wheel angle from<small>WAS: the sensor on the board's plug, or a Keya without one. Wheel IMU: an IMU on the steered wheel; after every start it needs a turn and 5 m straight.</small></span><select name="wasFrom"><option value="0">WAS</option><option value="1">Wheel IMU</option></select></div>
+ <div class="opt"><span>Minimum speed<small>Below it the wheels are not turned. Default 0.2 km/h.</small></span><select name="steerMinKmhX10"><option value="1">0.1 km/h</option><option value="2">0.2 km/h</option><option value="3">0.3 km/h</option><option value="5">0.5 km/h</option><option value="10">1.0 km/h</option><option value="15">1.5 km/h</option><option value="20">2.0 km/h</option><option value="30">3.0 km/h</option></select></div>
+ <div class="opt"><span>Maximum speed<small>Above it autosteer switches off. Default 25 km/h.</small></span><select name="steerMaxKmh"><option value="10">10 km/h</option><option value="15">15 km/h</option><option value="20">20 km/h</option><option value="25">25 km/h</option><option value="30">30 km/h</option><option value="35">35 km/h</option><option value="40">40 km/h</option></select></div>
+ <div class="opt"><span>Soft start<small>When autosteer engages, the steering output rises over this time instead of jumping. Default off.</small></span><select name="softStartX10ms"><option value="0">off</option><option value="20">0.2 s</option><option value="30">0.3 s</option><option value="50">0.5 s</option><option value="75">0.75 s</option><option value="100">1 s</option></select></div>
+ <div class="opt"><span>Kickout delay<small>How long the pressure or the current must stay above its limit before autosteer switches off. Default 0.5 s.</small></span><select name="currentKickX10ms"><option value="0">0 (at once)</option><option value="25">0.25 s</option><option value="50">0.5 s</option><option value="100">1 s</option></select></div>
+ <div class="opt"><span>Steering loop<small>How often the steering is corrected. Try 100 Hz only once the tractor steers well at 40 Hz (default).</small></span><select name="steerLoop100"><option value="0">40 Hz</option><option value="1">100 Hz</option></select></div>
 </div>
-<div class="card"><h2>This module</h2>
- <div class="opt"><span>Module role</span><select name="role"><option value="0">Tractor</option><option value="1">Implement</option></select><small class="why">Tractor: the steer module and the tractor's GPS, as always. Implement: a GPS on an implement (a trailed seed drill) to measure where it really goes: its positions go to UDP 9990, where renatorgr/AgOpenWeb reads them (Network IO &gt; Implement GPS), never to the program's 9999 as the tractor's GPS; it answers no hello and never steers; IP .130, http://aio-implement.local/. Takes effect after a restart. Never choose Implement on the tractor's own module.</small></div>
+<div class="card"><h2>Module role</h2>
+ <div class="opt"><span>This module is on<small>Tractor: it steers and is the tractor's GPS. Implement: it only measures where the implement goes and never steers. Never choose Implement on the tractor's own module. Takes effect after a restart.</small></span><select name="role"><option value="0">Tractor</option><option value="1">Implement</option></select></div>
  <div class="row hidden" id="roleRow"><span class="note warn" id="roleMsg"></span><button class="sec" type="button" id="roleRestart">Restart now</button></div>
- <div class="opt"><span>Board LEDs</span><select name="ledMode"><option value="0">AiO 26</option><option value="1">Old (AiO v4)</option></select><small class="why" id="ledHelp"></small></div>
- <label class="opt"><input type="checkbox" name="wdtOn" value="1"><span>Watchdog</span><small class="why">Restarts the Teensy if the firmware stops for 2 s<span class="noImpl">; half a second before, it switches the autosteer outputs (valve or motor) off</span>. Switching it off takes effect after the Teensy restarts.</small></label>
 </div>
-<details class="card" id="found"><summary><b>Found by itself</b> <span id="foundNow"></span></summary>
- <p class="note">The module finds all this alone. Choose here only what it got wrong.</p>
- <div class="noImpl"><h2>Operating mode</h2>
- <label class="opt"><input type="radio" name="outputMode" value="2"><span>Automatic</span><small class="why">Finds out which program is connected, from the «hello» it sends every second, and sends that program's sentences. Until then, the AgOpenGPS ones, which AgOpenWeb reads too.</small></label>
- <label class="opt"><input type="radio" name="outputMode" value="0"><span>AgOpenWeb</span><small class="why">$GNGGA, $GNVTG, $GNTHS (antenna heading) and $INHPR (IMU) every epoch.</small></label>
- <label class="opt"><input type="radio" name="outputMode" value="1"><span>AgOpenGPS</span><small class="why">$PAOGI (UM982 or dual F9P) or $PANDA (X20P / F9P) every epoch.</small></label>
- <label class="opt"><input type="checkbox" name="simMode" value="1"><span>Simulator<small class="warn">Only for tests: no GPS to the program.</small></span><small class="why">Only for tests with the program's simulator: the GPS is not sent to the program (AgOpenWeb switches its simulator off while it gets GPS, with or without a fix). Switch it off before going to the field.</small></label>
- </div>
- <h2>Dual-antenna heading</h2>
- <label class="opt"><input type="checkbox" name="hprAcceptFloat" value="1"><span>Accept a float heading (QF 5)</span><small class="why">Off: only with QF 4 (fixed). UM982 only: the dual F9P uses only the fixed one, as the AiO firmware.</small></label>
- <div class="opt"><span>Longest wait for the heading</span><select name="epochWaitMs"><option>20</option><option>30</option><option>40</option><option>50</option><option>60</option><option>70</option><option>80</option><option>100</option></select><small class="why">How long an epoch waits for the VTG and the heading (HPR or RELPOSNED) after the GGA, in ms. Longer delays the epoch; shorter may miss the heading. Default 60 ms.</small></div>
- <h2>IMU</h2>
- <label class="opt"><input type="checkbox" name="tm171SwapRollPitch" value="1"><span>Swap roll and pitch</span><small class="why">IMU turned 90° on the board. The "Use Y axis" of AgOpenGPS swaps them too.</small></label>
- <div class="opt"><span>Yaw direction</span><select name="tm171YawSign"><option value="0">automatic</option><option value="1">+1</option><option value="-1">−1</option></select><small class="why">Automatic: learned in turns, from the antenna heading or, without it, from the GPS course.</small></div>
- <h2>GPS2 port</h2>
- <div class="opt"><span>On it: <b id="gps2Now">–</b></span><select name="xiaoOff"><option value="0">automatic</option><option value="1">off</option></select><small class="why">Serial2. Automatic finds a XIAO or a second F9P by itself. Off ignores the port.</small></div>
-</details>
+<div class="card"><h2>Board LEDs</h2>
+ <div class="opt"><span>What the three LEDs mean<small id="ledHelp"></small></span><select name="ledMode"><option value="0">AiO 26</option><option value="1">Old (AiO v4)</option></select></div>
+</div>
 <div class="row"><button class="act" type="submit" data-lock="b">Save</button><button class="sec" type="button" id="defaults" data-lock="b">Restore defaults</button><span id="setMsg" class="note"></span></div>
 <p class="note">Saved in the Teensy (EEPROM) and applied at once, without a restart.<span class="noImpl"> The steering settings still come from AgOpenWeb / AgOpenGPS.</span></p>
 </form>
 <div class="card" style="margin-top:12px"><h2>Notes about this installation</h2>
- <p class="note why">Wiring, calibration values, what was changed and when: whatever the next person at this module should know. Kept in the Teensy (EEPROM) through firmware updates, and put in the diagnostic report.</p>
+ <p class="note">Wiring, calibration values, what was changed and when. Kept in the Teensy through firmware updates, and put in the diagnostic report.</p>
  <textarea id="noteTxt" maxlength="1000" rows="6" spellcheck="false" disabled placeholder="e.g. WAS: 3-wire sensor, Single input, zero 2550. Pressure sensor 0-100 bar on A10, reads 25 at rest. TM171 on Serial5, TX5 wire fitted 23 Oct."></textarea>
  <div class="row"><button class="act" type="button" id="noteSave" data-lock="b" disabled>Save the notes</button><span id="noteMsg" class="note"></span></div>
 </div>
@@ -345,7 +348,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <dl style="margin-top:6px"><dt>Make</dt><dd id="gKind">–</dd><dt>Firmware</dt><dd id="gFw">–</dd><dt id="gProtT">Protocol</dt><dd id="gProt">–</dd><dt>Temperature</dt><dd id="gTemp">–</dd><dt id="gNmeaT" class="hidden">NMEA version</dt><dd id="gNmea" class="hidden">–</dd><dt>Identified</dt><dd id="gId">–</dd></dl>
  <p id="ck0FwNote" class="note bad hidden">Wrong firmware: AgOpenGPS uses HPG 1.13 (the AOGConfigOMatic settings are for it). Download it and install it on the F9P with AOGConfigOMatic («Flash firmware») or u-center: <a href="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/UBX113.bin" target="_blank" rel="noopener" referrerpolicy="no-referrer">UBX113.bin (HPG 1.13)</a> · <a href="https://github.com/lansalot/AOGConfigOMatic/releases" target="_blank" rel="noopener">AOGConfigOMatic</a>. Without opening the box: «Receiver firmware update over the network», below.</p>
  <div class="row"><button class="sec" type="button" id="gIdent" data-lock="b">Ask again</button><button class="sec hidden" type="button" id="gUbxOn" data-lock="b">Switch the UBX output on (u-blox)</button></div>
- <p class="note why">The Teensy asks the receiver what it is: VERSIONA to the UM982, UBX-MON-VER to the F9P / X20P. The sentences sent to the program do not depend on it.</p></div>
+ <p class="note">What the receiver answers when the Teensy asks what it is.</p></div>
 <div class="card" id="ck0"><h2>Receiver check</h2>
  <dl><dt>Data at 460800 baud</dt><dd id="ck0Data">–</dd><dt>Reaching the Teensy</dt><dd id="ck0Hz">–</dd><dt>What the Teensy needs</dt><dd id="ck0Need">–</dd><dt>AgOpenGPS settings</dt><dd id="ck0Ago">–</dd></dl>
  <p id="ck0Warn" class="note bad hidden"></p>
@@ -370,10 +373,10 @@ p.chk{text-align:right;margin:4px 0 0}
  <p class="note">The second F9P (GPS2 port) sends the RELPOSNED to the Teensy at 460800 baud. Its AgOpenGPS settings are those of DualRelPos.txt.</p></div>
 <div class="card" id="rp"><h2>Receiver firmware update over the network</h2>
  <details id="rpDet"><summary class="note" id="rpSum">Checking the receiver's firmware…</summary>
- <p class="note why">u-blox's update program on a PC on the tractor network talks to the receiver through this module, so new firmware goes in without opening the box (a u-blox receiver takes it only on its UART1, wired to the Teensy).</p><p class="note">Tractor parked, autosteer off. While the bridge is on: no steering, no GPS to the program.</p>
+ <p class="note">New firmware for a u-blox receiver from a PC on the tractor network, without opening the box. Tractor parked, autosteer off. While the bridge is on: no steering, no GPS to the program.</p>
  <dl><dt>State</dt><dd id="rpState">–</dd><dt>PC</dt><dd id="rpPc">–</dd><dt>Speed now</dt><dd id="rpBaud">–</dd><dt>Bytes</dt><dd id="rpBytes">–</dd><dt>Ends by itself</dt><dd id="rpLeft">–</dd></dl>
- <div class="opt"><span>Port</span><select id="rpPort"><option value="0">GPS</option><option value="1">GPS2</option></select><small class="why">GPS: the receiver (X20P, F9P, UM982) or the first F9P of two. GPS2: the second F9P.</small></div>
- <div class="opt"><span>Speed for port 2218</span><select id="rpSpeed"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option selected>460800</option><option>921600</option></select><small class="why">The receiver's UART1 speed: 460800 after the Teensy's settings, 38400 from the factory. A COM port program on port 2217 sets its own.</small></div>
+ <div class="opt"><span>Port<small>GPS: the receiver, or the first F9P of two. GPS2: the second F9P.</small></span><select id="rpPort"><option value="0">GPS</option><option value="1">GPS2</option></select></div>
+ <div class="opt"><span>Speed for port 2218<small>460800 after the Teensy's settings, 38400 from the factory.</small></span><select id="rpSpeed"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option selected>460800</option><option>921600</option></select></div>
  <div class="row"><button class="act" type="button" id="rpStart" data-lock="m">Start the bridge</button><button class="sec hidden" type="button" id="rpStop">Stop (the Teensy restarts)</button></div>
  <p id="rpMsg" class="note"></p>
  <div id="rpCmdBox">
@@ -385,8 +388,8 @@ p.chk{text-align:right;margin:4px 0 0}
   <div class="opt"><span style="flex:1">Firmware file<small id="rpFileWhere">–</small></span><b class="mono rpName" id="rpFileName">–</b></div>
   <div class="row"><a class="sec" id="rpGetExe" href="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/ubxfwupdate.exe" download referrerpolicy="no-referrer">Download ubxfwupdate.exe</a><a class="sec hidden" id="rpGet" href="https://raw.githubusercontent.com/lansalot/AOGConfigOMatic/cd8800f98c1d80fda9a3da470d6875cceb4f43b9/AOGConfigOMatic/UBX113.bin" download referrerpolicy="no-referrer">Download UBX113.bin</a></div>
   <details id="rpWhereDet"><summary class="note">Another folder or another file</summary>
-   <div class="opt"><span>Program</span><input id="rpExe" type="text" spellcheck="false" autocomplete="off" placeholder="Downloads"><small class="why">Where ubxfwupdate.exe is: its folder or the whole path (u-center 2 has one in %LOCALAPPDATA%\Programs\u-center2\utilities). Empty: Downloads.</small></div>
-   <div class="opt"><span>Firmware file</span><input id="rpFile" type="text" spellcheck="false" autocomplete="off" placeholder="firmware .bin"><small class="why">Its name in Downloads, or the whole path.</small></div></details>
+   <div class="opt"><span>Program<small>Where ubxfwupdate.exe is: its folder or the whole path. Empty: Downloads.</small></span><input id="rpExe" type="text" spellcheck="false" autocomplete="off" placeholder="Downloads"></div>
+   <div class="opt"><span>Firmware file<small>Its name in Downloads, or the whole path.</small></span><input id="rpFile" type="text" spellcheck="false" autocomplete="off" placeholder="firmware .bin"></div></details>
   <div class="row"><button class="act" type="button" id="rpBat">Download the update file (.bat)</button><button class="sec" type="button" id="rpCopy">Copy the command</button></div>
   <details id="rpCmdDet"><summary class="note">The whole command</summary><textarea id="rpCmd" class="mono" rows="5" readonly spellcheck="false"></textarea></details>
   <ol class="note">
@@ -403,8 +406,8 @@ p.chk{text-align:right;margin:4px 0 0}
  </ol></details></details></div>
 <form id="fu" class="hidden">
 <div class="card"><h2>Position</h2>
- <div class="opt"><span>Rate</span><select name="rate"><option value="1000">1 Hz</option><option value="500">2 Hz</option><option value="200">5 Hz</option><option value="125">8 Hz</option><option value="100">10 Hz</option><option value="50">20 Hz</option></select><small class="why">AgOpenGPS and AgOpenWeb use 10 Hz.</small></div>
- <div class="opt"><span>Dynamic model</span><select name="dyn"><option value="0">portable</option><option value="2">stationary</option><option value="3">pedestrian</option><option value="4">automotive</option><option value="5">sea</option><option value="6">airborne &lt;1 g</option><option value="7">airborne &lt;2 g</option><option value="8">airborne &lt;4 g</option><option value="9">wrist</option><option value="10">bike</option><option value="11">lawn mower</option><option value="12">e-scooter</option></select><small class="why">The movement the receiver expects.</small></div>
+ <div class="opt"><span>Rate<small>AgOpenGPS and AgOpenWeb use 10 Hz.</small></span><select name="rate"><option value="1000">1 Hz</option><option value="500">2 Hz</option><option value="200">5 Hz</option><option value="125">8 Hz</option><option value="100">10 Hz</option><option value="50">20 Hz</option></select></div>
+ <div class="opt"><span>Dynamic model<small>The movement the receiver expects.</small></span><select name="dyn"><option value="0">portable</option><option value="2">stationary</option><option value="3">pedestrian</option><option value="4">automotive</option><option value="5">sea</option><option value="6">airborne &lt;1 g</option><option value="7">airborne &lt;2 g</option><option value="8">airborne &lt;4 g</option><option value="9">wrist</option><option value="10">bike</option><option value="11">lawn mower</option><option value="12">e-scooter</option></select></div>
  <label class="opt"><input type="checkbox" name="hp" value="1"><span>High-precision NMEA<small>More decimals in the latitude, longitude and altitude.</small></span></label>
 </div>
 <div class="card"><h2>UART1 (wired to the Teensy)</h2>
@@ -428,17 +431,17 @@ p.chk{text-align:right;margin:4px 0 0}
 </form>
 <form id="fm" class="hidden" novalidate>
 <div class="card"><h2>Position (UM982)</h2>
- <div class="opt"><span>Rate of the GGA, VTG and HPR</span><select name="rate"><option value="">–</option><option value="1000">1 Hz</option><option value="500">2 Hz</option><option value="200">5 Hz</option><option value="100">10 Hz</option><option value="50">20 Hz</option></select><small class="why">AgOpenGPS and AgOpenWeb use 10 Hz. The three always go together.</small></div>
+ <div class="opt"><span>Rate of the GGA, VTG and HPR<small>AgOpenGPS and AgOpenWeb use 10 Hz. The three always go together.</small></span><select name="rate"><option value="">–</option><option value="1000">1 Hz</option><option value="500">2 Hz</option><option value="200">5 Hz</option><option value="100">10 Hz</option><option value="50">20 Hz</option></select></div>
  <p id="mRateWarn" class="note warn hidden">The VTG or the HPR does not come at the GGA's rate: writing sets them right.</p>
- <div class="opt"><span>Working mode</span><select name="mode"><option value="">–</option><option value="0">UAV (default)</option><option value="1">automotive</option><option value="2">survey</option><option value="3">survey, lawn mower</option></select><small class="why">MODE ROVER. Unicore gives survey for precision agriculture.</small></div>
- <div class="opt"><span>Longest age of the RTK corrections</span><select name="rtkTo"><option value="">–</option><option value="10">10 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="120">120 s</option><option value="300">300 s</option><option value="600">600 s</option></select><small class="why">With no corrections for longer, the receiver leaves RTK. UM982 default: 600 s.</small></div>
- <div class="opt"><span>SBAS</span><select name="sbas"><option value="">–</option><option value="0">off</option><option value="1">automatic</option><option value="2">EGNOS</option></select><small class="why">Corrections by satellite (EGNOS in Europe), useful only without RTK.</small></div>
+ <div class="opt"><span>Working mode<small>Unicore gives survey for precision agriculture.</small></span><select name="mode"><option value="">–</option><option value="0">UAV (default)</option><option value="1">automotive</option><option value="2">survey</option><option value="3">survey, lawn mower</option></select></div>
+ <div class="opt"><span>Longest age of the RTK corrections<small>With no corrections for longer, the receiver leaves RTK. UM982 default: 600 s.</small></span><select name="rtkTo"><option value="">–</option><option value="10">10 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="120">120 s</option><option value="300">300 s</option><option value="600">600 s</option></select></div>
+ <div class="opt"><span>SBAS<small>Corrections by satellite (EGNOS in Europe), useful only without RTK.</small></span><select name="sbas"><option value="">–</option><option value="0">off</option><option value="1">automatic</option><option value="2">EGNOS</option></select></div>
 </div>
 <div class="card" id="mHd"><h2>Dual-antenna heading</h2>
- <div class="opt"><span>Heading mode</span><select name="hdMode"><option value="">–</option><option value="0">fixed length</option><option value="1">variable length</option><option value="2">static antennas</option><option value="3">low dynamics</option><option value="4">tractor</option></select><small class="why">CONFIG HEADING. Default: fixed length.</small></div>
- <div class="opt"><span>Distance between the antennas</span><span class="pair"><input type="number" name="hdLen" min="10" max="20000" step="1" placeholder="auto" style="width:5.2em"><span>±</span><input type="number" name="hdTol" min="1" max="1000" step="1" placeholder="3" style="width:3.9em"><span>cm</span></span><small class="why">Centre to centre, in cm, and the tolerance. Empty: automatic. Wrong: no heading.</small></div>
- <div class="opt"><span>Heading correction</span><input type="number" name="hdOff" min="-180" max="180" step="0.01"><small class="why">CONFIG HEADING OFFSET, in degrees. Use this or AgOpenWeb's DualHeadingOffset, not both.</small></div>
- <div class="opt"><span>Pitch correction</span><input type="number" name="ptOff" min="-90" max="90" step="0.01"><small class="why">In degrees.</small></div>
+ <div class="opt"><span>Heading mode<small>Default: fixed length.</small></span><select name="hdMode"><option value="">–</option><option value="0">fixed length</option><option value="1">variable length</option><option value="2">static antennas</option><option value="3">low dynamics</option><option value="4">tractor</option></select></div>
+ <div class="opt"><span>Distance between the antennas<small>In cm, and its tolerance. Empty: automatic. Wrong: no heading.</small></span><span class="pair"><input type="number" name="hdLen" min="10" max="20000" step="1" placeholder="auto" style="width:5.2em"><span>±</span><input type="number" name="hdTol" min="1" max="1000" step="1" placeholder="3" style="width:3.9em"><span>cm</span></span></div>
+ <div class="opt"><span>Heading correction<small>In degrees. Use this or AgOpenWeb's DualHeadingOffset, not both.</small></span><input type="number" name="hdOff" min="-180" max="180" step="0.01"></div>
+ <div class="opt"><span>Pitch correction<small>In degrees.</small></span><input type="number" name="ptOff" min="-90" max="90" step="0.01"></div>
 </div>
 <div class="card"><h2>Constellations (UM982)</h2>
  <label class="opt"><input type="checkbox" name="gps" value="1"><span>GPS</span></label>
@@ -462,7 +465,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <h2>Command for the UM982</h2>
  <div class="row"><input type="text" id="umCmd" placeholder="e.g. UNILOGLIST" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="act" id="umSend" data-lock="b">Send</button></div>
  <div class="row"><span class="note">Fill in:</span><button class="sec" data-c="CONFIG">CONFIG</button><button class="sec" data-c="UNILOGLIST">UNILOGLIST</button><button class="sec" data-c="SAVECONFIG">SAVECONFIG</button></div>
- <p class="note why">The command goes to the UM982 port wired to the Teensy. <b>CONFIG</b> shows the configuration and <b>UNILOGLIST</b> the active messages. A change is kept only after <b>SAVECONFIG</b>. Careful with FRESET (back to the factory settings, port speed included) and with changing the port speed: the Teensy stops hearing the receiver.</p>
+ <p class="note"><b>CONFIG</b> shows the configuration, <b>UNILOGLIST</b> the active messages. A change is kept only after <b>SAVECONFIG</b>. Careful with FRESET and with the port speed: the Teensy can stop hearing the receiver.</p>
 </div>
 <p class="note" style="margin-top:12px">UM982 replies (for 5 s after each command):</p>
 <div id="umOut" class="mono"></div>
@@ -868,8 +871,6 @@ function render(s){
    :s.up<10?["waiting for its hello…",""]:["not detected",""];   /* the XIAO says hello every 2 s, and needs a few seconds to start after a power on */
   set("xState",xs[0],xs[1]);
   set("gps2Now",x.port===1?"ignored (off)":x.port===2?"a second F9P":x.det?"a XIAO ESP32":"nothing found yet");
-  /* Settings, "Found by itself": what it found, in one line */
-  set("foundNow",[impl?"":n.host||"no program yet",g.model||"no receiver yet",s.tm&&s.tm.type||"no IMU",x.port===2?"second F9P":x.det?"XIAO":""].filter(v=>v).join(" · "));
   $("xiaoCard").classList.toggle("dim",x.port===2||x.port===1);   /* the port has the second F9P, or is off: the card is greyed */
   set("xHello",x.helloAgo<0?"never":ago(x.helloAgo));
   set("xTo",String(x.to));set("xFrom",String(x.from));set("xLast",x.lastPgn<0?"–":String(x.lastPgn));
@@ -1554,14 +1555,13 @@ function show(t){
 $("nav").addEventListener("click",e=>{if(e.target.dataset.t)show(e.target.dataset.t);});
 document.addEventListener("click",e=>{const a=e.target.closest("a[data-go]");if(a){e.preventDefault();show(a.dataset.go);}});
 
-// ---- the "?" of the long texts: one on each option's label, one on a card's title for all of the card's
+// ---- the "?" on a card's title: opens the card's long notes
 function whyInit(){
  for(const w of document.querySelectorAll(".why")){
-  const o=w.parentNode.classList.contains("opt")?w.parentNode:w.closest(".card"),at=o.querySelector(o.classList.contains("opt")?"span":"h2");
+  const at=w.closest(".card").querySelector("h2");
   w.classList.add("hidden");
-  w.addEventListener("click",e=>{if(!e.target.closest("a"))e.preventDefault();});   // (inside a label: reading it does not tick the box)
   let b=at.querySelector(".q");
-  if(!b){b=document.createElement("button");b.type="button";b.className="q";b.textContent="?";b.title="What this is";b.setAttribute("aria-expanded","false");at.insertBefore(b,at.querySelector("small"));}
+  if(!b){b=document.createElement("button");b.type="button";b.className="q";b.textContent="?";b.title="What this is";b.setAttribute("aria-expanded","false");at.appendChild(b);}
   b.addEventListener("click",e=>{e.preventDefault();b.setAttribute("aria-expanded",String(!w.classList.toggle("hidden")));});}}
 whyInit();
 
@@ -1577,11 +1577,10 @@ function fillSettings(s){
  f.wasCheckOn.checked=s.wasCheckOff!=1;f.wdtOn.checked=s.wdtOff!=1;f.simMode.checked=s.simMode==1;
  selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);selVal(f.wasFrom,s.wasFrom===undefined?0:s.wasFrom);lastSet=s;
  selVal(f.ledMode,s.ledMode===undefined?0:s.ledMode);ledHelp();
- if(s.outputMode!=2||s.simMode==1||s.hprAcceptFloat!=1||s.epochWaitMs!=60||s.tm171SwapRollPitch==1||s.tm171YawSign!=0||s.xiaoOff==1)$("found").open=true;   // something there was chosen by hand: shown
 }
 /* the board LEDs (zLeds.ino): what each one means with the choice shown */
-const LED_HELP=["Default. PWR/ETH: red no network cable, orange nothing from the program, green the program talking. GPS: red no fix, orange a fix but not RTK fixed, green RTK fixed, a short dark flick every second while corrections arrive. STEER: red a fault (WAS, Keya), orange ready, green steering. Orange shows as red and green in turn.",
- "As the AiO v4 firmware. PWR/ETH: red no network cable, green cable connected. GPS: green heading from two antennas (red blinking over it: no IMU), red one antenna with the IMU, blinking red no IMU. STEER: red autosteer off, green steering, off without the WAS board (ADS1115). No steady orange."];
+const LED_HELP=["PWR/ETH: red no network cable, orange no program, green the program talking. GPS: red no fix, orange not RTK fixed, green RTK fixed. STEER: red a fault, orange ready, green steering.",
+ "As the AiO v4. PWR/ETH: red no network cable, green connected. GPS: green two antennas, red one antenna with the IMU, blinking red no IMU. STEER: red autosteer off, green steering, off without the WAS board (ADS1115)."];
 function ledHelp(){$("ledHelp").textContent=LED_HELP[$("fs").ledMode.value==="1"?1:0];}
 $("fs").ledMode.addEventListener("change",ledHelp);ledHelp();
 /* the role saved and the one running (zSettings.h): a change takes effect at the next start */

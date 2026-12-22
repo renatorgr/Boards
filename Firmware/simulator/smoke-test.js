@@ -1497,22 +1497,23 @@ async function teensy(browser, port, q, name) {
   if (!has(c, "steering")) fail.push(what + ": a tractor's module shows no Steering card on Status (" + c.join(", ") + ")");
   await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(700);
   c = await shown();
-  for (const n of ["steering", "this module"]) if (!has(c, n)) fail.push(what + ": a tractor's module shows no «" + n + "» card in Settings");
-  await expect(pg, what, "#foundNow", /^AgOpenWeb · .*F9P.* · TM171/);   // what the module found by itself, in one line; its choices folded
-  if (await pg.locator("input[name=simMode]").isVisible()) fail.push(what + ": the settings found by themselves are not folded");
-  await pg.click("#found summary");
-  if (!(await pg.locator("input[name=simMode]").isVisible())) fail.push(what + ": «Found by itself» does not open");
-  // the long texts are behind a "?": closed, open, closed; reading one ticks nothing
-  {
-   const q = pg.locator("label.opt:has(input[name=wasCheckOn]) .q"), why = pg.locator("label.opt:has(input[name=wasCheckOn]) .why"), tick = () => pg.locator("input[name=wasCheckOn]").isChecked();
-   if (await why.isVisible()) fail.push(what + ": the WAS check's text is not folded");
-   await q.click();
-   if (!(await why.isVisible())) fail.push(what + ": the «?» of the WAS check shows no text");
-   await why.click();
-   if (!(await tick())) fail.push(what + ": the «?» of the WAS check, or its text, changed the setting");
-   await q.click();
-   if (await why.isVisible()) fail.push(what + ": the «?» of the WAS check does not fold its text again");
+  for (const n of ["operating mode", "autosteer safety", "steering", "module role"]) if (!has(c, n)) fail.push(what + ": a tractor's module shows no «" + n + "» card in Settings");
+  // Settings and GPS have a short text in view under each option, no "?"
+  for (const t of ["settings", "gps"]) {
+   const bad = await pg.evaluate(t => { const s = document.getElementById("t-" + t); return [s.querySelectorAll(".q, .why").length, t === "gps" ? 0 : [...s.querySelectorAll(".opt")].filter(o => o.offsetParent && !(o.querySelector("small") || {innerText: ""}).innerText.trim()).length]; }, t);
+   if (bad[0] || bad[1]) fail.push(what + ": the " + t + " tab has " + bad[0] + " folded texts and " + bad[1] + " options without a text");
   }
+  // the long notes of the other tabs are behind a "?" on the card's title: closed, open, closed
+  await pg.click('nav button[data-t="can"]'); await pg.waitForTimeout(300);
+  {
+   const q = pg.locator("#t-can .card:has(.why) .q").first(), why = pg.locator("#t-can .card:has(.why) .why").first();
+   if (await why.isVisible()) fail.push(what + ": the CAN tab's long note is not folded");
+   await q.click();
+   if (!(await why.isVisible())) fail.push(what + ": the «?» of the CAN tab shows no text");
+   await q.click();
+   if (await why.isVisible()) fail.push(what + ": the «?» of the CAN tab does not fold its text again");
+  }
+  await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(300);
   await pg.selectOption("select[name=role]", "1");
   await pg.click("#fs button[type=submit]");
   await expectSoon(pg, what, "#roleMsg", /^Implement saved: it takes effect when the module restarts\.$/);
@@ -1530,9 +1531,8 @@ async function teensy(browser, port, q, name) {
     fail.push(what + ": no orange band along the top of an implement's page (" + band.shadow + ", orange " + band.warn + ")");
   }
   c = await shown();
-  if (has(c, "steering")) fail.push(what + ": the «steering» card still shows in Settings");
-  if (await pg.locator("input[name=outputMode][value='2']").isVisible()) fail.push(what + ": the operating mode still shows in Settings");
-  if (!(await pg.locator("input[name=wdtOn]").isVisible())) fail.push(what + ": the watchdog is not in Settings");
+  for (const n of ["operating mode", "autosteer safety", "steering"]) if (has(c, n)) fail.push(what + ": the «" + n + "» card still shows in Settings");
+  if (!has(c, "watchdog") || !(await pg.locator("input[name=wdtOn]").isVisible())) fail.push(what + ": the watchdog is not in Settings");
   if (await pg.locator("input[name=wasCheckOn]").isVisible()) fail.push(what + ": the WAS check still shows in Settings");
   await shot(pg, "teensy-implement-settings");
   // a save there leaves what is not shown as it was: it is not sent, even when the page holds another value for it

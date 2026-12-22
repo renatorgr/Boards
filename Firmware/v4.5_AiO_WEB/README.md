@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 22 Dec 2026 | [Wheel IMU](#wheel-imu), a BNO085 too, can [steer instead of the WAS](#steering-by-it), off by default. [Settings](#settings) shorter, texts behind a **?**. The screen says [why the wheels did not follow](#why-autosteer-went-off), or a sensor or the GPS wired wrong. |
+| 22 Dec 2026 | [Wheel IMU](#wheel-imu), a BNO085 too, can [steer instead of the WAS](#steering-by-it), off by default. [Settings](#settings) and GPS: shorter texts. The screen says [why the wheels did not follow](#why-autosteer-went-off), or a sensor or the GPS wired wrong. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
 | 18 Dec 2026 | [Wheel IMU](#wheel-imu): a TM171 on the knuckle (CAN 0x300) gives a second wheel angle, shown and logged, never used to steer. [LSM6DSK320X on I2C](#imu-tm171-or-bno085): the AiO_Micro45_IMU board in the BNO085 slot. |
@@ -233,18 +233,15 @@ After an update or *Go back* asked from the page, the page takes the module as r
 
 Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer settings), applied at once, kept through firmware updates.
 
-- The tab has three parts: **Steering**, **This module** and, folded, **Found by itself**: what the module found (the program, the
-  receiver, the IMU, the XIAO) in one line, with the choices that are only needed when it got one wrong. It opens by itself when one of
-  them was chosen by hand.
-- The **?** after a name opens its explanation; on a card's title, the card's. The other tabs have it too.
-
+- Each setting has a short text under its name, here and on the GPS tab; this section and the guide linked at the foot of the page say
+  more. On the other tabs the long notes are behind a **?** on the card's title.
 - The notes box at the bottom of the tab has its own place in the EEPROM (address 1024, up to 1200 bytes: an accented letter takes 2) and its own Save button.
 - The defaults are the `#define`s at the top of `zHandlers.ino` (the Steering card's: at the top of `Autosteer.ino`).
 
 | Setting | Default | |
 |---|---|---|
-| Operating mode (Found by itself) | automatic | see [below](#operating-mode-and-simulator) |
-| Simulator (Found by itself) | off | **For the program's simulator only**; see [below](#operating-mode-and-simulator) |
+| Operating mode | automatic | see [below](#operating-mode-and-simulator) |
+| Simulator (Operating mode card) | off | **For the program's simulator only**; see [below](#operating-mode-and-simulator) |
 | Accept a float heading (HPR QF 5) | yes | No = only QF 4 (fixed). UM982 only; the dual F9P always needs RTK fixed. |
 | Longest wait for the heading (after the GGA) | 60 ms | 20-100 ms. |
 | Swap roll and pitch (IMU) | no | IMU turned 90° on the board. |
@@ -1024,7 +1021,7 @@ With a steer switch left on it stays off until the switch has been off once.
 | `wheel IMU does not see the turns: fit it lying flat` | the box stands on its side; upside down is fine |
 | `wheel IMU does not turn with the wheels: on the knuckle?` | the box is on the axle or the frame, not on the part that turns with the wheel |
 | `the wheel IMU and the tractor's IMU are swapped` | the tractor's IMU is on the wheel and the node in the cab |
-| `tractor IMU against the GPS: wrong yaw direction set` | Settings, Found by itself, Yaw direction: put it on automatic |
+| `tractor IMU against the GPS: wrong yaw direction set` | Settings, IMU, Yaw direction: put it on automatic |
 | `GPS says the tractor drives backwards: antennas swapped?` | the two antenna cables of the UM982 |
 | `wheel IMU: waits for the GPS (no position)` | the antenna, the sky; once ready it keeps its angle without a position |
 | `Wheel IMU and GPS do not agree: check the wheelbase` | the vehicle's wheelbase in AgOpenWeb (only said; it steers) |
@@ -1326,7 +1323,8 @@ As an implement's GPS the module:
   orange band along the top (*The page's title* in [Web page](#web-page)), and a note at the top of the Status tab says
   where the positions go;
 - shows on its page only what an implement's GPS uses. Not shown: the **Steering** card on Status, and on Settings the
-  **Steering** card with the WAS check, and the **Operating mode**. No warning about the WAS, the ADS1115 or the Simulator setting. What is not
+  **Operating mode** and **Steering** cards and the WAS check (the *Autosteer safety* card is then called **Watchdog**,
+  the one setting of it that still works). No warning about the WAS, the ADS1115 or the Simulator setting. What is not
   shown is not sent by a Save there, so it keeps the value it had, and back in the Tractor role it is all as before. Only
   **Restore defaults** puts it back to the defaults too (the question says so first).
 
