@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 23 Dec 2026 | The IMU check looks for a TM171 on Serial2 first, before Serial5 and I2C. |
 | 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through CAN, 8 brands, off by default. [CAN tab](#can-tab): a recording. The [TM171](#imu-tm171-or-bno085) is found on Serial5 or Serial2. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
@@ -602,8 +603,9 @@ New firmware for the receiver without opening the box. A u-blox receiver takes i
 
 At start-up the firmware looks for:
 
-1. **Serial5** at 115200 for 1.5 s: a **TM171** or a **BNO085 in RVC mode** (jumper SJ1).
-2. Then **Serial2** (the GPS2 port) for 1.5 s, also at the TM171's other baud rates: a **TM171** on Serial2 is detected here too. A TM171 on Serial2 stops the XIAO / second-F9P use of the GPS2 port.
+1. **Serial2** (the GPS2 port): the firmware checks for a **TM171** first at 115200, then at its other baud rates. When found, it takes priority over IMUs on Serial5 or I2C and the XIAO / second-F9P cannot use the GPS2 port.
+2. Then **Serial5** at 115200 for 1.5 s: a **TM171** or a **BNO085 in RVC mode** (jumper SJ1).
+   - If neither is found, the firmware checks Serial5 at the TM171's other baud rates.
 3. Then a **BNO085 on I2C** (pins 18 / 19), at 0x4A or 0x4B; up to 3 tries.
    - When something answers there but not as a BNO085 (a BNO085 that kept running while the Teensy restarted by software): 3 more tries from the loop, 10 s apart, with autosteer off (since 3 Nov 2026).
 4. Then an **LSM6DSK320X on I2C** at 0x6A or 0x6B: the `AiO_Micro45_IMU` board in the BNO085 slot (since 18 Dec 2026, see below).

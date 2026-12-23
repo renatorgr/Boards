@@ -268,7 +268,7 @@ void setup()
     otaSetup();                         // a previous firmware kept in the flash? one [boot] line (zOTA.ino)
     netPollFromLoop();                  // from now on the network stack runs from loop() (zNet.h)
 
-    // zImu.ino: TM171 or BNO085 (RVC) on Serial5, else BNO085 on I2C. Roll always comes from
+    // zImu.ino: TM171 on Serial2 first, then Serial5 (or BNO085 RVC), else I2C. Roll always comes from
     // it; heading whenever there is no valid dual heading (always with an F9P / X20P).
     imuSetup();
     rollCheckLoad();                    // the roll check's saved values, for this IMU (zRollCheck.ino)

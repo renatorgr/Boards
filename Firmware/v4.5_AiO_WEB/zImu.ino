@@ -15,12 +15,12 @@
 */
 // zImu.ino
 // At start-up (imuSetup), in this order:
-//   1. Serial5 at 115200 for IMU_DETECT_MS: a TM171 (packets AA 55 ..., CRC16) or a BNO085 in RVC
+//   1. Serial2 (GPS2) for a TM171 at 115200 or another scanned baud. If found, it takes priority.
+//   2. Serial5 at 115200 for IMU_DETECT_MS: a TM171 (packets AA 55 ..., CRC16) or a BNO085 in RVC
 //      mode (frames AA AA ..., 19 bytes, 100 a second). The TM171 sits where the BNO085 module goes
 //      on the AiO v4.5 boards, on the same Serial5 (jumper SJ1 joins the BNO085's SDA / TX to RX5).
-//   2. If neither: a TM171 at its other baud rates (tm171ScanBaud, TM171.ino); found, Serial5 stays at
+//   3. If neither: a TM171 at its other baud rates (tm171ScanBaud, TM171.ino); found, Serial5 stays at
 //      that rate and the web page offers "Fix TM171 setup".
-//   3. If none: a TM171 on Serial2 (the GPS2 port), at 115200 or another baud scanned in TM171.ino.
 //   4. If none: a BNO085 on I2C (Wire, pins 18 / 19), address 0x4A then 0x4B.
 //   5. If none: an ST LSM6DSK320X on I2C (the AiO_Micro45_IMU board in the BNO085 slot), 0x6A then 0x6B.
 // Whatever it finds fills the same values (roll, pitch, yaw), so the heading alignment, the yaw
@@ -435,8 +435,7 @@ static void imuListen()
     }
 }
 
-// TM171 fallback on the GPS2 port (Serial2). Serial5 keeps the normal RVC-BNO085
-// detection and I2C stays after it. If there is no TM171 on Serial2, put GPS2 back
+// TM171 priority probe on the GPS2 port (Serial2). If there is no TM171 on Serial2, put GPS2 back
 // at 460800 for its normal XIAO / second-F9P use.
 static bool imuListenSerial2()
 {
@@ -469,19 +468,22 @@ void imuSetup()
 {
     imuOnSerial2 = false;
     tm171Baud = 115200;
+    if (imuListenSerial2()) imuType = IMU_TM171;
     SerialImu = &Serial5;
-    TM171setup();                                           // 115200, larger buffers (the BNO085 RVC uses the same)
-    while (SerialImu->available()) SerialImu->read();
-    TM171DataSeen = false;
-    TM171lastData = 0;
-    const uint32_t t0 = millis();
-    while (imuType == IMU_NONE && millis() - t0 < IMU_DETECT_MS)
+    if (imuType == IMU_NONE)
     {
-        imuListen();
-        delay(1);
+        TM171setup();                                       // 115200, larger buffers (the BNO085 RVC uses the same)
+        while (SerialImu->available()) SerialImu->read();
+        TM171DataSeen = false;
+        TM171lastData = 0;
+        const uint32_t t0 = millis();
+        while (imuType == IMU_NONE && millis() - t0 < IMU_DETECT_MS)
+        {
+            imuListen();
+            delay(1);
+        }
+        if (imuType == IMU_NONE && tm171ScanBaud()) imuType = IMU_TM171;   // a TM171 at another baud rate (TM171.ino)
     }
-    if (imuType == IMU_NONE && tm171ScanBaud()) imuType = IMU_TM171;   // a TM171 at another baud rate (TM171.ino)
-    if (imuType == IMU_NONE && imuListenSerial2()) imuType = IMU_TM171;
     if (imuType == IMU_NONE) bnoProbe();
     if (imuType == IMU_NONE) lsmProbe();
     switch (imuType)
