@@ -207,7 +207,7 @@ An implement's GPS shows less: [Implement mode](#implement-mode).
 
 **Settings**: the settings below, and **Notes about this installation**: a free-text box (wiring, calibration values, what was changed and when). It is saved in the Teensy, kept through firmware updates and put in the diagnostic report. The box and its Save button stay off until the page has read the notes from the module (open the tab again if it could not), so a page that read nothing cannot save an empty note over them.
 
-**IMU**: only with a TM171: gyro calibration, new install calibration, set-up check with "Fix TM171 setup", and the TM171 settings (requires the TX5 wire).
+**IMU**: only with a TM171: gyro calibration, new install calibration, set-up check with "Fix TM171 setup", and the TM171 settings (requires a TX wire: TX5 pin 20 for Serial5, or TX2 pin 8 for Serial2).
 
 **GPS**: the receiver (model, firmware), the receiver check, the u-blox or UM982 settings, and a UM982 console (a command and its replies for 5 s; `FRESET`, `UNLOG` and baud rate changes ask first). The UM982 settings and console show only once the receiver is identified as a Unicore: not with a u-blox, and not in the first seconds after a start, before the receiver has answered.
 
@@ -603,10 +603,10 @@ New firmware for the receiver without opening the box. A u-blox receiver takes i
 At start-up the firmware looks for:
 
 1. **Serial5** at 115200 for 1.5 s: a **TM171** or a **BNO085 in RVC mode** (jumper SJ1).
-2. Then a **BNO085 on I2C** (pins 18 / 19), at 0x4A or 0x4B; up to 3 tries.
+2. Then **Serial2** (the GPS2 port) for 1.5 s, also at the TM171's other baud rates: a **TM171** on Serial2 is detected here too. A TM171 on Serial2 stops the XIAO / second-F9P use of the GPS2 port.
+3. Then a **BNO085 on I2C** (pins 18 / 19), at 0x4A or 0x4B; up to 3 tries.
    - When something answers there but not as a BNO085 (a BNO085 that kept running while the Teensy restarted by software): 3 more tries from the loop, 10 s apart, with autosteer off (since 3 Nov 2026).
-3. Then an **LSM6DSK320X on I2C** at 0x6A or 0x6B: the `AiO_Micro45_IMU` board in the BNO085 slot (since 18 Dec 2026, see below).
-4. **Serial2** (GPS2 port) for 1.5 s: if there is no I2C IMU, a **TM171** is detected here too. A TM171 on Serial2 stops the XIAO / second-F9P use of the GPS2 port.
+4. Then an **LSM6DSK320X on I2C** at 0x6A or 0x6B: the `AiO_Micro45_IMU` board in the BNO085 slot (since 18 Dec 2026, see below).
 5. Nothing: `[boot] IMU NOT detected`, and a second line: an I2C IMU in the slot needs SJ1 on I2C-SDA0 and SLC bridged. Serial5 is still listened to, so an IMU that starts later is picked up then.
 
 **Axes**
@@ -686,7 +686,7 @@ The **IMU tab** of the web page has a **Calibrate gyro** button for it. The IMU 
   - Engaging autosteer or driving off stops the calibration.
 - **How long it lasts**: per SYD's user guide the result is held in the TM171's RAM, so it lasts **until the TM171 is powered off**. Run it after starting the tractor whenever the yaw drifts.
 - **Wiring**: the board connects TM171 TX to Teensy RX5 (jumper SJ1), but nothing to TM171 RX.
-  - The button needs a wire from **Teensy pin 20 (TX5) to the TM171 RX pin**.
+  - The button needs a wire from **Teensy TX5 pin 20 for Serial5, or TX2 pin 8 for Serial2, to the TM171 RX pin**.
   - Without it the page reports "no reply from the TM171" after 3 s.
 - `[status]` lines: started, done, failed, stopped, no reply.
 - Constants in `TM171.ino`: `TM171_CALIB_S` (20 s), `TM171_CALIB_LIMIT` (accepted gyro error, 0.5 °/s), `TM171_CALIB_CONF`.
@@ -735,7 +735,7 @@ The buttons:
 - So before writing anything, the firmware checks the reserved bits of the word it read, and the baud rate word.
 - If they do not match, the page reports "layout not recognised" with the raw bytes and refuses to write.
 - The layout was confirmed on a real TM171 on 24 Oct 2026. The first guess took the rate for an inhibit time, and showed a "silent time" that does not exist. The words the firmware does not know are left as read.
-- All of this needs the TX5 wire.
+- All of this needs the detected port's TX wire: TX5 pin 20 or TX2 pin 8.
 
 **Addressing**: commands are addressed to the TM171's own node ID, taken from the frames it sends (the `[status]` line "settings read from ID N").
 
@@ -758,7 +758,7 @@ A baud rate other than 115200, or settings that differ from the AgOpenGPS set-up
 - switches Serial5 to 115200 and reads the settings back
 - the tab then asks for a **New install calibration**
 - Nothing is written without that click.
-- The settings must have been read first, so the TX5 wire is needed. Without it the page can only warn.
+- The settings must have been read first, so the detected port's TX wire is needed (TX5 pin 20 or TX2 pin 8). Without it the page can only warn.
 
 
 ## Dual F9P: second F9P on the GPS2 port

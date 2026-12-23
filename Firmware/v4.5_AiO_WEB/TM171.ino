@@ -520,8 +520,10 @@ void tm171SettingLoop()
         if (tmSetNoAnswer++ == 0 && !tmSetMs) { tm171SettingRead(); return; }   // once more before "not wired" is concluded
         if (tmSetNoAnswer == 2 && !tmSetMs)
         {
-            StatusLog.println("[status] TM171: no reply - its RX pin is not wired to Teensy TX5 (pin 20). Roll, pitch and yaw work; calibration and settings from the page do not");
-            hwMessage(PSTR("TM171 RX not wired to Teensy TX5: no set-up from the page"), 10, true);
+            StatusLog.line("[status] TM171: no reply - its RX pin is not wired to Teensy %s. Roll, pitch and yaw work; calibration and settings from the page do not",
+                           imuOnSerial2 ? "TX2 (pin 8)" : "TX5 (pin 20)");
+            hwMessage(imuOnSerial2 ? PSTR("TM171 RX not wired to Teensy TX2: no set-up from the page")
+                                   : PSTR("TM171 RX not wired to Teensy TX5: no set-up from the page"), 10, true);
         }
     }
     if (now - rateMs >= 1000) { rateMs = now; TM171rpyRate = TM171rpyCount; TM171rpyCount = 0; }
@@ -681,7 +683,8 @@ void tm171CalibLoop()
         if (now - tmCalibMs > TM171_INSTALL_MS)
         {
             tmCalibState = TMC_NO_ANSWER; tmCalibMs = now; tmCalibDoneMs = msStamp(now);
-            StatusLog.line("[status] TM171: no result from the new install calibration - is Teensy TX5 (pin 20) wired to the TM171 RX?");
+            StatusLog.line("[status] TM171: no result from the new install calibration - is Teensy %s wired to the TM171 RX?",
+                           imuOnSerial2 ? "TX2 (pin 8)" : "TX5 (pin 20)");
         }
         return;
     }
@@ -693,7 +696,8 @@ void tm171CalibLoop()
             if (now - tmCalibMs > TM171_ANSWER_MS)
             {
                 tmCalibState = TMC_NO_ANSWER; tmCalibMs = now; tmCalibDoneMs = msStamp(now);
-                StatusLog.line("[status] TM171: no reply to the calibration command - is Teensy TX5 (pin 20) wired to the TM171 RX?");
+                StatusLog.line("[status] TM171: no reply to the calibration command - is Teensy %s wired to the TM171 RX?",
+                               imuOnSerial2 ? "TX2 (pin 8)" : "TX5 (pin 20)");
             }
             break;
         case TMC_RUNNING:

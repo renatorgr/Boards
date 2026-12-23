@@ -47,6 +47,7 @@ extern bool      xiaoDetected;       // "ESP32-hello" in the last XIAO_HELLO_TIM
 extern uint32_t  xiaoLastHelloMs;
 extern char      xiaoInfo[];         // the XIAO's info JSON (program version, WiFi), "" = none yet
 extern uint32_t  xiaoInfoMs;         // when it arrived (millis, 0 = never)
+void xiaoSetup();                   // GPS2 Serial2 buffers, baud and XIAO / second-F9P setup
 
 // The WiFi bridge (zXiao.ino): a tablet with no network cable runs the program on the XIAO's own WiFi
 #define BRIDGE_FREE   0              // no program on the cable, none on the XIAO's WiFi

@@ -20,9 +20,9 @@
 //      on the AiO v4.5 boards, on the same Serial5 (jumper SJ1 joins the BNO085's SDA / TX to RX5).
 //   2. If neither: a TM171 at its other baud rates (tm171ScanBaud, TM171.ino); found, Serial5 stays at
 //      that rate and the web page offers "Fix TM171 setup".
-//   3. If none: a BNO085 on I2C (Wire, pins 18 / 19), address 0x4A then 0x4B.
-//   4. If none: an ST LSM6DSK320X on I2C (the AiO_Micro45_IMU board in the BNO085 slot), 0x6A then 0x6B.
-//   5. If none: a TM171 on Serial2 (the GPS2 port), at 115200 or another baud scanned in TM171.ino.
+//   3. If none: a TM171 on Serial2 (the GPS2 port), at 115200 or another baud scanned in TM171.ino.
+//   4. If none: a BNO085 on I2C (Wire, pins 18 / 19), address 0x4A then 0x4B.
+//   5. If none: an ST LSM6DSK320X on I2C (the AiO_Micro45_IMU board in the BNO085 slot), 0x6A then 0x6B.
 // Whatever it finds fills the same values (roll, pitch, yaw), so the heading alignment, the yaw
 // direction learning and the output (zHandlers.ino) work the same with any of them.
 // With none found, the firmware keeps listening on Serial5: a TM171 / BNO085 that starts later
@@ -460,6 +460,7 @@ static bool imuListenSerial2()
         return true;
     }
     dualF9pRestart();
+    xiaoSetup();
     SerialImu = &Serial5;
     return false;
 }
@@ -480,9 +481,9 @@ void imuSetup()
         delay(1);
     }
     if (imuType == IMU_NONE && tm171ScanBaud()) imuType = IMU_TM171;   // a TM171 at another baud rate (TM171.ino)
+    if (imuType == IMU_NONE && imuListenSerial2()) imuType = IMU_TM171;
     if (imuType == IMU_NONE) bnoProbe();
     if (imuType == IMU_NONE) lsmProbe();
-    if (imuType == IMU_NONE && imuListenSerial2()) imuType = IMU_TM171;
     switch (imuType)
     {
         case IMU_TM171:

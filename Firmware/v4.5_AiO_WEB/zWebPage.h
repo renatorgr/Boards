@@ -493,7 +493,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <div class="card"><h2>IMU</h2>
   <dl><dt>Type</dt><dd id="imuType2">–</dd><dt>Status</dt><dd id="tmState2">–</dd></dl>
   <p class="note hidden" id="imuNone">–</p>
-  <p class="note hidden" id="imuWire">Everything on this tab sends commands to the TM171, so it needs one wire from Teensy pin 20 (TX5) to the TM171 RX pin. The board only wires the other direction.</p></div>
+  <p class="note hidden" id="imuWire">Everything on this tab sends commands to the TM171, so it needs one wire from the detected port's Teensy TX pin to the TM171 RX pin. The board only wires the other direction.</p></div>
  <div class="card hidden" id="tmCalCard"><h2>TM171 calibration</h2>
   <dl><dt>Quality (QoS)</dt><dd id="tmQos2">–</dd><dt>Gyro calibration</dt><dd id="tmCal2">–</dd></dl>
   <p class="note why">Quality (QoS) is the TM171's own figure, 0 to 5, higher is better. If it stays at 3 or lower with the tractor parked for a few minutes, run Calibrate gyro and see if it rises.</p>
@@ -730,21 +730,23 @@ function render(s){
   if(tm)$("navImu").classList.remove("hidden");   /* only a TM171 has something to set up on that tab; Status shows any IMU, and a missing one */
   if(tm&&t.set)renderTmSet(t.set);
   const noWire=tm&&t.set&&t.set.noWire,why=tm&&t.set?t.set.setupWhy:"",fixed=tm&&t.set&&!why&&t.set.fixAgo>=0&&t.set.fixAgo<120;
+  const tmSerial2=t.port==="Serial2",tmTx=tmSerial2?"TX2 (pin 8)":"TX5 (pin 20)";
+  set("imuWire","Everything on this tab sends commands to the TM171, so it needs one wire from Teensy "+tmTx+" to the TM171 RX pin. The board only wires the other direction.");
   $("tmFixRow").classList.toggle("hidden",!(why||noWire||fixed));
   let su="–",suc="";
-  if(noWire){su="RX pin not wired to Teensy TX5: nothing can be changed from here";suc="bad";
-   set("tmFixNote","No reply from the TM171: its RX pin is not wired to Teensy TX5 (pin 20). The TM171 still sends roll, pitch and yaw, but calibration, settings and setup cannot be changed from this page. Solder one wire from Teensy pin 20 to the TM171 RX pin, then restart the module.","bad");$("tmFixBtn").disabled=true;}
+  if(noWire){su="RX pin not wired to Teensy "+tmTx+": nothing can be changed from here";suc="bad";
+   set("tmFixNote","No reply from the TM171: its RX pin is not wired to Teensy "+tmTx+". The TM171 still sends roll, pitch and yaw, but calibration, settings and setup cannot be changed from this page. Solder one wire from Teensy "+tmTx+" to the TM171 RX pin, then restart the module.","bad");$("tmFixBtn").disabled=true;}
   else if(why){su="not set up for AgOpenGPS: "+why;suc="warn";
    if(t.set.pending)set("tmFixNote","Writing…","");
-   else set("tmFixNote",t.set.valid?"Click Fix TM171 setup: it writes 115200 baud and the AgOpenGPS settings to the TM171's flash and reads them back. Then switch the whole module off and on and run New install calibration.":"Waiting for the TM171's settings (needs the TX5 wire). Until they are read, nothing can be written.","warn");
+   else set("tmFixNote",t.set.valid?"Click Fix TM171 setup: it writes 115200 baud and the AgOpenGPS settings to the TM171's flash and reads them back. Then switch the whole module off and on and run New install calibration.":"Waiting for the TM171's settings (needs the "+tmTx+" wire). Until they are read, nothing can be written.","warn");
    $("tmFixBtn").disabled=!t.set.valid||!!t.set.pending;}
   else if(fixed){su="written and saved: switch the module off and on, then run New install calibration";suc="ok";set("tmFixNote","TM171 setup written and saved. Switch the whole module off and on, then run New install calibration (tractor parked, engine running).","ok");$("tmFixBtn").disabled=true;}
   else if(tm&&t.set&&t.set.valid){su="AgOpenGPS";suc="ok";}
   else if(tm&&t.set&&t.set.pending){su="reading…";}
   else if(tm){su="not read yet";}
   set("tmSetup",su,suc);set("tmSetup2",su,suc);
-  const CAL=inst?{running:"new install calibration in progress. Keep still, do not cut power…",ok:"new install calibration saved to flash. Switch the whole module off and on now.",failed:"new install calibration failed (did the tractor move?). Switch the module off and on, then try again.",noanswer:"no reply from the TM171 (is the TX5 wire connected?)"}
-   :{starting:"starting…",running:"in progress, "+(t.calibLeft>=0?t.calibLeft+" s left":""),finishing:"finishing…",ok:"OK",failed:"failed (the tractor moved, or too much vibration)",noanswer:"no reply from the TM171 (is the TX5 wire connected?)",aborted:"stopped"};
+  const CAL=inst?{running:"new install calibration in progress. Keep still, do not cut power…",ok:"new install calibration saved to flash. Switch the whole module off and on now.",failed:"new install calibration failed (did the tractor move?). Switch the module off and on, then try again.",noanswer:"no reply from the TM171 (is the "+tmTx+" wire connected?)"}
+   :{starting:"starting…",running:"in progress, "+(t.calibLeft>=0?t.calibLeft+" s left":""),finishing:"finishing…",ok:"OK",failed:"failed (the tractor moved, or too much vibration)",noanswer:"no reply from the TM171 (is the "+tmTx+" wire connected?)",aborted:"stopped"};
   const calTxt=t.calib?(CAL[t.calib]||t.calib)+(!busy&&t.calibAgo>=0?" ("+(t.calibAgo<90?t.calibAgo+" s":Math.round(t.calibAgo/60)+" min")+" ago)":""):"not run since power-on",calCls=t.calib==="ok"?"ok":busy?"":t.calib?"warn":"";
   set("tmCal",calTxt,calCls);set("tmCal2",calTxt,calCls);
   $("tmCalBtn").textContent=busy&&!inst?"Stop":"Calibrate gyro";$("tmCalBtn").disabled=busy&&inst;$("tmInstBtn").disabled=busy;}
@@ -865,7 +867,7 @@ function render(s){
   :f2a.port==="XIAO"?"Valid GNSS data on the GPS2 port while a XIAO says hello there: one thing at a time on the port."
   :"A GNSS receiver is sending data on the GPS2 port: it becomes the second F9P once autosteer is off.");
  if(s.tm&&s.tm.type==="TM171"&&s.tm.set&&s.tm.set.setupWhy)al.push("TM171 not set up for AgOpenGPS ("+s.tm.set.setupWhy+"). See the IMU tab, Fix TM171 setup.");
- if(s.tm&&s.tm.type==="TM171"&&s.tm.set&&s.tm.set.noWire)al.push("TM171 RX pin not wired to Teensy TX5 (pin 20): roll, pitch and yaw still work, but gyro calibration, new install calibration, settings and Fix TM171 setup are unavailable. Solder one wire from Teensy pin 20 to the TM171 RX pin (see the IMU tab).");
+ if(s.tm&&s.tm.type==="TM171"&&s.tm.set&&s.tm.set.noWire){const tw=s.tm.port==="Serial2"?"TX2 (pin 8)":"TX5 (pin 20)";al.push("TM171 RX pin not wired to Teensy "+tw+": roll, pitch and yaw still work, but gyro calibration, new install calibration, settings and Fix TM171 setup are unavailable. Solder one wire from the Teensy "+tw+" to the TM171 RX pin (see the IMU tab).");}
  const n=s.net;
  pill("link",n.link?"connected":"unplugged",n.link?"ok":"bad");
  const hn=n.host==="AgOpenWeb"||n.host==="AgOpenGPS"?n.host:"";
@@ -1119,7 +1121,7 @@ function renderTmSet(s){
  let m="",cls="";
  if(s.pending)m="waiting for the TM171…";
  else if(s.odd){m="Settings received, but the layout is not recognised (switch word 0x"+(s.sw>>>0).toString(16)+", bytes "+(s.raw||"?")+"). Writing is disabled; use ImuAssistant instead, and send these bytes to the firmware's author.";cls="bad";}
- else if(s.age<0){m=s.noAnswer?"No reply from the TM171 (is the TX5 wire connected?)":"not read yet";cls=s.noAnswer?"warn":"";}
+ else if(s.age<0){const tw=s.port==="Serial2"?"TX2 (pin 8)":"TX5 (pin 20)";m=s.noAnswer?"No reply from the TM171 (is the "+tw+" wire connected?)":"not read yet";cls=s.noAnswer?"warn":"";}
  else{m="Read "+(s.age<90?s.age+" s":Math.round(s.age/60)+" min")+" ago"+(s.ackAge>=0?". Last write acknowledged by the TM171 "+(s.ackAge<90?s.ackAge+" s":Math.round(s.ackAge/60)+" min")+" ago":"");cls=s.ackAge>=0&&s.ackAge<30?"ok":"";}
  if(!$("tsMsg").dataset.err)set("tsMsg",m,cls);
  $("tsWrite").disabled=!s.valid||s.pending;$("tsAog").disabled=!s.valid;$("tsRead").disabled=!!s.pending;
