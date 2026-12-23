@@ -35,6 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 23 Dec 2026 | [The start direction test](#the-start-direction-test): the TM171 and the LSM6DSK320X feel the tractor's starts (accelerometer, gyro), the TM171 answers its settings and sends raw data. 12 scenarios. |
 | 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): every right set-up (`--all-setups`), 16 mistakes, its failures. [A tractor's own steering](#a-tractor-steered-through-its-own-can-bus). `careful-can-record`. 3 "not told" left (were 19). The tractor can reverse. 169 scenarios. |
 | 21 Dec 2026 | The roll check (`careful-roll-check`, `roll-check-box-tipped`, ...). A Keya with no WAS: `careful-keya-no-was-zero`, `keya-no-was-power-blip`, `keya-no-was-invert-was`; the CAN tab: `careful-can-monitor` ([The users](#the-users), [The bench](#the-bench)). 103 scenarios. |
 | 19 Dec 2026 | `wheel-imu-other-imu`: the wheel IMU node restarts with the board's chip instead of its TM171; the page says which and all is learned again ([The users](#the-users)). 96 scenarios, about 1875 checks. |
@@ -126,6 +127,11 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 **The IMU.** A TM171 (Serial5) or a BNO085 in RVC mode; it can freeze, or tip with the AiO box (its roll a set amount off the tractor's). In the scenarios that fit one, an ST LSM6DSK320X
 on I2C (0x6A, the `AiO_Micro45_IMU` board): WHO_AM_I, the bank switch, the software reset, the rates and the fusion with its
 quaternion in half-precision floats, from the tractor's roll and heading; it can lose its contact or its settings.
+Both have an accelerometer and a gyro (`World::imuPhysics`): what they feel as the tractor speeds up, slows down and turns, on a
+slope (`tractor.pitchDeg`), its nose lifting as it pulls away (`squatDegPerMps2`), the engine's shake; the box can be turned round
+or the accelerometer read with the other sign. The TM171 answers its settings when its RX is wired (`imu.answers`): it keeps a
+write in its RAM, and in its flash only when asked (bit 18), takes its flash settings back at a power-up, and sends its raw data
+(object 41) while switch bit 6 is on; the LSM6DSK320X's output registers.
 
 **The Keya.** Its heartbeat every 20 ms on CAN, the enable / speed commands, its own 0.5 s stop when the commands stop (assumed), faults. Its position counts from where it got its power: after its power was off it starts again from 0. Enabled, it counts as steering even at speed 0 (the tractor on its line), as an IBT2 with its enable on.
 
@@ -414,6 +420,15 @@ Also `tractor-can-cat-reverse` and `tractor-can-fendt-standing`.
 left in the program, the button with the Steer Switch on None, a Keya on the same bus, a tractor with a valve, the brand changed while it steers,
 the wheel IMU chosen too, an implement's module, a second guidance system on the bus; wheels that stand still, the tablet silent, a Keya that gets its
 power later, a bus full of other messages, a Claas that sends its button's message all the time. The module must not steer by any of them, and must say why.
+
+### The start direction test
+
+`harness/user_start_dir.cpp`: the firmware README's [Start direction test](../../Firmware/v4.5_AiO_WEB/README.md#start-direction-test).
+Six starts from standstill: soft (0.2 m/s2) and brisk (1.3 m/s2), forward and in reverse, up and down a 6 deg slope. The rule: **never
+the wrong way** (a start counted the other way round from the rest); "can't tell" is allowed, but told. With a TM171 (two antennas,
+one antenna), with the LSM6DSK320X, the box turned round, the accelerometer's other sign, a tractor that squats a lot, the engine
+revved standing, the TM171's RX not wired, switched on while autosteer steers (nothing written until it is off), a TM171 that slows its
+roll-pitch-yaw with the raw output on (let go), and its power cut (on again, never in its flash).
 
 ## The checks
 

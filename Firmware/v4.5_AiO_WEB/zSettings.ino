@@ -144,6 +144,7 @@ void settingsLoad()
     ledModeLoad();                    // the LED meanings, their own place too (zSettings.h)
     wasFromLoad();                    // where the wheel angle comes from, its own place too (zSettings.h)
     tractorLoad();                    // a steer-ready tractor's brand, its own place too (zSettings.h)
+    startDirLoad();                   // the start direction test on or off, its own place too (zStartDir.ino)
 }
 
 void settingsSave()

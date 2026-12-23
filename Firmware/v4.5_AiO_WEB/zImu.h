@@ -79,4 +79,21 @@ uint32_t    imuErrors();    // bad packets (TM171 CRC, BNO085 RVC checksum) or r
 extern bool     imuFrozen;        // roll and heading unchanged for IMU_FREEZE_MS while moving (web page, zWeb.ino)
 extern uint32_t imuFrozenCount;   // how many times since start-up
 
+// AiO_WEB: the start direction test (zStartDir.ino, README "Start direction test"): forward or reverse at a start from
+// standstill, from the IMU's accelerometer; it only measures. The samples: the TM171's raw data output (object 41,
+// TM171.ino) or the LSM6DSK320X's output registers (zImu.ino)
+struct SdirSample { uint32_t ms, ts; float u[3], w[3]; };   // arrival (millis), the IMU's time stamp; u the first triple sent (gyro), w the second (accelerometer)
+extern uint8_t startDirOn;
+void startDirLoad();
+void startDirSet(bool on);
+bool startDirWantsTm171Raw();      // TM171.ino: switch the raw data output on for the session
+bool startDirWantsLsmRaw();        // zImu.ino: read the LSM6DSK320X's gyro and accelerometer
+void startDirTm171Raw(const uint8_t* content);
+void startDirLsmRaw(const float* gyro, const float* acc);
+void startDirEpoch(uint32_t now);  // zHandlers.ino gnssProcess(), once per epoch
+void startDirJson(Json& j);
+void tm171RawLoop();               // TM171.ino: the raw data output on or off as the test wants
+void tm171RawJson(Json& j);
+void lsmRawRead();                 // zImu.ino
+
 #endif

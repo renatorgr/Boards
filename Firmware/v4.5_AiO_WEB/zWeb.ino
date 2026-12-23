@@ -473,6 +473,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.i("calibAgo", tmCalibDoneMs ? (long)((now - tmCalibDoneMs) / 1000) : -1);
     j.u("calibN", tmCalibCount);
     if (imuType == IMU_TM171) tm171SettingJson(j);    // "set": the TM171's settings as read (TM171.ino)
+    if (full && imuType != IMU_NONE) startDirJson(j); // "sdir": the start direction test (zStartDir.ino)
     j.close();
 
     j.obj("steer");
@@ -1237,7 +1238,8 @@ FLASHMEM static void apiKeyaPost(Client& c, const char* body)
 }
 
 // POST /api/imu act=calib (TM171 gyro calibration, RAM) / act=install (new install calibration, flash) /
-// act=calibstop (TM171.ino) / act=rollrelearn (the roll check learns again, zRollCheck.ino)
+// act=calibstop (TM171.ino) / act=rollrelearn (the roll check learns again, zRollCheck.ino) /
+// act=startdir&on=1|0 (the start direction test, zStartDir.ino)
 static void apiImuPost(Client& c, const char* body)
 {
     char act[16];
@@ -1251,6 +1253,12 @@ static void apiImuPost(Client& c, const char* body)
     }
     else if (!strcmp(act, "calibstop")) tm171CalibStop("web page");
     else if (!strcmp(act, "rollrelearn")) rollCheckRelearn();   // only a warning learns again: allowed while steering
+    else if (!strcmp(act, "startdir"))               // it only measures and logs: allowed while steering
+    {
+        char v[4];
+        if (!formValue(body, "on", v, sizeof(v)) || (strcmp(v, "1") && strcmp(v, "0"))) { webSendError(c, 400, "on=1 or on=0"); return; }
+        startDirSet(v[0] == '1');
+    }
     else if (!strcmp(act, "setread"))
     {
         if (imuType != IMU_TM171) { webSendError(c, 409, "no TM171 found"); return; }

@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 23 Dec 2026 | [Start direction test](#start-direction-test): with a TM171 or an LSM6DSK320X, the IMU's accelerometer says at each start whether the tractor went forward or in reverse; two antennas say if it was right. It only measures, off by definition. |
 | 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording. Tabs and cards show [only with something on them](#the-tabs). One antenna: [backing out first](#steering-by-it) works. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
 | 19 Dec 2026 | [Receiver firmware update](#receiver-firmware-update-over-the-network-gps-tab): a second X20P updated by the .bat; it stayed silent after Stop until a power cut, so the card and the .bat now say so. [Wheel IMU](#wheel-imu): the card says which IMU the node uses. |
@@ -759,6 +760,51 @@ A baud rate other than 115200, or settings that differ from the AgOpenGPS set-up
 - Nothing is written without that click.
 - The settings must have been read first, so the TX5 wire is needed. Without it the page can only warn.
 
+
+### Start direction test
+
+With one antenna, AgOpenWeb and AgOpenGPS take the first metres after a start as forward: a tractor that backs out of the
+shed first is turned round on the map until it drives forward. This test checks whether the IMU's accelerometer can tell
+forward from reverse at the start itself. **It only measures**: nothing is sent to the program, nothing changes in the
+steering. A later step (AgOpenWeb) may use it once it is known to work on real tractors.
+
+IMU tab › **Start direction test** › *Switch on* (off by definition; the choice is kept, EEPROM 296). It needs:
+
+- a **TM171** with its RX wired to the Teensy TX5 (pin 20): the test switches on its raw data output (switch bit 6, the gyro
+  and the accelerometer, 25 a second) **for this session only**: never saved in the TM171, so a power-off puts it back
+  as it was. Never written while autosteer is engaged (it waits). If the roll, pitch and yaw come at under 80 % of their
+  rate for 5 s with it on, it is switched off again for the session and the card says why. *Switch off* switches the raw
+  output off again.
+- or an **LSM6DSK320X** on I2C (the AiO_Micro45_IMU board): its gyro and accelerometer registers, read 25 times a second.
+- The BNO085 sends no raw data here: the card does not show.
+
+At each start from standstill (3 s under 0.1 m/s, then 0.1 m/s or more):
+
+1. The zero: the mean of the samples from 3 to 2 s before the start (gravity, the sensor's bias, how the box sits).
+2. Up is the zero's direction; forward is the IMU's X axis (Y with *Use Y axis* in the program or *Swap roll and pitch*
+   on the page), made level.
+3. The acceleration forward, minus the zero, plus g times the nose-down turn the gyro saw since the start (a tractor's
+   rear squats as it pulls away: the accelerometer tips nose up and part of gravity would read as speeding up), is
+   added up into a speed from 2 s before the start.
+4. At 1.5 km/h (where AgOpenWeb takes its first heading) it is compared with the GPS speed: `k` = the accelerometer's
+   speed over the GPS's. A size of 0.5 to 1.5: forward or reverse by its sign; else *can't tell*.
+
+Which way the IMU's X axis points in the cab is not known: the card counts the answers **along** and **against** it. With
+two antennas the card also counts the starts that were the **same way** as the antennas' answer (their course against
+their heading) and those the **other way round**. All the same way, or all the other way round (the box turned round): it
+works. Mixed: it does not. Each start is a `[status] Start direction test:` line in the Messages, with its numbers.
+
+The gyro's unit (documented rad/s) is checked against the IMU's own yaw in each turn of 15 deg or more; the card says
+which it found.
+
+Tested on the harness's pretend tractor only (soft and brisk starts both ways, a 6 deg slope, the box turned round, the
+engine shaking, a tractor that squats a lot). On a real tractor: open, see the hand test. Not known yet: whether the
+TM171 keeps its 25 Hz roll, pitch and yaw with the raw output on (the card shows both rates), and how much engine
+vibration it takes.
+
+A patent (Leica Geosystems, US8798925B2 / EP2596380B1, until July 2031) covers aligning an IMU at start-up and turning its
+heading round by 180 deg, and names this linear acceleration test. This firmware aligns nothing and sends nothing to
+the program; a use in the program is a separate step and needs that patent looked at first.
 
 ## Dual F9P: second F9P on the GPS2 port
 
@@ -1649,6 +1695,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `zDualF9P.ino` | GPS2 port, second F9P |
 | `zImu.ino` / `.h`, `TM171.ino`, `BNO08x_AOG.*` | IMU detection and reading |
 | `zRollCheck.ino` | the [roll check](#roll-check): the IMU's roll against the antennas' |
+| `zStartDir.ino` | the [start direction test](#start-direction-test): forward or reverse at a start, from the IMU's accelerometer |
 | `KeyaCANBUS.ino` | Keya motor; hands the wheel IMU's frames on (CAN3) |
 | `zKeyaZero.ino` | a [Keya without a WAS](#keya-without-a-was): its wheel zero |
 | `zCanMonitor.ino` | the [CAN tab](#can-tab): what is heard on the CAN bus |
