@@ -41,7 +41,8 @@ jobs:
   users:
     name: users
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    # 7 to 13 min on main in Dec 2026, over 15 on a slow runner: room to grow
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
