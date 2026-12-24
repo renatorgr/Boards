@@ -67,7 +67,7 @@ main{padding:14px 16px 40px;max-width:1100px;margin:0 auto}
 dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0}
 dt{color:var(--mute)}
 dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-dd.nw{white-space:nowrap;overflow-wrap:normal}
+dd.nw{white-space:nowrap;overflow-wrap:normal}   /* short values only: a long one that cannot wrap pushes its whole column out of the card */
 .big{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
 .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:13px;font-weight:600;background:var(--soft)}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
@@ -227,13 +227,13 @@ p.chk{text-align:right;margin:4px 0 0}
    <dt id="tmSetupT" class="hidden">Setup</dt><dd id="tmSetup" class="hidden">–</dd></dl>
   <p class="note hidden" id="tmGo">Calibration and settings: <a href="#" data-go="imu">IMU tab</a></p></div>
  <div class="card"><h2>Connections</h2>
-  <dl><dt>Ethernet cable</dt><dd id="link" class="nw">–</dd><dt>Program</dt><dd id="aog" class="nw">–</dd><dt>Program IP</dt><dd id="aogIp" class="nw">–</dd><dt>Name on the network</dt><dd id="mdns" class="nw">–</dd>
+  <dl><dt>Ethernet cable</dt><dd id="link" class="nw">–</dd><dt>Program</dt><dd id="aog" class="nw">–</dd><dt>Program IP</dt><dd id="aogIp">–</dd><dt>Name on the network</dt><dd id="mdns" class="nw">–</dd>
    <dt>Up for</dt><dd id="up">–</dd>
    <dt>Sentences</dt><dd id="mode" class="nw">–</dd><dt class="noImpl">Choice</dt><dd id="modeSel" class="noImpl">–</dd><dt>Heading sent</dt><dd id="cSrc">–</dd><dt class="noImpl">In AgOpenGPS</dt><dd id="aogSrc" class="noImpl">–</dd><dt>Epochs sent</dt><dd id="epochs">–</dd></dl>
   <p class="note"><span class="noImpl">Sent to the program:</span><span class="onlyImpl">Sent to UDP 9990:</span></p><div class="box mono" id="sent">–</div>
   <p class="note">The receiver sends (last 5 s):</p><div class="box mono" id="rx">–</div></div>
  <div class="card"><h2>RTCM corrections</h2>
-  <dl><dt id="rtcmT">NTRIP (program)</dt><dd id="rtcm" class="nw">–</dd><dt>From</dt><dd id="rtcmFrom" class="nw">–</dd><dt>Received</dt><dd id="rtcmKB" class="nw">–</dd><dt>RTCM messages</dt><dd id="rtcmMsg">–</dd><dt>Types</dt><dd id="rtcmTypes">–</dd>
+  <dl><dt id="rtcmT">NTRIP (program)</dt><dd id="rtcm" class="nw">–</dd><dt>From</dt><dd id="rtcmFrom">–</dd><dt>Received</dt><dd id="rtcmKB" class="nw">–</dd><dt>RTCM messages</dt><dd id="rtcmMsg">–</dd><dt>Types</dt><dd id="rtcmTypes">–</dd>
    <dt>Radio (XBee)</dt><dd id="radio" class="nw">–</dd><dt class="rdRow hidden">Received</dt><dd id="radioKB" class="rdRow nw hidden">–</dd><dt class="rdRow hidden">RTCM messages</dt><dd id="radioMsg" class="rdRow hidden">–</dd><dt class="rdRow hidden">Types</dt><dd id="radioTypes" class="rdRow hidden">–</dd>
    <dt class="rdRow noImpl hidden">Shared on the network</dt><dd id="share" class="rdRow noImpl hidden">–</dd></dl>
   <p class="note why">Messages with errors: bytes lost or changed on the way (weak radio signal, wrong port speed).<span class="noImpl"> The radio's messages are also sent on the network (UDP 2233), for an implement's GPS on the same cable (a seed drill's module): not while NTRIP arrives too.</span></p></div>
@@ -253,7 +253,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <div class="grid">
  <div class="card"><h2>Machine module</h2>
   <div class="big" id="mState">–</div>
-  <dl style="margin-top:6px"><dt>IP</dt><dd id="mIp" class="nw">–</dd><dt>Last packet</dt><dd id="mAgo" class="nw">–</dd>
+  <dl style="margin-top:6px"><dt>IP</dt><dd id="mIp">–</dd><dt>Last packet</dt><dd id="mAgo" class="nw">–</dd>
    <dt>Packets</dt><dd id="mPkts">–</dd><dt>Checksum errors</dt><dd id="mBad">–</dd><dt>Last PGN</dt><dd id="mPgn">–</dd>
    <dt>Hello replies</dt><dd id="mHello">–</dd><dt>Sections from</dt><dd id="mSecFrom" class="nw">–</dd></dl>
   <p class="note hidden" id="mNoCrc" style="margin-top:8px">The hello replies come without a checksum, as the official Machine_UDP_v5 sends them: taken as they are, not counted as checksum errors.</p>
@@ -264,7 +264,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <div class="card hidden" id="mSprayCard"><h2>Sprayer</h2>
   <div class="big" id="mBar">–</div>
   <dl style="margin-top:6px"><dt>Flow</dt><dd id="mFlow">–</dd><dt>Total since the module started</dt><dd id="mTotal">–</dd>
-   <dt>Main switch</dt><dd id="mMain">–</dd><dt>Rate</dt><dd id="mRate">–</dd><dt>Alarms</dt><dd id="mAlarms">–</dd><dt>Last PGN 160 · 161</dt><dd id="mSprayAgo" class="nw">–</dd></dl>
+   <dt>Main switch</dt><dd id="mMain">–</dd><dt>Rate</dt><dd id="mRate">–</dd><dt>Alarms</dt><dd id="mAlarms">–</dd><dt>Last PGN 160 · 161</dt><dd id="mSprayAgo">–</dd></dl>
   <p class="note">Pressure, flow, total and main switch from its PGN 160; rate and alarms from its PGN 161 (ISOBUS process data, as AgOpenWeb reads them).</p></div>
 </div>
 </section>
@@ -877,8 +877,8 @@ function render(s){
  pill("link",n.link?"connected":"unplugged",n.link?"ok":"bad");
  const hn=n.host==="AgOpenWeb"||n.host==="AgOpenGPS"?n.host:"";
  pill("aog",!n.aog?"no communication":n.hostBoth?"two programs":hn?hn+" · "+"talking":"talking",!n.aog||n.hostBoth?"warn":"ok");set("aogIp",n.aog?n.aogIp+(n.aogWifi?" · "+"on the XIAO's WiFi":""):"–");set("mdns",n.mdns||"–");
- const viaMod=!!n.rtcmByModule;set("rtcmT",viaMod?"Radio, via the tractor's module":"NTRIP (program)");
- set("rtcmFrom",!n.rtcmFrom?"–":viaMod?"the tractor's module "+n.rtcmFrom+" (its radio's)":"the program "+n.rtcmFrom+(n.rtcmViaXiao?" (on the XIAO's WiFi)":""));
+ const viaMod=!!n.rtcmByModule;set("rtcmT",viaMod?"Radio, via the tractor":"NTRIP (program)");
+ set("rtcmFrom",!n.rtcmFrom?"–":viaMod?"the tractor's module "+n.rtcmFrom:"the program "+n.rtcmFrom+(n.rtcmViaXiao?" (on the XIAO's WiFi)":""));
  pill("rtcm",(n.rtcm?"arriving":"stopped"),n.rtcm?"ok":"warn");set("rtcmKB",n.rtcmKB.toFixed(0)+" kB"+(n.rtcm?" · "+n.rtcmBps+" B/s":""));
  set("rtcmMsg",n.rtcmOk+" · "+n.rtcmBad+" "+"with errors",n.rtcmBad?"warn":"");set("rtcmTypes",n.rtcmTypes||"–");
  pill("radio",(n.radio?"arriving":n.radioKB>0?"stopped":"nothing received"),n.radio?"ok":n.radioKB>0?"warn":"");
