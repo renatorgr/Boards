@@ -178,10 +178,17 @@ async function card(browser, port, src, what) {
  await pg.waitForTimeout(300); probing = false;
  return [pg, fr];
 }
+// the box shown (true) or gone (false) within 200 ms, or up to 5 s more on a busy runner: a chosen file is read before its box opens,
+// which took over 200 ms on GitHub on 24 Dec 2026 (the sprayer's, in the main run after the .hex): the check failed, nothing was
+// published and the module pages kept offering the build before
+async function askState(fr, shown) {
+ await fr.waitForTimeout(200);
+ try { await fr.locator("#ask").waitFor({state: shown ? "visible" : "hidden", timeout: 5000}); } catch (e) { /* reported below */ }
+ return (await fr.locator("#ask").isVisible()) === shown;
+}
 // the question box open in the card: its text, whether it asks to type something, inside the 480 x 320, the OK button 44 px high
 async function askShown(fr, what, re, withInput, title) {
- await fr.waitForTimeout(200);
- if (!(await fr.locator("#ask").isVisible())) { fail.push(what + ": the question box did not open"); return; }
+ if (!(await askState(fr, true))) { fail.push(what + ": the question box did not open"); return; }
  await expect(fr, what, "#askText", re);
  if (title) await expect(fr, what, "#askTitle", title);
  if ((await fr.locator("#askIn").isVisible()) !== withInput) fail.push(what + ": the question " + (withInput ? "has no field to type in" : "should not ask to type anything"));
@@ -190,8 +197,7 @@ async function askShown(fr, what, re, withInput, title) {
  if (!y || y.height < 44) fail.push(what + ": the OK button is under 44 px high (" + (y && y.height) + ")");
 }
 async function askClosed(fr, what, how) {
- await fr.waitForTimeout(200);
- if (await fr.locator("#ask").isVisible()) fail.push(what + ": " + how + " does not close the question");
+ if (!(await askState(fr, false))) fail.push(what + ": " + how + " does not close the question");
 }
 // an install box open: a wrong password typed and Install pressed. The page asks the module first (POST /api/update-check), so
 // the box stays open and says so under the field, which is emptied, and Install is on again: nothing is sent (24 Nov 2026)
