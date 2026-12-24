@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
 | 23 Dec 2026 | [Start direction test](#start-direction-test): with a TM171 or an LSM6DSK320X, the IMU's accelerometer says at each start whether the tractor went forward or in reverse; two antennas say if it was right. It only measures, off by definition. |
 | 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording. Tabs and cards show [only with something on them](#the-tabs). One antenna: [backing out first](#steering-by-it) works. |
 | 21 Dec 2026 | [Roll check](#roll-check) of the IMU against the two antennas (only a warning). [Keya without a WAS](#keya-without-a-was): autosteer waits until the wheel zero is found driving straight, or set on the page. New [CAN tab](#can-tab) that only listens. |
@@ -1565,7 +1566,7 @@ On the page, card **RTCM corrections**:
 
 - the tractor's module: **Shared on the network**: *yes*, the messages and B/s; *no: NTRIP arrives too (two bases)*;
   or *stopped* with the count; *not sent (network)* with its count, in orange only while one was not taken in the last 5 s;
-- the implement's module: the first row reads **Radio, via the tractor's module**, and **From** gives its address (with
+- the implement's module: the first row reads **Radio, via the tractor**, and **From** gives its module's address (with
   AgOpenWeb's NTRIP: *NTRIP (program)* and the program's address, *on the XIAO's WiFi* through the XIAO). Only a whole
   good RTCM message names the sender, the one whose datagram held its start, even when the message comes in two
   datagrams (junk sent to UDP 2233 does not), and only while its messages arrive.

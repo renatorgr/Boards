@@ -78,6 +78,30 @@ async function expectSoon(pg, what, sel, re, ms = 5000) {
  } catch (e) { /* reported by expect() below */ }
  await expect(pg, what, sel, re);
 }
+// no text leaves its card on the open tab, in three columns and on a phone: one value too long to stay on one line (dd.nw) pushes the
+// card's whole column out (the drill's RTCM card, 23 Dec 2026). `patch`: put in each /api/status first, for the long values that
+// the pretend module does not play
+async function inCards(pg, what, patch) {
+ await pg.evaluate(p => { const f = window.__fetch0 = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o);
+  if (!/\/api\/status/.test(String(u)) || !r.ok) return r;
+  const j = await r.json(); for (const k in p) if (j[k]) Object.assign(j[k], p[k]);
+  return new Response(JSON.stringify(j), {status: 200, headers: {"Content-Type": "application/json"}}); }; }, patch);
+ await pg.waitForTimeout(1500);
+ const was = pg.viewportSize();
+ for (const width of [1100, 360]) {
+  await pg.setViewportSize({width, height: was.height}); await pg.waitForTimeout(150);
+  const out = await pg.evaluate(() => { const l = [];
+   for (const dd of document.querySelectorAll("section:not(.hidden) .card dd")) {
+    if (!dd.offsetParent) continue;
+    const g = document.createRange(); g.selectNodeContents(dd);
+    const by = Math.round(g.getBoundingClientRect().right - dd.closest(".card").getBoundingClientRect().right);
+    if (by > 0) l.push("#" + dd.id + " «" + dd.textContent + "» by " + by + " px"); }
+   return l; });
+  if (out.length) fail.push(what + ", " + width + " px wide: text leaves its card: " + out.join(", "));
+ }
+ await pg.setViewportSize(was);
+ await pg.evaluate(() => { window.fetch = window.__fetch0; });
+}
 // the CAN tab's "Record": through its steps with "Next step", then the saved file: SavvyCAN's CSV, every frame of the recording in
 // order of time, and its notes at the end with the tractor, the identifiers by name and a marker for each step
 async function canRecording(pg, what) {
@@ -524,6 +548,15 @@ async function teensyPages(browser, port) {
   // a wheel IMU node on the CAN bus beside the Keya (zWheelImu.ino): its card on Status, waiting for the tractor IMU's direction
   if (/wimu=1/.test(q)) { await pg.click('nav button[data-t="status"]'); await expect(pg, "Teensy page " + q, "#wimuState", /^wheel IMU: drive a turn of 90 deg or more$/);
    await expect(pg, "Teensy page " + q, "#wimuSteps", /^✓ node on the CAN bus\s+✓ tractor's own IMU\s+▸ drive a turn\s+○ drive straight 5 m$/); }
+  // the longest values: everything through the XIAO's WiFi, a radio and NTRIP at once, then a sprayer silent for 12 minutes
+  if (name === "noimu") {
+   const radio = {radio: true, radioKB: 12520, radioBps: 1318, radioOk: 123600, radioBad: 12410, radioTypes: "1006 1008 1033 1075 1085 1095 1125 1230"};
+   await pg.click('nav button[data-t="status"]');
+   await inCards(pg, "Teensy page " + q + ", Status", {net: Object.assign({aogWifi: true, rtcmViaXiao: true, rtcmKB: 12520, share: "held", shareOk: 4000, shareFailed: 12}, radio)});
+   await pg.click('nav button[data-t="machine"]');
+   await inCards(pg, "Teensy page " + q + ", Machine", {mach: {here: false, wifi: true, ago: 754, helloAgo: 754, secAgo: 754, sprayAgo: 754, pdAgo: 754, sprayN: 12345}});
+   if (!(await pg.isVisible("#mSprayCard"))) fail.push("Teensy page " + q + ": no Sprayer card once the module is silent");
+  }
   await pg.close();
  }
  // the CAN tab with steer-ready tractors of the "CAN bus" choice: it names the steering controller, and each identifier the
@@ -1691,6 +1724,10 @@ async function teensyPagesMore(browser, port) {
   if (await pg.locator("#modeSel").isVisible()) fail.push(what + ": the sentence choice still shows in Connections");
   if (!(await pg.locator("#alert.hidden").count())) fail.push(what + ": a warning shows: «" + (await pg.locator("#alert").innerText()) + "»");
   await shot(pg, "teensy-implement-status");
+  // the tractor's radio base on the drill, as in the field on 23 Dec 2026
+  await expectSoon(pg, what, "#rtcmT", /^Radio, via the tractor$/);
+  await expect(pg, what, "#rtcmFrom", /^the tractor's module 192\.168\.5\.126$/);
+  await inCards(pg, what + ", Status", {net: {rtcmKB: 252, rtcmBps: 518, rtcmOk: 2360, rtcmTypes: "1005 1074 1084 1094 1230"}});
   // the Messages say what an implement's GPS does with the program's hello, not which of the program's sentences it sends
   await expectSoon(pg, what, "#log", /Program: AgOpenWeb \(hello from 192\.168\.5\.10\), not answered: this module is an implement's GPS/, 12000);
   if (/Automatic mode: standard sentences|sent as \$GNTHS/.test((await pg.locator("#log").textContent()).split("Implement mode: no steering").pop()))
