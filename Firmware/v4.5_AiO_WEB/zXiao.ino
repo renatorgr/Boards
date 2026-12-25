@@ -36,7 +36,7 @@
 // Additions, only between the Teensy and the XIAO (never on the network), same frame format
 // and checksum, PGN numbers that AgOpenGPS does not use:
 //   Teensy -> XIAO  PGN 141 (source 0x7E): the module's status, the same JSON as the web page's
-//                   /api/status, once a second, in pieces of up to 240 bytes:
+//                   /api/status, at 1 Hz, in pieces of up to 240 bytes:
 //                   data = [set number][piece 0..n-1][n][JSON text]
 //   Teensy -> XIAO  PGN 142 (source 0x7E): each [status] / [boot] / [web] / [xiao] line of the log:
 //                   data = [sequence number, 4 bytes LE][Teensy millis, 4 bytes LE][text]
@@ -62,7 +62,7 @@
 //   XIAO -> Teensy  PGN 147: bytes of the corrections the program sent to UDP 2233: data = [the bytes]
 //   Teensy -> XIAO  PGN 148: a datagram for the program's UDP 9999 (a GPS sentence, a PGN): data = [the datagram].
 //                   The XIAO sends it to that program only, never to everyone.
-//   Teensy -> XIAO  PGN 149: the bridge's state, once a second and when it changes:
+//   Teensy -> XIAO  PGN 149: the bridge's state, at 1 Hz and when it changes:
 //                   data = [version][0 free / 1 a program on the cable has the module / 2 the program on the WiFi has it]
 //                   A XIAO that does not hear it sends no PGN 146 (an older Teensy would send them on to UDP 9999).
 //                   Version 2 (Nov 2026): this firmware also serves its page through the XIAO (PGN 150 / 151).
@@ -532,7 +532,7 @@ static void xiaoTakeRtcm(const uint8_t* d, uint8_t n)
 }
 
 // The bridge's clock, from xiaoProcess(): the module is free again when the WiFi (or the cable) has been
-// silent, or the XIAO is gone; the XIAO is told the state once a second and at each change.
+// silent, or the XIAO is gone; the XIAO is told the state at 1 Hz and at each change.
 static void xiaoBridgeTick()
 {
     const uint32_t now = millis();
@@ -567,7 +567,7 @@ static bool xiaoSendOwn(uint8_t pgn, const uint8_t* data, uint8_t len)
     return true;
 }
 
-// the module status (once a second, in pieces) and the new log lines, to the XIAO
+// the module status (at 1 Hz, in pieces) and the new log lines, to the XIAO
 static void xiaoTxTick(uint32_t now)
 {
     if (!xiaoDetected || !xiaoOn()) { xsLen = 0; return; }
@@ -588,7 +588,7 @@ static void xiaoTxTick(uint32_t now)
         xiao.logSent++;
     }
 
-    // status: build it once a second, then send it piece by piece as the buffer allows
+    // status: build it at 1 Hz, then send it piece by piece as the buffer allows
     if (xsLen == 0 && now - xsLastMs >= XIAO_STATUS_MS)
     {
         xsLastMs = now;

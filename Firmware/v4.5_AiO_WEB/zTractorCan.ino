@@ -26,7 +26,7 @@
 //    have them inside their diagnostic plug, the module hears nothing, and what it sent would be repeated without end by the CAN
 //    chip (nobody acknowledges it) and disturb the tractor's own controllers.
 //  - then the module claims its address on the bus (tcanClaim), the one the tractor expects a guidance system at.
-//  - every steering loop, 25 a second (steerLoopApply, as that firmware): the command, "do not steer" while autosteer is off.
+//  - every steering loop, 25 Hz (steerLoopApply, as that firmware): the command, "do not steer" while autosteer is off.
 //  - the wheel angle: the curve / counts per degree, plus the program's WAS offset. While it steers it is the curve
 //    commanded, not the one measured, as in that firmware: the tractor closes the loop between the two. The PID's output
 //    moves the commanded curve a step each loop (tcanPid), never past the set point.

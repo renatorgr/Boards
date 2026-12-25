@@ -396,7 +396,7 @@ void Teensy::bridgeTick()
     }
 }
 
-// Status (once a second, in pieces of 240 bytes) and log lines to the XIAO
+// Status (at 1 Hz, in pieces of 240 bytes) and log lines to the XIAO
 void Teensy::txTick()
 {
     const uint64_t now = fake::clockMs;
@@ -618,7 +618,7 @@ void Teensy::step()
         steerOffs++;
         log("[status] autosteer OFF: no steering data from the program for 2.5 s");
     }
-    if (cable && now - cableMs_ >= 10)       // a program on the network cable: its PGN 254 a hundred times a second
+    if (cable && now - cableMs_ >= 10)       // a program on the network cable: its PGN 254 at 100 Hz
     {
         cableMs_ = now;
         brCableMs_ = now;
@@ -632,7 +632,7 @@ void Teensy::step()
     txTick();
     if (knowsBridge && knowsPage) { webPump(); webServe(); }
     if (rebootWhenSent_ && tx.empty()) { rebootWhenSent_ = false; restart(); }
-    if (gnss && brState == 2 && now - gnssMs_ >= 100)       // four sentences for the program, ten times a second
+    if (gnss && brState == 2 && now - gnssMs_ >= 100)       // four sentences for the program, at 10 Hz
     {
         gnssMs_ = now;
         epoch_++;

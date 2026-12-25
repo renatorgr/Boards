@@ -129,7 +129,7 @@ static void statusRtcmWindow(RtcmCounter& r, const char* who, bool& badShown, bo
     junkShown = junk;
 }
 
-// ---- which program talks to the module, told apart by its hello (PGN 200, once a second
+// ---- which program talks to the module, told apart by its hello (PGN 200, at 1 Hz
 // to UDP 8888). Both send 80 81 7F C8 03 38 00 00 and a last byte:
 //   AgIO (AgOpenGPS): 0x47, a fixed byte that AgIO never computes (AgIO UDP.designer.cs);
 //   AgOpenWeb: the real checksum, 0x82 (PgnBuilder.BuildHelloPacket).

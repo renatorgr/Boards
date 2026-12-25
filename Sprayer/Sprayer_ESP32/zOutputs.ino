@@ -143,7 +143,7 @@ void hydTick()
         lastTrigger = hydLift;
         lowerTimer = 0;
         raiseTimer = 0;
-        if (hydLift == 1) lowerTimer = cfg.lowerTime * 5;      // 5 ticks per second
+        if (hydLift == 1) lowerTimer = cfg.lowerTime * 5;      // ticks at 5 Hz
         if (hydLift == 2) raiseTimer = cfg.raiseTime * 5;
     }
     if (raiseTimer) { raiseTimer--; lowerTimer = 0; }

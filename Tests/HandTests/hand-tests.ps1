@@ -272,7 +272,7 @@ function Test42 {
     $bad = @($lg.x | Where-Object { $_.x -match 'link task did NOT start' })
     if ($bad.Count -gt 0) { Problem ('Messages: "' + $bad[0].x + '"') } else { Ok 'no "The link task did NOT start" in its messages' }
 
-    Step ('Test 42 b): the page open for ' + $mins + ' minutes (this computer asks it what the page asks, every second)')
+    Step ('Test 42 b): the page open for ' + $mins + ' minutes (this computer asks it what the page asks, at 1 Hz)')
     $tLast = $lg.tlast; $xLast = $lg.xlast
     $end = (Get-Date).AddMinutes($mins)
     $prevUp = [long]$s.up; $restarts = 0; $silent = 0; $noAnswer = 0; $asked = 0; $slow = 0; $n = 0

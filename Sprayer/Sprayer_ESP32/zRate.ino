@@ -7,7 +7,7 @@
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
 */
-// Once a second, after the flow of the last second is known:
+// At 1 Hz, after the flow of the last second is known:
 //   open width   = the widths (PGN 235) of the sections the relays have open
 //   open nozzles = per open section, its width / nozzle spacing, rounded
 //   L/ha         = the litres through the meter over the area the open sections covered in the same time: the last
@@ -207,7 +207,7 @@ void rateTick()
     // The high pressure alarm: the highest read from the second the pressure went over the maximum, with the two
     // seconds before. The pressure the alarm goes by is smoothed (readSensors: a twentieth of the way 20 times a
     // second, so 95 % of a rise after 1.5 s): after the rise of the valves closing it goes over the maximum up to a
-    // second and a half later, and this runs once a second. A shorter look back would leave that rise out.
+    // second and a half later, and this runs at 1 Hz. A shorter look back would leave that rise out.
     // Once the alarm is over the events say it, and the program is told (zPgn.ino sendAlarmMessage). One not told yet
     // (the program away) is kept, and the higher of the two stays if another alarm ends meanwhile.
     const float peak = pressurePeakTake();

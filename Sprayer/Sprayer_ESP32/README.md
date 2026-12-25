@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. |
+| 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
 | 6 Dec 2026 | **0.10.41**: fixes from Sourcery's reviews of older pull requests: relays at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.10.42**: the sections close after 2 s also with the module busy ([Safety](#safety)). |
 | 5 Dec 2026 | **0.10.28-36**: password and review fixes, *power dip or crash*, L/ha steady, alarm numbers, highest pressure ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.39**: [rate control](#rate-control), off as it comes. **0.10.40**: the flow test's saves ([Notes](#notes)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
@@ -76,7 +76,7 @@ The pressure is set by hand. With a motorised regulating valve the module can se
 **How the L/ha is worked out** (0.10.30, 0.10.34, 0.10.36):
 
 - It is the litres through the flow meter over the area the open sections covered in the same moments.
-- Both are added up 20 times a second: the area with the width that was open and the speed of that moment, the litres from the pulses that came in it.
+- Both are added up at 20 Hz: the area with the width that was open and the speed of that moment, the litres from the pulses that came in it.
 - Moments below 1 km/h or with every section closed count neither litres nor area.
 - The value shown covers the last two seconds, so a section opening or closing in the middle of a second does not move it.
 - Below 1 km/h, with no section open, or without the section widths, there is no L/ha. Nor in a second with a section open for less than a quarter of it: too few litres to tell.
@@ -99,7 +99,7 @@ Until 0.10.29 it was the flow of the last second over the width open at the end 
 **The highest pressure** (0.10.31):
 
 - The pressure on the page and in the alarms is smoothed over half a second, so it does not jump. The short rise as the valves close does not show in it.
-- For the highest pressure the sensor is read 200 times a second, each read as it is. A rise has to last 10 ms to count, so one read of noise on the wire is left out.
+- For the highest pressure the sensor is read at 200 Hz, each read as it is. A rise has to last 10 ms to count, so one read of noise on the wire is left out.
   - A timer of the chip does these reads (0.10.36), not the module's loop: a module busy for a moment (a page being sent) still reads them. Until 0.10.34 a rise that fell in such a moment was missed.
   - A read that finds the loop in the middle of a read of its own waits for it (a tenth of a millisecond; 2 ms at most), so no read is dropped.
 - The Spraying tab shows it under the sections: *Highest pressure: 7.9 bar, 40 s ago, sections closed*. **Forget** starts it again; so does a start of the module.
@@ -119,7 +119,7 @@ Until 0.10.29 it was the flow of the last second over the width open at the end 
 
 ### What it sends to the program
 
-Once a second it sends all of it to the program:
+At 1 Hz it sends all of it to the program:
 
 - PGN 160: pressure, flow, litres, master switch, sections open (as before).
 - PGN 161: the same readings plus the rate, target, pressure for the target, pressure limits and alarms, as **ISOBUS process data** (DDIs, see *Messages*).
@@ -195,7 +195,7 @@ How to read it:
   - Up to 0.10.26 that rest was inside the web server, so a restart said *at the web page* while no page was being served.
 - **flow N/s +M in T ms**: N flow pulses in the last whole second, and M pulses counted after the loop's last pass, the last of them T ms after its start (0.10.27).
   - A huge M with *interrupts stuck* means a flood of pulses on the flow wire: noise from a valve or the pump, a flow cable next to a valve cable, a missing 1N4007.
-  - Tens of pulses in a ms or two, with only a few a second before, are a burst of noise on the wire as the chip stopped: an electrical cause.
+  - Tens of pulses in a ms or two, with the pulses at only a few Hz before, are a burst of noise on the wire as the chip stopped: an electrical cause.
 - **heap min**: the least free memory since the start. Under about 20 kB points at memory.
 - **dBm**: the tractor network's signal (0 when the module was on its own network only).
 - **task0, task1** (0.10.19, *a task stuck* only): the task each half of the chip was running when the watchdog fired. Also in the events (`before: the watchdog found core 0 (Wi-Fi) on 'wifi', core 1 (loop) on 'loopTask'`) and after *Last start* (*Wi-Fi core on wifi*).
@@ -254,7 +254,7 @@ The usual causes:
 
 **Other modules on the network.** A module hears the program, but never the other modules: they all send to the program. So a second module left at IP .123 too, as every module comes (a front sprayer with a seed drill module, say), went unsaid: the program, the AiO page and a web card reach only one of the two at that address.
 
-Now every module says "I am here" once a second to the other modules (PGN 180, on its own UDP port 8890, so the program, AgIO, the AiO module and the XIAO's WiFi bridge never see it; the layout is in the [seed drill's README](../../Seeder/Seeder_ESP32/README.md#pgn-180-i-am-here)). With another module heard:
+Now every module says "I am here" at 1 Hz to the other modules (PGN 180, on its own UDP port 8890, so the program, AgIO, the AiO module and the XIAO's WiFi bridge never see it; the layout is in the [seed drill's README](../../Seeder/Seeder_ESP32/README.md#pgn-180-i-am-here)). With another module heard:
 
 - the Module tab lists it under *Other modules*: its name, what it is and its IP;
 - the same IP: the Spraying tab says so in red, the log has a line, and the program's screen shows *Sprayer: same IP .123, change one: Seeder-91D0*: when it starts, when it ends, when the program comes back, and every 60 s while it lasts. The end is said once the screen was shown the warning, also when it came while the program was away (a tablet asleep). The screen's message is cut at 60 characters, so what to do comes first and the names last: the Module tab lists every module whole.
@@ -311,7 +311,7 @@ Without the board, the page can be tried in the [simulator](https://renatorgr.gi
 
 #### The dot at the top
 
-The dot left of the title is checked every second:
+The dot left of the title is checked at 1 Hz:
 
 - **green**: the module answers the page, and the program talks to it: a PGN 239 in the last 2 s (*program talking*)
 - **orange**: the module answers, but the program is silent, so the sections stay closed (*program silent*)
@@ -628,7 +628,7 @@ The motor is switched by two outputs of the module. There are two ways:
 
 ### How it works
 
-Once a second, while spraying:
+At 1 Hz, while spraying:
 
 - needed L/min = target (L/ha) × km/h × open width (m) ÷ 600
 - that is compared with the flow meter. With *Follow the pressure and the nozzle chart* ticked it is compared with what the open nozzles give at the pressure read: for a sprayer with no flow meter.
@@ -649,7 +649,7 @@ The Spraying tab says which: *Rate control: waiting, every section is closed*.
 
 **Limits:**
 
-- Never a pulse up within 3 % of the maximum pressure, never down that near the minimum. A pulse under way is cut the moment the pressure gets there (the pressure as read 200 times a second, not the smoothed one). The same timer of the chip that reads [the highest pressure](#the-highest-pressure) does it, so a module busy sending a page still cuts it.
+- Never a pulse up within 3 % of the maximum pressure, never down that near the minimum. A pulse under way is cut the moment the pressure gets there (the pressure as read at 200 Hz, not the smoothed one). The same timer of the chip that reads [the highest pressure](#the-highest-pressure) does it, so a module busy sending a page still cuts it.
 - Above the maximum pressure it lowers, whatever the rate says.
   - If the pressure goes **up** 0.3 bar while it lowers there, that pulse is cut; twice in a row and the control stops as for the wrong way (below). With the two outputs the wrong way round, the flow alone would only tell a bar or two later.
 - A pulse is ended by a timer of the chip, not by the module's loop: a module busy sending a page cannot leave the motor running. The loop looks as well: a pulse still on 0.1 s after its end is ended there, with a line in the events (it should never be seen).
@@ -689,10 +689,10 @@ The same from the Serial Monitor: `wifi-reset`.
 | 200 → 123 | hello / reply | reply carries the sections 1–16 really open (bytes 5–6) |
 | 202 → 203 | scan / reply | the module's IP |
 | 237 | module → program | every 200 ms, in the layout of the AgOpenGPS AiO v26 firmware: sections 1–16 open (5–6), lift (7: 0 off, 1 down, 2 up), tramline (8), geo stop (9), status (10: bit 0 = the program's PGN 239 still arrives) |
-| 160 | module → program | once a second, only with a sensor ticked: pressure (bar × 100), flow (L/min × 100), total (L × 10, uint32), master switch, sections open 1–8 (byte 14) and 9–16 (byte 15). See `Docs/PGN.md` of the AgOpenWeb fork, which reads byte 14 |
+| 160 | module → program | at 1 Hz, only with a sensor ticked: pressure (bar × 100), flow (L/min × 100), total (L × 10, uint32), master switch, sections open 1–8 (byte 14) and 9–16 (byte 15). See `Docs/PGN.md` of the AgOpenWeb fork, which reads byte 14 |
 | 161 | module → program | right after each 160: ISOBUS process data, 8 bytes per value (table below) |
 | 221 | module → program | the text message the program shows on its screen, as the AiO Teensy sends it. When it is sent: [below](#pgn-221-the-text-message) |
-| 180 | module → other modules | once a second, on UDP 8890 only: "I am here" ([Other modules on the network](#other-modules-on-the-network)) |
+| 180 | module → other modules | at 1 Hz, on UDP 8890 only: "I am here" ([Other modules on the network](#other-modules-on-the-network)) |
 
 All messages:
 
@@ -854,7 +854,7 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
 - **0.10.28**: only the page, from Sourcery's review of 0.10.25-27 ([The web page](#the-web-page)). A refusal is compared with the password the refused request carried, not with the one kept when it went: a newer one kept meanwhile stays. A password box left open while the other card changes the password, or a refusal forgets it, shows the new one (not if something was typed in it). A Save, or any other setting sent, with no answer in 10 s is *no answer*: a request that never ended kept the page waiting.
 - **0.10.27**: on 4 Dec 2026 at 16:33 and 17:53 the module restarted by *watchdog (other)*, *at the web page*.
   - Both times the tractor was turning by hand at full lock at the end of a pass, the sections closed 4 s and 16 s before.
-  - There was no crash record. The whole chip stopped at once (*core 0 idle +2 ms*), with 44 flow pulses after the loop's last pass where 2 a second came before: a burst of noise on the wire. It was back on the network in about 3 s.
+  - There was no crash record. The whole chip stopped at once (*core 0 idle +2 ms*), with 44 flow pulses after the loop's last pass where they came at 2 Hz before: a burst of noise on the wire. It was back on the network in about 3 s.
   - *at the web page* was the loop's rest: the web server slept 1 ms there while no page was asked for. The loop now rests in a step of its own, *resting*.
   - A restart by the RTC watchdog now says which moment it was, from the chip's own code (*The chip's code* in [Why the module started](#why-the-module-started)): *power dip (restart stuck)* when the supply was the cause.
   - The last flow pulse's time is kept too (*+44 in 1.0 ms*).

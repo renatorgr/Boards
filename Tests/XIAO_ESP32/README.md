@@ -28,6 +28,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 25 Dec 2026 | Rates written in Hz; the checks read the XIAO's new wording. |
 | 6 Dec 2026 | Nine scenarios for fixes after Sourcery's old reviews: memory short, the official machine module, a restart then autosteer, a search in a page wait, the bridge tied to its own WiFi; [found](#what-it-found) no. 3 fixed ([The users](#the-users)). |
 | 24 Nov 2026 | `memory-low-noted`: lowest free memory, when and what was going on ([How it works](#how-it-works)). The check before an install (`/api/update-check`): wrong password, autosteer on, silent Teensy, said at once ([The users](#the-users)). |
 | 23 Nov 2026 | `careful-sign-in-page`: the XIAO's own DNS server, «Done on this device» and its MAC list over a restart; the pretend core gets the access point's device list ([How it works](#how-it-works)). |
@@ -115,9 +116,9 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 
 **AgOpenWeb on a tablet:**
 
-- its hello every second;
-- PGN 254 a hundred times a second (each one different, so the bench knows which arrived);
-- PGN 239 ten times a second;
+- its hello at 1 Hz;
+- PGN 254 at 100 Hz (each one different, so the bench knows which arrived);
+- PGN 239 at 10 Hz;
 - corrections 256 bytes at a time.
 
 **Section modules on the XIAO's WiFi** (`w.mod`, up to five):
@@ -180,7 +181,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - The Teensy's update: `link-teensy-update-lost-answer`, `link-teensy-refuses-update`, `link-hex-while-steering`, `link-wrong-password-big-file`.
 - Too much at once: `link-flood`, `link-wifi-takes-nothing`, `link-many-phones`, `link-odd-requests`.
 - The clock: `link-sensor-and-clock` (the 49-day wrap), `link-restart-at-clock-wrap`.
-- `link-module-goes-wrong`: 3000 packets a second from one module while the tablet steers (60 a second of them pass, and all of the other module's).
+- `link-module-goes-wrong`: packets at 3000 Hz from one module while the tablet steers (they pass at 60 Hz, and all of the other module's).
 - `link-restart-then-steer`: Restart pressed, autosteer engaged before the XIAO restarts; the restart waits.
 - `link-search-stops-in-page-wait`: the program starts while the page's web server waits 4 s for a slow phone; the search for the other network stops in that wait.
 - The module's page: `module-page-phone-leaves`, `module-page-noisy-link`, `module-page-low-memory` (never a wrong byte; a cut answer is asked again).

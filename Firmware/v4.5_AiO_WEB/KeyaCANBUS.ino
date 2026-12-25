@@ -99,8 +99,8 @@ static void keyaFaultText(uint16_t f, char* out, size_t n)
 void KeyaBus_Receive()
 {
     CAN_message_t KeyaBusReceiveData;
-    // AiO_WEB: up to 4 frames a pass: the bus may carry the wheel IMU node too (100 frames a second next to the Keya's
-    // 50; zWheelImu.ino), whose standard 11-bit frames go there
+    // AiO_WEB: up to 4 frames a pass: the bus may carry the wheel IMU node too (frames at 100 Hz next to the Keya's
+    // at 50 Hz; zWheelImu.ino), whose standard 11-bit frames go there
     for (uint8_t f = 0; f < 4 && Keya_Bus.read(KeyaBusReceiveData); f++)
     {
         // every frame counted by its identifier for the web page's CAN tab (zCanMonitor.ino; it only listens)

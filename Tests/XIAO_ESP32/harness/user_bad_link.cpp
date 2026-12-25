@@ -98,7 +98,7 @@ SCENARIO(User::BadLink, "link-page-wait-other-network-away", "The farm's WiFi is
         const uint32_t scans = w.dev.scans, begins = w.dev.staBegins;
         const std::string req = GET("/api/state");
         int answered = 0, asked = 0;
-        // The XIAO looks at its WiFi twice a second, and first of all right after a long wait. So the requests are
+        // The XIAO looks at its WiFi at 2 Hz, and first of all right after a long wait. So the requests are
         // timed to arrive, one after the other, at every millisecond around such a look: the wait for the second
         // piece then starts in the very pass of loop() that looks.
         for (int early = 12; early >= -3; early--)
@@ -106,7 +106,7 @@ SCENARIO(User::BadLink, "link-page-wait-other-network-away", "The farm's WiFi is
             Link weak;
             weak.ipLast = 21;
             weak.stallAt = 20;                          // the first 20 bytes arrive, the rest 1.2 s later (a lost packet sent again)
-            weak.stallMs = 1200;                        // (the Teensy says once a second who has the module)
+            weak.stallMs = 1200;                        // (the Teensy says at 1 Hz who has the module)
             asked++;
             if (w.http(req, weak).code == 200) answered++;
             w.run(1000 - early);
@@ -364,7 +364,7 @@ SCENARIO(User::BadLink, "link-teensy-refuses-update", "A .hex for the Teensy is 
     const std::vector<uint8_t> hex = makeHex(400000);
     w.teensy.engaged = true;
     Link slow;
-    slow.upPerMs = 100;                     // 100 kB a second: the file takes 4 s
+    slow.upPerMs = 100;                     // 100 kB/s: the file takes 4 s
     Reply r = w.upload(fmt("/api/teensy-update?pw=agopengps&force=0&size=%u", (unsigned)hex.size()), "fw.hex", hex, slow);
     must("refused", r.code == 400 && has(r.error(), "autosteer is engaged"), "The Teensy refuses, and the page shows its reason", fmt("code %d '%s'", r.code, r.error().c_str()));
     std::string how;
@@ -391,7 +391,7 @@ SCENARIO(User::BadLink, "link-hex-while-steering", "While the tablet steers thro
         const std::vector<uint8_t> hex = makeHex(600000);
         Link phone;
         phone.ipLast = 21;
-        phone.upPerMs = 150;                // 150 kB a second: the file takes 4 s (a real .hex is 2 MB)
+        phone.upPerMs = 150;                // 150 kB/s: the file takes 4 s (a real .hex is 2 MB)
         const Reply r = w.upload(fmt("/api/teensy-update?pw=trator-2026&force=0&size=%u", (unsigned)hex.size()), "fw.hex", hex, phone);
         must("refused", r.code == 400 && has(r.error(), "autosteer is on"), "It is refused: autosteer is on", fmt("code %d '%s' %s", r.code, r.error().c_str(), r.why.c_str()));
         must("teensy-untouched", w.teensy.fwRefused == 0 && w.teensy.fwDone == 0, "Nothing of it reaches the Teensy", "");
@@ -516,7 +516,7 @@ SCENARIO(User::BadLink, "link-search-stops-in-page-wait", "The farm's WiFi is se
     rules(w);
 }
 
-SCENARIO(User::BadLink, "link-module-goes-wrong", "A section module on the XIAO's WiFi goes wrong while the tablet steers: 3000 packets a second, then it drops off the network without a word", oneKit())
+SCENARIO(User::BadLink, "link-module-goes-wrong", "A section module on the XIAO's WiFi goes wrong while the tablet steers: packets at 3000 Hz, then it drops off the network without a word", oneKit())
 {
     World w(kit);
     w.bridgeSaved();
@@ -528,15 +528,15 @@ SCENARIO(User::BadLink, "link-module-goes-wrong", "A section module on the XIAO'
     {
         w.run(3000);
         const uint32_t m0 = w.tab.gotMachineOf[sprayer.ipLast], d0 = w.tab.gotMachineOf[drill.ipLast], b0 = drill.got239;
-        sprayer.extraPerMs = 3;             // 3000 a second
+        sprayer.extraPerMs = 3;             // 3000 Hz
         w.run(10000);
         sprayer.extraPerMs = 0;
         const uint32_t passed = w.tab.gotMachineOf[sprayer.ipLast] - m0, others = w.tab.gotMachineOf[drill.ipLast] - d0;
-        // (10 s can touch 11 of the XIAO's one-second counts: 660 at most; 65 a second would be 650 to 715)
-        must("capped", passed >= 540 && passed <= 11 * 60, "Of that module's packets only 60 a second go on to the tablet: the WiFi stays free for the steering",
+        // (10 s can touch 11 of the XIAO's one-second counts: 660 at most; 65 Hz would be 650 to 715)
+        must("capped", passed >= 540 && passed <= 11 * 60, "That module's packets go on to the tablet at 60 Hz at most: the WiFi stays free for the steering",
              fmt("%u of its packets reached the tablet in 10 s", passed));
-        must("other-heard", others >= 58 && others <= 62, "The other module's own packets still all reach the tablet (PGN 237 five times a second, a hello answer every second)", fmt("%u in 10 s", others));
-        tell("told", w.said("sends more than 60 packets a second"), "Messages say which module sends too much", "nothing");
+        must("other-heard", others >= 58 && others <= 62, "The other module's own packets still all reach the tablet (PGN 237 at 5 Hz, a hello answer at 1 Hz)", fmt("%u in 10 s", others));
+        tell("told", w.said("sends packets at more than 60 Hz"), "Messages say which module sends too much", "nothing");
         must("other-served", drill.got239 >= b0 + 98, "The other module still gets the program's machine data", fmt("%u of 100", drill.got239 - b0));
         sprayer.on = false;                 // ... and it is gone, without a word
         w.run(6000);
@@ -548,7 +548,7 @@ SCENARIO(User::BadLink, "link-module-goes-wrong", "A section module on the XIAO'
     rules(w);
 }
 
-SCENARIO(User::BadLink, "link-flood", "Something floods the bridge's port with packets (5000 a second on top of the tablet's own)", oneKit())
+SCENARIO(User::BadLink, "link-flood", "Something floods the bridge's port with packets (5000 Hz on top of the tablet's own)", oneKit())
 {
     World w(kit);
     w.bridgeSaved();
@@ -600,7 +600,7 @@ SCENARIO(User::BadLink, "link-wifi-takes-nothing", "The WiFi takes no packet for
     rules(w);
 }
 
-SCENARIO(User::BadLink, "link-many-phones", "Five phones keep the page open (three requests a second each) while the tablet steers", oneKit())
+SCENARIO(User::BadLink, "link-many-phones", "Five phones keep the page open (each asking at 3 Hz) while the tablet steers", oneKit())
 {
     World w(kit);
     w.bridgeSaved();

@@ -404,7 +404,7 @@ function Module(key) {
    zeroM: Math.round(w.zeroS * V), short: 0, qos: 7, src: 1, ver: 2, imuHz: 100, imuBad: 0, upMin: Math.floor(t / 60), txFail: 0, infoAgo: Math.round((t % 1) * 1000),
    rows: Math.min(3000, Math.floor(sinceHeard * 10))}, imuWas() ? {wasOk: true, was: r2(w.was, 2), odd: 0} : {});
  }
- // GET /api/wimu?from=: the history, 10 rows a second, the last 3000 (zWheelImu.ino wimuCsv), in pieces of
+ // GET /api/wimu?from=: the history, rows at 10 Hz, the last 3000 (zWheelImu.ino wimuCsv), in pieces of
  // 120 rows at most (WIMU_CSV_ROWS); the first line says where the next piece starts
  // a Keya without a WAS, its wheel zero (zKeyaZero.ino): found after 5 m (at least 2 s) of the first straight after moving
  // off, or set with the page's button; parked: never found driving
@@ -416,7 +416,7 @@ function Module(key) {
    moved: known ? r2(Math.min(0.4, (t - at) / 600), 2) : 0, err: known ? r2(wob(t, 0.15, 0.3), 2) : 0,
    wait: known ? "" : moving ? "driving" : "slow", fill: !known && moving ? r2((t - START) * V, 1) : 0, need: 5, found: known ? 1 : 0, forgot: 0}};
  }
- // the CAN bus (zCanMonitor.ino): the Keya's heartbeat (50 a second), the wheel IMU node (100 + 1), a pretend steering controller
+ // the CAN bus (zCanMonitor.ino): the Keya's heartbeat (50 Hz), the wheel IMU node (100 + 1), a pretend steering controller
  function canFrames(t) {
   const L = [], since = st.canFrom >= 0 ? t - st.canFrom : t, n = hz => Math.max(0, Math.floor(since * hz));
   const hex = a => a.map(b => (b & 255).toString(16).toUpperCase().padStart(2, "0")).join(" ");
@@ -863,7 +863,7 @@ function Module(key) {
  // readings), our seed drill module (Seeder_ESP32: hello reply and PGN 237 with every open section, no PGN 160), two of them
  // (.123 with sections 1-16, .124 with the rest: the Teensy puts them together and lists both IPs), the AiO v26's machine part
  // (hello reply with its sections at 0, PGN 237 with sections 1-16) or the official Machine_UDP_v5 (hello reply without a
- // checksum, PGN 237 from 0x7F five times a second, no PGN 160; sections 1-16 from the hello reply). A module's sections come
+ // checksum, PGN 237 from 0x7F at 5 Hz, no PGN 160; sections 1-16 from the hello reply). A module's sections come
  // from its PGN 237 when it sends one. The sections the program asks for: 1-16 from PGN 254, the rest from its PGN 229 (sent
  // with every 239 on 17+ sections). secN = the highest section asked for or reported since the module (here: the page)
  // started, as mach.secTop.

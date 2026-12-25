@@ -69,7 +69,7 @@ uint8_t  startDirOn    = 0;          // the page's choice (its own EEPROM record
 static bool sdirLoaded = false;
 uint8_t  startDirState = SDS_OFF;
 static uint32_t sdirLastSampleMs = 0, sdirRateMs = 0, sdirRateN = 0;
-uint32_t startDirRate = 0;           // samples a second (the page)
+uint32_t startDirRate = 0;           // samples, Hz (the page)
 static uint32_t sdirStillMs = 0;     // standing still since (0 = moving)
 static uint32_t sdirTrigMs = 0;      // the start (0 = none)
 static uint32_t sdirDecideMs = 0;

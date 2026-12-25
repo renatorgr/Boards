@@ -45,7 +45,7 @@ SCENARIO(User::Careful, "careful-day", "Starts, AgOpenWeb engages autosteer and 
     must("pgn253", s253.size() >= 90, "PGN 253 (wheel angle, switches) back for every steering packet", fmt("%zu in 10 s", s253.size()));
     const uint32_t gga0 = w.aow.nmeaGga;
     w.run(10000);
-    must("gga-10hz", w.aow.nmeaGga - gga0 >= 97, "The receiver's 10 Hz reach AgOpenWeb (GGA 10 times a second)", fmt("%u GGA in 10 s", w.aow.nmeaGga - gga0));
+    must("gga-10hz", w.aow.nmeaGga - gga0 >= 97, "The receiver's 10 Hz reach AgOpenWeb (GGA at 10 Hz)", fmt("%u GGA in 10 s", w.aow.nmeaGga - gga0));
 
     engage(w, false);
     w.expectOff("AgOpenWeb disengaged", 200);   // its next steering packet (100 ms) and a steering loop
@@ -96,15 +96,15 @@ SCENARIO(User::Careful, "careful-first-seconds", "Opens the module's page in the
     World w(kit);
     w.startUp(1000);
     unsigned low = 9999, seen = 0;
-    for (int i = 0; i < 12; i++)               // the page asks every second
+    for (int i = 0; i < 12; i++)               // the page asks at 1 Hz
     {
         w.run(1000);
         const unsigned hz = (unsigned)w.status()["steer"]["loopHz"].num();
         if (hz) { seen++; if (hz < low) low = hz; }
     }
     must("rate-seen", seen > 0, "The Steering card gets the measured loop rate within 13 s of power-on");
-    must("rate-right", seen > 0 && low >= 38, "The first rate shown is the loop's own (40 a second), not one counted over the start-up too",
-         fmt("lowest %u a second", low));
+    must("rate-right", seen > 0 && low >= 38, "The first rate shown is the loop's own (40 Hz), not one counted over the start-up too",
+         fmt("lowest %u Hz", low));
     reportRules(w);
 }
 
@@ -159,7 +159,7 @@ SCENARIO(User::Careful, "careful-wifi-bridge", "A tablet with no network cable: 
     must("pgn253", s253.size() >= 90, "PGN 253 (wheel angle, switches) back for every steering packet", fmt("%zu in 10 s", s253.size()));
     const uint32_t gga0 = w.tab.nmeaGga, dropped0 = w.xiao.dropped;
     w.run(10000);
-    must("gga-10hz", w.tab.nmeaGga - gga0 >= 97, "The receiver's 10 Hz reach the program (GGA 10 times a second)", fmt("%u GGA in 10 s", w.tab.nmeaGga - gga0));
+    must("gga-10hz", w.tab.nmeaGga - gga0 >= 97, "The receiver's 10 Hz reach the program (GGA at 10 Hz)", fmt("%u GGA in 10 s", w.tab.nmeaGga - gga0));
     must("xiao-keeps-up", w.xiao.dropped == dropped0, "The link to the module takes every packet of the program", fmt("%u not sent", w.xiao.dropped - dropped0));
     note("bridge", fmt("%u packets to the module, %u to the program, %u status / log frames beside them", w.xiao.toModule, w.xiao.toProgram,
                        w.xiao.pgns[141] + w.xiao.pgns[142]));
@@ -446,7 +446,7 @@ SCENARIO(User::Careful, "careful-implement-gps", "Sets a spare module as the see
          "AgOpenWeb shows no second steer module or IMU (no PGN 126, 121, 203)");
     const ImplSeen s = implSince(w, w.now() - 5000, head);
     note("implement", fmt("%zu sentences to UDP 9990 in 5 s, the last to %s; first: %s", s.n, s.lastDst.str().c_str(), s.first.c_str()));
-    must("positions-9990", s.n >= 45 && s.n <= 55 && s.good == s.n, std::string("Its positions to UDP 9990, one ") + std::string(head + 1, 5) + " a fix, 10 a second",
+    must("positions-9990", s.n >= 45 && s.n <= 55 && s.good == s.n, std::string("Its positions to UDP 9990, one ") + std::string(head + 1, 5) + " a fix, 10 Hz",
          fmt("%zu in 5 s, %zu right; first: %s", s.n, s.good, s.first.c_str()));
     must("to-the-tablet", s.lastDst == w.aow.ip, "... to the computer AgOpenWeb runs on (the address of its hello)", s.lastDst.str());
     must("page-counts", st["impl"]["rate"].num() >= 8 && st["impl"]["to"].str() == "192.168.5.10", "The page shows them going (rate, address)",
@@ -1738,8 +1738,8 @@ SCENARIO(User::Careful, "careful-wheel-imu",
     must("heard", w.aio.logHas("[status] Wheel IMU node heard on the CAN bus (id 0x300): test only"), "Says it hears the wheel IMU node, test only",
          w.aio.logLine("Wheel IMU"));
     Json st = w.status();
-    must("card", st["steer"]["wimu"]["heard"].num() == 1 && st["steer"]["wimu"]["fps"].num() >= 90, "Its card on the page: the node heard, about 100 frames a second",
-         fmt("heard %g, %g frames/s", st["steer"]["wimu"]["heard"].num(), st["steer"]["wimu"]["fps"].num()));
+    must("card", st["steer"]["wimu"]["heard"].num() == 1 && st["steer"]["wimu"]["fps"].num() >= 90, "Its card on the page: the node heard, about frames at 100 Hz",
+         fmt("heard %g, frames at %g Hz", st["steer"]["wimu"]["heard"].num(), st["steer"]["wimu"]["fps"].num()));
 
     if (w.ki.imu == Imu::None)
     {
@@ -2021,7 +2021,7 @@ SCENARIO(User::Careful, "careful-keya-no-was-zero",
 }
 
 // The CAN tab (zCanMonitor.ino): what is heard on the bus, by identifier. A pretend steer-ready tractor's steering
-// controller (Case IH / New Holland, 0x0CACAA08, 50 a second) on the same bus as the Keya: both are listed with their rate,
+// controller (Case IH / New Holland, 0x0CACAA08, 50 Hz) on the same bus as the Keya: both are listed with their rate,
 // the page can name them; Clear empties the table; steering with the Keya goes on.
 SCENARIO(User::Careful, "careful-can-monitor",
          "The CAN tab while steering with the Keya, a pretend Case IH steering controller on the bus too: both listed with their rate; Clear empties the table",
@@ -2052,13 +2052,13 @@ SCENARIO(User::Careful, "careful-can-monitor",
         if (f["id"].num() == 0x07000001 && f["x"].b) keyaHz = f["hz"].num();
         if (f["id"].num() == 0x0CACAA08 && f["x"].b) { ctlHz = f["hz"].num(); ctlBytes = f["d"].str(); ctlChg = f["chg"].num(); }
     }
-    must("keya-listed", keyaHz >= 40 && keyaHz <= 60, "The Keya's heartbeat is listed at about 50 a second", fmt("%g Hz", keyaHz));
+    must("keya-listed", keyaHz >= 40 && keyaHz <= 60, "The Keya's heartbeat is listed at about 50 Hz", fmt("%g Hz", keyaHz));
     must("controller-listed", ctlHz >= 40 && ctlHz <= 60 && ctlBytes.rfind("80 7D 10", 0) == 0,
-         "The steering controller is listed at about 50 a second with its last bytes", fmt("%g Hz, bytes %s", ctlHz, ctlBytes.c_str()));
+         "The steering controller is listed at about 50 Hz with its last bytes", fmt("%g Hz, bytes %s", ctlHz, ctlBytes.c_str()));
     tell("changed-byte", ((int)ctlChg & 8) != 0, "Its changing byte (byte 3, a counter) is marked", fmt("chg %g", ctlChg));
     Json st = w.status();
-    must("short", st["steer"]["can"]["ids"].num() >= 2 && st["steer"]["can"]["hz"].num() >= 80, "The status carries the bus in short (identifiers, frames a second)",
-         fmt("ids %g, %g a second", st["steer"]["can"]["ids"].num(), st["steer"]["can"]["hz"].num()));
+    must("short", st["steer"]["can"]["ids"].num() >= 2 && st["steer"]["can"]["hz"].num() >= 80, "The status carries the bus in short (identifiers, frame rate)",
+         fmt("ids %g, %g Hz", st["steer"]["can"]["ids"].num(), st["steer"]["can"]["hz"].num()));
     const Http clr = w.http("POST", "/api/can", "act=clear");
     h = w.http("GET", "/api/can");
     must("clear", clr.code == 200 && h.jsonOk && h.json["list"].a.size() <= 2, "Clear empties the table (only what came after it)",
@@ -2067,11 +2067,11 @@ SCENARIO(User::Careful, "careful-can-monitor",
     reportRules(w);
 }
 
-// "Record" on the CAN tab (zCanMonitor.ino canLogText): a busy tractor bus (three controllers, 700 frames a second beside the
+// "Record" on the CAN tab (zCanMonitor.ino canLogText): a busy tractor bus (three controllers, frames at 700 Hz beside the
 // Keya) read as the page does, answer after answer: every frame is there once, in order, with its time; one the chip lost is
 // counted; asked too late, the answer says from which frame on it still has them; steering with the Keya goes on.
 SCENARIO(User::Careful, "careful-can-record",
-         "The CAN tab's Record while steering with the Keya, 700 frames a second of a pretend tractor: every frame once, in order, with its time; lost ones counted",
+         "The CAN tab's Record while steering with the Keya, frames at 700 Hz of a pretend tractor: every frame once, in order, with its time; lost ones counted",
          { Kit::Um982Keya })
 {
     World w(kit);
@@ -2143,7 +2143,7 @@ SCENARIO(User::Careful, "careful-can-record",
     }
     must("every-frame", got + 21 >= sent - sent0 && wrong == 0, "Every frame of the tractor is there once and in order",
          fmt("%u of %u, %u out of place", got, sent - sent0, wrong));
-    must("kinds", kinds && keya >= 450 && keya <= 550, "11-bit and 29-bit frames keep their kind and length; the Keya's 50 a second are there too", fmt("%u of the Keya", keya));
+    must("kinds", kinds && keya >= 450 && keya <= 550, "11-bit and 29-bit frames keep their kind and length; the Keya's frames (50 Hz) are there too", fmt("%u of the Keya", keya));
     const uint32_t span = rows.empty() ? 0 : rows.back().us - rows.front().us;
     must("times", order && span > 9000000 && span < 11500000, "Their times go forward and cover the 10 s", fmt("%.2f s", span / 1e6));
 

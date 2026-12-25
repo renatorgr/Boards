@@ -178,7 +178,7 @@ inline Http saveRateControl(Module& m, bool on, int up = 7, int down = 8, int by
                                           { "by", std::to_string(by) }, { "band", "3" }, { "gain", std::to_string(gain) }, { "travel", "7" } });
 }
 
-// Spray for ms and see how the rate ends: the L/ha the page shows once a second over the last lastMs. Returns the
+// Spray for ms and see how the rate ends: the L/ha the page shows at 1 Hz over the last lastMs. Returns the
 // value furthest from the target in that time (0 when the page showed none).
 inline double worstRate(World& w, Module& m, uint32_t ms, uint32_t lastMs, double target, std::string* seen = nullptr)
 {

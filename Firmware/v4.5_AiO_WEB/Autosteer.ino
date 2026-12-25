@@ -107,7 +107,7 @@ uint8_t autoSteerUdpData[UDP_TX_PACKET_MAX_SIZE];  // Buffer For Receiving UDP D
 uint16_t loopTimeMs = 25;
 uint32_t autsteerLastTime = 0;
 uint32_t currentTime = 0;
-uint32_t steerLoopN = 0;        // steering loops run, for the loops per second in the report (zSafety.ino loopTick)
+uint32_t steerLoopN = 0;        // steering loops run, for the loop rate (Hz) in the report (zSafety.ino loopTick)
 // The kickout sensor filters keep their time constant at both rates: 0.6 / 0.7 of the old reading per 25 ms loop
 // (steerLoopApply; pressureFiltered() in zSafety.ino uses the pressure one too)
 float kickKeepPressure = 0.6f, kickKeepCurrent = 0.7f;
@@ -396,8 +396,8 @@ void autosteerSetup()
 }// End of Setup
 
 // AiO_WEB (3 Nov 2026): the steering loop rate from the web page (Settings > Steering), at start and when it is
-// changed. 40 Hz = a 25 ms loop and the WAS (ADS1115) at 128 samples a second, as before. 100 Hz = 10 ms and 250
-// samples a second (a reading takes 4 ms, well inside the loop, and is quieter than at 475). The gains come from the
+// changed. 40 Hz = a 25 ms loop and the WAS (ADS1115) at 128 Hz, as before. 100 Hz = 10 ms and the WAS at 250
+// Hz (a reading takes 4 ms, well inside the loop, and is quieter than at 475). The gains come from the
 // program per degree, not per loop, so they are the same at both rates; the watchdog and the WAS check count time
 // (above, zSafety.ino) and the kickout filters are scaled here, so they behave the same too.
 // AiO_WEB: a tractor steered through its own CAN bus (zTractorCan.ino): 25 Hz whatever is set, the rate its commands are

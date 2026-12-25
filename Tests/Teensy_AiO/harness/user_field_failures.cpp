@@ -595,7 +595,7 @@ SCENARIO(User::FieldFailures, "closed-while-driving", "AgOpenWeb is closed while
     reportRules(w);
 }
 
-SCENARIO(User::FieldFailures, "web-hammer", "A browser tab reloads the status 20 times a second while steering", { Kit::PumaCytron })
+SCENARIO(User::FieldFailures, "web-hammer", "A browser tab reloads the status at 20 Hz while steering", { Kit::PumaCytron })
 {
     World w(kit);
     w.startUp();
@@ -830,7 +830,7 @@ SCENARIO(User::FieldFailures, "wifi-bridge-tablet-leaves", "Steering through the
 {
     World w(kit);
     wifiTablet(w);
-    w.tab.period254 = 10;                           // AgOpenWeb's 100 steering packets a second
+    w.tab.period254 = 10;                           // AgOpenWeb's steering packets at 100 Hz
     w.startUp();
     Json st = w.status();
     must("page-says", st["xiao"]["bridge"].num() == 2 && st["net"]["aogWifi"].num() == 1 && st["net"]["aogIp"].str() == "192.168.4.2",
@@ -844,10 +844,10 @@ SCENARIO(User::FieldFailures, "wifi-bridge-tablet-leaves", "Steering through the
     must("one-way", w.netTo9999 == net0, "Nothing for the program goes out on the network cable while it is on the WiFi (it would get everything twice)",
          fmt("%u datagrams to UDP 9999 on the cable in 9 s", w.netTo9999 - net0));
     st = w.status();
-    must("none-lost", st["xiao"]["brDrop"].num() == 0 && w.xiao.dropped == 0, "At 100 steering packets a second nothing is dropped at the link, either way",
+    must("none-lost", st["xiao"]["brDrop"].num() == 0 && w.xiao.dropped == 0, "At steering packets at 100 Hz nothing is dropped at the link, either way",
          fmt("to the program: %g dropped of %g; to the module: %u dropped of %u", st["xiao"]["brDrop"].num(), st["xiao"]["brOut"].num(), w.xiao.dropped, w.xiao.toModule));
     const size_t n253 = w.tab.heardPgn(253, w.now() - 5000).size();
-    must("pgn253-100hz", n253 >= 480, "PGN 253 back for every steering packet (100 a second)", fmt("%zu in 5 s", n253));
+    must("pgn253-100hz", n253 >= 480, "PGN 253 back for every steering packet (100 Hz)", fmt("%zu in 5 s", n253));
     const uint32_t s141 = w.xiao.pgns[141];
     w.run(3000);
     must("page-data-goes-on", w.xiao.pgns[141] - s141 >= 20, "The module's status for the XIAO's page still gets through beside the program's packets",
@@ -875,7 +875,7 @@ SCENARIO(User::FieldFailures, "wifi-bridge-engage-glued", "Through the XIAO's Wi
     World w(kit);
     w.cableIn = false;
     wifiTablet(w);
-    w.tab.period254 = 10;                           // AgOpenWeb's 100 steering packets a second
+    w.tab.period254 = 10;                           // AgOpenWeb's steering packets at 100 Hz
     w.tab.gluedEngage = true;
     w.startUp();
     w.tractor.kmh = 8;

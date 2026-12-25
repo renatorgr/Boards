@@ -7,7 +7,7 @@ a **second wheel angle**, next to the WAS: firmware README, [Wheel IMU](../v4.5_
 
 By itself it is a test: the firmware shows the angle on the page and keeps the last 5 minutes for a CSV. Chosen on the page
 (Settings, Steering, Wheel angle from), autosteer [steers by it instead of the WAS](../v4.5_AiO_WEB/README.md#steering-by-it).
-The node itself does no sums: it passes the IMU's yaw on, 100 times a second.
+The node itself does no sums: it passes the IMU's yaw on, at 100 Hz.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections below. Older changes 
 
 | Date | What changed |
 |---|---|
+| 25 Dec 2026 | Rates written in Hz. |
 | 22 Dec 2026 | Node v3: a [BNO085](#bno085) on J5 too, in its UART-RVC mode, found by itself as a TM171 is. |
 | 18 Dec 2026 | Node v1: a TM171's yaw on CAN 0x300 (100 Hz, NikName227's frame), health on 0x301. Node v2: for the wheel IMU board only (renamed from WheelImu_XIAO), reads its LSM6DSK320X; [which IMU](#which-imu), [LED](#status-led), [install](#install-usb-c). |
 
@@ -31,7 +32,7 @@ wired in later is not used until the next power-up. One IMU for a whole run, bec
 opposite ways (one fitted upside down), and the Teensy learns that way only once after each start.
 
 **The board's IMU:** the chip fuses its own gyro and accelerometer (ST's SFLP, a game rotation vector: no magnetometer)
-and the node reads the result 100 times a second over SPI. The yaw comes from that fusion; its rate from the gyro, less
+and the node reads the result at 100 Hz over SPI. The yaw comes from that fusion; its rate from the gyro, less
 the bias the fusion has learned, turned to the vertical. Its first second after a start is not sent (the fusion settles).
 If it stops answering or loses its settings (a power dip), the node sets it up again, at most every 2 s, and sends one
 frame "not valid", so the Teensy learns the zero again. Not tried on a real chip yet.
@@ -87,7 +88,7 @@ Two ways to set them, before the node is closed:
 ## BNO085
 
 Only with a BNO085 (or BNO086) board on J5 instead of the board's IMU. It must be in its **UART-RVC** mode, where it sends its
-yaw by itself 100 times a second (115200): nothing to set in software.
+yaw by itself at 100 Hz (115200): nothing to set in software.
 
 | BNO085 board | To |
 |---|---|
@@ -123,15 +124,15 @@ LED2 (**STATUS**) on the board:
 | LED2 | Means |
 |---|---|
 | on | the IMU sends and the AiO board takes the frames: all well |
-| slow blink, once a second | the IMU sends, but nobody on the CAN bus takes the frames (the AiO board off, CAN H / L swapped or off, no termination) |
-| quick blink, 5 a second | no yaw: the first 3 seconds, the board's IMU restarting, or no IMU (a TM171 that stopped, the board's IMU not answering) |
+| slow blink, 1 Hz | the IMU sends, but nobody on the CAN bus takes the frames (the AiO board off, CAN H / L swapped or off, no termination) |
+| quick blink, 5 Hz | no yaw: the first 3 seconds, the board's IMU restarting, or no IMU (a TM171 that stopped, the board's IMU not answering) |
 
 LED1 (**PWR**) is the board's 3.3 V.
 
 ## Check on the bench
 
 The board on USB, the Arduino IDE's Serial Monitor at 115200. At start-up it says whether the board's IMU answers and,
-after up to 3 s, which IMU it uses. Then, once a second, a line such as
+after up to 3 s, which IMU it uses. Then, at 1 Hz, a line such as
 
 ```
 yaw 12.34 deg, 0.00 deg/s, board IMU 100 Hz, starts 1, bad readings 0 | CAN queued 101, waiting 0, not sent 0, bus off 0
@@ -163,8 +164,8 @@ CAN 2.0A (11-bit ids), 250 kbit/s, 8 bytes:
 
 | Id | When | Bytes |
 |---|---|---|
-| 0x300 | every yaw (100 a second), and at least every 20 ms | 0-1 yaw × 100 (signed, big-endian, −18000..18000; clockwise seen from above with the board's IMU); 2-3 yaw rate × 100 (°/s); 4 bit 0 valid (a yaw in the last 100 ms); 5 a counter; 6 the TM171's QoS (7 = none, always 7 with another IMU); 7 the IMU: 0 a TM171, 1 the board's LSM6DSK320X, 2 a BNO085 |
-| 0x301 | once a second | 0 the node's version (3); 1 the IMU's yaws in the last second; 2-3 bad readings since start-up (TM171 or BNO085 frames with a bad checksum, or the board's IMU not answering); 4 QoS; 5-6 minutes since start-up; 7 CAN frames not sent in the last second |
+| 0x300 | every yaw (100 Hz), and at least every 20 ms | 0-1 yaw × 100 (signed, big-endian, −18000..18000; clockwise seen from above with the board's IMU); 2-3 yaw rate × 100 (°/s); 4 bit 0 valid (a yaw in the last 100 ms); 5 a counter; 6 the TM171's QoS (7 = none, always 7 with another IMU); 7 the IMU: 0 a TM171, 1 the board's LSM6DSK320X, 2 a BNO085 |
+| 0x301 | at 1 Hz | 0 the node's version (3); 1 the IMU's yaws in the last second; 2-3 bad readings since start-up (TM171 or BNO085 frames with a bad checksum, or the board's IMU not answering); 4 QoS; 5-6 minutes since start-up; 7 CAN frames not sent in the last second |
 
 The 0x300 frame is the one of the wheel IMU node of NikName227's AOG_v4_Firmware_WebConfig (bytes 0-4; that firmware
 leaves 5-7 alone), so either firmware can read this node. Only the layout is taken from there, no code. The Teensy

@@ -62,7 +62,7 @@ uint32_t tmSetAckMs = 0;                              // the TM171 acknowledged 
 uint32_t TM171rpyCount = 0;                           // roll-pitch-yaw packets this second
 #define TM171_RAW_LEN 40                              // Raw_GYRO_ACC_MAG content: time stamp u32, gyro, accelerometer, magnetometer x y z (floats)
 uint32_t tmRawCount = 0;                              // raw data packets this second (the start direction test, zStartDir.ino)
-uint32_t tmRawRate  = 0;                              // raw data packets a second (the page)
+uint32_t tmRawRate  = 0;                              // raw data packets, Hz (the page)
 bool     tmRawOurs  = false;                          // the raw data output switched on by this firmware, this session (tm171RawLoop)
 
 //#define TM171DEBUG
@@ -231,7 +231,7 @@ bool TM171byte(uint8_t temp)
        else {
         // An occasional bad CRC is normal (a corrupted byte on the wire, or the
         // first packet after a long blocking step): the packet is dropped and the
-        // next one, 25 per second, replaces it. Counted instead of printed.
+        // next one, 25 Hz, replaces it. Counted instead of printed.
         TM171crcErrors++;
 #ifdef TM171DEBUG
         Serial.println("[tm171] bad CRC, packet dropped");
@@ -335,7 +335,7 @@ uint32_t tmSetWriteMs = 0;       // our write, to read the settings back after i
 uint32_t tmSetNoAnswer = 0;      // requests without an answer (the TX5 wire?)
 uint32_t tmBaudSwitchMs = 0;     // a write changed the TM171's baud rate: Serial5 follows after this time
 uint32_t tmBaudNew = 0;
-uint32_t TM171rpyRate = 0;       // roll-pitch-yaw packets per second
+uint32_t TM171rpyRate = 0;       // roll-pitch-yaw packets, Hz
 
 static uint32_t tmSetU32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
 static uint16_t tmSetU16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
@@ -684,7 +684,7 @@ FLASHMEM void tm171RawLoop()
         {
             tmRawRefused = true;
             tmRawSlowMs = 0;
-            StatusLog.line(PSTR("[status] TM171: roll-pitch-yaw at %lu a second with the raw data output on (set %u Hz): raw data switched off for this session"),
+            StatusLog.line(PSTR("[status] TM171: roll-pitch-yaw at %lu Hz with the raw data output on (set %u Hz): raw data switched off for this session"),
                            (unsigned long)TM171rpyRate, (unsigned)odr);
             tmRawTries = 0;
             tmRawTryMs = 0;

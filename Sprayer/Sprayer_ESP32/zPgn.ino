@@ -16,9 +16,9 @@
 //   123 hello reply (sections 1-16 open), 203 scan reply (to 255.255.255.255),
 //   237 every 200 ms, as the AgOpenGPS AiO v26 sends it:
 //       80 81 7B ED 08 | sections 1-16 open (2) | lift (0 off, 1 down, 2 up) | tramline | geo stop | status | 0 | 0 | CRC
-//   160 sprayer readings once a second (sections 1-8 in byte 14, 9-16 in byte 15), only when the machine has
+//   160 sprayer readings at 1 Hz (sections 1-8 in byte 14, 9-16 in byte 15), only when the machine has
 //       a pressure sensor or a flow meter (page setting)
-//   161 ISOBUS process data once a second, right after the 160 (and only with it): 8 bytes per value, as the
+//   161 ISOBUS process data at 1 Hz, right after the 160 (and only with it): 8 bytes per value, as the
 //       ISO 11783-10 Process Data Message (the "ISOBUS Data Everywhere" proposal of the AgOpenGPS ISOBUS group):
 //       byte 0 = command 3 ("value") in bits 0-3 + element number bits 0-3 in bits 4-7, byte 1 = element number
 //       bits 4-11, bytes 2-3 = DDI, bytes 4-7 = value, int32; all little-endian. Element 0 = the sprayer, 1 = its boom.
@@ -71,7 +71,7 @@ void sendSignOfLife()
     sendPgn(msg, sizeof(msg), broadcastIp());
 }
 
-// Once a second, PGN 160: the sprayer readings for the AgOpenWeb fork's sprayer strip. Sections 1-8 in
+// At 1 Hz, PGN 160: the sprayer readings for the AgOpenWeb fork's sprayer strip. Sections 1-8 in
 // byte 14 as the fork reads them; sections 9-16 in byte 15 (the fork and the Teensy accept the longer
 // message and still read byte 14). With no sensor fitted there is nothing to report: no PGN 160,
 // so the program and the AiO page show no sprayer readings; its sections still go out in the hello reply
@@ -131,7 +131,7 @@ uint64_t noRelaySections()
 // Where to put it right, after the warning
 const char* noRelayWhere() { return "AgOpenWeb Pin config"; }
 
-// Once a second, PGN 161: the sprayer's values as ISOBUS process data (layout above). Sent with the 160.
+// At 1 Hz, PGN 161: the sprayer's values as ISOBUS process data (layout above). Sent with the 160.
 void sendProcessData()
 {
     if (!cfg.sensors) return;
@@ -207,7 +207,7 @@ static void sectionList(uint64_t mask, char* out, size_t size)
     }
 }
 
-// Once a second: the sections this module should drive that no relay follows (noRelaySections(), each module's own
+// At 1 Hz: the sections this module should drive that no relay follows (noRelaySections(), each module's own
 // rule) go in noRelay for the page. The log says it when they change; the program's screen (PGN 221) when they
 // change, when the program comes back, and every NO_RELAY_REPEAT_S while the program asks for one of them.
 void noRelayTick()
@@ -257,7 +257,7 @@ void noRelayTick()
 // ==== end shared "no-relay"
 
 // ==== shared "invert-warning": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
-// Once a second: the outputs inverted ("relay active high" ticked in the program, PGN 238) on a board whose relays close
+// At 1 Hz: the outputs inverted ("relay active high" ticked in the program, PGN 238) on a board whose relays close
 // one way only (POLARITY_FIXED): every relay closes with nothing asked. Said on the program's screen when it comes on,
 // when the program comes back, and every INVERT_REPEAT_S while it lasts (the log already says INVERTED).
 void invertTick()
@@ -301,7 +301,7 @@ static void alarmText(char* text, size_t size, bool numbers)
     if (n && text[n - 1] == ',') text[n - 1] = '\0';
 }
 
-// Once a second, after the alarms of rateTick(): the alarms as a PGN 221 message when they change (one normal-colour
+// At 1 Hz, after the alarms of rateTick(): the alarms as a PGN 221 message when they change (one normal-colour
 // note when the last one goes off), and again every ALARM_REPEAT_S while one is on, so the program's screen keeps it.
 // How high the pressure went (pressureReached, set when a high pressure alarm is over) is told once, when the program
 // can hear it: with "alarms over" when that was the last alarm, in a message of its own when another alarm is still
@@ -344,7 +344,7 @@ void sendAlarmMessage()
     lastMs = now;
 }
 
-// Once a second, until the program talks to the module after a start: a start nobody asked for is said on the program's
+// At 1 Hz, until the program talks to the module after a start: a start nobody asked for is said on the program's
 // screen (PGN 221) as a warning for START_WARNING_S, so the screen and the program's log show it. While the module starts
 // again every valve is closed for a few seconds and the flow meter counts nothing: a strip the program paints as sprayed.
 // That is a start for a reason of its own (the supply voltage dropped, a crash, the watchdog: startRead()), or a power on
@@ -409,7 +409,7 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
 {
     switch (pgn)
     {
-    case 239:                                               // machine data, 10 times a second
+    case 239:                                               // machine data, at 10 Hz
         if (dataLength < 8) return;
         uTurn    = d[5];
         gpsKmh   = d[6] / 10.0f;                            // km/h x 10 in one byte

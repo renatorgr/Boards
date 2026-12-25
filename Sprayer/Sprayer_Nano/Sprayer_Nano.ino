@@ -185,13 +185,13 @@ void loop()
     ether.packetLoop(ether.packetReceive());   // handle any messages that arrived
 
     static uint32_t last50ms = 0;
-    if (millis() - last50ms >= 50) {            // 20 times a second
+    if (millis() - last50ms >= 50) {            // at 20 Hz
         last50ms = millis();
         readSensors();
         updateRelays();
     }
 
-    if (millis() - lastSecondMs >= 1000) {      // once a second
+    if (millis() - lastSecondMs >= 1000) {      // at 1 Hz
         lastSecondMs += 1000;
         updateFlow();
         sendReadings();

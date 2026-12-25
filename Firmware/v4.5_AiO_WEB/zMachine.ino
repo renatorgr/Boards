@@ -20,7 +20,7 @@
 //     counts as a sign of life. With "Invert relay" on in the program, its hello reply carries the output
 //     levels, so the sections read reversed.
 //   - the machine part of the AgOpenGPS AiO v26 firmware (Firmware_Teensy_AiO_26, MachineProcessor): hello
-//     reply with its sections left at 0, and PGN 237 from 0x7B fifty times a second with what it drives
+//     reply with its sections left at 0, and PGN 237 from 0x7B at 50 Hz with what it drives
 //     (layout below).
 //   - the sprayer module "Sprayer_Nano" (same hardware as the official one): hello reply with a right
 //     checksum, and PGN 160.
@@ -35,12 +35,12 @@
 // own IP, say one for sections 1-16 and one for 17-32): up to MACH_MODS of them are kept apart, and the tab
 // shows the sections of all those heard lately together.
 //
-// Sprayer PGN 160 (0xA0), once a second, 16 bytes (17 with sections 9-16):
+// Sprayer PGN 160 (0xA0), at 1 Hz, 16 bytes (17 with sections 9-16):
 //   80 81 7B A0 0A | pressure (cbar, 2) | flow (cL/min, 2) | total (dL, 4) | main switch (1) | sections (1) | CRC
 //   80 81 7B A0 0B | ... the same ... | sections 1-8 (1) | sections 9-16 (1) | CRC   (Sprayer_ESP32 v0.7)
 //   (little-endian; CRC = sum of the bytes from the 3rd to the one before the CRC, as in AgOpenGPS)
 //
-// Sprayer PGN 161 (0xA1), once a second with the 160: ISOBUS process data, 8 bytes per value (Sprayer_ESP32/zPgn.ino):
+// Sprayer PGN 161 (0xA1), at 1 Hz with the 160: ISOBUS process data, 8 bytes per value (Sprayer_ESP32/zPgn.ino):
 //   byte 0 = command 3 (bits 0-3) + element bits 0-3 (bits 4-7) | byte 1 = element bits 4-11 | DDI (2) | value (int32)
 //   Kept here: DDI 2 actual rate and 1 target rate (0.01 mm3/m2 = L/ha x 10 000) and 57344 the sprayer's alarm bits
 //   (1 low pressure, 2 high pressure, 4 flow too low, 8 flow too high, 16 flow with the sections closed). Up to 110 bytes.

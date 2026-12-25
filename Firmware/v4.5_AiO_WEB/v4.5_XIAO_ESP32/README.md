@@ -26,6 +26,7 @@ Version 4.5, the same number as the Teensy firmware it goes with (v4.5_AiO_WEB).
 
 | Date | What changed |
 |---|---|
+| 25 Dec 2026 | Rates in Hz on the page, in the log and in Status ("PGN 254 100 Hz", not "100/s"). |
 | 6 Dec 2026 | Sourcery, old PRs: the [module's page](#the-modules-page-through-the-xiao) short of memory; a restart waits while a tablet steers, the [bridge](#wifi-bridge) takes only its own WiFi's packets; the official machine module is [heard](#section-modules-on-the-xiaos-wifi). `.bin` rebuilt. |
 | 26 Nov 2026 | A green dot on the Firmware button when a newer XIAO or module firmware is [on GitHub](#update-from-github), as on the sprayer page. `.bin` rebuilt. |
 | 24 Nov 2026 | Short of memory (under 32 kB): when, and what it was doing ([Short of memory](#short-of-memory)). An install (XIAO or module) is checked before the file is sent: a wrong password said at once ([The password](#the-password-and-the-pages-questions)). `.bin` rebuilt. |
@@ -85,7 +86,7 @@ Version 4.5, the same number as the Teensy firmware it goes with (v4.5_AiO_WEB).
 
 ### The dot at the top
 
-The dot left of the title is checked every second:
+The dot left of the title is checked at 1 Hz:
 
 - **green**: the XIAO answers the page, and the program's messages (AgOpenWeb or AgOpenGPS) reach it: a hello, PGN 254 or 239 in the last 5 s. They come from the module's cable through the Teensy, or on the [WiFi bridge](#wifi-bridge).
 - **orange**: the XIAO answers, but no message of the program reaches it (program closed, or the link to the Teensy down)
@@ -97,9 +98,9 @@ The mouse on the dot shows the same words. The Teensy, sprayer and seed drill pa
 
 **Status**
 
-- **Module (Teensy)**, sent by the Teensy once a second: GNSS (fix, satellites, age of corrections), dual antenna heading, IMU (TM171 or BNO085), the GPS receiver's model, steering, network, the Teensy's clock and temperature.
+- **Module (Teensy)**, sent by the Teensy at 1 Hz: GNSS (fix, satellites, age of corrections), dual antenna heading, IMU (TM171 or BNO085), the GPS receiver's model, steering, network, the Teensy's clock and temperature.
   - The fix is green whenever the receiver has a position (GPS, DGPS, RTK float, RTK fixed: the name says which), and red only without one.
-- **Program → module** (named AgOpenWeb or AgOpenGPS when the Teensy knows which program sends the hello): speed, requested steer angle, autosteer on / off, sections (one box each: 16, or up to 64 with PGN 229), hydraulic lift (up / down), tramline, PGN 254 per second.
+- **Program → module** (named AgOpenWeb or AgOpenGPS when the Teensy knows which program sends the hello): speed, requested steer angle, autosteer on / off, sections (one box each: 16, or up to 64 with PGN 229), hydraulic lift (up / down), tramline, PGN 254's rate (Hz).
 - **XIAO**: uptime, start-up reason, WiFi, the [WiFi bridge](#wifi-bridge), the link to the Teensy, memory (and its lowest point, see [Short of memory](#short-of-memory)), the chip's temperature. (Its version is in the header and the Firmware tab; the requested steer angle is in Program → module.)
 
 **Messages**: the module's `[status]` messages (the same as the Messages tab of the Teensy page, last 60), and the XIAO's own events (WiFi, phones joining, updates).
@@ -188,7 +189,7 @@ For a tablet with **no network cable to the module** (no USB-Ethernet adapter).
   - The XIAO has one radio: a search (for the other network when it is out of reach, or the WiFi tab's button) takes it to every channel in turn, away from the steering data.
   - The search for the other network starts again 10 s after the program left.
   - A network already joined stays joined.
-  - Looked at twice a second, also while the page waits for a slow browser (since 6 Dec 2026; before, a search went on for as long as that wait, up to seconds, under a program that had just started).
+  - Looked at at 2 Hz, also while the page waits for a slow browser (since 6 Dec 2026; before, a search went on for as long as that wait, up to seconds, under a program that had just started).
 - **With autosteer on over the bridge, the page refuses a save, an update (the XIAO's or the module's) and a restart.** Each would stop the steering in the middle of the field. Switch autosteer off first.
   - A restart already on its way waits too (since 6 Dec 2026). It comes a second or so after Restart, Save, an update or the module's new numbers, and autosteer may be engaged in that time: Messages then says "Restart put off", and the XIAO restarts 2 s after autosteer is off.
 
@@ -218,7 +219,7 @@ For a tablet with **no network cable to the module** (no USB-Ethernet adapter).
 - The XIAO listens on UDP 8888 and 2233 of its own network (and on 9999 for the [section modules](#section-modules-on-the-xiaos-wifi)).
 - It hands each datagram to the Teensy: PGN 146 with the sender's address, PGN 147 for the corrections.
 - It sends what the Teensy has for the program (PGN 148) to that program's UDP 9999.
-- The Teensy says once a second who has the module (PGN 149). Without that, from an older Teensy firmware, the XIAO hands nothing over.
+- The Teensy says at 1 Hz who has the module (PGN 149). Without that, from an older Teensy firmware, the XIAO hands nothing over.
 - The XIAO never waits for the link: with its transmit buffer full, a datagram is dropped and counted.
 
 ## The XIAO's network numbers
@@ -282,7 +283,7 @@ A module set to the subnet **192.168.4** for the first version of this (XIAO `.b
 
 **How it works**
 
-- **The XIAO knows a module** from the packets it sends by itself (five a second to UDP 9999, program or not), and forgets it 3 s after the last.
+- **The XIAO knows a module** from the packets it sends by itself (at 5 Hz to UDP 9999, program or not), and forgets it 3 s after the last.
   - Nothing to set on the XIAO.
   - Up to 4 modules; a fifth is named in Messages and not served.
   - The official `Machine_UDP_v5` module too (since 6 Dec 2026): its PGN 237 carries the program's own source byte (0x7F). Before, it was dropped as a program's packet, so such a module was known only from its hello answers, with a program running.
@@ -292,8 +293,8 @@ A module set to the subnet **192.168.4** for the first version of this (XIAO `.b
   - Why: they are the same packets, later. An old section state after a newer one would switch a relay back for a moment.
   - The module's page says "through the access point" and counts them.
 - **Not passed on to the modules**: the subnet (PGN 201), the scan (PGN 202), the steering's own (PGN 254, 252, 251).
-  - Why: a subnet change would take the module off this network. The steering data, a hundred packets a second, is of no use to it.
-- **Of one module's packets, 60 a second at most go on to the program** (ours send about 8).
+  - Why: a subnet change would take the module off this network. The steering data, at 100 Hz, is of no use to it.
+- **One module's packets go on to the program at 60 Hz at most** (ours send at about 8 Hz).
   - Why: a module gone wrong must not fill the WiFi that carries the steering. Messages says so once.
 - **The XIAO's network takes 8 devices** (4 before): the tablet, the modules, a phone or two on the pages.
 
@@ -355,7 +356,7 @@ What it notes:
 
 - the module's page (port 8080) if one was loading: its request (the first 40 characters) and the bytes held for the browser;
 - the request of this page it was answering;
-- the bridge's packets a second: to the Teensy, to the program, to the section modules, and lost;
+- the bridge's packet rates (Hz): to the Teensy, to the program, to the section modules, and lost;
 - the devices on the XIAO's WiFi;
 - that it was joining the other network.
 
@@ -519,7 +520,7 @@ To set up or recover the XIAO without opening the box: a panel-mount USB-C socke
   - XIAO_ESP32C3: 1,049,140 bytes (80 % of the space for a program with WiFi updates);
   - XIAO_ESP32S3: 1,002,413 bytes (29 %).
 - On a PC: `xLink.h` talking to the Teensy's `zXiao.ino` through a simulated 460800 line.
-  - 60 s of AgOpenWeb at 100 Hz with 64 sections, plus the status every second: nothing dropped, every status whole, the log lines in order, a Teensy restart detected.
+  - 60 s of AgOpenWeb at 100 Hz with 64 sections, plus the status at 1 Hz: nothing dropped, every status whole, the log lines in order, a Teensy restart detected.
   - `xLink.h` was also fed random bytes with memory checks on.
 - The page was checked in a browser at phone and PC size with test data.
 - **Not yet tested on a real XIAO.** The first time, watch the Serial Monitor and the Messages tab.
@@ -529,7 +530,7 @@ To set up or recover the XIAO without opening the box: a panel-mount USB-C socke
 - It compiles with esp32 3.3.12 with no warnings in the program: XIAO_ESP32C3 1,167,723 bytes (89 %), XIAO_ESP32S3 1,053,300 bytes (31 %).
 - The Teensy's side runs in the Teensy harness (`Tests/Teensy_AiO`) with a pretend XIAO and a pretend tablet on its WiFi:
   - steering 40 s on a line through the bridge on the four kits
-  - 100 steering packets a second with nothing dropped
+  - steering packets at 100 Hz with nothing dropped
   - the cable's program first
   - the XIAO or the tablet gone while steering (outputs off within 2.5 s)
 - The pages were opened in the simulator's browser check.
@@ -562,7 +563,7 @@ To set up or recover the XIAO without opening the box: a panel-mount USB-C socke
   - five modules: four served, the fifth named in Messages
   - the bridge off
   - the program's scan and subnet, not passed on
-  - a module that sends 3000 packets a second and then drops off the network: the steering goes on, 60 a second pass, Messages says so once
+  - a module that sends packets at 3000 Hz and then drops off the network: the steering goes on, its packets pass at 60 Hz, Messages says so once
 - The two real module programs run in their own harness (`Tests/ESP32_Modules`) with a pretend XIAO: late and lost packets beside the XIAO's copies, the bridge stopping, a power cycle.
 - **Not yet tried with a real XIAO, tablet and modules.** The first bench test has to show that the modules join the XIAO's network and stay on it, the delays in the air, and the program showing the module.
 

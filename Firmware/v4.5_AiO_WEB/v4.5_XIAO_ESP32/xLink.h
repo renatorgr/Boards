@@ -29,11 +29,11 @@
 //                    PGN 152 (source 0x50): a machine module (sprayer, seed drill) on our WiFi sent this to UDP 9999:
 //                    [its IP, 4 bytes][the datagram], for the module's Machine tab only (Nov 2026)
 //   Teensy -> XIAO   AgOpenGPS packets from UDP 8888 (source 0x7F): PGN 254, 239, 229, 200, ...
-//                    PGN 141 (source 0x7E): the module status JSON, once a second, in pieces
+//                    PGN 141 (source 0x7E): the module status JSON, at 1 Hz, in pieces
 //                    PGN 142 (source 0x7E): one line of the module's [status] log
 //                    PGN 145 (source 0x7E): the answer to ours: [command][block LE16][0 ok / 1 refused][text]
 //                    PGN 148 (source 0x7E): the WiFi bridge: a datagram for the program on our WiFi (its UDP 9999)
-//                    PGN 149 (source 0x7E): the WiFi bridge's state, once a second: [version][0 free / 1 a program on
+//                    PGN 149 (source 0x7E): the WiFi bridge's state, at 1 Hz: [version][0 free / 1 a program on
 //                    the module's network cable has it / 2 the program on our WiFi has it]; version 2: it knows PGN 150
 //                    and 151; version 3: PGN 152 too
 //                    PGN 151 (source 0x7E): the module's page through the XIAO: [2][session][offset LE16][bytes] the
@@ -110,7 +110,7 @@ public:
     uint32_t ms229 = 0;                  // its time (0 = never)
     uint8_t  secTop = 0;                 // the highest section asked for since the start (the page keeps that many squares)
     uint32_t last200Ms = 0;              // last hello from AgIO / AgOpenWeb (PGN 200)
-    float    rate254 = 0;                // PGN 254 per second (last full second)
+    float    rate254 = 0;                // PGN 254's rate, Hz (last full second)
 
     // ---- the module status (JSON from the Teensy) and its log
     char     status[LINK_STATUS_MAX];

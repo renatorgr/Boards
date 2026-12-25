@@ -7,7 +7,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later
 */
 // One self-contained HTML file, no internet needed, made for a phone (and for an AgOpenWeb web card). Dark, or light
-// when the phone asks for it. It asks the module for /api/status once a second. The tab is in the address (#settings,
+// when the phone asks for it. It asks the module for /api/status at 1 Hz. The tab is in the address (#settings,
 // #module, #firmware), so a reload or a web card keeps it. Only the update check needs internet: the browser asks
 // GitHub, never the module.
 #pragma once
@@ -385,7 +385,7 @@ const RATE_TOLERANCE=0.10;   // the rate is green within 10 % of the target, ora
 // sections come as hex digits, section 1 = the lowest bit ("7ffff" = sections 1-19)
 function bit(h,i){const k=h.length-1-(i>>2);return k>=0&&(parseInt(h[k],16)>>(i&3)&1)===1}
 // the sections of a hex mask as a short list: "7-8", "2, 9-12"
-// The other modules heard on the tractor network (each says "I am here" once a second): another one with this module's IP
+// The other modules heard on the tractor network (each says "I am here" at 1 Hz): another one with this module's IP
 // (zPgnPeers.ino)
 function peersShow(d){
   const p=d.peers||{list:[]};
@@ -501,7 +501,7 @@ async function refresh(){
     $('rcLine').hidden=!rc.state;$('rcLine').textContent='Rate control: '+rcText;
     $('rcWarn').hidden=!RC_WARN[rc.state];$('rcWarn').textContent=RC_WARN[rc.state]||'';
     $('rcNow').textContent=rc.state?'Now: '+rcText+' · '+rc.pulses+' pulses since the start ('+(rc.upMs/1000).toFixed(1)+' s up, '+(rc.downMs/1000).toFixed(1)+' s down)':'No valve set.';
-    // the highest pressure read (200 times a second, so the rise as the valves close shows), and when
+    // the highest pressure read (at 200 Hz, so the rise as the valves close shows), and when
     const pa=d.spr.peakAgo||0;
     $('peak').textContent=d.spr.peak>0?f1(d.spr.peak)+' bar, '+(pa<90?pa+' s':Math.round(pa/60)+' min')+' ago, '+(d.spr.peakOpen?'a section open':'sections closed'):'–';
     // Settings tab

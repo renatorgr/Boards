@@ -75,13 +75,13 @@ bool udpNtrip()
 //  - while RTCM messages from the network (the program's NTRIP) arrive too: the receivers would get two bases. The
 //    Messages and the page say so (zStatus.ino, zWeb.ino): NTRIP off in AgOpenWeb while the radio base works. Datagrams
 //    to 2233 with no RTCM message in them do not hold it back (statusNtripMessages).
-// Counted in shareRtcm, shareHeld, shareFailed (zStatus.ino): messages, bytes, bytes per second; held back; not sent.
+// Counted in shareRtcm, shareHeld, shareFailed (zStatus.ino): messages, bytes, bytes/s; held back; not sent.
 // Datagrams waiting on UDP 2233 are read just before each message is shared, so NTRIP that has come in holds it back.
 // (The implement's module hears the program's NTRIP itself at the same moment: when NTRIP starts, a radio message just
 // before it can still reach the implement, and the two-bases line in the Messages says so.)
 static RtcmFramer radioFramer;
 
-FLASHMEM static void rtcmShareFrame(const uint8_t* m, uint16_t len)   // (1 to 2 kB a second: from flash, CLAUDE.md "RAM1 and the stack")
+FLASHMEM static void rtcmShareFrame(const uint8_t* m, uint16_t len)   // (1 to 2 kB/s: from flash, CLAUDE.md "RAM1 and the stack")
 {
     const uint32_t now = millis();
     radioGoodMs = msStamp(now);          // a good message from the radio, in any role: the two-bases warning (zStatus.ino)

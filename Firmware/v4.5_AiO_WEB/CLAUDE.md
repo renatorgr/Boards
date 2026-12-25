@@ -165,7 +165,7 @@ Receiver (Serial7, 460800) ──► parser (GGA, VTG, HPR) + ubxFeed() ──�
 IMU (Serial5 or I2C) ──► imuProcess() ──► roll, heading
 GPS2 port (Serial2, 460800) ──► dualF9pProcess() or xiaoProcess()
 Keya (CAN3) ◄──► KeyaBus_Receive() / AutosteerPID.ino; every frame also ──► canMonitorFrame() (zCanMonitor.ino; CAN tab)
-Tractor's steering controller (CAN3, a brand chosen) ◄──► tcanFrame() / tcanDrive() (zTractorCan.ino), 25 a second
+Tractor's steering controller (CAN3, a brand chosen) ◄──► tcanFrame() / tcanDrive() (zTractorCan.ino), 25 Hz
 Wheel IMU node (CAN3, id 0x300) ──► KeyaBus_Receive() ──► wimuFrame() (zWheelImu.ino; the page, and the wheel angle when chosen)
 Machine module .123 ──► UDP 9999 in ──► machineLoop() ──► web page Machine tab
 Browser ──► port 80 ──► webLoop() (zWeb.ino)
@@ -257,7 +257,7 @@ interrupts off and the LPUART FIFO is small; the Teensy answers a repeated `seq`
 The WiFi bridge (22 Nov 2026, README "WiFi bridge"): 146 a datagram a program on the XIAO's own WiFi sent to UDP 8888
 (XIAO → Teensy: `[its IP, 4 bytes][the datagram]`, taken by `programPacket(..., viaXiao = true)`), 147 its corrections
 from UDP 2233 (XIAO → Teensy, to the receiver), 148 a datagram for that program's UDP 9999 (Teensy → XIAO, which sends it
-to that address only), 149 the bridge's state (Teensy → XIAO, once a second and at each change: `[version 1][0 free /
+to that address only), 149 the bridge's state (Teensy → XIAO, at 1 Hz and at each change: `[version 1][0 free /
 1 a program on the cable has the module / 2 the program on the WiFi has it][0]`; a XIAO that does not hear it sends no 146;
 version 2: it knows 150 / 151; version 3: 152 too). The module's page through the XIAO (XIAO README "The module's page through the XIAO"): 150 a
 browser's request on the XIAO's port 8080 (XIAO → Teensy: `[1 open][session][window LE16]`, `[2][session][offset LE16][bytes]`,
@@ -424,7 +424,7 @@ The addresses must not move: settings must survive a firmware update.
     (17 Nov 2026): on an even millisecond `| 1` is one millisecond ahead, the unsigned `now - timer` of the same loop
     pass reads four billion and `>= delay` is true at once (the kickout delay and the WAS check's two times were
     skipped that way, about every second time). Every stamp uses it since 21 Nov 2026 (about 40 were still `| 1`: a
-    "once a second" job ran twice, "heard lately" read no, a page time read 49 days); the XIAO has its own (`xLink.h`).
+    1 Hz job ran twice, "heard lately" read no, a page time read 49 days); the XIAO has its own (`xLink.h`).
     A stamp taken with `millis()` can still be a millisecond ahead of a `now` read earlier in the pass: compare those
     with `tmElapsed()` (`TM171.ino`, signed).
 16. **Everything for the program goes through `progSend()` or `sendLine()`** (22 Nov 2026, the WiFi bridge): they

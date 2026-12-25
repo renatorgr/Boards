@@ -948,10 +948,10 @@ void wdtFeed()
 // The time between two starts of loop(): the longest since start-up and in the last 5 s window (a firmware
 // update or a slow browser show up here too). Since 3 Nov 2026 also where the time goes: loop() calls
 // loopAt(step) before each of its parts (stepName), and for each part the report gets the average and the
-// longest time per loop in the last whole 5 s window, with the loops per second (loopHz). On the board with
-// two F9Ps and a BNO085 the loop ran 850 times a second against 24 000 on the bench board, nobody knew why.
+// longest time per loop in the last whole 5 s window, with the loop rate in Hz (loopHz). On the board with
+// two F9Ps and a BNO085 the loop ran at 850 Hz against 24 000 on the bench board, nobody knew why.
 uint32_t loopCount = 0, loopMaxUs = 0, loopMax5Us = 0, loopHz = 0;
-uint32_t steerLoopHz = 0;                                       // the steering loops per second (steerLoopN, Autosteer.ino)
+uint32_t steerLoopHz = 0;                                       // the steering loop rate, Hz (steerLoopN, Autosteer.ino)
 uint32_t loopStepAvgUs[LOOP_STEPS] = {}, loopStepMaxUs[LOOP_STEPS] = {};
 static uint32_t loopLastUs = 0, loopWinMaxUs = 0, loopWinMs = 0, loopWinCount = 0, stepT0Us = 0;
 static uint32_t stepSumUs[LOOP_STEPS] = {}, stepWinMaxUs[LOOP_STEPS] = {};

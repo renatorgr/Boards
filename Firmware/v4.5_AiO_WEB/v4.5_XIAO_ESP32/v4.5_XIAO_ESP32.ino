@@ -23,7 +23,7 @@
 //     or its IP on that network
 //   - web page (English; dark, or light when the phone asks for it, button at the top), 4 tabs:
 //       Status     the module (Teensy): GNSS, dual heading, TM171, steering, network - sent by the
-//                  Teensy once a second; what AgOpenGPS / AgOpenWeb sends to the module (speed, angle
+//                  Teensy at 1 Hz; what AgOpenGPS / AgOpenWeb sends to the module (speed, angle
 //                  asked for, autosteer, sections, hydraulic lift, tramline); the XIAO itself
 //       Messages   the module's [status] messages, and the XIAO's own events
 //       WiFi       network settings (saved in the XIAO, applied after a restart), network scan;
@@ -344,15 +344,15 @@ static uint32_t sketchSize = 0, sketchFree = 0;   // read once at start-up (getS
 // program - to their own addresses, as above, never to everyone. A module is known from its own packets (it sends
 // one every 200 ms, program or not, to UDP 9999) and forgotten BRIDGE_MOD_GONE_MS after the last. Not passed on to
 // them: the subnet (PGN 201), which would take a module off this network, the scan (PGN 202), and what is only for
-// the steering (PGN 254 a hundred times a second, 252, 251). Of a module's own packets BRIDGE_MOD_PER_S a second
-// go on at most: one gone wrong must not fill the WiFi that carries the steering.
+// the steering (PGN 254 at 100 Hz, 252, 251). A module's own packets go on at BRIDGE_MOD_PER_S Hz
+// at most: one gone wrong must not fill the WiFi that carries the steering.
 #define BRIDGE_PORT_IN       8888    // the program -> the module
 #define BRIDGE_PORT_RTCM     2233    // the program's corrections (NTRIP) -> the receiver
 #define BRIDGE_PORT_OUT      9999    // the module -> the program
 #define BRIDGE_PROG_GONE_MS  3000
 #define BRIDGE_MODULES       4       // other modules on our network, at most
 #define BRIDGE_MOD_GONE_MS   3000
-#define BRIDGE_MOD_PER_S     60      // (ours send about 8 a second)
+#define BRIDGE_MOD_PER_S     60      // (ours send at about 8 Hz)
 #define BRIDGE_MOD_LINK_SPARE 128    // a module's packet goes to the Teensy (PGN 152) only with this much more room on the link
 #define AP_STATIONS          8       // devices on our network at most (the core's own number is 4): tablet, modules, phones
 #define BRIDGE_PER_LOOP      16      // datagrams taken per loop pass at most
@@ -380,7 +380,7 @@ struct Bridge
     BridgeModule mod[BRIDGE_MODULES];
     uint32_t modDrop = 0;            // to or from a module: the WiFi did not take it
     uint32_t modFull = 0;            // from one module more than there are places
-    uint32_t modOver = 0;            // from a module that sends more than BRIDGE_MOD_PER_S a second
+    uint32_t modOver = 0;            // from a module that sends at more than BRIDGE_MOD_PER_S Hz
     uint32_t modTeensy = 0;          // a module's packets passed to the Teensy for its Machine tab (PGN 152)
     uint32_t modLink = 0;            // ... not passed: no room on the link
     uint32_t progIp = 0;             // the program (as in the datagram: first number in the low byte), 0 = none
@@ -474,7 +474,7 @@ static void bridgeDrain(int s)
         if (lwip_recvfrom(s, b, sizeof(b), MSG_DONTWAIT, nullptr, nullptr) <= 0) break;
 }
 
-// Once a second (bridgePoll): the three sockets tied to the access point's interface, and again if lwIP has given it
+// At 1 Hz (bridgePoll): the three sockets tied to the access point's interface, and again if lwIP has given it
 // another number since (an access point started again is added to lwIP anew). Until they are, nothing is taken.
 static void bridgeTieWatch(uint32_t now)
 {
@@ -648,7 +648,7 @@ static void bridgeFromModules(uint32_t now)
                 m->overTold = true;
                 char t[20];
                 ipText(t, sizeof(t), ip);
-                logEvent("WiFi bridge: the module at %s sends more than %d packets a second - the rest is NOT passed on", t, BRIDGE_MOD_PER_S);
+                logEvent("WiFi bridge: the module at %s sends packets at more than %d Hz - the rest is NOT passed on", t, BRIDGE_MOD_PER_S);
             }
             continue;
         }
@@ -1080,7 +1080,7 @@ struct MemLow
     uint32_t lowest = 0;                     // the lowest point under MEM_TELL (0: none yet) ...
     uint32_t ms = 0, freeThen = 0, block = 0;   // ... when it was noticed, the free memory then, its largest piece then
     char     what[MEM_WHAT] = "";            // ... and what was going on
-    uint32_t secMs = 0;                      // the bridge's datagrams a second, over the last second or so (for "what")
+    uint32_t secMs = 0;                      // the bridge's datagram rates (Hz), over the last second or so (for "what")
     uint32_t in0 = 0, out0 = 0, to0 = 0, lost0 = 0;
     uint32_t inS = 0, outS = 0, toS = 0, lostS = 0;
 } memLow;
@@ -1144,7 +1144,7 @@ static void memWatch(const char* where)
     if (where) memAdd("our page answered %s", where);
     else if (webNow) memAdd("our page answering %s", webNow);
     if (bridge.sIn >= 0)
-        memAdd("bridge a second: %lu to the Teensy, %lu to the program, %lu to modules, %lu lost",
+        memAdd("bridge, Hz: %lu to the Teensy, %lu to the program, %lu to modules, %lu lost",
                (unsigned long)memLow.inS, (unsigned long)memLow.outS, (unsigned long)memLow.toS, (unsigned long)memLow.lostS);
     memAdd("%d device(s) on our WiFi", WiFi.softAPgetStationNum());
     if (!strcmp(staState(), "con")) memAdd("joining the other network");
@@ -1169,7 +1169,7 @@ static void linkPoll(uint32_t now)
     bridgePoll(now);
     tpagePoll(now);
     memWatch(nullptr);
-    // twice a second, here and not in loop(): while the core's web server waited for a slow browser (seconds) the
+    // at 2 Hz, here and not in loop(): while the core's web server waited for a slow browser (seconds) the
     // search for the other network went on under a program that had just taken the module
     if ((int32_t)(now - staWatchMs) >= 500) { staWatchMs = now; bridgeStaWatch(now); }
 }
@@ -1234,7 +1234,7 @@ static void bridgeStart()
 }
 
 // While the program has the module the XIAO does not go looking for the other network (and starts again
-// BRIDGE_STA_BACK_MS after the program left). Called twice a second from linkPoll(), so with the link's lock held.
+// BRIDGE_STA_BACK_MS after the program left). Called at 2 Hz from linkPoll(), so with the link's lock held.
 static void bridgeStaWatch(uint32_t now)
 {
     if (!cfg.staOn || cfg.staSsid.length() == 0 || staSame) return;

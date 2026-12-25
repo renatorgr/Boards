@@ -94,7 +94,7 @@ public:
     std::string  log;               // everything the firmware wrote on the USB serial (its [boot] / [status] lines)
     std::vector<std::string> bootReasons;
     uint64_t     loopMaxUs = 0;     // the longest loop() call since resetLoopMax()
-    uint64_t     loopCostUs = 200;  // the time one pass of loop() takes at least (the real Teensy: 5000 passes a second)
+    uint64_t     loopCostUs = 200;  // the time one pass of loop() takes at least (the real Teensy: passes at 5000 Hz)
     bool         hung = false;      // the firmware stopped (a scenario: hang()): no loop() runs, the clock goes on
 
     void powerOn();
@@ -269,8 +269,8 @@ struct Keya
 };
 
 // The wheel IMU node (Firmware/WheelImu_Node): an IMU on the steered wheel's knuckle and a board that puts its yaw on
-// the CAN bus beside the Keya (id 0x300, 100 a second: yaw and rate x 100, valid bit, counter, QoS) and its health once
-// a second (id 0x301). Its yaw is the tractor's heading plus the wheel angle, plus how crooked it sits, plus its drift.
+// the CAN bus beside the Keya (id 0x300, 100 Hz: yaw and rate x 100, valid bit, counter, QoS) and its health at
+// 1 Hz (id 0x301). Its yaw is the tractor's heading plus the wheel angle, plus how crooked it sits, plus its drift.
 struct WheelImu
 {
     bool     fitted = false;
@@ -291,7 +291,7 @@ struct WheelImu
     uint32_t sent = 0;
 };
 
-// A tractor sold ready for autosteer: its steering controller on the CAN bus (zTractorCan.ino). Ten times a second it says the
+// A tractor sold ready for autosteer: its steering controller on the CAN bus (zTractorCan.ino). At 10 Hz it says the
 // curve its wheels are at and whether it is ready; it turns the wheels to the curve it is sent, while "steer" commands keep
 // coming. The messages are written here from the AgOpenGPS CANBUS firmware's, not taken from the module's own table.
 struct CanTractor
@@ -344,7 +344,7 @@ struct Program
     uint64_t  lastNmeaMs = 0;
     uint64_t  last254Ms = 0, lastHelloMs = 0;
     bool      lastEngageSent = false;   // AgOpenWeb holds an unchanged steering packet back for 30 ms after its AutoSteer
-    uint64_t  holdUntilMs = 0;          // button changed (the firmware reads the change every 25 ms; matters at 100 a second)
+    uint64_t  holdUntilMs = 0;          // button changed (the firmware reads the change every 25 ms; matters at 100 Hz)
     bool      gluedEngage = false;      // the packet with a changed button arrives glued to the next one (a WiFi hop that
                                         // held it back and let both go at once): the 30 ms gap above is gone
     uint32_t  dropEvery = 0;            // the network loses every Nth packet to the module (0 = none)

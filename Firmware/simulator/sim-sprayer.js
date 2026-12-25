@@ -39,7 +39,7 @@ const T = () => (Date.now() - X.t0) / 1000;
 S.bar("Made-up values, no board behind this page. Password agopengps. Park the tractor to close the sections.",
  ["wifi", "other", "park"], [KEY, MKEY]);
 
-// on the tractor's Wi-Fi from 3.2 s; the program talks (PGN 239 ten times a second) from 5.5 s
+// on the tractor's Wi-Fi from 3.2 s; the program talks (PGN 239 at 10 Hz) from 5.5 s
 const cut = () => NET === "ap" || (NET === "lost" && T() > LOST_AT);
 const staUp = () => X.staOn && !!X.sta && T() > 3.2 && !cut();
 const linkOk = () => staUp() && T() > 5.5;
@@ -95,7 +95,7 @@ function sprayer() {
 }
 
 // zRate.ino rateTick(): open width and nozzles, L/ha, the pressure for the target and the speed hint, the alarms
-// (worked out once a second, as the module does)
+// (worked out at 1 Hz, as the module does)
 const held = [0, 0, 0, 0, 0];
 let lastOpen = -1, since = 0, alarms = 0, lastRateT = -1;
 function rate(sp, link) {

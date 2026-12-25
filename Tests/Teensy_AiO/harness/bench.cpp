@@ -1097,7 +1097,7 @@ void World::tickWheelImu(uint64_t ms)
             f.ext = false;
             f.len = 8;
             f.buf[0] = 1;                                   // its program's version
-            f.buf[1] = n.imuOk ? 100 : 0;                   // its IMU's yaws a second
+            f.buf[1] = n.imuOk ? 100 : 0;                   // its IMU's yaw rate, Hz
             f.buf[4] = n.imuOk && n.src == 0 ? 4 : 7;
             const uint16_t up = (uint16_t)(ms / 60000);
             f.buf[5] = (uint8_t)(up >> 8);
@@ -1139,7 +1139,7 @@ void World::noteAsk(const std::vector<uint8_t>& x)
     }
 }
 
-// A program's own clock: its hello every second, its steering packets
+// A program's own clock: its hello at 1 Hz, its steering packets
 void World::programStep(Program& a, uint64_t ms)
 {
     if (a.on)

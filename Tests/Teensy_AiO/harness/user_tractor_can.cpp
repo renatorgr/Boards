@@ -103,7 +103,7 @@ void careful(int brand)
     must("address", w.ct.claims >= 1 && w.ct.claimedAs == ADDRESS[brand], "Claims the address this tractor expects", fmt("%u claims, 0x%02X", w.ct.claims, w.ct.claimedAs));
     const uint32_t idle = w.ct.idleCmds;
     w.run(2000);
-    must("25-hz", w.ct.idleCmds - idle >= 48 && w.ct.idleCmds - idle <= 52 && w.ct.steerCmds == 0, "\"Do not steer\" 25 times a second while autosteer is off",
+    must("25-hz", w.ct.idleCmds - idle >= 48 && w.ct.idleCmds - idle <= 52 && w.ct.steerCmds == 0, "\"Do not steer\" at 25 Hz while autosteer is off",
          fmt("%u in 2 s, %u \"steer\"", w.ct.idleCmds - idle, w.ct.steerCmds));
 
     // the driver turns the wheels: the angle follows
@@ -505,7 +505,7 @@ SCENARIO(User::FieldFailures, "tractor-can-keya-appears", "A Keya gets its power
     must("told", w.aio.logHas("A Keya answers on the CAN bus"), "The Messages say the Keya steers now");
 }
 
-SCENARIO(User::FieldFailures, "tractor-can-busy-bus", "The tractor's bus full of other messages, 1500 a second", { Kit::Own })
+SCENARIO(User::FieldFailures, "tractor-can-busy-bus", "The tractor's bus full of other messages, 1500 Hz", { Kit::Own })
 {
     World w(canKit(2));
     uint32_t n = 0;

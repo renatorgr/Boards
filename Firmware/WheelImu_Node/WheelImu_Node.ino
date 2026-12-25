@@ -17,12 +17,12 @@
 //
 // Which IMU (chosen once, in the first 3 s after power-up, and kept until the next power-up):
 //  - a TM171, or a BNO085 in UART-RVC mode, on J5 that sends in those 3 s;
-//  - otherwise the board's own LSM6DSK320X (U3, on SPI), read 100 times a second;
+//  - otherwise the board's own LSM6DSK320X (U3, on SPI), read at 100 Hz;
 //  - neither (the board's IMU does not answer): it waits for one on J5.
 // One IMU for a whole run: two IMUs on one knuckle can turn opposite ways (one fitted upside down), and the Teensy learns
 // that way only once.
 //
-// CAN id 0x300 (standard 11 bits), 8 bytes, for every yaw (100 a second), and at least every 20 ms (then with "valid"
+// CAN id 0x300 (standard 11 bits), 8 bytes, for every yaw (100 Hz), and at least every 20 ms (then with "valid"
 // off while the IMU is silent):
 //   bytes 0-1  yaw x 100 (hundredths of a degree), signed, big-endian, -18000..18000
 //   bytes 2-3  yaw rate x 100 (hundredths of a degree a second), signed, big-endian
@@ -31,7 +31,7 @@
 //   byte 6     the TM171's quality figure (QoS, 0..5; 7 = not received, and always 7 with another IMU)
 //   byte 7     the IMU: 0 a TM171, 1 the board's LSM6DSK320X (node v2; v1 sent 0), 2 a BNO085 (node v3)
 // (NikName227's firmware reads bytes 0-4 and leaves 5-7 alone.)
-// CAN id 0x301 once a second: byte 0 the node's version, 1 the IMU's yaws in the last second (its rate, Hz), 2-3 bad
+// CAN id 0x301 at 1 Hz: byte 0 the node's version, 1 the IMU's yaws in the last second (its rate, Hz), 2-3 bad
 // readings since start-up (TM171 or BNO085 frames with a bad checksum, or the board's IMU not answering; big-endian), 4 QoS, 5-6
 // minutes since start-up (big-endian), 7 CAN frames that could not be sent in the last second.
 //
@@ -154,7 +154,7 @@ static bool imuByte(uint8_t b)
 }
 
 // ---------------------------------------------------------------- a BNO085 in UART-RVC mode (its pin P0 at 3.3 V)
-// 100 frames a second of 19 bytes: AA AA, an index, yaw, pitch, roll (little-endian, hundredths of a degree), three
+// frames at 100 Hz of 19 bytes: AA AA, an index, yaw, pitch, roll (little-endian, hundredths of a degree), three
 // accelerations, 3 other bytes, the sum of the 16 bytes after AA AA. It sends no rate: taken from the yaws of the last
 // 0.1 s, as one step of 0.01 deg between two frames would read 1 deg/s (the Teensy takes a rate above 0.5 deg/s,
 // standing, for wheels being turned).
@@ -201,7 +201,7 @@ static void rvcByte(uint8_t b)
 
 // ---------------------------------------------------------------- the board's IMU: ST LSM6DSK320X on SPI
 // The chip fuses its gyro and accelerometer itself (SFLP: a game rotation vector, no magnetometer) and keeps the result
-// as a quaternion in four half-precision floats, 120 times a second; read every CHIP_READ_MS. The yaw comes from the
+// as a quaternion in four half-precision floats, at 120 Hz; read every CHIP_READ_MS. The yaw comes from the
 // quaternion; its rate from the gyro (less the bias the fusion has learned), turned to the vertical: a rate taken from
 // the quaternion's steps (about 0.05 deg each) would read several degrees a second at rest, and the Teensy takes a
 // rate above 0.5 deg/s, standing, for wheels being turned.
@@ -507,7 +507,7 @@ static void choose(uint32_t now)
 }
 
 // The status LED (LED2): on = the IMU sends and the AiO board takes the frames; slow blink
-// (once a second) = the IMU sends but nobody on the CAN bus takes the frames; quick blink (5 a second) = no yaw.
+// (at 1 Hz) = the IMU sends but nobody on the CAN bus takes the frames; quick blink (5 Hz) = no yaw.
 static bool canOk = false;              // the last second's frames all went into the controller (someone acknowledges)
 
 static void ledShow(uint32_t now)
@@ -523,7 +523,7 @@ static uint32_t lastSendMs = 0, lastInfoMs = 0, lastCount = 0, rateHz = 0;
 
 void setup()
 {
-    Serial.begin(115200);                                   // USB: one status line a second, for the bench
+    Serial.begin(115200);                                   // USB: a status line at 1 Hz, for the bench
     pinMode(LED_PIN, OUTPUT);
     Serial1.begin(IMU_BAUD, SERIAL_8N1, IMU_RX_PIN, IMU_TX_PIN);
     chipProbe();

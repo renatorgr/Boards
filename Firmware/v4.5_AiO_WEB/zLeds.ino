@@ -23,7 +23,7 @@
 //            red     GGA without a fix
 //            orange  fix, but not RTK fixed (GPS, DGPS, RTK float)
 //            green   RTK fixed
-//            flick   corrections (RTCM) arriving from NTRIP or the radio: a short dark flick every second
+//            flick   corrections (RTCM) arriving from NTRIP or the radio: a short dark flick at 1 Hz
 //   STEER    red     fault: ADS1115 (WAS) not found, WAS voltage out of range, a jump of its angle not yet cleared
 //                    by a test push the wheels answered, or Keya heartbeat lost; or the wheel IMU, chosen as the WAS, not heard
 //            orange  ready, autosteer off
@@ -44,7 +44,7 @@
 //            red     autosteer off
 //            green   autosteer on
 //
-// Only ledsUpdate() writes the LEDs, 20 times a second from loop(); the other files only report their state.
+// Only ledsUpdate() writes the LEDs, at 20 Hz from loop(); the other files only report their state.
 // The Teensy's own LED (pin 13) still blinks with every GGA (zHandlers.ino).
 
 #define LED_OFF     0
@@ -54,7 +54,7 @@
 #define LED_TICK_MS       50      // the LEDs are decided this often
 #define LED_MID_MS        500     // the orange state shows as red and green in turn, this long each (0 = steady orange)
 #define LED_FLICK_MS      120     // how long a dark flick lasts
-#define LED_RTCM_EVERY_MS 1000    // one flick per second while corrections arrive
+#define LED_RTCM_EVERY_MS 1000    // one flick a second (1 Hz) while corrections arrive
 #define LED_RTCM_GONE_MS  2000    // no RTCM byte for this long: no more flicks
 #define LED_GGA_GONE_MS   10000   // no GGA for this long: GPS LED off
 
@@ -82,7 +82,7 @@ static uint8_t ledShown(uint8_t colour, uint32_t now)
 void ledSteerPressed() { ledSteerFlickMs = msStamp(millis()); }
 
 // The old meanings (see the top of this file)
-FLASHMEM static void ledsOld(uint32_t now)   // 20 times a second, and only when chosen: flash, not RAM1
+FLASHMEM static void ledsOld(uint32_t now)   // at 20 Hz, and only when chosen: flash, not RAM1
 {
     ledPair(Power_on_LED, Ethernet_Active_LED, Ethernet.linkStatus() == LinkON ? LED_GREEN : LED_RED);
 

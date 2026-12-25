@@ -143,7 +143,7 @@ SCENARIO(User::BadNetwork, "garbage-packets", "the network carries garbage: rand
     statusAlwaysJson(m);
 }
 
-SCENARIO(User::BadNetwork, "flood", "a flood of PGN 239 (5000 a second) with random sections", allBoards())
+SCENARIO(User::BadNetwork, "flood", "a flood of PGN 239 (5000 Hz) with random sections", allBoards())
 {
     World w;
     Module& m = readyModule(w, board);

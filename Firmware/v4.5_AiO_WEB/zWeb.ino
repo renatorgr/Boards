@@ -320,7 +320,7 @@ static const char* fixNameOf(int q)
     }
 }
 
-// The module's state as one JSON object: the web page (/api/status) and, once a second, the XIAO
+// The module's state as one JSON object: the web page (/api/status) and, at 1 Hz, the XIAO
 // (zXiao.ino, so its WiFi page can show it). full = also what only the web page shows (the
 // steering settings, the start reason, the long texts), so the XIAO's copy stays well below its 3 kB.
 FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
@@ -488,7 +488,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.i("guidance", guidanceStatus);
     j.i("line", gpsSpeedUpdateTimer < PROGRAM_KMH_FRESH_MS ? lineDist : 255);   // distance to the guidance line, the lightbar byte (Autosteer.ino)
     j.u("loopMs", loopTimeMs);        // AiO_WEB: the steering loop set, 25 ms (40 Hz) or 10 ms (100 Hz), and
-    j.u("loopHz", steerLoopHz);       //   the loops per second measured (zSafety.ino)
+    j.u("loopHz", steerLoopHz);       //   the loop rate measured, Hz (zSafety.ino)
     // zSafety.ino: the WAS reading and its check, the kickout sensor, why it last went off
     j.bo("adc", Autosteer_running);
     j.i("wasRaw", wasRaw);
@@ -1394,7 +1394,7 @@ static void webDone()
 // A refused upload (otaRefuse): what has come of its body is read and dropped, never waiting for more; the answer
 // once it is all in, or 5 s after the last bytes, or never when the browser has gone. And WEB_DRAIN_MAX_MS after
 // the refusal at the latest: the page's other requests wait for this one (one request at a time), and a file
-// that trickles in, a few bytes every second, would hold the page for as long as it liked.
+// that trickles in at a few bytes/s would hold the page for as long as it liked.
 static void webDrainStep()
 {
     Client& c = *rq.cl;
@@ -1445,7 +1445,7 @@ FLASHMEM static void apiDiag(Client& c)
     j.u("n", loopCount);
     j.u("maxUs", loopMaxUs);
     j.u("max5sUs", loopMax5Us);
-    j.u("hz", loopHz);                                         // loops per second, last whole 5 s window
+    j.u("hz", loopHz);                                         // loop rate (Hz), last whole 5 s window
     j.arr("steps");                                            // where the time goes (zSafety.ino loopAt)
     for (uint8_t k = 0; k < LOOP_STEPS; k++)
     {

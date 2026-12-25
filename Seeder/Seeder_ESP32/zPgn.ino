@@ -91,7 +91,7 @@ static void sectionList(uint64_t mask, char* out, size_t size)
     }
 }
 
-// Once a second: the sections this module should drive that no relay follows (noRelaySections(), each module's own
+// At 1 Hz: the sections this module should drive that no relay follows (noRelaySections(), each module's own
 // rule) go in noRelay for the page. The log says it when they change; the program's screen (PGN 221) when they
 // change, when the program comes back, and every NO_RELAY_REPEAT_S while the program asks for one of them.
 void noRelayTick()
@@ -141,7 +141,7 @@ void noRelayTick()
 // ==== end shared "no-relay"
 
 // ==== shared "invert-warning": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
-// Once a second: the outputs inverted ("relay active high" ticked in the program, PGN 238) on a board whose relays close
+// At 1 Hz: the outputs inverted ("relay active high" ticked in the program, PGN 238) on a board whose relays close
 // one way only (POLARITY_FIXED): every relay closes with nothing asked. Said on the program's screen when it comes on,
 // when the program comes back, and every INVERT_REPEAT_S while it lasts (the log already says INVERTED).
 void invertTick()
@@ -225,7 +225,7 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
 {
     switch (pgn)
     {
-    case 239:                                               // machine data, 10 times a second
+    case 239:                                               // machine data, at 10 Hz
         if (dataLength < 8) return;
         uTurn    = d[5];
         gpsKmh   = d[6] / 10.0f;                            // km/h x 10 in one byte

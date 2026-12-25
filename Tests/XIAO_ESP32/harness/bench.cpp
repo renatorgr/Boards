@@ -235,8 +235,8 @@ void Program::send(uint16_t port, const std::vector<uint8_t>& data, bool toAll)
     else if (taken) rtcmSent.insert(rtcmSent.end(), data.begin(), data.end());
 }
 
-// What AgOpenWeb sends a module: its hello every second, PGN 254 a hundred times a second, the machine data ten
-// times a second, and its corrections. The steer angle in PGN 254 counts up, so every one is different and the
+// What AgOpenWeb sends a module: its hello at 1 Hz, PGN 254 at 100 Hz, the machine data at
+// 10 Hz, and its corrections. The steer angle in PGN 254 counts up, so every one is different and the
 // bench can tell which arrived.
 void Program::step()
 {

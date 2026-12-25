@@ -25,7 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 25 Dec 2026 | Two scenarios: each module's events reach AgOpenWeb's day log (UDP 9991), once each, and again when AgOpenWeb comes back. |
+| 25 Dec 2026 | Two scenarios: each module's events reach AgOpenWeb's day log (UDP 9991), once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 6 Dec 2026 | New ([users](#the-users)): relays at power on with *active high*, none closing before a restart, the restart record, the total reset, a silent relay chip, subnets, Wi-Fi password, long *no relay* lists; 4 with the loop held and sections open. 78 in all. |
 | 5 Dec 2026 | More in `two-seeders-ip-fixed-first`, `sprayer-power-dip`. New ([users](#the-users)): the sprayer's rate, flow noise, calibration, pressure peak and its result, alarm numbers, 2 on the flow test, 6 on rate control; two seeders after an IP change. 64 in all. |
 | 4 Dec 2026 | `sprayer-and-seeder-same-ip`: the warning's end after the program was away, the other module named. `peer-port-busy`. `sprayer-power-dip`: the chip's reset code, a restart stuck 1 s ([The users](#the-users)). 47 scenarios. |
@@ -76,7 +76,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 
 **AgOpenWeb.**
 
-- PGN 239 ten times a second, 229 with it on a tool of more than 16 sections, a hello every second.
+- PGN 239 at 10 Hz, 229 with it on a tool of more than 16 sections, a hello at 1 Hz.
 - On request: 238, 236, 235, 201, 202.
 - What the modules send reaches it only when the network lets it through (the same subnet, or to everyone).
 
@@ -125,7 +125,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `sprayer-flow-test-flash`: *Use this value* while flash takes none, one, two or three of its four writes (`flashWritesLeft` of the pretend chip), then a restart: the page is told, the test is kept from the first write on, and it is never listed as used with another value in use.
 - `sprayer-litres-sections-closed`: every section closed and water running back through the flow meter for a minute (the bench's `backflowLpm`): no litres applied, the alarm on the screen, the pulses still counted; then spraying again counts.
 - `sprayer-rate-steady`: sections open and close at odd moments while the pump holds its pressure, the loop is held 300 ms, 700 ms and 6 s, the sections change while it is held, and the tractor nearly stops for 400 ms: every L/ha the page shows is within 10 % of the real 240, and the flow is the real one. At the end of the 6 s hold every section is closed (the relays' timer), and the flow of that held time is that of the 2.1 s it sprayed. After a 6 s hold in which the speed halved the next L/ha is the new one; the flow meter unticked and ticked again while spraying.
-- `sprayer-flow-noise`: bursts of 44 edges on the flow wire once a second, 300 µs apart (`isr[35]` called with `Device::usExtra` saying where in the ms), spraying and then with every section closed: the litres, the flow and the L/ha stay the real ones, no *flow with the sections off*, and the page and the events say how many were left out. Both sides of the gap: 20 edges 300 µs apart are one pulse, 600 µs apart are 20; and right after 4500 pulses per litre is saved, 300 µs apart are 20.
+- `sprayer-flow-noise`: bursts of 44 edges on the flow wire at 1 Hz, 300 µs apart (`isr[35]` called with `Device::usExtra` saying where in the ms), spraying and then with every section closed: the litres, the flow and the L/ha stay the real ones, no *flow with the sections off*, and the page and the events say how many were left out. Both sides of the gap: 20 edges 300 µs apart are one pulse, 600 µs apart are 20; and right after 4500 pulses per litre is saved, 300 µs apart are 20.
 - `sprayer-calibration-while-spraying`: new pulses per litre saved three times while water flows: the litres counted are those of each value while it was the saved one.
 - `sprayer-pressure-peak`: the regulator holds 7.2 bar with every section closed and the pressure goes to 7.9 bar for 60 ms as the last valve closes (`SprayerRig::closedBar`, `closingBar`, `closingMs`): the alarm says 7.2, the page keeps 7.9 with *sections closed*, the screen and the events say it reached 7.9 once the alarm is over. *Forget* needs the password. One read of noise (`SprayerRig::spike`, 3 ms) is not a pressure; a rise of 40 ms is. A rise of 60 ms while the loop is held for 300 ms is read (a timer of the chip reads it); with no timer the loop reads; a new sensor range starts the highest again. A rise of 40 ms whose every timer read finds the loop reading (`Device::lockBusy`) is read too.
 - `sprayer-pressure-result-told`: a high pressure alarm ends while *flow too low* is still on: the screen says it is over and how high it went, and goes on saying the flow alarm. Another ends with the tractor network down: it is told once, when the network is back. Another is ended by unticking the pressure sensor: the events say the settings were changed, not *it reached 0.0 bar*.
@@ -183,7 +183,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 
 - `network-drops`.
 - `garbage-packets`: random bytes, bad checksums, other senders, cut messages.
-- `flood`: 5000 PGN 239 a second.
+- `flood`: PGN 239 at 5000 Hz.
 - `uptime-49-days`: the clock wraps round.
 - `stale-229`, `program-restarts`.
 - `xiao-wifi-late-broadcasts`: the tablet's own packets 1.2 s late, one in three lost, beside the XIAO's copies.

@@ -86,7 +86,7 @@ static uint32_t ftPulsesNow() { return ftRunning ? flowPulsesSoFar() - ftStartPu
 static uint32_t ftSecondsNow() { return ftRunning ? (millis() - ftStartMs + 500) / 1000 : ftSeconds; }
 static float    ftBar() { return ftBarN ? ftBarSum / ftBarN : -1; }
 
-// Once a second, after updateFlow and sensorsTick: the pressure while the test runs. A flow meter unticked on the page
+// At 1 Hz, after updateFlow and sensorsTick: the pressure while the test runs. A flow meter unticked on the page
 // ends the test (its pin is no longer read as a meter).
 void flowTestTick()
 {

@@ -21,7 +21,7 @@
 // and no other function drives them, and relaysWrite() leaves them to this file. They do not follow the program's
 // "relay active high": off is the relay at rest.
 //
-// Once a second, after the rate is worked out (rcTick):
+// At 1 Hz, after the rate is worked out (rcTick):
 //   needed L/min = target x km/h x open width / 600
 //   have         = the flow meter's L/min, or (cfg.rcBy) the open nozzles' flow at the pressure read, from the chart
 //   error        = have / needed - 1
@@ -221,7 +221,7 @@ static bool rcAtLimit(int8_t dir)
     return cfg.minBar > 0 && pressureFastBar <= cfg.minBar * (1 + RC_NEAR_LIMIT);
 }
 
-// At every read of the pressure (200 a second, from the chip's timer task: zSensors.ino, peakFeed): any pulse (a press
+// At every read of the pressure (200 Hz, from the chip's timer task: zSensors.ino, peakFeed): any pulse (a press
 // on the page too) is cut the moment the pressure reaches the limit it is going towards. Lowering from above the
 // maximum goes on.
 // From there too, since the loop can be held by them (a program upload is one long call of the web server): a restart
@@ -317,7 +317,7 @@ const char* rcJog(int8_t dir)
     return nullptr;
 }
 
-// Once a second, after rateTick()
+// At 1 Hz, after rateTick()
 void rcTick()
 {
     if (!rcHasValve()) { rcState = RC_NO_VALVE; rcError = 0; return; }
