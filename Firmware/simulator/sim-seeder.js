@@ -27,7 +27,7 @@ S.bar("Made-up values, no board behind this page. Password agopengps. Park the t
  ["wifi", "other", "park"], [KEY, MKEY]);
 
 // on the tractor network from 2.5 s on the cable (3.2 s on the tractor's Wi-Fi, when chosen on the page instead);
-// the program talks (PGN 239 ten times a second, and 229 with it on the 19 sections) from 5.5 s
+// the program talks (PGN 239 at 10 Hz, and 229 with it on the 19 sections) from 5.5 s
 const cut = () => NET === "ap" || (NET === "lost" && T() > LOST_AT);
 const staUp = () => X.staOn && !!X.sta && T() > 3.2 && !cut();
 const ethUp = () => !X.staOn && T() > 2.5 && !cut();

@@ -18,7 +18,7 @@
 // The table and the frames are in RAM2 (DMAMEM): RAM1 is the code's and the stack's (firmware CLAUDE.md, gotcha 13).
 
 #define CANMON_IDS 64
-#define CANLOG_N    4096    // frames kept: 4 s of a very busy bus (1000 frames a second), 17 bytes each
+#define CANLOG_N    4096    // frames kept: 4 s of a very busy bus (frames at 1000 Hz), 17 bytes each
 #define CANLOG_HEAD 33      // the answer's first line: "<first>,<next>,<missed>\n", ten digits each
 #define CANLOG_LINE 34      // the longest line: time 8, x or s, identifier 8, data 16, \n
 
@@ -107,7 +107,7 @@ FLASHMEM void canMonitorClear()
     StatusLog.line(PSTR("[web] CAN monitor cleared"));
 }
 
-// The bus in short, for the status JSON (CAN tab and the Status tab): frames a second, identifiers
+// The bus in short, for the status JSON (CAN tab and the Status tab): the frame rate (Hz), identifiers
 FLASHMEM void canMonitorJsonShort(Json& j, uint32_t now)
 {
     canMonRoll(now);

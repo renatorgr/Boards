@@ -240,7 +240,7 @@ SCENARIO(User::WrongConnections, "conn-cable-and-wifi", "A program on the networ
     const JsonDoc st = w.state();
     must("page", st["bridge"]["state"].num() == 1 && st["bridge"]["steer"].num() == 0, "The XIAO's page shows that a program on the cable has the module", fmt("state %g", st["bridge"]["state"].num()));
     must("log", w.teensy.logged("one is talking on the network cable"), "The Teensy's log says who is calling and why it is not answered", "");
-    must("hello-only", w.teensy.netIgnored >= 8 && w.teensy.netIgnored <= 14, "Only the WiFi program's hello (one a second) is passed on meanwhile", fmt("%u packets", w.teensy.netIgnored));
+    must("hello-only", w.teensy.netIgnored >= 8 && w.teensy.netIgnored <= 14, "Only the WiFi program's hello (at 1 Hz) is passed on meanwhile", fmt("%u packets", w.teensy.netIgnored));
     w.teensy.cable = false;                 // the cable's program is closed
     must("wifi-gets-it", w.runUntil([&]() { return w.teensy.steering() && w.tab.got253 > 0; }, 6000), "The cable's program is closed: the WiFi tablet gets the module about 3 s later",
          fmt("state %u", w.teensy.brState));
@@ -405,11 +405,11 @@ SCENARIO(User::WrongConnections, "conn-odd-packets", "Things that are no good Ag
         w.tab2.send(2233, std::vector<uint8_t>(300, 0xD3), false);
         w.run(100);
         must("rtcm-other", w.teensy.rtcm.empty(), "Corrections from another device than the program that has the module are not passed to the receiver", fmt("%u bytes", (unsigned)w.teensy.rtcm.size()));
-        w.tab.rtcmEveryMs = 25;             // as fast as AgOpenWeb sends them when it has a lot: 256 bytes every 25 ms (10 kB a second)
+        w.tab.rtcmEveryMs = 25;             // as fast as AgOpenWeb sends them when it has a lot: 256 bytes every 25 ms (10 kB/s)
         w.run(10000);
         w.tab.rtcmEveryMs = 0;
         w.run(300);
-        must("rtcm", w.teensy.rtcm.size() >= 399 * 256 && w.teensy.rtcm == w.tab.rtcmSent, "Corrections at the program's fastest pace (10 kB a second) reach the receiver whole and in order",
+        must("rtcm", w.teensy.rtcm.size() >= 399 * 256 && w.teensy.rtcm == w.tab.rtcmSent, "Corrections at the program's fastest pace (10 kB/s) reach the receiver whole and in order",
              fmt("%u of %u bytes", (unsigned)w.teensy.rtcm.size(), (unsigned)w.tab.rtcmSent.size()));
         endSteer(w);
         const size_t before = w.teensy.rtcm.size();

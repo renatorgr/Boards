@@ -54,13 +54,13 @@ SCENARIO(User::Careful, "careful-sprayer", "sets up the sprayer module right and
     for (uint64_t p : patterns) wrong += driveAndCompare(w, m, p, rs, 3000, wrong ? nullptr : &bad);
     must("relays-follow-patterns", wrong == 0, "the relays follow the sections as they change", bad);
 
-    // what the tablet hears: 237 five times a second, 160 + 161 once a second, a hello reply per hello
+    // what the tablet hears: 237 at 5 Hz, 160 + 161 at 1 Hz, a hello reply per hello
     const uint64_t from = w.now();
     w.run(10000);
     const size_t n237 = w.aow.heardPgn(237, from).size(), n160 = w.aow.heardPgn(160, from).size();
     const size_t n161 = w.aow.heardPgn(161, from).size(), n123 = w.aow.heardPgn(123, from).size();
-    must("sends-237", n237 >= 48 && n237 <= 52, "AgOpenWeb hears PGN 237 five times a second", fmt("%zu in 10 s", n237));
-    must("sends-160-161", n160 >= 9 && n161 >= 9, "AgOpenWeb hears the readings (160) and process data (161) every second",
+    must("sends-237", n237 >= 48 && n237 <= 52, "AgOpenWeb hears PGN 237 at 5 Hz", fmt("%zu in 10 s", n237));
+    must("sends-160-161", n160 >= 9 && n161 >= 9, "AgOpenWeb hears the readings (160) and process data (161) at 1 Hz",
          fmt("%zu x 160, %zu x 161 in 10 s", n160, n161));
     must("hello-reply", n123 >= 9, "the module answers AgOpenWeb's hello", fmt("%zu replies in 10 s", n123));
     must("no-alarm-message", screenMessages(w, 0).empty(), "no alarm text on AgOpenWeb's screen", screenMessages(w, 0));
@@ -247,8 +247,8 @@ SCENARIO(User::Careful, "sprayer-rate-steady", "sprays and opens and closes sect
 
 // 0.10.30: on 4 Dec 2026, 44 edges came on the flow wire within a ms or two as the module stopped: noise, not water
 // (a coil switching, the supply dipping). Each edge counted as a pulse: litres, flow, and with the sections closed the
-// alarm "flow with the sections off". Bursts like that, once a second, while spraying and with every section closed.
-SCENARIO(User::Careful, "sprayer-flow-noise", "sprays while the flow wire picks up bursts of noise once a second (coils switching), then closes every section with the noise going on",
+// alarm "flow with the sections off". Bursts like that, at 1 Hz, while spraying and with every section closed.
+SCENARIO(User::Careful, "sprayer-flow-noise", "sprays while the flow wire picks up bursts of noise at 1 Hz (coils switching), then closes every section with the noise going on",
          sprayerBoards())
 {
     World w;
@@ -1491,7 +1491,7 @@ SCENARIO(User::Careful, "sprayer-crash-record", "sprays; the chip resets as the 
     s = m.status();
     Json b = s["before"];
     must("before-relays-just-off", offAfter >= 0 && b["relays"].num() == 0 && b["relaysMs"].num() >= 25 && b["relaysMs"].num() <= 35,
-         "the module says the relays went off about 30 ms before its last pass (relays 0, kept at the change, not once a second)",
+         "the module says the relays went off about 30 ms before its last pass (relays 0, kept at the change, not at 1 Hz)",
          fmt("relays %g, last change %g ms before the last pass", b["relays"].num(), b["relaysMs"].num()));
     must("before-core0-with-loop", b["core0Ms"].type == Json::Number && std::fabs(b["core0Ms"].num()) <= 2,
          "core 0 was idling up to the loop's last pass: the whole chip stopped at once", fmt("core 0 idle %+g ms", b["core0Ms"].num()));
@@ -1586,7 +1586,7 @@ SCENARIO(User::Careful, "sprayer-crash-record", "sprays; the chip resets as the 
 }
 
 // 0.10.27: on 4 Dec 2026 the sprayer restarted twice by "watchdog (other)", "at the web page", 44 flow pulses after the
-// loop's last pass with 2 a second before, no crash record, back on the network in a few seconds. The loop was resting
+// loop's last pass with pulses at 2 Hz before, no crash record, back on the network in a few seconds. The loop was resting
 // in the web server's 1 ms wait, and the chip's own code (9: a restart that did not get going in 1 s) tells a power dip
 // from a crash or a restart asked for.
 SCENARIO(User::Careful, "sprayer-power-dip", "sprays; closes the sections; a burst of noise on the flow wire as the supply dips, the chip "
@@ -1827,12 +1827,12 @@ SCENARIO(User::Careful, "careful-on-xiao-wifi", "no router on the tractor: joins
     const uint32_t all0 = w.xiao.toEveryone;
     w.run(10000);
     const size_t n237 = w.aow.heardPgn(237, from).size(), n123 = w.aow.heardPgn(123, from).size();
-    must("tablet-hears", n237 >= 48 && n237 <= 52 && n123 >= 9, "AgOpenWeb hears PGN 237 five times a second and an answer to every hello, through the XIAO",
+    must("tablet-hears", n237 >= 48 && n237 <= 52 && n123 >= 9, "AgOpenWeb hears PGN 237 at 5 Hz and an answer to every hello, through the XIAO",
          fmt("%zu x 237, %zu hello answers in 10 s", n237, n123));
     must("to-the-xiao-only", w.xiao.toEveryone == all0, "the module sends to the XIAO only (a message to everyone waits at the access point for its beacon)",
          fmt("%u went to everyone in 10 s", w.xiao.toEveryone - all0));
 
-    // sections switching twice a second: the program's own broadcasts arrive 150 ms after the XIAO's copies
+    // sections switching at 2 Hz: the program's own broadcasts arrive 150 ms after the XIAO's copies
     w.aow.sections = first(nSec);
     w.run(1000);
     uint32_t changes = 0, last = m.relays();
@@ -2011,7 +2011,7 @@ SCENARIO(User::Careful, "sprayer-total-reset-while-spraying", "sets the litres a
     Module& m = carefulSprayer(w, board);
     const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
     driveAndCompare(w, m, first(8), rs, 10000);
-    // the moment the module counts the flow (once a second): the total on the page moves
+    // the moment the module counts the flow (at 1 Hz): the total on the page moves
     const double was = m.status()["spr"]["total"].num();
     int waited = 0;
     for (; waited < 1500; waited++)

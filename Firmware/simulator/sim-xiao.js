@@ -8,7 +8,7 @@
 // The XIAO's answers (v4.5_XIAO_ESP32.ino apiState, apiTeensy, apiLog, apiSettings*, apiScan, apiSubnet,
 // apiRestart, the WiFi bridge's switch and state, the program update on /update, the module's firmware over the link on /api/teensy-update and
 // /api/teensy-revert, the check before an update on /api/update-check), with the module's status from the pretend Teensy of
-// sim-common.js (its short copy, as the Teensy sends it to the XIAO once a second). The XIAO network password
+// sim-common.js (its short copy, as the Teensy sends it to the XIAO at 1 Hz). The XIAO network password
 // is the XIAO's default, agopengps.
 "use strict";
 (function () {

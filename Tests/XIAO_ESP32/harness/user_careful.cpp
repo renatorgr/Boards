@@ -166,7 +166,7 @@ SCENARIO(User::Careful, "careful-update", "The XIAO's own program is updated fro
     const std::vector<uint8_t> bin = repoFile(info(kit).bin);
     const int boots = w.xiao.boots;
     Link l;
-    l.upPerMs = 150;                        // 150 kB a second
+    l.upPerMs = 150;                        // 150 kB/s
     const Reply r = w.upload("/update?pw=agopengps", std::string(info(kit).lib) + ".bin", bin, l);
     w.noteUserRestart();
     must("accepted", r.done && r.code == 200 && r.json["ok"].num() == 1, "The page gets 'ok' for the right file", fmt("code %d %s %s", r.code, r.error().c_str(), r.why.c_str()));
@@ -251,7 +251,7 @@ SCENARIO(User::Careful, "careful-bridge", "A tablet with no network cable: the W
     w.knownPass = "trator-2026";
     w.run(3000);
     must("on", w.said("WiFi bridge on") && w.dev.udpOpen() == 3, "After the restart the bridge is on (UDP 8888, 2233 and 9999 open)", "");
-    w.tab.rtcmEveryMs = 200;                // corrections: 1.3 kB a second
+    w.tab.rtcmEveryMs = 200;                // corrections: 1.3 kB/s
     if (beginSteer(w))
     {
         JsonDoc st;
@@ -261,8 +261,8 @@ SCENARIO(User::Careful, "careful-bridge", "A tablet with no network cable: the W
              fmt("state %g, prog %s, steer %g", st["bridge"]["state"].num(), st["bridge"]["prog"].str().c_str(), st["bridge"]["steer"].num()));
         must("state-count", st["bridge"]["in"].num() > 6000 && st["bridge"]["out"].num() > 9000 && st["bridge"]["lost"].num() == 0 && st["bridge"]["other"].num() == 0,
              "... with its counters, none lost", fmt("in %g, out %g, lost %g", st["bridge"]["in"].num(), st["bridge"]["out"].num(), st["bridge"]["lost"].num()));
-        must("aog-card", st["aog"]["rate254"].num() >= 98 && st["aog"]["status"].num() == 1 && st["aog"]["kmh"].num() == 7.2, "The 'Program -> module' card shows what the tablet sends (100 a second, 7.2 km/h, autosteer on)",
-             fmt("%g a second, %g km/h", st["aog"]["rate254"].num(), st["aog"]["kmh"].num()));
+        must("aog-card", st["aog"]["rate254"].num() >= 98 && st["aog"]["status"].num() == 1 && st["aog"]["kmh"].num() == 7.2, "The 'Program -> module' card shows what the tablet sends (100 Hz, 7.2 km/h, autosteer on)",
+             fmt("%g Hz, %g km/h", st["aog"]["rate254"].num(), st["aog"]["kmh"].num()));
         endSteer(w);
         must("all-passed", w.tab.nNotPassed == 0 && w.tab.nNotTaken == 0 && w.tab.worstDelayMs <= 20, "Every packet of the tablet reached the Teensy, at most 20 ms later",
              fmt("%u not passed, %u not taken by the XIAO, longest delay %u ms", w.tab.nNotPassed, w.tab.nNotTaken, w.tab.worstDelayMs));
@@ -342,7 +342,7 @@ SCENARIO(User::Careful, "careful-bridge-page-while-steering", "While the tablet 
     {
         Link slow;
         slow.ipLast = 21;
-        slow.downPerMs = 3;                 // 3 kB a second: the page takes over 20 s
+        slow.downPerMs = 3;                 // 3 kB/s: the page takes over 20 s
         const int slowPage = w.ask(GET("/", w.hostFor(slow)), slow);
         const Reply page = w.get("/");
         must("page", page.code == 200 && page.body.size() > 50000, "The phone on the good link gets the page", fmt("code %d %s", page.code, page.why.c_str()));
@@ -386,12 +386,12 @@ SCENARIO(User::Careful, "careful-bridge-modules", "No router on the tractor: the
         w.run(60000);
         w.tab.machineWatch = false;
         must("to-modules", sprayer.got239 - a0 >= 598 && drill.got239 - b0 >= 598 && sprayer.gotHello >= 60 && drill.gotHello >= 60 && sprayer.worstDelayMs <= 20 && drill.worstDelayMs <= 20,
-             "Each module got the program's machine data (10 a second) and its hellos, at most 20 ms after the tablet sent them",
+             "Each module got the program's machine data (10 Hz) and its hellos, at most 20 ms after the tablet sent them",
              fmt("sprayer %u of 600, %u hellos, longest delay %u ms; seed drill %u of 600, %u hellos, %u ms", sprayer.got239 - a0, sprayer.gotHello, sprayer.worstDelayMs, drill.got239 - b0, drill.gotHello, drill.worstDelayMs));
-        must("no-steering", sprayer.gotSteer == 0 && drill.gotSteer == 0, "The steering data (a hundred packets a second) is not sent to them: nothing in it is for a machine module",
+        must("no-steering", sprayer.gotSteer == 0 && drill.gotSteer == 0, "The steering data (packets at 100 Hz) is not sent to them: nothing in it is for a machine module",
              fmt("%u and %u", sprayer.gotSteer, drill.gotSteer));
         must("from-modules", w.tab.gotMachine - m0 >= 2 * (300 + 59) && w.tab.worstMachineGapMs <= 250,
-             "The tablet got both modules' packets through the XIAO (PGN 237 five times a second each, and the hello answers)",
+             "The tablet got both modules' packets through the XIAO (PGN 237 at 5 Hz each, and the hello answers)",
              fmt("%u packets in a minute, longest time without one %u ms", w.tab.gotMachine - m0, w.tab.worstMachineGapMs));
         must("to-it-only", w.tab.gotMachineDirect == d0, "Once the program's packets come through the XIAO, the modules answer the XIAO only (nothing to everyone, which the WiFi would hold back)",
              fmt("%u heard straight from a module", w.tab.gotMachineDirect - d0));
@@ -440,7 +440,7 @@ SCENARIO(User::Careful, "careful-bridge-official-module", "The machine module on
         w.run(20000);
         w.tab.machineWatch = false;
         must("from-module", w.tab.gotMachineOf[mach.ipLast] - m0 >= 100 + 19 && w.tab.worstMachineGapMs <= 250,
-             "The tablet gets the module's sign of life five times a second through the XIAO, and its hello answers",
+             "The tablet gets the module's sign of life at 5 Hz through the XIAO, and its hello answers",
              fmt("%u packets in 20 s, longest time without one %u ms", w.tab.gotMachineOf[mach.ipLast] - m0, w.tab.worstMachineGapMs));
         must("to-module", mach.got239 - a0 >= 198, "The module gets the program's machine data", fmt("%u of 200", mach.got239 - a0));
         endSteer(w);

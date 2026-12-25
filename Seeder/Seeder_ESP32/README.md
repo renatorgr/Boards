@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 25 Dec 2026 | **0.2.28**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. |
+| 25 Dec 2026 | **0.2.28**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
 | 6 Dec 2026 | **0.2.26**: fixes from Sourcery's reviews of older pull requests: outputs at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.2.27**: the rows close after 2 s also with the module busy ([Safety](#safety)). |
 | 5 Dec 2026 | **0.2.23**-**0.2.25**: a warning about another module that any other message hid comes back seconds after it ([Other modules](#other-modules-on-the-network)); the password kept follows refusals and the other card ([The web page](#the-web-page)). |
 | 4 Dec 2026 | **0.2.21**, **0.2.22**: the password kept follows the module's answers ([The web page](#the-web-page)); a warning about another module ends on the screen after the program was away too, and names the module last ([Other modules](#other-modules-on-the-network)). |
@@ -89,7 +89,7 @@ Which sections count:
 - at IP .123 too: the program, the AiO page and a web card reach only one of the two at that address;
 - or a second seed drill module at *Relay 1 follows section* 1: its rows sow with the first module's sections, and the sections after them have no relay.
 
-Now every module says "I am here" once a second to the other modules ([PGN 180](#pgn-180-i-am-here), on its own UDP port 8890, so the program, AgIO, the AiO module and the XIAO's WiFi bridge never see it). With another module heard:
+Now every module says "I am here" at 1 Hz to the other modules ([PGN 180](#pgn-180-i-am-here), on its own UDP port 8890, so the program, AgIO, the AiO module and the XIAO's WiFi bridge never see it). With another module heard:
 
 - the Module tab lists it under *Other modules*: its name, what it is, its IP and, for a seed drill module, the sections its relays follow;
 - the same IP: the Sowing tab says so in red, the log has a line, and the program's screen shows *Seed drill: same IP .123, change one: Seeder-91D0*;
@@ -168,7 +168,7 @@ Without the board, the page can be tried in the [simulator](https://renatorgr.gi
 
 #### The dot at the top
 
-The dot left of the title is checked every second:
+The dot left of the title is checked at 1 Hz:
 
 - **green**: the module answers the page, and the program talks to it: a PGN 239 in the last 2 s (*program talking*)
 - **orange**: the module answers, but the program is silent, so the sections stay closed (*program silent*)
@@ -415,7 +415,7 @@ The same with the **IO0 / BOOT** button held for 5 seconds while the board runs:
 | 202 → 203 | scan / reply | the module's IP |
 | 221 | module → program | the text message the program shows on its screen, as the AiO Teensy sends it: [below](#pgn-221-the-text-message) |
 | 237 | module → network | every 200 ms, 14 data bytes in the layout of the AgOpenGPS AiO v26 firmware: [below](#pgn-237-the-sections-open) |
-| 180 | module → other modules | once a second, on UDP 8890 only: "I am here", [below](#pgn-180-i-am-here) |
+| 180 | module → other modules | at 1 Hz, on UDP 8890 only: "I am here", [below](#pgn-180-i-am-here) |
 
 
 ### PGN 221, the text message
@@ -440,7 +440,7 @@ The official Machine_UDP_v5 sends 8 bytes of fixed content here. The AiO Teensy 
 
 ### PGN 180, I am here
 
-Once a second, to `<subnet>.255`, UDP port **8890** (the modules' own port: nothing else listens there), from every sprayer and seed drill module of this repository:
+At 1 Hz, to `<subnet>.255`, UDP port **8890** (the modules' own port: nothing else listens there), from every sprayer and seed drill module of this repository:
 
 - 5: the layout (1)
 - 6: what it is (1 sprayer, 2 seed drill)

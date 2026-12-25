@@ -88,7 +88,7 @@ struct Teensy
     bool engaged = false;           // autosteer is engaged (it then refuses an update, a subnet)
     bool moving = false;
     bool cable = false;             // a program is talking on its network cable
-    bool gnss = true;               // it has a position: four sentences for the program ten times a second
+    bool gnss = true;               // it has a position: four sentences for the program at 10 Hz
     bool sendsStatus = true;
     size_t statusBytes = 1800;      // the size of its status (the real one is 1.3 to 2.5 kB)
     std::vector<uint8_t> fwExpect;  // an update over the link is good only when it is this file, whole
@@ -203,7 +203,7 @@ struct Program
     bool otherNet = false;          // it is on the other network, not on the XIAO's own
     bool forged = false;            // ... and its datagrams say they come from the XIAO's network all the same
     uint8_t ipLast = 2;             // <the XIAO's network>.<ipLast>: 192.168.4.x, or the module's with the bridge on (or the other network's)
-    uint32_t every254Ms = 10;       // AgOpenWeb sends PGN 254 a hundred times a second
+    uint32_t every254Ms = 10;       // AgOpenWeb sends PGN 254 at 100 Hz
     uint32_t rtcmEveryMs = 0;       // corrections (NTRIP) this often (0: none) ...
     size_t rtcmBytes = 256;         // ... of this size (AgOpenWeb and AgIO send them 256 bytes at a time, 25 ms apart at the closest)
     uint32_t extraPerMs = 0;        // a flood: this many more datagrams every millisecond

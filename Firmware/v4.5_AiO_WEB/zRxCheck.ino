@@ -848,8 +848,8 @@ FLASHMEM static bool ckAutoStart(uint8_t port)
     if (um && ckRunBaud[port] && umTeensyPort() < 0) return false;    // at its own speed: the load must know which COM port to switch
     if (!um && !(k.essMs && k.essRole == ckUbxRole(port) && ckHasSet(port))) return false;   // a ZED-F9P or ZED-X20P, checked
     // ckAutoNeeded() walks the whole settings file of the role for each essential key (about 0.5 ms per port
-    // with the F9P files, from flash): once a second is plenty. Until 3 Nov 2026 it ran for both ports at
-    // every loop, which held the loop of a board with two F9Ps at about 850 turns a second.
+    // with the F9P files, from flash): at 1 Hz is plenty. Until 3 Nov 2026 it ran for both ports at
+    // every loop, which held the loop of a board with two F9Ps at about 850 Hz.
     static uint32_t needMs[2] = {};
     static bool     need[2]   = {};
     const uint32_t now = millis();

@@ -109,7 +109,7 @@ void outputsInit()
 
 #elif BOARD == BOARD_KC868_A32
 // The KC868-A32's relays: eight on each PCF8574 chip, one byte per chip (bit 0 = its first relay). A chip
-// is only written when its byte changes, and once a second anyway (a chip that missed a write catches up).
+// is only written when its byte changes, and at 1 Hz anyway (a chip that missed a write catches up).
 // quiet: called from the chip's timer task (the cut-off below), where nothing may be written to the events: a chip
 // whose answer changed there is said by the loop's next write (chipOk is left as the loop last found it).
 static int16_t chipSent[4] = { -1, -1, -1, -1 };
@@ -226,7 +226,7 @@ void hydTick()
         lastTrigger = hydLift;
         lowerTimer = 0;
         raiseTimer = 0;
-        if (hydLift == 1) lowerTimer = cfg.lowerTime * 5;      // 5 ticks per second
+        if (hydLift == 1) lowerTimer = cfg.lowerTime * 5;      // ticks at 5 Hz
         if (hydLift == 2) raiseTimer = cfg.raiseTime * 5;
     }
     if (raiseTimer) { raiseTimer--; lowerTimer = 0; }

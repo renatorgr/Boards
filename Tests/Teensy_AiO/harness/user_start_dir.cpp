@@ -144,8 +144,8 @@ SCENARIO(User::Careful, "startdir-tm171",
     must("raw-on", h.code == 200 && d["on"].num() == 1 && rawOn(w) && !rawInFlash(w) && w.imu.writesSaved == 0,
          "Switched on: the TM171's raw data output on for the session, never in its flash", fmt("HTTP %d, raw %d, in flash %d, saved %u; ", h.code,
          (int)rawOn(w), (int)rawInFlash(w), w.imu.writesSaved) + show(d));
-    must("samples", d["rate"].num() >= 20 && d["st"].str() != "noData", "Its samples arrive (25 a second)", show(d));
-    must("rpy-kept", d["rpyRate"].num() >= 20, "The roll, pitch and yaw still arrive at their rate", fmt("%g a second", d["rpyRate"].num()));
+    must("samples", d["rate"].num() >= 20 && d["st"].str() != "noData", "Its samples arrive (25 Hz)", show(d));
+    must("rpy-kept", d["rpyRate"].num() >= 20, "The roll, pitch and yaw still arrive at their rate", fmt("%g Hz", d["rpyRate"].num()));
     tell("told-log", w.aio.logHas("raw data output switched on for this session"), "The Messages say the raw data output went on, for this session",
          w.aio.logLine("raw data"));
     allStarts(w, true, false);
@@ -175,7 +175,7 @@ SCENARIO(User::Careful, "startdir-lsm6dsk320x",
     w.startUp();
     switchOn(w);
     const Json d = sdir(w);
-    must("samples", d["on"].num() == 1 && d["rate"].num() >= 20 && d["can"].num() == 1, "Its gyro and accelerometer read 25 times a second", show(d));
+    must("samples", d["on"].num() == 1 && d["rate"].num() >= 20 && d["can"].num() == 1, "Its gyro and accelerometer read at 25 Hz", show(d));
     allStarts(w, kit == Kit::PumaCytron, false);
     reportRules(w);
 }

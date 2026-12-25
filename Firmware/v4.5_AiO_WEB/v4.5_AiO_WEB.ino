@@ -285,8 +285,8 @@ void setup()
         while (millis() - detectStart < 2000)
         {
             // Keep emptying the IMU serial buffer during this 2 s wait. The TM171 sends
-            // ~25 packets/s (a BNO085 in RVC mode 100) and the 512-byte buffer fills in under
-            // a second; the bytes dropped when it overflows cut a packet in half (bad CRC at start-up).
+            // packets at ~25 Hz (a BNO085 in RVC mode 100 Hz) and the 512-byte buffer fills in
+            // under a second; the bytes dropped when it overflows cut a packet in half (bad CRC at start-up).
             imuProcess();
             dualF9pProcess();   // same for the GPS2 port: the second F9P,
             xiaoProcess();      // or the XIAO (its boot lines and first hello)

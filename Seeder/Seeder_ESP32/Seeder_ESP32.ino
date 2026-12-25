@@ -33,7 +33,7 @@
 //       Teensy's Machine tab shows them all), and 221 (a text on the program's screen) when a section this module
 //       should drive has no relay following it, again every 60 s while the program asks for it (noRelaySections()).
 //   - no message from the program for 2 s (cable or Wi-Fi gone, tablet frozen): every section closes.
-//   - once a second "I am here" to the other sprayer and seed drill modules (UDP 8890, zPgnPeers.ino): another module
+//   - at 1 Hz "I am here" to the other sprayer and seed drill modules (UDP 8890, zPgnPeers.ino): another module
 //       with its IP, or another seed drill module on some of its sections, is said on the page, in the log and on the
 //       program's screen.
 //   - own Wi-Fi network "Seeder-xxxx" (password "agopengps" until changed), always on: the page at
@@ -370,20 +370,20 @@ void loop()
     serialCommands();
     buttonTick();
 
-    if (now - last50 >= 50)         // 20 times a second
+    if (now - last50 >= 50)         // at 20 Hz
     {
         last50 = now;
         applyOutputs();
     }
 
-    if (now - last200 >= 200)       // 5 times a second, like the official module
+    if (now - last200 >= 200)       // at 5 Hz, like the official module
     {
         last200 = now;
         hydTick();
         sendSignOfLife();
     }
 
-    if (now - last1000 >= 1000)     // once a second
+    if (now - last1000 >= 1000)     // at 1 Hz
     {
         last1000 = now;
         noRelayTick();              // a section with no relay: the log, the page, the program's screen

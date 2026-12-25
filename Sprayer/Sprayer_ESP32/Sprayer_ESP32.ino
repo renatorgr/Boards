@@ -20,7 +20,7 @@
 //       201 subnet, 200 hello, 202 scan. The config, pin functions and subnet are kept in flash.
 //       235 section widths (kept in flash, for the L/ha).
 //   - answers on port 9999 (broadcast) like the official module: 123 to the hello, 203 to the scan,
-//       237 every 200 ms (what the outputs do, as the AiO v26 sends it), plus once a second
+//       237 every 200 ms (what the outputs do, as the AiO v26 sends it), plus at 1 Hz
 //       160 with the sprayer readings (pressure, flow, litres, master switch, sections open) for the AgOpenWeb
 //       fork's sprayer strip and the AiO module page, and 161 with ISOBUS process data (DDIs: pressure, flow, total,
 //       sections, actual and target L/ha, the pressure for the target, pressure limits, alarms);
@@ -29,7 +29,7 @@
 //       boom (or one the program asks for) has no relay following it (a hole in the pin config, more sections than
 //       relays), again every 60 s while the program asks for it. The log and the page say it too.
 //   - no message from the program for 2 s (Wi-Fi gone, tablet frozen): every section closes.
-//   - once a second "I am here" to the other sprayer and seed drill modules (UDP 8890, zPgnPeers.ino): another module
+//   - at 1 Hz "I am here" to the other sprayer and seed drill modules (UDP 8890, zPgnPeers.ino): another module
 //       with its IP is said on the page, in the log and on the program's screen.
 //   - the litres applied are kept in flash (every 10 s while they change, and before a restart it is asked for), so a
 //       restart or a power cut does not lose them; only "Total back to 0" on the page (or "total-reset") clears them.
@@ -261,14 +261,14 @@ bool     startUnexpected = false;   // a start nobody asked for: a voltage drop,
 // evening the module restarted by "watchdog (other)", with the relays just off: a relay change a few ms before the
 // last pass points at the supply (the coils letting go), core 0 idle long after it at the loop stuck alone.
 // 0.10.27: the time of the last flow pulse in us. On 4 Dec 2026 it restarted twice by "watchdog (other)", "at the web
-// page" with 44 flow pulses after the loop's last pass at 2 pulses a second: the loop rested in the web server's 1 ms
+// page" with 44 flow pulses after the loop's last pass, where they came at 2 Hz: the loop rested in the web server's 1 ms
 // wait, and a burst of pulses in the last ms is noise on the wire as the chip stopped. The rest is a step of its own now.
 #define LAST_RUN_MAGIC 0x53505234u  // "SPR4": the layout with the flow pulse's time
 #define LAST_RUN_MAGIC_SPR3 0x53505233u // the layout before (0.10.20-0.10.26): step at the same place, the same numbers
 struct LastRun
 {
     uint32_t magic;             // LAST_RUN_MAGIC when the rest is a run of this program
-    uint32_t upS;               // seconds up, once a second
+    uint32_t upS;               // seconds up, at 1 Hz
     uint32_t isr;               // flow meter interrupts, counted in the interrupt itself
     uint32_t isrAtPass;         // isr at the last pass of loop()
     uint32_t pulsesLastS;       // flow meter pulses in the last whole second
@@ -321,7 +321,7 @@ struct CrashInfo
 };
 CrashInfo crash = {};
 
-// worked out once a second from the readings (zRate.ino); -1 = none
+// worked out at 1 Hz from the readings (zRate.ino); -1 = none
 float    openWidthM = 0;        // width of the open sections, m (from PGN 235)
 uint8_t  openNozzles = 0;       // nozzles on the open sections
 float    expectedLpm = -1;      // the flow the open nozzles should give at this pressure
@@ -742,7 +742,7 @@ extern "C" void esp_task_wdt_isr_user_handler(void)
     copyTaskName(lastRun.task1, xTaskGetCurrentTaskHandleForCore(1));
 }
 
-// Once a second: what lastRun keeps besides the part of loop()
+// At 1 Hz: what lastRun keeps besides the part of loop()
 static void lastRunTick()
 {
     lastRun.upS = millis() / 1000;
@@ -832,7 +832,7 @@ void loop()
     lastRun.step = STEP_SENSORS;
     pressurePeakTick();             // the highest pressure, read every PEAK_EVERY_MS
 
-    if (now - last50 >= 50)         // 20 times a second
+    if (now - last50 >= 50)         // at 20 Hz
     {
         last50 = now;
         lastRun.step = STEP_SENSORS;
@@ -844,7 +844,7 @@ void loop()
         ledTick();
     }
 
-    if (now - last200 >= 200)       // 5 times a second, like the official module
+    if (now - last200 >= 200)       // at 5 Hz, like the official module
     {
         last200 = now;
         lastRun.step = STEP_HYD;
@@ -852,7 +852,7 @@ void loop()
         sendSignOfLife();
     }
 
-    if (now - last1000 >= 1000)     // once a second
+    if (now - last1000 >= 1000)     // at 1 Hz
     {
         last1000 = now;
         lastRun.step = STEP_FLOW;

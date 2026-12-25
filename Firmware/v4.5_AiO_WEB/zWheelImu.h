@@ -14,8 +14,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define WIMU_CAN_YAW  0x300     // the node's yaw, 100 a second (standard 11-bit id; NikName227's wheel IMU node)
-#define WIMU_CAN_INFO 0x301     // the node's own figures, once a second
+#define WIMU_CAN_YAW  0x300     // the node's yaw, 100 Hz (standard 11-bit id; NikName227's wheel IMU node)
+#define WIMU_CAN_INFO 0x301     // the node's own figures, at 1 Hz
 
 struct Json;
 

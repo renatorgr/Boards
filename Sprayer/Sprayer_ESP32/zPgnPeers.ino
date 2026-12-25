@@ -9,7 +9,7 @@
 // ==== shared "peers": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
 // A module hears the program (UDP 8888) and never the other modules: they all send to the program's UDP 9999. So a
 // second module left at IP .123, as every module comes, or a second seed drill module left at "relay 1 follows
-// section 1", went unsaid. Now every module also says "I am here" once a second (PEER_EVERY_MS) to everyone on the
+// section 1", went unsaid. Now every module also says "I am here" at 1 Hz (PEER_EVERY_MS) to everyone on the
 // tractor network, on a port of its own (PEER_PORT), where nothing else listens: not 8888, where the AiO module and
 // the XIAO's WiFi bridge listen (the bridge takes whoever sends there first for the program), not 9999, the program's.
 //   80 81 7B B4 len | 1 (this layout) | kind (1 sprayer, 2 seed drill) | chip id (6, its MAC) | its IP (4) |
@@ -196,7 +196,7 @@ void peersPoll()
     }
 }
 
-// Once a second: "I am here" to the others, the silent ones forgotten, and what the others show
+// At 1 Hz: "I am here" to the others, the silent ones forgotten, and what the others show
 void peersTick()
 {
     static PeerWarning ipW, twiceW;

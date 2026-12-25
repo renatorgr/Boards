@@ -16,7 +16,7 @@
 // zImu.ino
 // At start-up (imuSetup), in this order:
 //   1. Serial5 at 115200 for IMU_DETECT_MS: a TM171 (packets AA 55 ..., CRC16) or a BNO085 in RVC
-//      mode (frames AA AA ..., 19 bytes, 100 a second). The TM171 sits where the BNO085 module goes
+//      mode (frames AA AA ..., 19 bytes, 100 Hz). The TM171 sits where the BNO085 module goes
 //      on the AiO v4.5 boards, on the same Serial5 (jumper SJ1 joins the BNO085's SDA / TX to RX5).
 //   2. If neither: a TM171 at its other baud rates (tm171ScanBaud, TM171.ino); found, Serial5 stays at
 //      that rate and the web page offers "Fix TM171 setup".
@@ -71,10 +71,10 @@ static uint32_t bnoRetryMs = 0;
 #define LSM_OUTX_L_G       0x22    // main bank: gyro X, Y, Z then accelerometer X, Y, Z, 16-bit, low byte first (12 bytes)
 #define LSM_GYRO_DPS_LSB   0.0175f   // 500 dps full scale
 #define LSM_ACC_G_LSB      0.000244f // 8 g full scale
-#define LSM_RAW_MS         40      // the start direction test's samples (zStartDir.ino): 25 a second, as the TM171's
+#define LSM_RAW_MS         40      // the start direction test's samples (zStartDir.ino): 25 Hz, as the TM171's
 #define LSM_ODR_240HZ      0x07
 #define LSM_SFLP_120HZ     3
-#define LSM_READ_MS        10      // polled this often (the fusion gives 120 a second)
+#define LSM_READ_MS        10      // polled this often (the fusion gives 120 Hz)
 static uint32_t lsmReadMs = 0, lsmRestartMs = 0, lsmRestarts = 0, lsmRawMs = 0;
 static uint8_t  lsmAddr = 0, lsmWho = 0;
 

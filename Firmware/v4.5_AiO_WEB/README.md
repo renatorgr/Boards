@@ -12,7 +12,7 @@ It is the official AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBU
 
 | | Official AiO v4 | v4.5_AiO_WEB |
 |---|---|---|
-| **Web page on the module** | none | `http://192.168.5.126/`: status, messages, settings, GPS, IMU, Machine and Firmware tabs; refreshes once a second, never holds the Teensy up. |
+| **Web page on the module** | none | `http://192.168.5.126/`: status, messages, settings, GPS, IMU, Machine and Firmware tabs; refreshes at 1 Hz, never holds the Teensy up. |
 | **Firmware update** | over USB | from the page: a `.hex` file, or straight from GitHub. The running firmware stays if anything fails. |
 | **GPS receiver** | set up with AOGConfigOMatic on a PC | the Teensy finds the receiver's baud rate, identifies it (F9P, X20P, UM982, a second F9P), checks what it needs and loads the AgOpenGPS settings itself; u-blox and UM982 settings and a UM982 console on the page. |
 | **IMU** | BNO085 | TM171, BNO085 (RVC or I2C) or LSM6DSK320X (I2C), found at start-up. TM171: gyro and new-install calibration, set-up check with one-click fix, and its settings, all from the page. |
@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. |
+| 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
 | 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
 | 23 Dec 2026 | [Start direction test](#start-direction-test): with a TM171 or an LSM6DSK320X, the IMU's accelerometer says at each start whether the tractor went forward or in reverse; two antennas say if it was right. It only measures, off by definition. |
 | 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording. Tabs and cards show [only with something on them](#the-tabs). One antenna: [backing out first](#steering-by-it) works. |
@@ -158,7 +158,7 @@ Every question the page asks opens in a box of the page itself, not a browser po
 
 ### The dot at the top
 
-The dot left of the title is checked every second:
+The dot left of the title is checked at 1 Hz:
 
 - **green**: the module answers the page, and a program (AgOpenWeb or AgOpenGPS) talks to it: a packet on UDP 8888 in the last 5 s
 - **orange**: the module answers, but no program talks to it (closed, or on another network)
@@ -170,7 +170,7 @@ The XIAO, sprayer and seed drill pages use the same three colours since 23 Nov 2
 
 ### An old page in the browser
 
-The page carries the date its own firmware was compiled, and compares it with the one the module reports every second.
+The page carries the date its own firmware was compiled, and compares it with the one the module reports at 1 Hz.
 
 - When they differ, the page on the screen is an old one. This was seen on 11 Nov 2026 in Firefox after an update: the cards showed the new firmware's data, the top bar was still the old one until a refresh.
 - The page then fetches itself again at an address the browser has never seen (`/?b=<build date>`), so no kept copy can answer.
@@ -244,7 +244,7 @@ An implement's GPS shows less: [Implement mode](#implement-mode).
 
 ### Refreshing
 
-- The page refreshes once a second.
+- The page refreshes at 1 Hz.
 - When the Teensy restarts, the page reloads itself on the same tab.
 - The module never waits for a browser for more than 3 s, so steering and GNSS keep running.
 - Opening the page does not hold the steering either (since 3 Nov 2026; before, a page load held the loop for about 0.1 s). The browser keeps the page of each build and only asks whether it changed. When it has to be sent, the module sends it in small pieces between steering loops.
@@ -322,9 +322,9 @@ For a pressure or current sensor, and a [Keya's own current](#keya-kickout) too 
 How often the wheel angle is read and the valve / motor output updated: every 25 or 10 ms.
 
 - 100 Hz is what the AiO 26 firmware runs, and what AgOpenWeb's steering packets come at.
-- At 100 Hz the WAS (ADS1115) is read at 250 samples a second (4 ms each, 128 at 40 Hz).
+- At 100 Hz the WAS (ADS1115) is read at 250 Hz (4 ms each, 128 Hz at 40 Hz).
 - The program's gains are per degree, not per loop, so they stay the same.
-- A Keya gets its command 100 times a second (untested).
+- A Keya gets its command at 100 Hz (untested).
 - Try it once the tractor steers well at 40 Hz.
 - Applied at once. The [boot] / [web] Steering lines and the Steering card say the rate.
 
@@ -589,7 +589,7 @@ New firmware for the receiver without opening the box. A u-blox receiver takes i
   "%USERPROFILE%\Downloads\ubxfwupdate.exe" -p 192.168.5.126:2218 -b 460800:9600:460800 --no-fis 1 -s 1 -t 1 -C 1 -R 1 -v 2 "%USERPROFILE%\Downloads\UBX113.bin"
   ```
 
-  `-p` the module on 2218 (the program asks it for each speed); `-b` the receiver's speed now (the card's "Speed for port 2218"), the safeboot speed and the image's; `-s 1 -t 1` safeboot and its training sequence (without them the X20P stops at "Failed flash retention"); `-C 1` chip erase; `-R 1` restart at the end. The file: X20P, the newest HPG from u-blox's ZED-X20P page; F9P, HPG 1.13 (`UBX113.bin`), also for a new F9P that came with a newer HPG (Renato, 16 Dec 2026: the newer firmware sends only 5 Hz); a whole path in the file box is used as it is. None for the UM982 (Unicore). After Stop the receiver is on its factory settings (38400) and the Teensy loads the AgOpenGPS ones itself. On 19 Dec 2026 a second X20P (2.11 to 2.12 with the .bat and AOGConfigOMatic's ubxfwupdate 24.11, "SUCCESS") stayed silent after Stop (it answered at 460800 but sent no data and was not identified for a minute) until the board's power was cut for 10 s; then it came back at 38400 and the Teensy loaded X20P.txt by itself. So step 4 on the card and the .bat's last line say: no receiver data a minute after Stop, cut the board's power for 10 s.
+  `-p` the module on 2218 (the program asks it for each speed); `-b` the receiver's speed now (the card's "Speed for port 2218"), the safeboot speed and the image's; `-s 1 -t 1` safeboot and its training sequence (without them the X20P stops at "Failed flash retention"); `-C 1` chip erase; `-R 1` restart at the end. The file: X20P, the newest HPG from u-blox's ZED-X20P page; F9P, HPG 1.13 (`UBX113.bin`), also for a new F9P that came with a newer HPG (Renato, 16 Dec 2026: the newer firmware sends only 5 Hz); a whole path in the file box is used as it is. None for the UM982 (Unicore). After Stop the receiver is on its factory settings (38400) and the Teensy loads the AgOpenGPS ones itself. On 19 Dec 2026 Hz X20P (2.11 to 2.12 with the .bat and AOGConfigOMatic's ubxfwupdate 24.11, "SUCCESS") stayed silent after Stop (it answered at 460800 but sent no data and was not identified for a minute) until the board's power was cut for 10 s; then it came back at 38400 and the Teensy loaded X20P.txt by itself. So step 4 on the card and the .bat's last line say: no receiver data a minute after Stop, cut the board's power for 10 s.
 - A speed change (the PC's on 2217, the card's or `ubxfwupdate`'s on 2218) waits until the bytes the PC sent before it have left at the old speed (at most 256 bytes wait in the UART: 0.27 s at 9600). Meanwhile the PC's next bytes wait; the loop and the page go on. On 2218 a speed asked while the one before still waits for the PC's bytes comes after it, in order, once the bytes between them have left too (a third one meanwhile is refused), so the receiver never misses one. While a PC is on the bridge, only that PC may ask `ubxfwupdate`'s speeds. A transmit purge from the PC drops what had not reached the UART yet.
 - **Training sequence**: a u-blox receiver in safeboot (or in its boot ROM) wakes on `0x55 0x55` at 9600 and wants 2 ms of silence before the next message. Over the network the PC's pause can be lost (both come in one packet), so the bridge makes it again: after a run of two or more `0x55` the next bytes wait until those have left the UART, then 3 ms more (in an image a false one costs a few ms).
 - **What passed, in the Messages**: for 3.5 s after each speed change the PC asks, up to 6 lines each way with the first 12 bytes (`to the receiver 2 bytes 55 55, then a pause`, `from the receiver 28 bytes B5 62 ...`), then a count (`the receiver said nothing` when it did not answer; bytes still waiting for the PC are named). The receiver's bytes thrown away (a new PC, a purge) count too, and a transmit purge that drops the PC's bytes says so. Make the report before Stop: Stop restarts the Teensy and the Messages start again.
@@ -773,11 +773,11 @@ steering. A later step (AgOpenWeb) may use it once it is known to work on real t
 IMU tab › **Start direction test** › *Switch on* (off by definition; the choice is kept, EEPROM 296). It needs:
 
 - a **TM171** with its RX wired to the Teensy TX5 (pin 20): the test switches on its raw data output (switch bit 6, the gyro
-  and the accelerometer, 25 a second) **for this session only**: never saved in the TM171, so a power-off puts it back
+  and the accelerometer, 25 Hz) **for this session only**: never saved in the TM171, so a power-off puts it back
   as it was. Never written while autosteer is engaged (it waits). If the roll, pitch and yaw come at under 80 % of their
   rate for 5 s with it on, it is switched off again for the session and the card says why. *Switch off* switches the raw
   output off again.
-- or an **LSM6DSK320X** on I2C (the AiO_Micro45_IMU board): its gyro and accelerometer registers, read 25 times a second.
+- or an **LSM6DSK320X** on I2C (the AiO_Micro45_IMU board): its gyro and accelerometer registers, read at 25 Hz.
 - The BNO085 sends no raw data here: the card does not show.
 
 At each start from standstill (3 s under 0.1 m/s, then 0.1 m/s or more):
@@ -1083,12 +1083,12 @@ The **CAN** tab shows what the module hears on its CAN bus (CAN3, AmpSeal 16 CAN
   - Nothing heard at all since start-up: the card says so, and what to try: the ignition, CAN H and CAN L swapped (some tractors have them the wrong way round inside the plug), the next plug.
   - No brand chosen: the card names the controller it hears and the brand to choose in Settings, by the identifiers in the AgOpenGPS CANBUS firmware (`AgOpenGPS-Official/Boards`, GPL v3) and in gunicsba's version of it (`gunicsba/AOG_CAN_Teensy4.1`: the Claas Xerion, the Massey Ferguson 5S). It also says when another guidance system on the tractor is talking to that controller.
   - A brand chosen ([A tractor's own steering](#a-tractors-own-steering)): ready, steering or blocked and why, the angle measured and the one commanded, the tractor's steer button, the commands sent.
-- **CAN bus**: frames a second, how many identifiers, the Keya, the [wheel IMU node](#wheel-imu).
-- **CAN monitor**: every identifier heard since start-up or **Clear** (up to 64): how many frames, how many a second, the last bytes (those that changed in the last second are marked), when it was last heard. A 29-bit identifier is read as J1939 (its PGN, the address it went to and the one that sent it). **Pause**, a filter, and **Save the table (CSV)**.
+- **CAN bus**: the frame rate (Hz), how many identifiers, the Keya, the [wheel IMU node](#wheel-imu).
+- **CAN monitor**: every identifier heard since start-up or **Clear** (up to 64): how many frames, their rate (Hz), the last bytes (those that changed in the last second are marked), when it was last heard. A 29-bit identifier is read as J1939 (its PGN, the address it went to and the one that sent it). **Pause**, a filter, and **Save the table (CSV)**.
 - **Tractor not on the list?**, folded at the end: a recording of the bus, only for a tractor that is not in the list of brands, or whose steer button does nothing here. Set the brand to none, open **Record its CAN bus**, write the tractor's make, model and year, press **Record** and do what each of its 6 steps says: wheels straight, full left, full right, straight again, the tractor's own autosteer button 3 times, and, when another guidance system is on the tractor, that one steering. A step ends by itself (10 to 30 s, 100 s in all) or with **Next step**; **Stop and save** ends it at any time. The browser saves one file, `can-recording-<date>-<time>.csv`:
   - every frame with its time, in the format of [SavvyCAN](https://github.com/collin80/SavvyCAN), a free program to look into a CAN bus. At the file's end, its notes: the tractor, the firmware, each identifier with its name and number of frames, and the time each step began. SavvyCAN shows the notes and the steps from its version 243 on; an older one may refuse the file until the last lines, the ones starting with `#`, are deleted.
   - nothing is sent for it, and another guidance system can stay connected and steer: its commands and the steering controller's answers are then in the file too. A controller may stay silent until a guidance system talks to it, so that is the best recording.
-  - the module keeps the last 4096 frames (4 s of a very busy bus) and the page asks for them 5 times a second. Frames lost on the way, in the CAN chip or because the page could not keep up, are counted on the page and in the file. If there are any, use the network cable instead of the XIAO's WiFi.
+  - the module keeps the last 4096 frames (4 s of a very busy bus) and the page asks for them at 5 Hz. Frames lost on the way, in the CAN chip or because the page could not keep up, are counted on the page and in the file. If there are any, use the network cable instead of the XIAO's WiFi.
 - The board needs its CAN chip (U17, with D5): the official READ ME lists them as parts to leave out without CAN.
 - On the bus the module is a node at 250 kbit/s, as always for the Keya (it acknowledges frames). Never connect it to a bus of another speed: a Fendt One's K-Bus runs at 500 kbit/s.
 
@@ -1101,7 +1101,7 @@ A second wheel angle, from an IMU on the steered wheel's knuckle. By itself it i
 **The node** (`Firmware/WheelImu_Node`, its README has the parts and the wiring): the wheel IMU board (`WheelImu_Board`)
 in a box on the knuckle, on the CAN bus with the Keya (CAN3, 250 kbit/s, AmpSeal 16 CAN H and 17 CAN L). It sends the yaw
 of the board's own IMU (an LSM6DSK320X), or of a TM171 or a BNO085 wired to it,
-100 times a second (id 0x300, the frame of NikName227's firmware) and its health once a second (id 0x301). Nothing to
+at 100 Hz (id 0x300, the frame of NikName227's firmware) and its health at 1 Hz (id 0x301). Nothing to
 set: the firmware finds it by its first frame and says so in the Messages.
 
 **How the angle is found** (`zWheelImu.ino`): the wheel IMU turns with the tractor and with the wheels, the tractor's own
@@ -1129,7 +1129,7 @@ tractor's TM171 to 100 Hz (IMU tab) for the best result.
 
 **On the page** (Status tab, card *Wheel IMU*, only when a node is heard): its angle, the WAS beside it and the
 difference, what it is learning (with the reason it waits), the GPS angle, the zero, each side's scale and the drift,
-the node's frames a second and **its IMU**: the board's chip (LSM6DSK320X), a TM171 or a BNO085 (byte 7 of the node's frames),
+the node's frame rate (Hz) and **its IMU**: the board's chip (LSM6DSK320X), a TM171 or a BNO085 (byte 7 of the node's frames),
 its rate, and a TM171's quality. **Save the last 5 minutes (CSV)** downloads 10 rows a
 second (`GET /api/wimu`, in pieces): time, WAS, IMU, GPS angle, the set angle, speed, zero and flags (1 the IMU angle
 counts, 2 learning the zero, 4 learning the scale, 8 autosteer on, 16 standing, 32 node lost, 64 GPS angle known, 128 it steers).
@@ -1372,19 +1372,19 @@ NativeEthernet runs the network stack (FNET) from a 1 ms timer interrupt. That c
 
 Nothing in `loop()` waits. On the two-F9P + BNO085 board (measured):
 
-- about 38 000 passes a second at 600 MHz
+- about 38 000 passes at 600 MHz: 38 kHz
 - about 31 000 at the 450 MHz the firmware is built with since 4 Nov 2026
 - longest pass 3.5 ms, the same as at 600 MHz: it waits on the BNO085's I2C, not on the processor
 - 850 before 3 Nov 2026
 
-The Firmware tab shows the longest pass. The diagnostic report has the passes per second and the time each step takes (`diag.loop`): that is how a slow step is found.
+The Firmware tab shows the longest pass. The diagnostic report has the pass rate (Hz) and the time each step takes (`diag.loop`): that is how a slow step is found.
 
 **GNSS receiver**: each pass reads everything the receiver has sent (up to 512 bytes, about one GGA).
 
-- Until 3 Nov 2026 it read one byte per pass. With an RTK fix an F9P at 10 Hz sends about 1300 bytes a second, more than a slow loop took.
+- Until 3 Nov 2026 it read one byte per pass. With an RTK fix an F9P at 10 Hz sends about 1300 bytes/s, more than a slow loop took.
 - So the 2 KB serial buffer overflowed, GGA sentences were cut, the position came and went, and the dual heading was never used.
 
-**Receiver set-up check** (both F9Ps): once a second. Before 3 Nov 2026 it walked the whole settings file at every pass (1 ms each time, most of the loop on that board).
+**Receiver set-up check** (both F9Ps): at 1 Hz. Before 3 Nov 2026 it walked the whole settings file at every pass (1 ms each time, most of the loop on that board).
 
 **Steering**: on its own timer, 40 or 100 Hz (Settings), whatever else the loop does.
 
@@ -1399,7 +1399,7 @@ The Firmware tab shows the longest pass. The diagnostic report has the passes pe
 **Timers**: a timer that starts with the time (0 = not running) is started with `msStamp`: the time itself, never 0, never ahead of the loop's time.
 
 - Until 21 Nov 2026 about 40 of them (the receiver, the dual F9P, the IMU, the LEDs, the XIAO, a message held 3 s) started one millisecond ahead half the time.
-- In that millisecond a "once a second" job could run twice, a message be said twice, "heard lately" read no, or a time on the page read 49 days.
+- In that millisecond a 1 Hz job could run twice, a message be said twice, "heard lately" read no, or a time on the page read 49 days.
 - The steering's own timers had it fixed on 17 Nov 2026 (see WAS check).
 
 **BNO085 on I2C**: found at start-up (up to 1.5 s of waiting, before the loop starts). From then on it is started again only after 3 s of silence, with autosteer off (see IMU). The LSM6DSK320X the same way (its start takes about 35 ms; each read about 0.4 ms).
@@ -1451,7 +1451,7 @@ Four lines per epoch, one per datagram:
 
 ### Automatic
 
-AgOpenWeb and AgIO both send a hello (PGN 200) once a second. They differ in the last byte: AgIO `0x47`, AgOpenWeb the real checksum.
+AgOpenWeb and AgIO both send a hello (PGN 200) at 1 Hz. They differ in the last byte: AgIO `0x47`, AgOpenWeb the real checksum.
 
 - In automatic mode the module sends the standard set to AgOpenWeb, and classic to AgOpenGPS (and before the first hello).
 - The other program needs 3 hellos in a row to take over.
@@ -1466,7 +1466,7 @@ restart the module (the page asks first and shows **Restart now**). renatorgr/Ag
 
 As an implement's GPS the module:
 
-- sends its positions to **UDP 9990**, one sentence per fix, 10 a second: `$PANDA` with an F9P / X20P, `$PAOGI` with a
+- sends its positions to **UDP 9990**, one sentence per fix, 10 Hz: `$PANDA` with an F9P / X20P, `$PAOGI` with a
   UM982 or a dual F9P (heading and roll in it);
 - sends them to the computer the program runs on (the address its hello comes from, or with no hello its corrections,
   heard in the last 5 s), or to everyone on the subnet (x.x.x.255) while no program is heard. Only the hello of the
@@ -1680,13 +1680,13 @@ The choice is applied at once, without a restart.
 The AiO 26 firmware's LED guide, as far as red and green allow.
 
 - Both on = orange. The AiO 26 blue pulse is a short dark flick here.
-- Orange is hard to tell from red through the diffused light window of an enclosure panel. So the in-between (orange) state is shown as red and green in turn, changing twice a second (`LED_MID_MS` in `zLeds.ino`; 0 gives steady orange).
+- Orange is hard to tell from red through the diffused light window of an enclosure panel. So the in-between (orange) state is shown as red and green in turn, changing at 2 Hz (`LED_MID_MS` in `zLeds.ino`; 0 gives steady orange).
 - The IMU state has no LED: see the IMU card on the page and the message on the program's screen.
 
 | LED | Red | Orange (shown as red and green in turn) | Green | Flick |
 |---|---|---|---|---|
 | PWR/ETH | no Ethernet link | link, but no program talking (5 s without UDP) | AgOpenWeb or AgOpenGPS talking | |
-| GPS | GGA without a fix | fix, not RTK fixed (GPS, DGPS, RTK float) | RTK fixed | corrections arriving (NTRIP or radio): once a second |
+| GPS | GGA without a fix | fix, not RTK fixed (GPS, DGPS, RTK float) | RTK fixed | corrections arriving (NTRIP or radio): at 1 Hz |
 | STEER | fault: no ADS1115 (WAS), WAS voltage out of range or a jump of its angle (until the wheels have followed a test push), Keya heartbeat lost, the wheel IMU's node or its IMU silent when it steers, the tractor's own steering chosen and not heard | ready, autosteer off | autosteer on | steer button or switch used |
 
 - The GPS LED is off when no GGA has arrived for 10 s.
@@ -1765,13 +1765,13 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 What goes over the link:
 
 - **XIAO → Teensy**: `ESP32-hello` at least every 5 s (present for 10 s after each), AgOpenGPS frames sent on to UDP 9999, and text lines shown as `[xiao] > ...`.
-- **Teensy → XIAO**, while it is present: every UDP 8888 packet starting with `80 81`; PGN 141 (the module status, once a second) and PGN 142 (each log line).
+- **Teensy → XIAO**, while it is present: every UDP 8888 packet starting with `80 81`; PGN 141 (the module status, at 1 Hz) and PGN 142 (each log line).
 - **XIAO → Teensy**: PGN 143 (the XIAO's state, for its card); PGN 144 (a command: 1 = the module's subnet, which the Teensy saves and restarts with).
 - **Both ways**: PGN 145, the module's firmware from the XIAO page.
   - The XIAO sends begin (size, name, "other firmware"), the `.hex` text in numbered pieces of 252 bytes, end, cancel, or "go back to the previous firmware".
   - The Teensy answers each one (ok, or the reason it refused) before the XIAO sends the next piece. So nothing arrives while a flash sector is written with interrupts off.
 - **XIAO → Teensy**: PGN 146 (a datagram the program on the XIAO's WiFi sent to UDP 8888: its IP, then the datagram) and PGN 147 (the corrections it sent to UDP 2233).
-- **Teensy → XIAO**: PGN 148 (a datagram for that program's UDP 9999) and PGN 149 (the bridge's state, once a second and at each change). See [WiFi bridge](#wifi-bridge).
+- **Teensy → XIAO**: PGN 148 (a datagram for that program's UDP 9999) and PGN 149 (the bridge's state, at 1 Hz and at each change). See [WiFi bridge](#wifi-bridge).
 - PGN 141-149 never go on the network.
 
 Differences from v26, on the safe side:

@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. |
+| 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 23 Dec 2026 | [The start direction test](#the-start-direction-test): the TM171 and the LSM6DSK320X feel the tractor's starts (accelerometer, gyro), the TM171 answers its settings and sends raw data. 12 scenarios. |
 | 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): every right set-up (`--all-setups`), 16 mistakes, its failures. [A tractor's own steering](#a-tractor-steered-through-its-own-can-bus). `careful-can-record`. 3 "not told" left (were 19). The tractor can reverse. 169 scenarios. |
 | 21 Dec 2026 | The roll check (`careful-roll-check`, `roll-check-box-tipped`, ...). A Keya with no WAS: `careful-keya-no-was-zero`, `keya-no-was-power-blip`, `keya-no-was-invert-was`; the CAN tab: `careful-can-monitor` ([The users](#the-users), [The bench](#the-bench)). 103 scenarios. |
@@ -138,7 +138,7 @@ write in its RAM, and in its flash only when asked (bit 18), takes its flash set
 
 **The wheel IMU node** (only in the scenarios that fit one; `Firmware/WheelImu_Node`): on the CAN bus beside the Keya,
 its yaw every 10 ms (id 0x300: the tractor's heading plus the wheel angle plus 7.5 deg of crooked mounting, with a
-little noise), its health every second (0x301). It sends a TM171's yaw (byte 7 = 0) or the board's chip's (1). It can lose
+little noise), its health at 1 Hz (0x301). It sends a TM171's yaw (byte 7 = 0) or the board's chip's (1). It can lose
 its cable, its IMU can go silent, it can be fitted upside down (its yaw the other way), on its side, on the frame, or come loose, and drift. The tractor is given the module's default wheelbase (3.20 m: the bench's
 AgOpenWeb sends no PGN 247), so the GPS angle the firmware learns from is the tractor's own.
 
@@ -146,11 +146,11 @@ AgOpenWeb sends no PGN 247), so the GPS angle the firmware learns from is the tr
 
 **AgOpenWeb.**
 
-- A hello every second, PGN 254 ten times a second with the angle from a pure-pursuit guidance to the line.
+- A hello at 1 Hz, PGN 254 at 10 Hz with the angle from a pure-pursuit guidance to the line.
 - Its steer settings (252, 251) and on request 201, 202.
 - What the module sends reaches it only when the network lets it through (the same subnet, or to everyone).
 - It reads the NMEA and checks each checksum, and keeps the PGN 221 texts (its screen).
-- At 100 packets a second it holds the unchanged ones back for 30 ms after its AutoSteer button changed, as AgOpenWeb does (the firmware reads the change every 25 ms).
+- With packets at 100 Hz it holds the unchanged ones back for 30 ms after its AutoSteer button changed, as AgOpenWeb does (the firmware reads the change every 25 ms).
 
 **The XBee radio** on Serial3, at 115200 baud (only in the scenarios that use one): a base's corrections, RTCM 3 messages
 the scenario builds with their checksum. What the module puts on the cable for UDP 2233 is kept, as a seed drill's module
@@ -202,7 +202,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - `careful-machine-on-xiao-wifi`: a sprayer on the XIAO's WiFi in the Machine tab, PGN 152.
 - `careful-implement-gps`: a spare module set as the seed drill's GPS (Module role: Implement) and restarted.
   - AgOpenWeb asks it to steer: it never does, and sends nothing to UDP 9999 (no GPS, no hello reply, no scan reply).
-  - Its sentences go to UDP 9990, 10 a second, to the tablet; to x.x.x.255 while the tablet is off. IP .130, `aio-implement`.
+  - Its sentences go to UDP 9990 at 10 Hz, to the tablet; to x.x.x.255 while the tablet is off. IP .130, `aio-implement`.
   - Its Messages since that restart say nothing about steering, a Keya search or sending to the program: the ports line and the link line name UDP 9990, and a Keya on its CAN bus is "heard, not used".
   - That Keya reports a fault: nothing about it, no "autosteer off". Restore defaults after another client changed the steering settings: nothing about the WAS check, the simulator mode or the steering.
   - Its WORK input (the bench's work switch, pin 34) goes at the end of each sentence, `W0` open and `W1` closed to ground, and the page counts its changes.
@@ -221,7 +221,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - A new module has the AiO 26 meanings: PWR/ETH green with AgOpenWeb talking, GPS green with RTK fixed, STEER red and green in turn (orange) while ready.
   - The old ones, chosen on the page, apply at once: STEER steady red when off and green when steering, GPS green with two antennas or red with the IMU's heading, blinking red with neither, PWR/ETH green with AgOpenWeb closed.
   - Kept in their own record at EEPROM 256 through a restart (a `[boot]` line says so); `ledMode=2` refused; Restore defaults puts the AiO 26 ones back.
-- `careful-radio-shared`: a radio base on the tractor's XBee, a second of messages every second (1005, MSM4 of four
+- `careful-radio-shared`: a radio base on the tractor's XBee, a burst of messages at 1 Hz (1005, MSM4 of four
   constellations, 1230), with bytes that are not RTCM, one message damaged on the radio and a false start with a long
   length behind it.
   - Every whole message also goes on the network, once and as it came, one datagram each, to x.x.x.255:2233 from port
@@ -285,9 +285,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - `careful-keya-no-was-zero`: a Keya with no WAS, powered with the wheels 6 deg to the left: autosteer blocked (the Keya never enabled) and the screen says to
   drive straight; at 3 km/h it is still driving its 5 m after 3 s and finds the zero after 5 m (6 s), the angle sent is the wheels' within 0.6 deg, it
   steers onto the line; the page's button is refused while steering and sets the zero standing.
-- `careful-can-monitor`: the CAN tab with the Keya and a pretend Case IH steering controller (0x0CACAA08, 50 a second): both listed at about 50 a second,
+- `careful-can-monitor`: the CAN tab with the Keya and a pretend Case IH steering controller (0x0CACAA08, 50 Hz): both listed at about 50 Hz,
   the controller's changing byte marked, the status's short form; Clear empties the table; the steering goes on.
-- `careful-can-record`: the CAN tab's recording, asked for as the page does while the Keya steers and a pretend tractor sends 700 frames a second: every
+- `careful-can-record`: the CAN tab's recording, asked for as the page does while the Keya steers and a pretend tractor sends frames at 700 Hz: every
   frame once, in order, with its time, kind and length; a frame the CAN chip lost is counted once (FlexCAN's overrun flag); asked for too late, or after a
   restart, the answer says from which frame on it has them.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
@@ -356,8 +356,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - Updates: `update-while-steering`, `update-bad-files`, `update-and-back` (with the program sending all along: its packets must not pile up at the module while the file comes in).
 - The WiFi bridge:
   - `wifi-bridge-xiao-stops`: the XIAO stops while it carries the steering, then comes back.
-  - `wifi-bridge-tablet-leaves`: 100 steering packets a second, nothing on the cable meanwhile, then the tablet out of range.
-  - `wifi-bridge-engage-glued`: 100 steering packets a second, each press of the AutoSteer button glued to the next packet (a WiFi hop that held it back): the module follows 10 presses on and 10 off.
+  - `wifi-bridge-tablet-leaves`: steering packets at 100 Hz, nothing on the cable meanwhile, then the tablet out of range.
+  - `wifi-bridge-engage-glued`: steering packets at 100 Hz, each press of the AutoSteer button glued to the next packet (a WiFi hop that held it back): the module follows 10 presses on and 10 off.
   - `page-through-xiao-phone-leaves`.
 
 ### The wheel IMU as the WAS

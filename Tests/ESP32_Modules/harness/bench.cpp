@@ -492,7 +492,7 @@ void World::run(uint32_t ms)
 {
     for (uint32_t t = 0; t < ms; t++)
     {
-        // AgOpenWeb: 239 (and 229) every 100 ms, a hello every second
+        // AgOpenWeb: 239 (and 229) at 10 Hz, a hello at 1 Hz
         if (aow.on && fake::clockMs - aow.last239 >= 100)
         {
             aow.last239 = fake::clockMs;

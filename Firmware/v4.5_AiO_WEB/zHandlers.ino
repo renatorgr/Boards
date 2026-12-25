@@ -112,7 +112,7 @@
 #define GGA_SPEED_WINDOW      10     // epochs (1 s at 10 Hz) over which the speed fallback measures distance
 #define GGA_SPEED_MIN_KNOTS   0.4f   // below this the position-derived speed is 0 (position noise at standstill)
 
-#define FUSION_DEBUG          0      // 1 = [fusion] line once per second on USB serial (bench). 0 on the tractor.
+#define FUSION_DEBUG          0      // 1 = [fusion] line at 1 Hz on USB serial (bench). 0 on the tractor.
 #define RAW_NMEA_DEBUG        0      // 1 = print every GGA / VTG / HPR line as the receiver sends it, prefixed "[raw]"
 #define SEND_TO_USB           0      // 1 = also print every line sent to AgOpenWeb on USB. 0 on the tractor.
 /************************************************************/

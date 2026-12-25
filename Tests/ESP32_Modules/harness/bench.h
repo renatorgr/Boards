@@ -6,8 +6,8 @@
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
 */
-// The bench runs in steps of 1 ms of pretend time: AgOpenWeb sends what the real program sends (PGN 239 ten
-// times a second, 229 with it on a tool of more than 16 sections, a hello every second), the sprayer turns the
+// The bench runs in steps of 1 ms of pretend time: AgOpenWeb sends what the real program sends (PGN 239 at 10
+// Hz, 229 with it on a tool of more than 16 sections, a hello at 1 Hz), the sprayer turns the
 // open valves into pressure and flow-meter pulses, every module runs loop() once, and what the modules send
 // reaches the tablet when the network lets it through. The relays are read from the board itself (pins, the
 // 74HC595 chain, the PCF8574 chips), never from the firmware's own variables.

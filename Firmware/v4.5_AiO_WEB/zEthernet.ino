@@ -168,7 +168,7 @@ void netDelay(uint32_t ms)
 }
 
 // While loop() is held for seconds by a firmware file coming in (apiOta, zWeb.ino), nothing reads the UDP ports, and
-// AgOpenWeb goes on sending (steering, hello, corrections) many times a second. Each waiting packet holds far more
+// AgOpenWeb goes on sending (steering at up to 100 Hz, hello, corrections). Each waiting packet holds far more
 // of the stack's 96 KB heap than its few bytes, and with the heap full the file's own pieces are dropped (the
 // likely cause: on 7 Dec 2026 both boards gave up an update after 15 s with nothing arriving while AgOpenWeb was
 // open, and took it with AgOpenWeb closed). This reads what waits on the four ports and drops it (steering is off then, and a restart

@@ -348,7 +348,7 @@ function renderState(x){
  set("aKmh",a.ago254<0?"–":fmt(a.kmh,1," km/h"));
  pill("aSt",a.ago254<0?"–":(a.status===1?"on":"off"),a.status===1?"ok":"");
  set("aAng",a.ago254<0?"–":fmt(a.angle,1,"°"));
- set("aRate",a.ago254<0?"–":a.rate254+"/s");
+ set("aRate",a.ago254<0?"–":a.rate254+" Hz");
  set("aHyd",a.ago239<0?"–":(a.hyd===2?"up":a.hyd===1?"down":"off"));
  set("aTram",a.ago239<0?"–":a.tram?String(a.tram):"no");
  set("aUt",a.ago239<0?"–":a.uturn?String(a.uturn):"no");
@@ -795,7 +795,7 @@ async function tRevert(){
 }
 $("tRevert").addEventListener("click",tRevert);
 
-// ---- one request at a time, every second
+// ---- one request at a time, at 1 Hz
 let tickN=0;
 async function tick(){tickN++;if(busy&&!waitBoot)return;await pollState();if(!online)return;
  if(lastState&&!busy&&(ghAt===0||Date.now()-ghAt>6*3600e3))ghCheck();   // GitHub, not waited for

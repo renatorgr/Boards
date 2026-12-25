@@ -671,7 +671,7 @@ function render(s){
   const role=im.on?"Implement":"Tractor";$("ttl").textContent="Teensy · "+role;
   document.title=TITLE_PRE+"Teensy · "+role+(s.net&&s.net.mdns?" · "+s.net.mdns:"");
   if(im.on){
-   t="Implement mode: this module is a GPS on an implement. Its positions go to UDP "+im.port+(im.to?" at "+im.to:"")+", "+im.rate+" a second ("+im.sent+" so far), where renatorgr/AgOpenWeb reads them (Network IO > Implement GPS), never as the tractor's GPS (9999); it answers no hello and never steers.";
+   t="Implement mode: this module is a GPS on an implement. Its positions go to UDP "+im.port+(im.to?" at "+im.to:"")+", at "+im.rate+" Hz ("+im.sent+" so far), where renatorgr/AgOpenWeb reads them (Network IO > Implement GPS), never as the tractor's GPS (9999); it answers no hello and never steers.";
    if(im.work!==undefined)t+=" WORK input (AmpSeal pin 9): "+(im.work?"closed to ground, sent as W1":"open, sent as W0")+" at the end of each position; changed "+im.workCh+(im.workCh===1?" time":" times")+" since start-up.";
    if(!im.next)t+=" Tractor saved: it takes effect when the module restarts.";}
   else if(im.next)t="Implement mode saved: it takes effect when the module restarts. Until then this is the tractor's steer module.";
@@ -791,7 +791,7 @@ function render(s){
   if(z.known)set("kz",(z.how===2?"set on this page ":"found driving straight ")+ago(z.ago)+" · followed "+fmt(z.moved,1,"°")+" since"+" · GPS − Keya "+fmt(z.err,1,"°")+(z.forgot?" · forgotten "+z.forgot+"× (Keya heartbeat lost)":""),z.block?"warn":"ok");
   else set("kz","NOT KNOWN: autosteer blocked · "+(W[z.wait]||z.wait),"bad");}
  const cb=st.can;   /* the CAN bus in short (zCanMonitor.ino), for the CAN tab */
- if(cb){set("canState",cb.hz>0?"traffic":"silent",cb.hz>0?"ok":"warn");set("canHz",cb.hz+" a second · "+cb.frames+" since start-up or Clear");set("canIds",String(cb.ids));
+ if(cb){set("canState",cb.hz>0?"traffic":"silent",cb.hz>0?"ok":"warn");set("canHz",cb.hz+" Hz · "+cb.frames+" since start-up or Clear");set("canIds",String(cb.ids));
   set("canKeya",!k||!k.found?"not heard":k.lost?"NOT RESPONDING":"heard · "+(st.wasless?"the wheel angle too (no WAS)":st.imuWas?"steers with the wheel IMU":"steers with the WAS"),k&&k.lost?"bad":"");
   set("canWimu",!st.wimu||!st.wimu.heard?"not heard":st.wimu.lost?"LOST":st.imuWas?"heard · gives the wheel angle":"heard (test only)",st.imuWas&&(!st.wimu||!st.wimu.heard||st.wimu.lost)?"bad":"");}
  /* the CAN tab from the first frame heard, or with something chosen that comes over it; then it stays: a bus gone silent is a fault to look at */
@@ -814,8 +814,8 @@ function render(s){
   const ks=(k,s)=>s?fmt(k,3)+" ("+dur(s)+")":"–";
   set("wimuScale",!w.kLs&&!w.kRs?"not learned yet":ks(w.kL,w.kLs)+" / "+ks(w.kR,w.kRs));
   set("wimuDrift",!w.dN?"not measured yet":fmt(w.dL,2,"°")+" / "+fmt(w.dR,2,"°")+" per 360° turned · from "+w.dN+(w.dN===1?" turn":" turns"));
-  const hz=w.ver!==undefined&&w.infoAgo<3000;   /* its health frame (once a second): only a fresh one is shown as now */
-  set("wimuNode",(w.lost?"LOST · ":"")+w.fps+" frames/s"+(w.missed?" · "+w.missed+" missed":"")+(w.lostN?" · lost "+w.lostN+"×":"")+(w.jumps?" · "+w.jumps+" jumps":"")+(hz?" · node v"+w.ver+(w.txFail?" · "+w.txFail+" not sent/s":""):w.ver!==undefined?" · its last health frame "+ago(Math.round(w.infoAgo/1000)):""),w.lost?"bad":w.fps<40||(w.ver!==undefined&&!hz)?"warn":"");
+  const hz=w.ver!==undefined&&w.infoAgo<3000;   /* its health frame (at 1 Hz): only a fresh one is shown as now */
+  set("wimuNode",(w.lost?"LOST · ":"")+w.fps+" Hz"+(w.missed?" · "+w.missed+" missed":"")+(w.lostN?" · lost "+w.lostN+"×":"")+(w.jumps?" · "+w.jumps+" jumps":"")+(hz?" · node v"+w.ver+(w.txFail?" · not sent: "+w.txFail+" Hz":""):w.ver!==undefined?" · its last health frame "+ago(Math.round(w.infoAgo/1000)):""),w.lost?"bad":w.fps<40||(w.ver!==undefined&&!hz)?"warn":"");
   /* its IMU (byte 7 of the node's frames): only a TM171 has a QoS figure */
   const chip=w.src===1,imu=[chip?"the board's chip (LSM6DSK320X)":w.src===0?"a TM171":w.src===2?"a BNO085":"not known yet"];
   if(hz)imu.push(w.imuHz+" Hz");
@@ -1169,11 +1169,11 @@ function renderSdir(d,steering){
  let t="–",c="";
  if(on&&d.raw!==undefined){   /* a TM171: its raw data output (TM171.ino tm171RawLoop) */
   if(d.rawCant){t="the TM171 does not answer: its raw data output needs the TX5 wire (pin 20)";c="bad";}
-  else if(d.rawRefused){t="switched off again: roll-pitch-yaw fell to "+d.rpyRate+" a second with it on. Switch the test off and on to try again.";c="bad";}
+  else if(d.rawRefused){t="switched off again: roll-pitch-yaw fell to "+d.rpyRate+" Hz with it on. Switch the test off and on to try again.";c="bad";}
   else if(d.rawNoTake){t="the TM171 did not take its raw data output. Switch the test off and on to try again.";c="bad";}
-  else if(d.raw)t=d.rawRate+" a second (TM171 raw data"+(d.rawOurs?", on for this session":"")+") · roll-pitch-yaw "+d.rpyRate+" a second";
+  else if(d.raw)t="TM171 raw data "+d.rawRate+" Hz"+(d.rawOurs?" (on for this session)":"")+" · roll-pitch-yaw "+d.rpyRate+" Hz";
   else{t="switching the TM171's raw data output on…"+(steering?" (waits for autosteer off)":"");}}
- else if(on)t=d.rate+" a second";
+ else if(on)t=d.rate+" Hz";
  if(on&&d.gyroN)t+=" · gyro in "+(d.gyro===1?"rad/s":d.gyro===2?"deg/s":"an unknown unit ("+d.gyroR+")");
  set("sdData",t,c);
  const n=d.n;
@@ -1919,7 +1919,7 @@ const canKey=f=>(f.x?"x"+hx(f.id,8):"s"+hx(f.id,3));
 function canWhat(f){const k=canKey(f);if(CAN_KNOWN[k])return CAN_KNOWN[k];if(!f.x)return "";
  const pf=(f.id>>>16)&255,ps=(f.id>>>8)&255,sa=f.id&255,dp=(f.id>>>24)&3;   /* J1939: priority, data page, PDU format, PDU specific, source */
  return pf<240?"PGN "+hx(dp<<16|pf<<8,5)+" to "+hx(ps,2)+" from "+hx(sa,2):"PGN "+hx(dp<<16|pf<<8|ps,5)+" from "+hx(sa,2);}
-const canHeard=k=>canJ&&canJ.list?canJ.list.find(f=>canKey(f)===k&&f.ago<3000):undefined;   /* (the Xerion's comes once a second) */
+const canHeard=k=>canJ&&canJ.list?canJ.list.find(f=>canKey(f)===k&&f.ago<3000):undefined;   /* (the Xerion's comes at 1 Hz) */
 const canCtl=()=>Object.keys(CAN_STEER).map(canHeard).filter(f=>f);
 let canJ=null,canPaused=false;
 async function pollCan(){if(canPaused)return;let j=null;try{j=await getJ("/api/can");}catch(e){}if(j&&j.list){canJ=j;renderCan();}}   /* no answer (a restart, a cable): asked again a second later */
@@ -1937,7 +1937,7 @@ function renderCan(){
   const c=td("");f.d.split(" ").forEach((b,i)=>{const e=document.createElement("span");e.textContent=(i?" ":"")+b;if(f.chg>>i&1)e.className="chg";c.appendChild(e);});
   td(f.ago<1000?"now":dur(Math.round(f.ago/1000))+" ago");
   tb.appendChild(tr);}
- set("canNote",j.list.length+" identifiers"+(shown<j.list.length?", "+shown+" shown":"")+" · "+j.hz+" frames a second · listening since "+dur(j.since)+(j.full?" · "+j.full+" frames of more identifiers than the table holds":"")+(canPaused?" · paused":""));
+ set("canNote",j.list.length+" identifiers"+(shown<j.list.length?", "+shown+" shown":"")+" · "+j.hz+" Hz · listening since "+dur(j.since)+(j.full?" · "+j.full+" frames of more identifiers than the table holds":"")+(canPaused?" · paused":""));
  renderTr();}
 // the card on top: the steering controller heard, and with its brand chosen how its steering goes
 const CAN_MUTE="Not one frame since start-up. Is the ignition on? Then swap CAN H and CAN L: some tractors have them the wrong way round inside the plug. Still nothing: try the next plug.";
@@ -2036,7 +2036,7 @@ $("crGo").addEventListener("click",crRun);
 $("crNext").addEventListener("click",()=>{if(cr&&!cr.stop)crNextStep();});
 $("crStop").addEventListener("click",()=>{if(cr)cr.stop="done";});
 
-// ---- one request at a time to the module, every second
+// ---- one request at a time to the module, at 1 Hz
 let tickN=0;
 async function tick(){
  tickN++;

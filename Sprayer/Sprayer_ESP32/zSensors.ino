@@ -22,7 +22,7 @@ static volatile uint32_t flowNoise = 0;         // edges that came too soon afte
 static volatile uint32_t flowGapUs = FLOW_MIN_GAP_US;   // "too soon", from the meter's pulses per litre (flowGap)
 
 // Each falling edge on the flow wire. An edge that comes less than flowGapUs after the one before is noise on the wire
-// (a coil switching, a supply dip), not water: the YF-S201 gives 225 pulses a second at most, one every 4.4 ms. On
+// (a coil switching, a supply dip), not water: the YF-S201 gives pulses at 225 Hz at most, one every 4.4 ms. On
 // 4 Dec 2026, 44 edges came within 1-2 ms as the module stopped; such a burst counted as 44 pulses (litres, the flow,
 // an alarm). Now it counts as one at most. Every edge, noise too, still goes in lastRun: a burst before a restart
 // says what happened.
@@ -106,7 +106,7 @@ static float pressureOf(uint32_t mv, float* volts)
 // The pressure at the sensor now, read from the loop
 static float pressureRead(float* volts) { return pressureOf(adcMv(PRESSURE_PIN), volts); }
 
-// 20 times a second
+// at 20 Hz
 void readSensors()
 {
     if (cfg.sensors & SENSOR_PRESSURE)
@@ -127,8 +127,8 @@ void readSensors()
 #endif
 }
 
-// PEAK_EVERY_MS apart (200 times a second): the highest pressure. pressureBar, which the page and the alarms use, is
-// read 20 times a second and smoothed over about half a second, so the short rise as the valves close does not show
+// PEAK_EVERY_MS apart (at 200 Hz): the highest pressure. pressureBar, which the page and the alarms use, is
+// read at 20 Hz and smoothed over about half a second, so the short rise as the valves close does not show
 // in it: on 4 Dec 2026 it said 7.0-7.6 bar with the sections closed, on valves made for 8 bar, and nothing said how
 // high the pressure really went. Here each read counts as it is. The middle one of the last three is taken, so one
 // read that jumps (noise on the wire) is left out: a rise has to last 10 ms to count.
@@ -194,7 +194,7 @@ void pressurePeakTick()
     peakFeed((cfg.sensors & SENSOR_PRESSURE) ? (int32_t)adcMv(PRESSURE_PIN) : -1);
 }
 
-// The highest pressure since the last call (once a second, rateTick)
+// The highest pressure since the last call (at 1 Hz, rateTick)
 float pressurePeakTake()
 {
     portENTER_CRITICAL(&peakMux);
@@ -241,7 +241,7 @@ void pressureCalibChanged()
     pressureBar = (cfg.sensors & SENSOR_PRESSURE) ? pressureRead(&sensorVolts) : 0;
 }
 
-// Once a second: a pressure sensor ticked on the page that reads under 0.3 V three seconds in a row is not there
+// At 1 Hz: a pressure sensor ticked on the page that reads under 0.3 V three seconds in a row is not there
 // (unplugged, a cut wire, no 5 V): a 0.5-4.5 V sensor gives 0.5 V at 0 bar. The log says it when it changes; the alarm
 // message on the program's screen and the page say "pressure sensor unplugged?" instead of "low pressure 0.0 bar".
 void sensorsTick()
@@ -259,7 +259,7 @@ void sensorsTick()
 static uint32_t sectionsOpenAtMs = 0;  // the last time a section was open
 static bool     sectionsOpenSeen = false;   // and that was less than FLOW_AFTER_CLOSE_S ago
 
-// 20 times a second, right after the relays are set: whether the flow meter's pulses count as applied from now on.
+// at 20 Hz, right after the relays are set: whether the flow meter's pulses count as applied from now on.
 // Each pulse is taken by what was so when it came (flowIsr), not by what is so at the end of the second.
 void noteSectionsOpen()
 {
@@ -274,7 +274,7 @@ void noteSectionsOpen()
     flowApplied = sectionsOpenSeen;
 }
 
-// Once a second, with the noise edges of that second: the events say it, once a minute at most, so a wire that picks up
+// At 1 Hz, with the noise edges of that second: the events say it, once a minute at most, so a wire that picks up
 // the coils (the section valves, the boom's hydraulic valves) can be told from the water
 static void noiseTick(uint32_t noise)
 {
@@ -291,7 +291,7 @@ static void noiseTick(uint32_t noise)
     toldOnce = true;
 }
 
-// Once a second.
+// At 1 Hz.
 // Only what goes out of the nozzles is applied: the litres count while a section is open and for FLOW_AFTER_CLOSE_S
 // after the last one closes (the valves closing). With every section closed the meter still turns when the water runs
 // back through it to the tank (the pump slowing with the hoses at 6-7 bar), with a tap open or a leak: on 22 Nov 2026
@@ -389,7 +389,7 @@ void totalReset()
     totalSave();                                            // or a restart would bring the old litres back
 }
 
-// Once a second
+// At 1 Hz
 void totalTick()
 {
     if (millis() - savedAtMs >= TOTAL_SAVE_S * 1000UL) totalSave();

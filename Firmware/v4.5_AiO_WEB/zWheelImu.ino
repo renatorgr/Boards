@@ -81,7 +81,7 @@
 #define WIMU_HIST_N           3000    // the history: 5 minutes...
 #define WIMU_CSV_ROWS         120     // rows in one /api/wimu page (wimuCsv)
 #define WIMU_CSV_LINE         80      // the longest CSV line: row 10, time 13, 6 x 7 ("-327.68"), flags 3, 8 commas, \n = 77
-#define WIMU_HIST_MS          100     // ...at 10 rows a second
+#define WIMU_HIST_MS          100     // ...rows at 10 Hz
 #define WIMU_NONE             INT16_MIN   // a history value not known
 #define WIMU_ODD_KMH          3.0f    // steering by it: compared with the angle from the GPS heading above this speed,
 #define WIMU_ODD_AVG_S        1.0f    // ...both averaged over this (the GPS one is noisy and a few tenths late)...

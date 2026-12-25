@@ -126,7 +126,7 @@ async function canRecording(pg, what) {
  const bad = rows.find(l => !/^\d{9},[0-9A-F]{8},(true|false),Rx,0,8,([0-9A-F]{2},){8}$/.test(l));
  if (bad || rows.length < 100) fail.push(what + ": " + rows.length + " frames, one of them wrong: " + bad);
  if (rows.some((l, i) => i && +l.slice(0, 9) < +rows[i - 1].slice(0, 9))) fail.push(what + ": the frames are not in order of time");
- // the Keya sends 50 a second: none left out between two answers of the module
+ // the Keya sends 50 Hz: none left out between two answers of the module
  const keya = rows.filter(l => l.slice(10, 18) === "07000001").map(l => +l.slice(0, 9)), gap = Math.max(...keya.slice(1).map((v, i) => v - keya[i]));
  if (gap > 21000) fail.push(what + ": a hole of " + gap + " us between two frames of the Keya");
  for (const w of ["# # SavvyCAN log notes v1", "# Test tractor%2C 100%25 stock", "# - 0x0CAC1CD2: ", "# ## Markers", "# - 0.000000 s: wheels straight", " s: other guidance steering"])

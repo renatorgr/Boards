@@ -6,7 +6,7 @@
 */
 // zRtcm.h
 // The corrections pass to the receiver untouched (radio on Serial3, NTRIP on UDP 2233). On the
-// way, this counts them for the web page and the [status] messages: bytes, bytes per second,
+// way, this counts them for the web page and the [status] messages: bytes, bytes/s,
 // whole RTCM 3 messages with a good checksum (CRC-24Q), messages with a bad checksum (bytes lost
 // or changed on the way: a weak radio signal, a wrong baud rate) and the message types seen in
 // the last 10 s (for example 1005 1074 1084 1094 1124 1230). RtcmFramer, below, cuts the same stream into whole
@@ -28,7 +28,7 @@ struct RtcmCounter
 {
     uint32_t bytes = 0, good = 0, bad = 0;      // since the start
     uint32_t lastMs = 0, lastGoodMs = 0;         // last byte, last good message
-    uint32_t bps = 0;                            // bytes per second in the last window
+    uint32_t bps = 0;                            // bytes/s in the last window
     uint32_t winBytes = 0, winGood = 0, winBad = 0;   // the counts when the window started
     uint32_t newGood = 0, newBad = 0, newBytes = 0;   // counts in the last finished window
     uint16_t types[RTCM_TYPES] = {0};

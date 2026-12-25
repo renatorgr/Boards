@@ -7,7 +7,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later
 */
 // One self-contained HTML file, no internet needed, made for a phone (and for an AgOpenWeb web card). Dark, or light
-// when the phone asks for it. It asks the module for /api/status once a second. The tab is in the address (#settings,
+// when the phone asks for it. It asks the module for /api/status at 1 Hz. The tab is in the address (#settings,
 // #module, #firmware), so a reload or a web card keeps it. Only the update check needs internet: the browser asks
 // GitHub, never the module.
 #pragma once
@@ -291,7 +291,7 @@ function say(el,cls,text){const s=document.createElement('span');s.className=cls
 // sections come as hex digits, section 1 = the lowest bit ("7ffff" = sections 1-19)
 function bit(h,i){const k=h.length-1-(i>>2);return k>=0&&(parseInt(h[k],16)>>(i&3)&1)===1}
 // the sections of a hex mask as a short list: "7-8", "2, 9-12"
-// The other modules heard on the tractor network (each says "I am here" once a second): another one with this module's IP,
+// The other modules heard on the tractor network (each says "I am here" at 1 Hz): another one with this module's IP,
 // or another seed drill module whose relays follow some of the same sections (zPgnPeers.ino)
 function peersShow(d){
   const p=d.peers||{list:[]},twl=secList(p.twice||'0'),many=/[-,]/.test(twl);

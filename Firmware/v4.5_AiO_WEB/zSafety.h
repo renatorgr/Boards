@@ -53,8 +53,8 @@ extern uint32_t loopCount, loopMaxUs, loopMax5Us;
 #define LOOP_STEPS 17                 // buckets 0..16 for the parts of loop() (stepName; 20 firmware update, 21 receiver bridge: in 0)
 void  loopAt(uint8_t step);           // loop(): the part that starts now (the time of each part, for the report)
 extern uint32_t loopHz, loopStepAvgUs[LOOP_STEPS], loopStepMaxUs[LOOP_STEPS];
-extern uint32_t steerLoopHz;          // steering loops per second (40 or 100, Autosteer.ino), last whole 5 s window
-// AiO_WEB 4 Nov 2026: the Teensy's own temperature (its tempmon sensor), read once a second in loopTick()
+extern uint32_t steerLoopHz;          // steering loop rate, Hz (40 or 100, Autosteer.ino), last whole 5 s window
+// AiO_WEB 4 Nov 2026: the Teensy's own temperature (its tempmon sensor), read at 1 Hz in loopTick()
 extern float cpuTemp, cpuTempMax;     // degrees C now, and the highest since start-up (Firmware tab, report)
 extern bool  cpuHot;                  // at or above CPU_HOT_C: a warning on the Status tab and on the program's screen
 void  wdtStart();
