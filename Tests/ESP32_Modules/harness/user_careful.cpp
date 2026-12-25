@@ -2296,3 +2296,37 @@ SCENARIO(User::Careful, "kc868-chip-silent-in-held-loop", "sows with every secti
     n = driveAndCompare(w, m, first(nSec), rs, 2000, &bad);
     must("works-after", n == 0, "and the relays follow the sections again", bad);
 }
+
+// The events in AgOpenWeb's day log (UDP 9991): AOWLOG, 1, the module's name, the line's number, millis() now, millis() of
+// the line, the text (tabs). Both programs have the same code (shared "log-share")
+static void dayLogOf(Board board, const char* name)
+{
+    World w;
+    Module& m = readyModule(w, board);
+    w.run(8000);
+    unsigned long last = 0;
+    size_t bad = 0;
+    bool ready = false;
+    for (const auto& h : w.aow.dayLog)
+    {
+        const std::string d(h.data.begin(), h.data.end());
+        char who[24] = "", text[128] = "";
+        unsigned long n = 0, now = 0, at = 0;
+        if (sscanf(d.c_str(), "AOWLOG\t1\t%23[^\t]\t%lu\t%lu\t%lu\t%127[^\n]", who, &n, &now, &at, text) != 5 || std::string(who) != name || at > now || n != last + 1) bad++;
+        if (isdigit((unsigned char)text[0]) && strchr(text, ':') == text + 1) bad++;      // its "0:12 " is left out
+        if (std::string(text).find("ready:") != std::string::npos) ready = true;
+        last = n;
+    }
+    must("lines", last > 0 && bad == 0, "its events go to AgOpenWeb's UDP 9991, each once and in order, with its name",
+         fmt("%zu lines, %zu bad; first: %s", w.aow.dayLog.size(), bad, w.aow.dayLog.empty() ? "none" : std::string(w.aow.dayLog[0].data.begin(), w.aow.dayLog[0].data.end()).c_str()));
+    must("start-up", ready, "the ones of its start too, from before AgOpenWeb said hello");
+    w.aow.on = false;
+    w.run(7000);
+    const size_t closed = w.aow.dayLog.size();
+    w.aow.on = true;
+    w.run(4000);
+    must("back-again", w.aow.dayLog.size() > closed, "when AgOpenWeb is back, the lines the module still has go again", fmt("%zu", w.aow.dayLog.size() - closed));
+    must("still-works", m.http(HTTP_GET, "/", {}).code == 200, "its page still answers");
+}
+SCENARIO(User::Careful, "day-log-sprayer", "AgOpenWeb keeps the sprayer module's events in its day log", sprayerBoards()) { dayLogOf(board, "Sprayer"); }
+SCENARIO(User::Careful, "day-log-seeder", "AgOpenWeb keeps the seed drill module's events in its day log", seederBoards()) { dayLogOf(board, "Seed drill"); }

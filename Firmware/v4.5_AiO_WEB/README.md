@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. |
 | 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
 | 23 Dec 2026 | [Start direction test](#start-direction-test): with a TM171 or an LSM6DSK320X, the IMU's accelerometer says at each start whether the tractor went forward or in reverse; two antennas say if it was right. It only measures, off by definition. |
 | 22 Dec 2026 | [Wheel IMU](#wheel-imu) can [steer instead of the WAS](#steering-by-it), off by default. [A tractor's own steering](#a-tractors-own-steering) through its CAN bus, 8 brands, off by default. [CAN tab](#can-tab): a recording. Tabs and cards show [only with something on them](#the-tabs). One antenna: [backing out first](#steering-by-it) works. |
@@ -1638,6 +1639,28 @@ On the USB serial monitor and the Messages tab:
   - the IMU, the Keya
 - `[web]`: what is done from the page (settings, commands, updates, restarts).
 - `[xiao]`: the XIAO's hello, silence, first PGN, bad frames, its text lines.
+
+### The Messages in AgOpenWeb's day log
+
+The module keeps its last 60 lines, and a restart clears them. So every line also goes to renatorgr/AgOpenWeb, which writes it in its own log: a whole day is kept there, and a bug report has it.
+
+- Nothing to set. It works with the module as *Tractor* and as *Implement*.
+- Each line is one UDP datagram to port **9991** of the computer AgOpenWeb runs on (the address its hello comes from). Nothing goes with no AgOpenWeb, nor to AgOpenGPS.
+- When AgOpenWeb comes (back), the lines still kept here go again from the oldest. AgOpenWeb leaves out the ones it has.
+- One line every 25 ms at most, so the loop never waits for them.
+- Not with the tablet on the XIAO's WiFi: the bridge passes the program's own data only.
+
+The datagram is text, its fields parted by tabs:
+
+| Field | Example |
+|---|---|
+| Mark and version | `AOWLOG`, `1` |
+| The module | `AiO tractor` or `AiO implement` |
+| The line's number since the start | `42` |
+| Time now and time of the line, ms since the start | `61050`, `61024` |
+| The line | `[status] GPS: RTK fixed` |
+
+The program only writes it down: no line changes anything there.
 
 ## LEDs
 

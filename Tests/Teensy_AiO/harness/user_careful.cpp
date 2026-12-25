@@ -6,6 +6,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later
 */
 #include "helpers.h"
+#include <set>
 #include <algorithm>
 
 using namespace bench;
@@ -2164,4 +2165,79 @@ SCENARIO(User::Careful, "careful-can-record",
     must("bad-from", bad.code == 400, "A \"from\" that is not a number is refused (400)", fmt("HTTP %d", bad.code));
     must("steering-on", w.engaged(), "Still steering with the Keya");
     reportRules(w);
+}
+
+// ---------------------------------------------------------------- the Messages in AgOpenWeb's day log (UDP 9991)
+// One datagram: AOWLOG, 1, the module's name, the line's number, millis() now, millis() of the line, the text (tabs)
+struct DayLine { std::string name, text; unsigned long n = 0, now = 0, at = 0; bool good = false; };
+static DayLine dayLine(const std::string& d)
+{
+    DayLine l;
+    std::vector<std::string> f;
+    size_t from = 0;
+    while (f.size() < 6) { const size_t t = d.find('\t', from); if (t == std::string::npos) return l; f.push_back(d.substr(from, t - from)); from = t + 1; }
+    l.text = d.substr(from);
+    l.good = f[0] == "AOWLOG" && f[1] == "1" && d.find('\n') == std::string::npos;
+    l.name = f[2]; l.n = strtoul(f[3].c_str(), nullptr, 10); l.now = strtoul(f[4].c_str(), nullptr, 10); l.at = strtoul(f[5].c_str(), nullptr, 10);
+    return l;
+}
+
+SCENARIO(User::Careful, "careful-day-log", "The module's Messages go to AgOpenWeb's day log: from its start, each once, again when AgOpenWeb comes back, and nowhere with no AgOpenWeb",
+         { Kit::PumaCytron, Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    w.run(8000);
+    std::set<unsigned long> seen;
+    size_t bad = 0, twice = 0, elsewhere = 0;
+    unsigned long last = 0;
+    bool boot = false;
+    for (const auto& p : w.to9991)
+    {
+        const DayLine l = dayLine(p.line);
+        if (!l.good || l.name != "AiO tractor" || l.at > l.now) bad++;
+        if (!seen.insert(l.n).second) twice++;
+        if (p.dst != w.aow.ip) elsewhere++;
+        if (l.text.find("[boot]") != std::string::npos) boot = true;
+        last = l.n;
+    }
+    must("lines", !seen.empty() && bad == 0 && twice == 0 && last == seen.size(), "Its Messages go to UDP 9991, every line once and in order from the first",
+         fmt("%zu lines, the last number %lu, %zu bad, %zu twice; first: %s", seen.size(), last, bad, twice, w.to9991.empty() ? "none" : w.to9991[0].line.c_str()));
+    must("start-up", boot, "... the ones of its start too, from before AgOpenWeb said hello");
+    must("to-the-tablet", elsewhere == 0, "... only to the computer AgOpenWeb runs on (the address of its hello)", fmt("%zu elsewhere", elsewhere));
+
+    // steering does not notice: the loop is not held by a line
+    const uint64_t t0 = w.now();
+    steerFor(w, 8, 10000);
+    size_t close = 0;
+    for (size_t i = 1; i < w.to9991.size(); i++) if (w.to9991[i].ms >= t0 && w.to9991[i].ms - w.to9991[i - 1].ms < 20) close++;
+    must("one-at-a-time", close == 0, "One line at a time, 25 ms apart at least, while it steers", fmt("%zu closer", close));
+
+    // AgOpenWeb closed: nothing goes out; back again: the lines kept go again from the oldest
+    w.aow.on = false;
+    w.run(7000);
+    const size_t closed = w.to9991.size();
+    w.run(10000);
+    must("closed-nothing", w.to9991.size() == closed, "With AgOpenWeb closed nothing goes to UDP 9991", fmt("%zu more", w.to9991.size() - closed));
+    w.aow.on = true;
+    w.run(6000);
+    must("back-again", w.to9991.size() > closed && dayLine(w.to9991[closed].line).n <= last, "When AgOpenWeb is back the lines the module still has go again, the oldest first",
+         w.to9991.size() > closed ? w.to9991[closed].line : "none");
+}
+
+SCENARIO(User::Careful, "careful-day-log-implement", "The seed drill's GPS (Module role: Implement) sends its Messages to AgOpenWeb's day log too, and still nothing to the program's port",
+         { Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    w.http("POST", "/api/settings", "role=1");
+    w.http("POST", "/api/reboot", "");
+    w.runUntil([&] { return w.aio.boots == 2; }, 6000);
+    const uint32_t to9999 = w.netTo9999;
+    w.to9991.clear();
+    w.run(10000);
+    size_t mine = 0;
+    for (const auto& p : w.to9991) if (dayLine(p.line).good && dayLine(p.line).name == "AiO implement") mine++;
+    must("named", mine > 0 && mine == w.to9991.size(), "Its lines carry the name of its role: AiO implement", fmt("%zu of %zu", mine, w.to9991.size()));
+    must("nothing-to-9999", w.netTo9999 == to9999, "Nothing goes to AgOpenWeb's UDP 9999", fmt("%u", w.netTo9999 - to9999));
 }

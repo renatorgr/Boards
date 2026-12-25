@@ -113,6 +113,7 @@ struct Aow
     uint16_t  widthCm[16] = { 300, 300, 300, 300, 300, 300, 300, 300 };
     bool      send229 = true;               // false: an older program that never sends PGN 229
     std::vector<Heard> heard;               // what reached the tablet on UDP 9999
+    std::vector<Heard> dayLog;              // ... and on UDP 9991, the modules' events for its day log
 
     void send(const std::vector<uint8_t>& pkt, IPAddress dst = IPAddress(), uint16_t port = 8888);
     void sendMachineConfig(uint8_t raise, uint8_t lower, uint8_t hydEnable, bool invert);

@@ -1239,6 +1239,7 @@ void World::tickNetwork(uint64_t ms)
             if (to9990.size() > 20000) to9990.erase(to9990.begin(), to9990.begin() + 10000);
             to9990.push_back({ ms, p.dst, std::string(p.data.begin(), p.data.end()) });
         }
+        if (p.dstPort == 9991 && cableIn) to9991.push_back({ ms, p.dst, std::string(p.data.begin(), p.data.end()) });
         if (p.dstPort == 2233)
         {
             if (to2233.size() > 20000) to2233.erase(to2233.begin(), to2233.begin() + 10000);

@@ -66,7 +66,7 @@
 #include "dPage.h"
 
 #define FW_NAME             "Seeder_ESP32"
-#define FW_VERSION          "0.2.27"
+#define FW_VERSION          "0.2.28"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -191,8 +191,11 @@ uint32_t count239 = 0, count229 = 0, countHello = 0, countCrcErr = 0, countOther
 
 bool     staWasUp = false, ethWasUp = false;
 uint32_t restartAtMs = 0;       // the web page asked for a restart
-char     eventLog[12][96];      // the last events, for the page and the serial monitor
+#define  EVENT_LINES 12
+char     eventLog[EVENT_LINES][96];     // the last events, for the page, the serial monitor and the program's day log
 uint8_t  eventNext = 0;
+uint32_t eventCount = 0;                // the lines written since the start: the number of the last one
+uint32_t eventMs[EVENT_LINES];          // when each was written
 
 // ---------------------------------------------------------------- prototypes (functions in the z*.ino files)
 void settingsLoad();
@@ -216,6 +219,7 @@ void cutOffInit();
 uint8_t relayFn(uint8_t i);
 void noRelayTick();
 void invertTick();
+void logShareTick();
 uint64_t noRelaySections();
 const char* noRelayWhere();
 void peersStart();
@@ -277,13 +281,15 @@ void logEvent(const char* fmt, ...)
 {
     char* b = eventLog[eventNext];
     const uint32_t s = millis() / 1000;
+    eventMs[eventNext] = millis();
     int n = snprintf(b, sizeof(eventLog[0]), "%lu:%02lu ", (unsigned long)(s / 60), (unsigned long)(s % 60));
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(b + n, sizeof(eventLog[0]) - n, fmt, ap);
     va_end(ap);
     Serial.println(b);
-    eventNext = (eventNext + 1) % 12;
+    eventNext = (eventNext + 1) % EVENT_LINES;
+    eventCount++;
 }
 // ==== end shared "log-event"
 
@@ -358,6 +364,7 @@ void loop()
 
     udpPoll();                      // messages from the program
     peersPoll();                    // the other modules' "I am here"
+    logShareTick();                 // the events to the program's day log, UDP 9991
     server.handleClient();          // the web page
     dns.processNextRequest();       // captive page on the own network
     serialCommands();

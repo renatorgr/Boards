@@ -269,7 +269,7 @@ static void apiStatus()
     bool first = true;
     for (uint8_t k = 0; k < 12; k++)
     {
-        const char* line = eventLog[(eventNext + k) % 12];
+        const char* line = eventLog[(eventNext + k) % EVENT_LINES];
         if (!line[0]) continue;
         if (!first) j += ",";
         first = false;

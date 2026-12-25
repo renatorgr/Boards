@@ -447,6 +447,8 @@ public:
     struct ImplHeard { uint64_t ms; IPAddress dst; std::string line; };
     std::vector<ImplHeard> to9990;
     uint32_t netTo9990 = 0;
+    // its Messages for AgOpenWeb's day log, on UDP 9991 (firmware README "The Messages in AgOpenWeb's day log")
+    std::vector<ImplHeard> to9991;
     // what the module put on the cable for UDP 2233: a tractor's module shares its radio's corrections there for an
     // implement's GPS (firmware README "Radio corrections for an implement's GPS")
     std::vector<fake::UdpPacket> to2233;

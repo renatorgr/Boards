@@ -68,7 +68,7 @@
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.42"
+#define FW_VERSION          "0.10.43"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -338,8 +338,11 @@ uint32_t count235 = 0;
 
 bool     staWasUp = false;
 uint32_t restartAtMs = 0;       // the web page asked for a restart
-char     eventLog[12][96];      // the last events, for the page and the serial monitor
+#define  EVENT_LINES 12
+char     eventLog[EVENT_LINES][96];     // the last events, for the page, the serial monitor and the program's day log
 uint8_t  eventNext = 0;
+uint32_t eventCount = 0;                // the lines written since the start: the number of the last one
+uint32_t eventMs[EVENT_LINES];          // when each was written
 
 // ---------------------------------------------------------------- prototypes (functions in the z*.ino files)
 void settingsLoad();
@@ -358,6 +361,7 @@ void sendProcessData();
 void sendAlarmMessage();
 void noRelayTick();
 void invertTick();
+void logShareTick();
 void sensorsTick();
 void pressurePeakTick();
 void pressureCalibChanged();
@@ -467,13 +471,15 @@ void logEvent(const char* fmt, ...)
 {
     char* b = eventLog[eventNext];
     const uint32_t s = millis() / 1000;
+    eventMs[eventNext] = millis();
     int n = snprintf(b, sizeof(eventLog[0]), "%lu:%02lu ", (unsigned long)(s / 60), (unsigned long)(s % 60));
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(b + n, sizeof(eventLog[0]) - n, fmt, ap);
     va_end(ap);
     Serial.println(b);
-    eventNext = (eventNext + 1) % 12;
+    eventNext = (eventNext + 1) % EVENT_LINES;
+    eventCount++;
 }
 // ==== end shared "log-event"
 
@@ -814,6 +820,7 @@ void loop()
     lastRun.step = STEP_UDP;
     udpPoll();                      // messages from the program
     peersPoll();                    // the other modules' "I am here"
+    logShareTick();                 // the events to the program's day log, UDP 9991
     lastRun.step = STEP_WEB;
     server.handleClient();          // the web page
     lastRun.step = STEP_DNS;
