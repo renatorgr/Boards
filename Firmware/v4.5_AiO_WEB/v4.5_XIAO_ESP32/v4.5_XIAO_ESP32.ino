@@ -186,6 +186,10 @@ struct Settings
                                            // with the bridge on, our own network has them too
 } cfg;
 
+// Named here because the Arduino IDE puts a prototype of every function before the first one (defaultApSsid below),
+// and bridgeModule() returns a pointer to it: without this line the IDE stops with "'BridgeModule' does not name a type"
+struct BridgeModule;
+
 static String defaultApSsid()
 {
     const uint64_t mac = ESP.getEfuseMac();
