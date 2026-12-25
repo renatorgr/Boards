@@ -367,6 +367,43 @@ void startNoteTick()
     sendHardwareMessage(text, START_WARNING_S, true);
 }
 
+// ==== shared "log-share": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
+// The events for the program's day log: every line of logEvent() goes to renatorgr/AgOpenWeb as one UDP datagram to
+// LOG_SHARE_PORT of the computer its hello comes from, so a whole day is kept there and not the last 12 lines here:
+//   AOWLOG <tab> 1 <tab> the module's name <tab> line number <tab> millis() now <tab> millis() of the line <tab> text
+// Text only: the program writes it down and does nothing with it. One line every LOG_SHARE_EVERY_MS, and only with a
+// hello in the last LOG_SHARE_GONE_MS; when it comes (back), the lines still kept here go again from the oldest, the
+// start included: the program knows by the number and the time since the start which ones it has. A datagram lost is a
+// number missing there. Not while the program is on the XIAO's WiFi (viaGateway): the bridge passes PGNs only.
+#define LOG_SHARE_PORT      9991
+#define LOG_SHARE_EVERY_MS  25
+#define LOG_SHARE_GONE_MS   5000
+static IPAddress logShareTo;        // where the last hello came from
+
+void logShareTick()
+{
+    static uint32_t next = 1, sentMs = 0;
+    static bool heard = false;
+    const uint32_t now = millis();
+    const bool here = haveHello && now - lastHelloMs < LOG_SHARE_GONE_MS && netUp() && !viaGateway;
+    if (here && !heard) next = 1;
+    heard = here;
+    if (!here || now - sentMs < LOG_SHARE_EVERY_MS) return;
+    if (next + EVENT_LINES <= eventCount) next = eventCount - EVENT_LINES + 1;      // written over since
+    if (next > eventCount) return;
+    sentMs = now;
+    const uint8_t i = (next - 1) % EVENT_LINES;
+    const char* text = strchr(eventLog[i], ' ');                                    // without its "12:34 "
+    char msg[64 + sizeof(eventLog[0])];
+    const int n = snprintf(msg, sizeof(msg), "AOWLOG\t1\t%s\t%lu\t%lu\t%lu\t%s", SCREEN_NAME, (unsigned long)next,
+                           (unsigned long)now, (unsigned long)eventMs[i], text ? text + 1 : eventLog[i]);
+    next++;
+    udp.beginPacket(logShareTo, LOG_SHARE_PORT);
+    udp.write((const uint8_t*)msg, (size_t)min(n, (int)sizeof(msg) - 1));
+    udp.endPacket();
+}
+// ==== end shared "log-share"
+
 // ==== shared "pgn-common-cases": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
 static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddress from)
 {
@@ -404,6 +441,7 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
     {
         lastHelloMs = millis();
         haveHello = true;
+        logShareTo = from;
         countHello++;
         uint8_t reply[] = { 0x80, 0x81, 0x7B, 123, 5, lowByte(sectionsOn), highByte(sectionsOn), 0, 0, 0, 0 };
         sendPgn(reply, sizeof(reply), broadcastIp());

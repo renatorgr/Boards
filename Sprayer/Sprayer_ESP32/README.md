@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.42, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.43, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. |
 | 6 Dec 2026 | **0.10.41**: fixes from Sourcery's reviews of older pull requests: relays at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.10.42**: the sections close after 2 s also with the module busy ([Safety](#safety)). |
 | 5 Dec 2026 | **0.10.28-36**: password and review fixes, *power dip or crash*, L/ha steady, alarm numbers, highest pressure ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.39**: [rate control](#rate-control), off as it comes. **0.10.40**: the flow test's saves ([Notes](#notes)). |
 | 4 Dec 2026 | **0.10.25-26**: password kept follows the answers; another module's warning ends after the program was away too ([Other modules](#other-modules-on-the-network)). **0.10.27**: a stuck restart says *power dip* or *crash*; resting is not *the web page* ([Why the module started](#why-the-module-started)). |
@@ -264,6 +265,17 @@ Now every module says "I am here" once a second to the other modules (PGN 180, o
 A module silent for 5 s is forgotten. A sprayer and a seed drill module on the same sections is no mistake: only the IP is compared.
 
 On the [XIAO's WiFi](#no-router-on-the-tractor) (no router) the message reaches the other modules only if the XIAO passes it on between them. If it does not, nothing is said there, never a false alarm.
+
+### The events in AgOpenWeb's day log
+
+The page shows the module's last 12 events. Every event also goes to renatorgr/AgOpenWeb, which writes it in its own log, so a whole day is kept there and a bug report has it.
+
+- Nothing to set.
+- Each event is one UDP datagram to port **9991** of the computer AgOpenWeb runs on (the address its hello comes from).
+- When AgOpenWeb comes (back), the events still kept here go again, the start of the module included. AgOpenWeb leaves out the ones it has.
+- Not on the WiFi of the AiO board's XIAO: it passes the program's own messages only.
+
+The datagram is text, its fields parted by tabs: `AOWLOG`, `1`, `Sprayer`, the event's number since the start, the time now and the time of the event (ms since the start), the event.
 
 ### The web page
 

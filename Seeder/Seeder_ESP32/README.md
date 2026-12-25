@@ -7,7 +7,7 @@ Each section is one linear actuator, switched by a 12 V DPDT relay. Two boards:
 - the **[Relay24_ESP32](../../Relay24_ESP32)** board of this repository (the default): an ESP32 DevKitC on a board with 24 DPDT relays and a network socket, the actuators wired straight to it
 - a **KinCony KC868-A32** (ESP32, 32 relays, network socket), each relay switching an external DPDT relay
 
-Version 0.2.27, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
+Version 0.2.28, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 25 Dec 2026 | **0.2.28**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. |
 | 6 Dec 2026 | **0.2.26**: fixes from Sourcery's reviews of older pull requests: outputs at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.2.27**: the rows close after 2 s also with the module busy ([Safety](#safety)). |
 | 5 Dec 2026 | **0.2.23**-**0.2.25**: a warning about another module that any other message hid comes back seconds after it ([Other modules](#other-modules-on-the-network)); the password kept follows refusals and the other card ([The web page](#the-web-page)). |
 | 4 Dec 2026 | **0.2.21**, **0.2.22**: the password kept follows the module's answers ([The web page](#the-web-page)); a warning about another module ends on the screen after the program was away too, and names the module last ([Other modules](#other-modules-on-the-network)). |
@@ -102,6 +103,17 @@ On the screen: when it starts, when it ends, when the program comes back, and ev
 A sprayer and a seed drill module on the same sections is no mistake: only the IP is compared between them.
 
 On the [XIAO's WiFi](#no-router-on-the-tractor) (no router) the message reaches the other modules only if the XIAO passes it on between them. If it does not, nothing is said there, never a false alarm.
+
+### The events in AgOpenWeb's day log
+
+The page shows the module's last 12 events. Every event also goes to renatorgr/AgOpenWeb, which writes it in its own log, so a whole day is kept there and a bug report has it.
+
+- Nothing to set.
+- Each event is one UDP datagram to port **9991** of the computer AgOpenWeb runs on (the address its hello comes from).
+- When AgOpenWeb comes (back), the events still kept here go again, the start of the module included. AgOpenWeb leaves out the ones it has.
+- Not on the WiFi of the AiO board's XIAO: it passes the program's own messages only.
+
+The datagram is text, its fields parted by tabs: `AOWLOG`, `1`, `Seed drill`, the event's number since the start, the time now and the time of the event (ms since the start), the event.
 
 ### Safety
 
@@ -220,7 +232,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.27` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.28` and `ready`.
 
 ### Later program updates
 

@@ -561,6 +561,7 @@ void World::run(uint32_t ms)
                     for (auto& o : mods) if (reachesModule(p, *o)) o->dev.rx.push_back(p);
                     continue;
                 }
+                if (p.dstPort == 9991 && p.dst == aow.ip && aow.on && !xiao.on) aow.dayLog.push_back({ p.ms, p.src, p.data });
                 if (p.dstPort != 9999) continue;
                 const bool toAll = p.dst == IPAddress(255, 255, 255, 255) || p.dst == IPAddress(aow.ip[0], aow.ip[1], aow.ip[2], 255);
                 if (xiao.on)

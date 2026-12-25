@@ -224,6 +224,39 @@ bool statusNoteHello(const uint8_t* d, uint16_t len, IPAddress ip)
     return true;
 }
 
+// ---- The Messages for the program's day log (README "The Messages in AgOpenWeb's day log")
+// Every line of the Messages (zStatusLog.h) goes to renatorgr/AgOpenWeb as one UDP datagram to LOGSHARE_PORT of the
+// computer its hello comes from, so a whole day is kept there and not the last LOG_LINES lines here:
+//   AOWLOG <tab> 1 <tab> the module's name <tab> line number <tab> millis() now <tab> millis() of the line <tab> text
+// A port of its own, so nothing of it reaches the program's 9999 (an implement's GPS sends nothing there). Text only:
+// the program writes it down and does nothing with it. One line every LOGSHARE_EVERY_MS, from statusUpdate(), and only
+// with AgOpenWeb's hello in the last HOST_GONE_MS; when it comes (back), the lines still kept here go again from the
+// oldest, start-up included: the program knows by the number and the time since start-up which ones it has. A datagram
+// lost is a number missing there. Not while the program is on the XIAO's WiFi (the bridge passes the program's data only).
+#define LOGSHARE_EVERY_MS 25
+#define LOGSHARE_HEAD PSTR("AOWLOG\t1\t%s\t%lu\t%lu\t%lu\t")
+FLASHMEM static void logShareTick(uint32_t now)
+{
+    static uint32_t next = 1, sentMs = 0;
+    static bool heard = false;
+    const bool here = Ethernet_running && !xiaoBridgeWifi() && hostNow == HOST_AGOPENWEB && now - hostLastMs[HOST_AGOPENWEB] < HOST_GONE_MS;
+    if (here && !heard) next = 1;
+    heard = here;
+    if (!here || now - sentMs < LOGSHARE_EVERY_MS) return;
+    if (next + LOG_LINES < StatusLog.nextSeq) next = StatusLog.nextSeq - LOG_LINES;     // written over since
+    if (next >= StatusLog.nextSeq) return;
+    sentMs = now;
+    const LogLine& l = StatusLog.lines[next % LOG_LINES];
+    char head[64];
+    const int n = snprintf(head, sizeof(head), LOGSHARE_HEAD, implementMode() ? PSTR("AiO implement") : PSTR("AiO tractor"),
+                           (unsigned long)next, (unsigned long)now, (unsigned long)l.ms);
+    next++;
+    if (Eth_udpAutoSteer.beginPacket(IPAddress(hostIp[0], hostIp[1], hostIp[2], hostIp[3]), LOGSHARE_PORT) != 1) return;
+    Eth_udpAutoSteer.write((const uint8_t*)head, (size_t)n);
+    Eth_udpAutoSteer.write((const uint8_t*)l.text, strlen(l.text));
+    Eth_udpAutoSteer.endPacket();
+}
+
 // A value that is reported only after it has been stable for STATUS_STABLE_MS
 struct StableState
 {
@@ -386,6 +419,7 @@ void statusUpdate()
     static bool firstPosition = true;
     static bool everGga = false;
     const uint32_t now = millis();
+    logShareTick(now);
 
     // ---- Ethernet cable / IP
     if (Ethernet_running)

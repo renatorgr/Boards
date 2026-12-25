@@ -16,6 +16,7 @@
 #define STATUS_TO_USB       1       // 0 = [status] lines only in the web page log, not on the USB serial monitor
 #define LOG_LINES           60      // lines kept for the web page
 #define LOG_LINE_LEN        200
+#define LOGSHARE_PORT       9991    // UDP: each line to AgOpenWeb's day log (logShareTick, zStatus.ino)
 // ---- The log: a line-oriented printer. print()/println() like Serial; each completed line is
 // stored with a sequence number and its time (millis), and echoed to USB (STATUS_TO_USB).
 struct LogLine { uint32_t seq; uint32_t ms; char text[LOG_LINE_LEN]; };
