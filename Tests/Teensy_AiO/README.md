@@ -35,6 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 23 Dec 2026 | [The start direction test](#the-start-direction-test): the TM171 and the LSM6DSK320X feel the tractor's starts (accelerometer, gyro), the TM171 answers its settings and sends raw data. 12 scenarios. |
 | 22 Dec 2026 | [The wheel IMU as the WAS](#the-wheel-imu-as-the-was): every right set-up (`--all-setups`), 16 mistakes, its failures. [A tractor's own steering](#a-tractor-steered-through-its-own-can-bus). `careful-can-record`. 3 "not told" left (were 19). The tractor can reverse. 169 scenarios. |
@@ -62,7 +63,7 @@ sudo apt install g++-multilib                  # once
 Tests/Teensy_AiO/run.sh                        # build everything and run every scenario
 Tests/Teensy_AiO/run.sh --only was --kit um982-keya    # some of them
 Tests/Teensy_AiO/run.sh --list                 # what there is
-SANITIZE=0 Tests/Teensy_AiO/run.sh --all-setups    # the wheel IMU on all 2592 right set-ups (about 7 minutes)
+SANITIZE=0 Tests/Teensy_AiO/run.sh --all-setups    # the wheel IMU on all 3456 right set-ups (about 9 minutes)
 ```
 
 What you get:
@@ -373,12 +374,12 @@ set-ups are every combination of:
 | Drive | Cytron, IBT2, Danfoss, Keya |
 | Tractor's IMU | TM171, BNO085, LSM6DSK320X |
 | Engaged by | the screen, a switch, a button |
-| Wheel IMU | a TM171, the board's chip, a BNO085 |
+| Wheel IMU | a node with a TM171, the board's chip or a BNO085; a TM171 wired straight to the radio port |
 | Node fitted | upright, upside down |
 | WAS | none, still fitted |
 | Steering loop | 40, 100 Hz |
 
-That is 2592. Each run takes about 20 of them, in which every two choices meet at least once; `--all-setups` takes them all, and the
+That is 3456. Each run takes about 20 of them, in which every two choices meet at least once; `--all-setups` takes them all, and the
 "Teensy harness" check on GitHub does so in a job of its own. The program, its WAS settings, how crooked the node sits, its drift,
 the speed (4 to 12 km/h) and how sharp the turn is (15 to 34 deg) change from one to the next.
 
@@ -397,13 +398,18 @@ what is wrong on the program's screen and on its page:
   steer switch left on;
 - one antenna, backing out of the shed before driving off: straight, in a curve, and with the two IMUs swapped as well (never steers).
 
+**A TM171 straight on the radio port** (`wimu-port-*`, no node): a day with it, its wire breaking and the module restarting; the port
+left on the radio, the radio left in its socket, a node on the CAN bus as well, damaged bytes on the wire, a TM171 with no angles,
+page values that mean nothing, and an implement's module (keeps the port for the radio).
+
 **Two more careful drives**: `wimu-long-road-first` (a long straight road before the first turn: no false fault) and
 `wimu-backs-up-in-the-field` (one antenna, 70 m in reverse along a pass, then on: it goes on steering).
 
 What it found before the firmware had its checks of the fitting: on the frame, with the IMUs swapped or with the yaw direction wrong,
 the wheels went 14 to 24 deg out before autosteer went off; "Zero WAS" pressed in a curve turned the wheels 5 deg at once. Now they do
 not move. The tractor of the bench could not reverse until 22 Dec 2026; the first time it did, with one antenna, the wheel IMU never
-got ready until a restart. And on a long straight road the BNO085's tremor added up to "fit it lying flat".
+got ready until a restart. And on a long straight road the BNO085's tremor added up to "fit it lying flat". On 28 Dec 2026: with a wheel
+IMU slower (25 Hz) than the tractor's (100 Hz) it took a turn of 240 deg, not 60, to know which way round it was fitted.
 
 ### A tractor steered through its own CAN bus
 

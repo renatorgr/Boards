@@ -30,7 +30,7 @@ A strip at the top of each page chooses the set-up:
 | CAN bus | Teensy page only: nothing else, or a pretend steer-ready tractor too, one of each kind the firmware knows (Claas, Claas Xerion with its own guidance steering it, Valtra, Massey Ferguson, McCormick, Case IH / New Holland, Fendt, JCB, Lindner, Cat MT late and early): its steering controller and its other messages, which the CAN tab names; the Settings tab's *Tractor's own steering* then steers it (park the tractor to change it) |
 | Program | AgOpenWeb, AgOpenGPS |
 | XIAO | on the GPS2 port, or not (a dual F9P takes that port, so no XIAO then) |
-| Wheel IMU | Teensy page only: a wheel IMU node on the CAN bus, as a test beside the WAS or steering instead of it, or none (the default); see below |
+| Wheel IMU | Teensy page only: a wheel IMU node on the CAN bus, as a test beside the WAS or steering instead of it, a TM171 straight on the radio port, steering, or none (the default); see below |
 | Machine module | see the list below |
 | Implement | Teensy page only: the seed drill or the sprayer, see below |
 | Tractor | driving with autosteer on, or parked |
@@ -120,6 +120,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 28 Dec 2026 | Choice [Wheel IMU](#choosing-the-set-up): a TM171 straight on the radio port; the check opens it. |
 | 24 Dec 2026 | The check: on the Teensy page's Status and Machine tabs no value leaves its card, with the longest ones, in three columns and on a phone. A question box may take up to 5 s to open or close on a busy runner. |
 | 23 Dec 2026 | The IMU tab's start direction test: once switched on, a pretend start from standstill every minute (one in three in reverse), checked against the antennas with two of them. |
 | 22 Dec 2026 | Choice [CAN bus](#choosing-the-set-up): every steer-ready tractor the firmware knows; and [Steering](#choosing-the-set-up) by the tractor's own. Choice [Wheel IMU](#choosing-the-set-up): it can steer instead of the WAS. The check runs its two halves side by side. |

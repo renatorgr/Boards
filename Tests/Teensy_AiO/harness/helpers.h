@@ -149,4 +149,30 @@ inline std::string logSince(World& w, size_t mark, size_t n = 600)
     for (auto& c : s) if (c == '\n' || c == '\r') c = ' ';
     return s;
 }
+
+// An RTCM 3 message: D3, the length, the payload (its first 12 bits the type), the CRC-24Q. The payload has no D3 byte, so
+// what the module finds after a damaged message is what the scenario put there.
+inline std::vector<uint8_t> rtcmMsg(uint16_t type, uint16_t len, uint32_t seed)
+{
+    std::vector<uint8_t> m = { 0xD3, (uint8_t)(len >> 8), (uint8_t)len };
+    for (uint16_t i = 0; i < len; i++)
+    {
+        seed = seed * 1103515245u + 12345u;
+        const uint8_t b = (uint8_t)(seed >> 16);
+        m.push_back(b == 0xD3 ? 0xD2 : b);
+    }
+    m[3] = (uint8_t)(type >> 4);
+    m[4] = (uint8_t)((type << 4) | (m[4] & 0x0F));
+    uint32_t c = 0;
+    for (uint8_t b : m)
+    {
+        c ^= (uint32_t)b << 16;
+        for (int k = 0; k < 8; k++) { c <<= 1; if (c & 0x1000000u) c ^= 0x1864CFBu; }
+    }
+    c &= 0xFFFFFFu;
+    m.push_back((uint8_t)(c >> 16));
+    m.push_back((uint8_t)(c >> 8));
+    m.push_back((uint8_t)c);
+    return m;
+}
 }

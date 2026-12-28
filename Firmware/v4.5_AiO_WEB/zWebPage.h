@@ -203,9 +203,9 @@ p.chk{text-align:right;margin:4px 0 0}
   <div class="big" id="wimuAng">–</div>
   <p id="wimuSteps" class="note" style="white-space:pre-line"></p>
   <dl><dt>State</dt><dd id="wimuState">–</dd><dt>WAS now</dt><dd id="wimuWas">–</dd><dt>Difference</dt><dd id="wimuDiff">–</dd></dl>
-  <details><summary class="note">What it has learned, the node</summary>
+  <details><summary class="note">What it has learned, its signal</summary>
   <dl><dt>Angle from the GPS</dt><dd id="wimuRef">–</dd><dt>Zero</dt><dd id="wimuZero">–</dd><dt>Scale left / right</dt><dd id="wimuScale">–</dd>
-   <dt>Drift per turn (left / right)</dt><dd id="wimuDrift">–</dd><dt>Node (CAN)</dt><dd id="wimuNode">–</dd><dt>Its IMU</dt><dd id="wimuImu">–</dd></dl>
+   <dt>Drift per turn (left / right)</dt><dd id="wimuDrift">–</dd><dt id="wimuNodeT">Node (CAN)</dt><dd id="wimuNode">–</dd><dt>Its IMU</dt><dd id="wimuImu">–</dd></dl>
   <p class="note">Learned from the GPS while driving, again after every restart: the zero on straight stretches, each side's scale in gentle curves (4° to 15°), the drift after U-turns.</p></details>
   <p class="note" id="wimuUse"></p>
   <div class="row"><button class="sec" type="button" id="wimuCsv">Save the last 5 minutes (CSV)</button><span class="note" id="wimuCsvNote"></span></div></div>
@@ -324,6 +324,9 @@ p.chk{text-align:right;margin:4px 0 0}
  <div class="opt"><span>On the GPS2 port: <b id="gps2Now">–</b><small>Automatic finds a XIAO or a second F9P. Off ignores the port.</small></span><select name="xiaoOff"><option value="0">automatic</option><option value="1">off</option></select></div>
  <details id="g2Help" class="hidden"><summary class="note">A XIAO is fitted and nothing is found?</summary>
   <p class="note">A new XIAO has to be programmed first, over USB-C: <a id="g2Files" href="#" target="_blank" rel="noopener">the files on GitHub</a>, and how, in the README there. Already programmed: check its power and the wires XIAO D6 → Teensy RX2, D7 ← TX2.</p></details>
+</div>
+<div class="card noImpl"><h2>Radio port (Serial3)</h2>
+ <div class="opt"><span>Wired there<small>The correction radio in its socket (XBee), or a TM171 on the steered wheel with its TX on the Teensy's pin 15 (RX3) and the radio out of its socket. Never both.</small></span><select name="port3"><option value="0">correction radio</option><option value="1">wheel's TM171</option></select></div>
 </div>
 <div class="card"><h2><span class="noImpl">Autosteer safety</span><span class="onlyImpl">Watchdog</span></h2>
  <label class="opt noImpl"><input type="checkbox" name="wasCheckOn" value="1"><span>Check the WAS sensor<small>Autosteer switches off when the WAS signal is lost (broken wire, short, loose plug). Off only on a bench without a WAS.</small></span></label>
@@ -793,11 +796,14 @@ function render(s){
  const cb=st.can;   /* the CAN bus in short (zCanMonitor.ino), for the CAN tab */
  if(cb){set("canState",cb.hz>0?"traffic":"silent",cb.hz>0?"ok":"warn");set("canHz",cb.hz+" Hz · "+cb.frames+" since start-up or Clear");set("canIds",String(cb.ids));
   set("canKeya",!k||!k.found?"not heard":k.lost?"NOT RESPONDING":"heard · "+(st.wasless?"the wheel angle too (no WAS)":st.imuWas?"steers with the wheel IMU":"steers with the WAS"),k&&k.lost?"bad":"");
-  set("canWimu",!st.wimu||!st.wimu.heard?"not heard":st.wimu.lost?"LOST":st.imuWas?"heard · gives the wheel angle":"heard (test only)",st.imuWas&&(!st.wimu||!st.wimu.heard||st.wimu.lost)?"bad":"");}
+  set("canWimu",st.wimu&&st.wimu.port?"not used: the wheel's TM171 is on the radio port":!st.wimu||!st.wimu.heard?"not heard":st.wimu.lost?"LOST":st.imuWas?"heard · gives the wheel angle":"heard (test only)",st.imuWas&&(!st.wimu||!st.wimu.heard||st.wimu.lost)?"bad":"");}
  /* the CAN tab from the first frame heard, or with something chosen that comes over it; then it stays: a bus gone silent is a fault to look at */
- if(cb&&cb.ids||k&&k.found||st.tractor||st.imuWas)$("navCan").classList.remove("hidden");
- const w=st.wimu;   /* the wheel IMU node on the CAN bus (zWheelImu.ino): a test, or the wheel angle sensor (st.imuWas) */
- $("wimuCard").classList.toggle("hidden",!w||!w.heard||!!w.impl);
+ if(cb&&cb.ids||k&&k.found||st.tractor||st.imuWas&&!(st.wimu&&st.wimu.port))$("navCan").classList.remove("hidden");
+ const w=st.wimu;   /* the wheel IMU, a node on the CAN bus or a TM171 on the radio port (w.port; zWheelImu.ino): a test, or the wheel angle sensor (st.imuWas) */
+ $("wimuCard").classList.toggle("hidden",!w||!w.heard&&!w.port||!!w.impl);
+ if(w&&!w.heard&&w.port){set("wimuAng","–");$("wimuTest").classList.toggle("hidden",!!st.imuWas);$("wimuSteps").classList.add("hidden");$("wimuUse").textContent="";
+  for(const i of ["wimuWas","wimuDiff","wimuRef","wimuZero","wimuScale","wimuDrift","wimuNode","wimuImu"])set(i,"–");
+  set("wimuState","nothing received from the wheel's TM171 (Settings, Radio port): its wire or power?","bad");}
  if(w&&w.heard&&!w.impl){
   const has=!!w.known;   /* the zero learned at least once since the sums were last forgotten */
   set("wimuAng",has?fmt(w.angle,1,"°"):"–",has&&!w.ok?"warn":"");
@@ -807,19 +813,20 @@ function render(s){
   set("wimuWas",!iw?fmt(st.was,1,"°"):w.wasOk?fmt(w.was,1,"°")+" (not used)":"none, or out of range");
   set("wimuDiff",w.ok&&cmp?fmt(w.diff,1,"°"):"–",w.ok&&cmp&&Math.abs(w.diff)>2?"warn":"");
   const done=[!w.lost&&w.state!=="nodeImu",!["tractorImu","noTractorImu","tractorSign"].includes(w.state),!!w.fit,!!w.ok],now=done.indexOf(false),fault=now>=0&&WIMU.some(x=>x[1].includes(w.state));
-  $("wimuSteps").textContent=WIMU.map((x,i)=>(now<0||i<now?"✓ ":i>now?"○ ":fault?"✗ ":"▸ ")+x[0]).join("\n");$("wimuSteps").classList.toggle("hidden",now<0);
-  set("wimuState",w.state==="nodeImu"&&(w.src===0||w.src===2)?"the node's "+(w.src?"BNO085":"TM171")+" sends nothing (its wire or power?)":w.state==="nodeImu"&&w.src===1?"the node's IMU chip sends nothing":(w.text||"ready"+(iw?"":" (test only)"))+(w.odd?" · did not match the GPS "+w.odd+"×":""),w.state==="ready"?"ok":fault?"bad":"warn");
+  $("wimuSteps").textContent=WIMU.map((x,i)=>(now<0||i<now?"✓ ":i>now?"○ ":fault?"✗ ":"▸ ")+(!i&&w.port?"TM171 on the radio port":x[0])).join("\n");$("wimuNodeT").textContent=w.port?"Radio port":"Node (CAN)";$("wimuSteps").classList.toggle("hidden",now<0);
+  set("wimuState",w.state==="nodeImu"&&!w.port&&(w.src===0||w.src===2)?"the node's "+(w.src?"BNO085":"TM171")+" sends nothing (its wire or power?)":w.state==="nodeImu"&&w.src===1?"the node's IMU chip sends nothing":(w.text||"ready"+(iw?"":" (test only)"))+(w.odd?" · did not match the GPS "+w.odd+"×":""),w.state==="ready"?"ok":fault?"bad":"warn");
   set("wimuRef",w.refOk?fmt(w.ref,1,"°"):"only forward above 2 km/h, under 15°");
   set("wimuZero",has?fmt(w.zero,2,"°")+" · learned "+dur(w.zeroS):"–");
   const ks=(k,s)=>s?fmt(k,3)+" ("+dur(s)+")":"–";
   set("wimuScale",!w.kLs&&!w.kRs?"not learned yet":ks(w.kL,w.kLs)+" / "+ks(w.kR,w.kRs));
   set("wimuDrift",!w.dN?"not measured yet":fmt(w.dL,2,"°")+" / "+fmt(w.dR,2,"°")+" per 360° turned · from "+w.dN+(w.dN===1?" turn":" turns"));
   const hz=w.ver!==undefined&&w.infoAgo<3000;   /* its health frame (at 1 Hz): only a fresh one is shown as now */
-  set("wimuNode",(w.lost?"LOST · ":"")+w.fps+" Hz"+(w.missed?" · "+w.missed+" missed":"")+(w.lostN?" · lost "+w.lostN+"×":"")+(w.jumps?" · "+w.jumps+" jumps":"")+(hz?" · node v"+w.ver+(w.txFail?" · not sent: "+w.txFail+" Hz":""):w.ver!==undefined?" · its last health frame "+ago(Math.round(w.infoAgo/1000)):""),w.lost?"bad":w.fps<40||(w.ver!==undefined&&!hz)?"warn":"");
+  set("wimuNode",(w.lost?"LOST · ":"")+w.fps+" Hz"+(w.missed?" · "+w.missed+" missed":"")+(w.lostN?" · lost "+w.lostN+"×":"")+(w.jumps?" · "+w.jumps+" jumps":"")+(hz?" · node v"+w.ver+(w.txFail?" · not sent: "+w.txFail+" Hz":""):w.ver!==undefined?" · its last health frame "+ago(Math.round(w.infoAgo/1000)):""),w.lost?"bad":w.fps<(w.port?15:40)||(w.ver!==undefined&&!hz)?"warn":"");
   /* its IMU (byte 7 of the node's frames): only a TM171 has a QoS figure */
   const chip=w.src===1,imu=[chip?"the board's chip (LSM6DSK320X)":w.src===0?"a TM171":w.src===2?"a BNO085":"not known yet"];
   if(hz)imu.push(w.imuHz+" Hz");
   if(w.src===0)imu.push("QoS "+(w.qos>5?"–":w.qos+" of 5"));
+  if(w.bad)imu.push(w.bad+" bad frames");
   if(hz&&w.imuBad)imu.push(w.imuBad+(chip?" bad readings":" bad frames"));
   set("wimuImu",imu.join(" · "),hz&&w.imuHz<50?"warn":"");}
  if(sc){
@@ -881,9 +888,9 @@ function render(s){
  set("rtcmFrom",!n.rtcmFrom?"–":viaMod?"the tractor's module "+n.rtcmFrom:"the program "+n.rtcmFrom+(n.rtcmViaXiao?" (on the XIAO's WiFi)":""));
  pill("rtcm",(n.rtcm?"arriving":"stopped"),n.rtcm?"ok":"warn");set("rtcmKB",n.rtcmKB.toFixed(0)+" kB"+(n.rtcm?" · "+n.rtcmBps+" B/s":""));
  set("rtcmMsg",n.rtcmOk+" · "+n.rtcmBad+" "+"with errors",n.rtcmBad?"warn":"");set("rtcmTypes",n.rtcmTypes||"–");
- pill("radio",(n.radio?"arriving":n.radioKB>0?"stopped":"nothing received"),n.radio?"ok":n.radioKB>0?"warn":"");
+ if(n.radioOff)pill("radio","off: wheel's TM171","");else pill("radio",(n.radio?"arriving":n.radioKB>0?"stopped":"nothing received"),n.radio?"ok":n.radioKB>0?"warn":"");
   /* its other rows once it has received something: most tractors have no radio */
- {const rd=n.radioKB>0||n.radioOk>0||n.radioBad>0;for(const e of document.querySelectorAll(".rdRow"))e.classList.toggle("hidden",!rd);}
+ {const rd=!n.radioOff&&(n.radioKB>0||n.radioOk>0||n.radioBad>0);for(const e of document.querySelectorAll(".rdRow"))e.classList.toggle("hidden",!rd);}
  set("radioKB",n.radioKB.toFixed(0)+" kB"+(n.radio?" · "+n.radioBps+" B/s":""));
  set("radioMsg",n.radioOk+" · "+n.radioBad+" "+"with errors",n.radioBad?"warn":"");set("radioTypes",n.radioTypes||"–");
  set("share",(n.share==="on"?"yes · "+n.shareOk+" messages · "+n.shareBps+" B/s":n.share==="held"?"no: NTRIP arrives too (two bases)":n.shareOk>0?"stopped · "+n.shareOk+" messages":"–")
@@ -1637,7 +1644,7 @@ function fillSettings(s){
  if(f.epochWaitMs.value!==String(s.epochWaitMs)){const o=document.createElement("option");o.textContent=s.epochWaitMs;f.epochWaitMs.appendChild(o);f.epochWaitMs.value=String(s.epochWaitMs);}
  f.tm171YawSign.value=String(s.tm171YawSign);f.xiaoOff.value=String(s.xiaoOff);
  f.wasCheckOn.checked=s.wasCheckOff!=1;f.wdtOn.checked=s.wdtOff!=1;f.simMode.checked=s.simMode==1;
- selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);selVal(f.wasFrom,s.wasFrom===undefined?0:s.wasFrom);selVal(f.tractorBrand,s.tractorBrand===undefined?0:s.tractorBrand);lastSet=s;
+ selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);selVal(f.wasFrom,s.wasFrom===undefined?0:s.wasFrom);selVal(f.port3,s.port3===undefined?0:s.port3);selVal(f.tractorBrand,s.tractorBrand===undefined?0:s.tractorBrand);lastSet=s;
  selVal(f.ledMode,s.ledMode===undefined?0:s.ledMode);ledHelp();
 }
 /* the board LEDs (zLeds.ino): what each one means with the choice shown */
@@ -1685,10 +1692,15 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   if(f.role.value==="0"&&!await ask("Make this module a tractor's steer module again? After the restart its positions go to AgOpenWeb: never while it is on an implement on the tractor's network, or AgOpenWeb gets two GPS."))return;
   p.set("role",f.role.value);}
  for(const n of ["steerMinKmhX10","steerMaxKmh","softStartX10ms","currentKickX10ms","steerLoop100"])if(sent(f[n]))p.set(n,f[n].value);
+ // what is wired to the radio port, only when chosen here (as the role)
+ if(sent(f.port3)&&lastSet&&f.port3.value!==String(lastSet.port3===undefined?0:lastSet.port3)){
+  const nt=lastS&&lastS.net;
+  if(f.port3.value==="1"&&!await ask((nt&&nt.radio?"Corrections arrive from a radio on this port now, and they would stop. ":"")+"Use the radio port for the wheel's TM171? No correction radio is read there any more: the corrections must come from the program (NTRIP). The node on the CAN bus, if there is one, is not used either."))return;
+  p.set("port3",f.port3.value);}
  // where the wheel angle comes from, only when chosen here (as the role)
  if(sent(f.wasFrom)&&lastSet&&f.wasFrom.value!==String(lastSet.wasFrom===undefined?0:lastSet.wasFrom)){
   const wn=lastS&&lastS.steer&&lastS.steer.wimu;
-  if(f.wasFrom.value==="1"&&!await ask((wn&&wn.heard&&!wn.lost?"":"No wheel IMU node is heard on the CAN bus now: autosteer stays off until one is. ")+"Steer by the wheel IMU instead of the WAS? New, and not yet proven in the field: compare the two angles on the Status tab first, then try it slowly in an open field, a hand near the wheel. Autosteer waits for a turn and 5 m straight after every start."))return;
+  if(f.wasFrom.value==="1"&&!await ask((wn&&wn.heard&&!wn.lost?"":(f.port3.value==="1"?"The wheel's TM171 is not heard on the radio port now: autosteer stays off until it is. ":"No wheel IMU node is heard on the CAN bus now: autosteer stays off until one is. "))+"Steer by the wheel IMU instead of the WAS? New, and not yet proven in the field: compare the two angles on the Status tab first, then try it slowly in an open field, a hand near the wheel. Autosteer waits for a turn and 5 m straight after every start."))return;
   p.set("wasFrom",f.wasFrom.value);}
  // the tractor steered through its own CAN bus, the same: before it sends anything there, what is heard on it now
  if(sent(f.tractorBrand)&&lastSet&&f.tractorBrand.value!==String(lastSet.tractorBrand===undefined?0:lastSet.tractorBrand)){

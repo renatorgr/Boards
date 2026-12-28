@@ -109,7 +109,7 @@ The files are flat, but they group into modules like the AiO 26 `lib/aio_*` fold
 | `zKeyaZero.ino` | a Keya without a WAS (`keyaWas` in Autosteer.ino): its wheel zero, found per GPS epoch while driving straight (`keyaZeroEpoch`, from `gnssProcess` after `wheelAngleFromHeading`), set by `/api/keya` act=zero, forgotten when the heartbeat is lost (`keyaZeroForget` in `keyaCheck`); until known `keyaZeroCheck` blocks autosteer like `keyaCheck` (`kzBlock`, `SO_KEYA_ZERO`); JSON `steer.keya.zero`, `steer.kzKnown` / `kzBlock` |
 | `zCanMonitor.ino` | the CAN tab: every frame `KeyaBus_Receive()` reads counted by identifier (`canMonitorFrame`, table in DMAMEM, 64 identifiers) and kept one by one for the page's "Record its CAN bus" (`canLogText`, the last 4096 in DMAMEM; FlexCAN's `overrun` flag counted as lost), `/api/can` (GET the table, `?from=` the frames, POST act=clear), `steer.can` in the status; only listens |
 | `zTractorCan.ino` / `.h` | a steer-ready tractor through its own CAN bus (CAN3), ported from the official `AIO_v4_CANBUS_Firmware` (GPL v3): the brand chosen in Settings (`tractorBrand`, EEPROM 292; `tractorSteer()` = chosen, no Keya, not an implement), off by default and then nothing is sent. Order: Keya, tractor brand, wheel IMU, WAS. `tcanFrame` from `KeyaBus_Receive()`, `tcanPid` instead of the PWM and `tcanDrive` instead of the motor output (AutosteerPID.ino), the loop at 25 Hz (`steerLoopApply`), `tcanPressed` = the tractor's button (Button mode). `tcanSteerCheck` / `tcanFollowBad` block autosteer (`tcBlock`, `SO_TRACTOR`, why = `TractorWhy`); JSON `steer.tractor`, only with a brand chosen. Never tried on a tractor |
-| `zWheelImu.ino` / `.h` | the wheel IMU node on CAN3 (id 0x300 yaw, 0x301 health): shown as a test, or, chosen in Settings (`wasFrom`, EEPROM 288, `wasIsImu()`), the wheel angle autosteer steers by instead of the WAS. Wheel angle = the node's yaw changes minus the tractor IMU's (`imuYawUs` stamps each new tractor yaw in TM171.ino / zImu.ino), zero / scale / drift per turn learned from the GPS (bicycle model, `wheelbaseM`), 5-minute history in DMAMEM, JSON `steer.wimu`, `/api/wimu`. How it is fitted and set is checked in the first turn (`wimuTrackCheck`, `wimuFitCheck`, states `WS_*`); as the WAS, `wimuSteerCheck` blocks autosteer until the angle is known and cuts it when an IMU is lost or it does not match the GPS (`wimuOdd`, `SO_WHEEL_IMU`) |
+| `zWheelImu.ino` / `.h` | the wheel IMU node on CAN3 (id 0x300 yaw, 0x301 health), or a TM171 on Serial3 in place of the radio (`port3`, EEPROM 300, `wheelOnPort3()`; its yaw is turned into the node's frame, so every check is the same code): shown as a test, or, chosen in Settings (`wasFrom`, EEPROM 288, `wasIsImu()`), the wheel angle autosteer steers by instead of the WAS. Wheel angle = the node's yaw changes minus the tractor IMU's (`imuYawUs` stamps each new tractor yaw in TM171.ino / zImu.ino), zero / scale / drift per turn learned from the GPS (bicycle model, `wheelbaseM`), 5-minute history in DMAMEM, JSON `steer.wimu`, `/api/wimu`. How it is fitted and set is checked in the first turn (`wimuTrackCheck`, `wimuFitCheck`, states `WS_*`); as the WAS, `wimuSteerCheck` blocks autosteer until the angle is known and cuts it when an IMU is lost or it does not match the GPS (`wimuOdd`, `SO_WHEEL_IMU`) |
 | `zSafety.ino` / `.h` | WAS check, why autosteer went off, PGN 221 text to the program, watchdog, crash hook, boot reason, `loopStep` names, the chip's temperature (`cpuTempTick`) |
 | `zADS1115.cpp` / `.h` | ADS1115-Lite (WAS on I2C, Wire1) |
 
@@ -167,6 +167,7 @@ GPS2 port (Serial2, 460800) ──► dualF9pProcess() or xiaoProcess()
 Keya (CAN3) ◄──► KeyaBus_Receive() / AutosteerPID.ino; every frame also ──► canMonitorFrame() (zCanMonitor.ino; CAN tab)
 Tractor's steering controller (CAN3, a brand chosen) ◄──► tcanFrame() / tcanDrive() (zTractorCan.ino), 25 Hz
 Wheel IMU node (CAN3, id 0x300) ──► KeyaBus_Receive() ──► wimuFrame() (zWheelImu.ino; the page, and the wheel angle when chosen)
+  or a TM171 on Serial3 (`port3`) ──► wimuPort3Poll() ──► the same
 Machine module .123 ──► UDP 9999 in ──► machineLoop() ──► web page Machine tab
 Browser ──► port 80 ──► webLoop() (zWeb.ino)
 ```
@@ -185,7 +186,7 @@ choose) → `gnssFlushAfterSetup` → `wdtStart` (2 s hardware watchdog).
 |------|------|
 | 14 | `netPoll()` network stack |
 | 1 | `KeyaBus_Receive()` (Keya, wheel IMU frames) |
-| 16 | `wimuLoop()`: the wheel IMU's tractor yaw, lost node, history (zWheelImu.ino) |
+| 16 | `wimuLoop()`: the wheel's TM171 on Serial3 (`wheelOnPort3()`), the wheel IMU's tractor yaw, lost node, history (zWheelImu.ino) |
 | 2 | USB serial (`!AOGR1` / `!AOGED`, bytes to the receiver) |
 | 3 | receiver bytes → UBX / NMEA parser |
 | 4 | `udpNtrip()` |

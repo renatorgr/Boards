@@ -381,6 +381,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
         ntripRtcm.typesText(t, sizeof(t), now);
         j.str("rtcmTypes", t);
         j.bo("radio", radioRtcm.arriving(now, STATUS_SILENCE_MS));
+        j.bo(PSTR("radioOff"), wheelOnPort3());       // its port is the wheel's TM171's (Settings tab)
         j.num("radioKB", radioRtcm.bytes / 1024.0, 1);
         j.u("radioBps", radioRtcm.arriving(now, STATUS_SILENCE_MS) ? radioRtcm.bps : 0);
         j.u("radioOk", radioRtcm.good);
@@ -688,6 +689,7 @@ FLASHMEM static void settingsJson(Json& j)
     j.i("steerLoop100", cfg.steerLoop100);
     j.i("role", roleSaved);                   // 0 tractor, 1 implement: saved in its own place, taken at the next start (zSettings.h)
     j.i("ledMode", ledMode);                  // the board LEDs' meanings: 0 AiO 26, 1 old; its own place too, used at once (zLeds.ino)
+    j.i(PSTR("port3"), port3);                // the radio port: 0 the correction radio, 1 the wheel's TM171; the same (zSettings.h)
     j.i(PSTR("wasFrom"), wasFrom);            // the wheel angle: 0 the WAS, 1 the wheel IMU; its own place too, used at once (zSettings.h)
     j.i(PSTR("tractorBrand"), tractorBrand);  // a tractor steered through its own CAN bus: 0 none, its brand; the same (zSettings.h)
     j.close();
@@ -737,6 +739,15 @@ static void apiSettingsPost(Client& c, const char* body)
         from = (int)n;
     }
     if (defaults) from = WAS_FROM_SENSOR;
+    // What is wired to the radio port (zSettings.h, README "Wheel IMU"), kept apart too
+    int p3 = port3;
+    if (!defaults && formValue(body, PSTR("port3"), v, sizeof(v)))
+    {
+        long n;
+        if (!parseIntStrict(v, n) || n < PORT3_RADIO || n > PORT3_WHEEL_TM171) { webSendError(c, 400, PSTR("invalid value for port3")); return; }
+        p3 = (int)n;
+    }
+    if (defaults) p3 = PORT3_RADIO;
     // a tractor steered through its own CAN bus (zSettings.h): the same
     int brand = defaults ? (int)TB_NONE : (int)tractorBrand;
     if (!defaults && formValue(body, PSTR("tractorBrand"), v, sizeof(v)))
@@ -745,7 +756,7 @@ static void apiSettingsPost(Client& c, const char* body)
         if (!parseIntStrict(v, n) || n < TB_NONE || n >= TB_COUNT) { webSendError(c, 400, PSTR("invalid value for tractorBrand")); return; }
         brand = (int)n;
     }
-    if ((from != wasFrom || brand != tractorBrand) && autosteerEngaged()) { webSendError(c, 409, PSTR("autosteer is engaged - disengage it first")); return; }
+    if ((from != wasFrom || p3 != port3 || brand != tractorBrand) && autosteerEngaged()) { webSendError(c, 409, PSTR("autosteer is engaged - disengage it first")); return; }
     if (defaults) { settingsDefaults(s); leds = LED_MODE_V26; }
     else
     {
@@ -810,13 +821,23 @@ static void apiSettingsPost(Client& c, const char* body)
         StatusLog.line(ledMode == LED_MODE_OLD ? "[web] Board LEDs: the old meanings (AiO v4 firmware): no orange, GPS green = dual-antenna heading"
                                                : "[web] Board LEDs: the AiO 26 meanings: orange = in between, GPS green = RTK fixed");
     }
+    const bool wheel = wheelOnPort3();
+    if (p3 != port3)
+    {
+        port3Save((uint8_t)p3);
+        if (wheelOnPort3() != wheel) wimuPort3Changed();
+        if (!implementMode())
+            StatusLog.line(wheelOnPort3() ? PSTR("[web] Radio port (Serial3): the wheel's TM171, no correction radio is read there")
+                                          : PSTR("[web] Radio port (Serial3): the correction radio, as before"));
+    }
     if (from != wasFrom)
     {
         wasFromSave((uint8_t)from);
         wimuFromChanged();
         if (!implementMode())
-            StatusLog.line(wasFrom == WAS_FROM_IMU ? PSTR("[web] Wheel angle from the wheel IMU (the node on the CAN bus), not the WAS: autosteer blocked until a turn and a straight stretch have set its angle")
-                                                   : PSTR("[web] Wheel angle from the WAS again (or a Keya without a WAS): the wheel IMU is only shown"));
+            StatusLog.line(wasFrom == WAS_FROM_IMU ? PSTR("[web] Wheel angle from the wheel IMU (%s), not the WAS: autosteer blocked until a turn and a straight stretch have set its angle")
+                                                   : PSTR("[web] Wheel angle from the WAS again (or a Keya without a WAS): the wheel IMU is only shown"),
+                           wheelOnPort3() ? PSTR("the TM171 on the radio port") : PSTR("the node on the CAN bus"));
     }
     if (brand != tractorBrand)
     {

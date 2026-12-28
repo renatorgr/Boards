@@ -178,7 +178,7 @@ SCENARIO(User::WrongWiring, "wheel-imu-upside-down", "The wheel IMU node fitted 
     w.tractor.wheelbase = 3.20f;
     w.startUp();
     wheelImuLearn(w);
-    tell("says-other-way", w.aio.logHas("[status] Wheel IMU: the node turns the other way from the tractor's IMU"), "Says the node turns the other way (and takes it into account)",
+    tell("says-other-way", w.aio.logHas("[status] Wheel IMU: it turns the other way from the tractor's IMU"), "Says the node turns the other way (and takes it into account)",
          w.aio.logLine("Wheel IMU:"));
     Json st = w.status();
     must("ready", st["steer"]["wimu"]["state"].str() == "ready" && st["steer"]["wimu"]["dir"].num() == -1, "Ready, with the node's direction -1",

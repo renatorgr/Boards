@@ -306,7 +306,8 @@ async function teensy(browser, port, q, name) {
  }
  await expect(pg, what, "#log", /\[boot\]/);
  const spr = /impl=sprayer/.test(q), ours = !/mach=(aog|v26|0)/.test(q);   // our module chosen (not the official one, the AiO v26, none)
- if (!/mach=0|park=1/.test(q)) {       // the seed drill's 19 sections (PGN 229 and its module's PGN 237), or the sprayer's 8 (parked: nothing asked yet)
+ if (!/mach=0|park=1|wimu=port/.test(q)) {   // the seed drill's 19 sections (PGN 229 and its module's PGN 237), or the sprayer's 8 (parked, or
+  // autosteer waiting for the wheel IMU's first turn: nothing asked yet)
   const n = spr ? 8 : 19;
   if ((await pg.locator("#mSec span").count()) !== n) fail.push(what + ": the Machine tab does not show " + n + " sections");
   await expect(pg, what, "#mSecFrom", /mach=aog/.test(q) ? /^hello reply/ : /^PGN 237/);
@@ -543,7 +544,7 @@ async function teensyPages(browser, port) {
   await pg.close();
  }
  for (const [q, name] of [["", "um982"], ["?gps=x20p&xiao=0&mach=0", "x20p"], ["?gps=f9p&imu=bno&motor=keya&prog=aog&mach=aog&wimu=1", "f9p"],
-  ["?gps=dualf9p&imu=rvc&motor=ibt2&prog=aog&mach=v26", "dualf9p"], ["?imu=none&motor=danfoss&impl=sprayer&mach=two", "noimu"], ["?mach=two", "two"]]) {
+  ["?gps=dualf9p&imu=rvc&motor=ibt2&prog=aog&mach=v26", "dualf9p"], ["?imu=none&motor=danfoss&impl=sprayer&mach=two", "noimu"], ["?mach=two", "two"], ["?wimu=port", "port3"]]) {
   const pg = await teensy(browser, port, q, name);
   // tabs and cards show only with something on them: the CAN tab with a frame heard, the IMU tab with a TM171, the XIAO card with
   // a XIAO, the dual heading's settings with two antennas, the Keya's angle row with a Keya; the radio's rows never here
@@ -554,6 +555,12 @@ async function teensyPages(browser, port) {
   // a wheel IMU node on the CAN bus beside the Keya (zWheelImu.ino): its card on Status, waiting for the tractor IMU's direction
   if (/wimu=1/.test(q)) { await pg.click('nav button[data-t="status"]'); await expect(pg, "Teensy page " + q, "#wimuState", /^wheel IMU: drive a turn of 90 deg or more$/);
    await expect(pg, "Teensy page " + q, "#wimuSteps", /^✓ node on the CAN bus\s+✓ tractor's own IMU\s+▸ drive a turn\s+○ drive straight 5 m$/); }
+  // the wheel's TM171 straight on the radio port (port3): its first step names the port, and the Settings tab has the choice
+  if (name === "port3") { await pg.click('nav button[data-t="status"]');
+   await expect(pg, "Teensy page " + q, "#wimuSteps", /^✓ TM171 on the radio port\s+✓ tractor's own IMU\s/);
+   await inCards(pg, "Teensy page " + q + ", Status", {});
+   await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(200);
+   if (await pg.evaluate(() => document.querySelector('[name="port3"]').value) !== "1") fail.push("Teensy page " + q + ": Settings does not show the wheel's TM171 on the radio port"); }
   // the longest values: everything through the XIAO's WiFi, a radio and NTRIP at once, then a sprayer silent for 12 minutes
   if (name === "noimu") {
    const radio = {radio: true, radioKB: 12520, radioBps: 1318, radioOk: 123600, radioBad: 12410, radioTypes: "1006 1008 1033 1075 1085 1095 1125 1230"};

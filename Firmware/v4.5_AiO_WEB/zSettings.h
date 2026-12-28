@@ -132,6 +132,18 @@ extern uint8_t wasFrom;               // the choice in use (zSettings.ino, wasFr
 void wasFromLoad();                   // from settingsLoad()
 void wasFromSave(uint8_t from);       // the page (zWeb.ino): saved and used at once
 
+// What is wired to the radio port (Serial3, the XBee socket's data pin), chosen on the page's Settings tab and used at once:
+// the correction radio (PORT3_RADIO, the default), or the TM171 on the steered wheel (PORT3_WHEEL_TM171, README "Wheel IMU",
+// zWheelImu.ino), with no node and no CAN bus. A record of its own, as the ones above: one that is blank, damaged or cut
+// short reads as the radio. "Restore defaults" sets it back to the radio. An implement's module always has the radio there.
+#define PORT3_EEPROM_ADDR 300         // after the start direction's record (296-299, zStartDir.ino)
+#define PORT3_MAGIC       0x5033        // "P3"
+#define PORT3_RADIO       0
+#define PORT3_WHEEL_TM171 1
+extern uint8_t port3;                 // the choice in use (zSettings.ino, port3Load)
+void port3Load();                     // from settingsLoad()
+void port3Save(uint8_t what);         // the page (zWeb.ino): saved and used at once
+
 // A tractor sold ready for autosteer, steered through its own CAN bus (README "Steer-ready tractors", zTractorCan.ino): its
 // brand, chosen on the page's Settings tab and used at once; none (the default) sends nothing on the bus. A record of its
 // own, as the two above. "Restore defaults" sets it back to none. The numbers are saved: never change one, add at the end.
@@ -142,6 +154,7 @@ enum TractorBrand : uint8_t { TB_NONE = 0, TB_CLAAS, TB_VALTRA, TB_CASE, TB_FEND
 extern uint8_t tractorBrand;          // the choice in use (zSettings.ino, tractorLoad)
 extern bool    isKeya;                // main .ino: a Keya heard on the CAN bus since the start
 inline bool tractorSteer() { return tractorBrand != TB_NONE && !isKeya && !implementMode(); }   // the tractor's own steering is used
+inline bool wheelOnPort3() { return port3 == PORT3_WHEEL_TM171 && !implementMode(); }   // the radio port is the wheel's TM171's, not the radio's
 inline bool wasIsImu() { return wasFrom == WAS_FROM_IMU && !implementMode() && !tractorSteer(); }   // (an implement's GPS steers nothing; such a tractor gives its own angle)
 void tractorLoad();                   // from settingsLoad()
 void tractorSave(uint8_t brand);      // the page (zWeb.ino): saved and used at once

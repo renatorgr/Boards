@@ -51,7 +51,7 @@
 //   Serial7 TX (pin 29) -> receiver RX  (RTCM corrections in)
 //   Serial5              <- TM171 IMU TX, or BNO085 TX in RVC mode (115200)
 //   Wire (pins 18 / 19)  <-> BNO085 on I2C (only if nothing on Serial5)
-//   Serial3              <- XBee radio TX (RTCM at 115200)
+//   Serial3 RX (pin 15)  <- XBee radio TX (RTCM at 115200), or the steered wheel's TM171 TX (Settings tab, Radio port)
 //   Serial2 RX (pin 7)   <- second F9P TX (RELPOSNED), or XIAO D6 (TX) - Micro: GPS2 socket pin 2; Standard: P8 pin 1
 //   Serial2 TX (pin 8)   -> XIAO D7 (RX) - Micro: GPS2 socket pin 3; Standard: P8 pin 2
 //   CAN3 (pins 30 / 31)  <-> Keya motor (250 kbit/s)
@@ -246,7 +246,9 @@ void setup()
                        (unsigned)cfg.softStartX10ms * 10, (unsigned)cfg.currentKickX10ms * 10, cfg.steerLoop100 ? 100u : 40u);
         if (cfg.wasCheckOff) StatusLog.line("[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer");
     }
-    if (wasIsImu()) StatusLog.line(PSTR("[boot] Wheel angle from the wheel IMU (the node on the CAN bus), chosen on the Settings tab: autosteer blocked until a turn and a straight stretch have set its angle"));
+    if (wheelOnPort3()) StatusLog.line(PSTR("[boot] Radio port (Serial3): the wheel's TM171, chosen on the Settings tab; no correction radio is read there"));
+    if (wasIsImu()) StatusLog.line(PSTR("[boot] Wheel angle from the wheel IMU (%s), chosen on the Settings tab: autosteer blocked until a turn and a straight stretch have set its angle"),
+                                   wheelOnPort3() ? PSTR("the TM171 on the radio port") : PSTR("the node on the CAN bus"));
     if (ledMode == LED_MODE_OLD) StatusLog.line("[boot] Board LEDs: the old meanings (AiO v4 firmware), chosen on the Settings tab");
     if (cfg.simMode && implementMode())
         StatusLog.line("[boot] Simulator mode is on, but not used: an implement's GPS sends its positions to UDP %u", IMPLEMENT_PORT);
@@ -290,6 +292,7 @@ void setup()
             imuProcess();
             dualF9pProcess();   // same for the GPS2 port: the second F9P,
             xiaoProcess();      // or the XIAO (its boot lines and first hello)
+            wimuPort3Poll(millis());   // or the wheel's TM171 on the radio port (zWheelImu.ino)
             netPoll();          // the network stack (zNet.h)
 
             KeyaBus_Receive();  // a heartbeat sets isKeya (KeyaCANBUS.ino)
@@ -434,7 +437,9 @@ void loop()
     // Forward RTK radio (XBee LR) corrections to the receiver: everything that has arrived, at once (was
     // one byte per loop), counted for the web page and the [status] messages (zStatus.ino), and shared on the
     // network for an implement's GPS (zUdpNtrip.ino)
+    // (not when the port is set for the wheel's TM171, Settings tab: wimuLoop() reads it then)
     loopAt(5);
+    if (!wheelOnPort3())
     {
         int n = SerialRTK.available();
         if (n > 0)
@@ -445,6 +450,7 @@ void loop()
             if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(rb, n);
             statusNoteRadio(rb, (uint16_t)n);
             rtcmShareRadio(rb, (uint16_t)n);
+            wimuPort3Sniff(rb, n);                    // (a TM171 wired there by mistake is told, once)
         }
     }
 
