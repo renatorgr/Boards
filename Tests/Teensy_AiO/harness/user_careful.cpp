@@ -115,6 +115,9 @@ SCENARIO(User::Careful, "careful-pages", "Opens every page of the module's web s
     w.tractor.kmh = 8;
     engage(w, true);
     w.run(3000);
+    const Http st = w.http("GET", "/api/status");
+    must("aow-codes", st.json["aow"].size() >= 1 && st.json["aow"][0].str() == "steerSides",
+         "/api/status tells AgOpenWeb which of its settings the firmware takes (steerSides: the left / right balance)", st.body.substr(0, 200));
     w.aio.resetLoopMax();
     const char* pages[] = { "/", "/api/status", "/api/log", "/api/settings", "/api/diag", "/api/gps", "/api/um982", "/api/note", "/api/can" };
     for (const char* p : pages)
