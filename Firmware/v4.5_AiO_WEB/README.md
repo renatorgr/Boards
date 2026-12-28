@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes (`"aow": ["steerSides"]` in `/api/status`), so that AgOpenWeb unlocks them: [Left / right balance](#left--right-balance). Steering unchanged. |
+| 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes (`"aow": ["steerSides"]` in `/api/status`), so that AgOpenWeb unlocks them: [Left / right balance](#left--right-balance). [A TM171 on the wheel wired straight to the Teensy](#without-a-node-a-tm171-on-the-radio-port), off by definition. |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
 | 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
 | 23 Dec 2026 | [Start direction test](#start-direction-test): with a TM171 or an LSM6DSK320X, the IMU's accelerometer says at each start whether the tractor went forward or in reverse; two antennas say if it was right. It only measures, off by definition. |
@@ -192,7 +192,7 @@ A tab or a card shows once it has something to show or to set, and it then stays
 | **Machine** tab | with a machine module heard on the network; its Sprayer card with PGN 160 |
 | XIAO card (Status) | with the XIAO's first hello. Settings, *GPS2 port*, says what the port has, and what to check when a XIAO is fitted and not found |
 | Dual-antenna heading (Status, and its settings) | with two antennas |
-| Wheel IMU (Status) | with its node heard |
+| Wheel IMU (Status) | with its node heard, or with the radio port set for the wheel's TM171 |
 | Rows on Status: the radio's details, the Keya's *Angle from the GPS* | once the radio has received something; with a Keya |
 
 An implement's GPS shows less: [Implement mode](#implement-mode).
@@ -272,6 +272,7 @@ Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer setting
 | Watchdog | on | Off from the next start. |
 | UM982 antennas | two | Set on the GPS tab. One: no dual heading card, `ConfigUM982S.txt`; two: `ConfigUM982D.txt`. |
 | Wheel angle from (Steering) | WAS | WAS (or a Keya without one) or Wheel IMU; its own place in the EEPROM (288), applied at once; see [Steering by it](#steering-by-it) |
+| Radio port (Serial3) | correction radio | correction radio or wheel's TM171; its own place in the EEPROM (300), applied at once; see [Without a node](#without-a-node-a-tm171-on-the-radio-port) |
 | Tractor's own steering (Steering) | none | none, or the brand of a tractor sold ready for autosteer; its own place in the EEPROM (292), applied at once. Asks first. See [A tractor's own steering](#a-tractors-own-steering) |
 | Minimum speed (Steering) | 0.2 km/h | 0.1-3 km/h. Below it (the program's speed) the wheels are not turned. |
 | Maximum speed (Steering) | 25 km/h | 10-40 km/h. Above it autosteer is cut. |
@@ -1107,7 +1108,8 @@ A second wheel angle, from an IMU on the steered wheel's knuckle. By itself it i
 in a box on the knuckle, on the CAN bus with the Keya (CAN3, 250 kbit/s, AmpSeal 16 CAN H and 17 CAN L). It sends the yaw
 of the board's own IMU (an LSM6DSK320X), or of a TM171 or a BNO085 wired to it,
 at 100 Hz (id 0x300, the frame of NikName227's firmware) and its health at 1 Hz (id 0x301). Nothing to
-set: the firmware finds it by its first frame and says so in the Messages.
+set: the firmware finds it by its first frame and says so in the Messages. A TM171 can also be wired
+[straight to the Teensy](#without-a-node-a-tm171-on-the-radio-port), with no node.
 
 **How the angle is found** (`zWheelImu.ino`): the wheel IMU turns with the tractor and with the wheels, the tractor's own
 IMU (TM171 or BNO085) only with the tractor. Their changes are added up: the difference is the wheel angle plus a constant
@@ -1146,9 +1148,38 @@ learns all of it again, which way it turns too.
 
 An implement's GPS (implement mode) notes the node and does nothing with it.
 
+#### Without a node: a TM171 on the radio port
+
+A TM171 on the knuckle can be wired straight to the Teensy, on **Serial3**, the port of the correction radio (the XBee's
+socket on the Micro, the radio header on the Standard). One or the other: with the TM171 there the radio comes out of its
+socket, and the corrections must come from the program (NTRIP). Not tried on a tractor yet.
+
+| Wire | Where |
+|---|---|
+| TM171 TX | Teensy pin 15 (RX3), the pin where the radio sends |
+| TM171 GND | GND of the board |
+| TM171 supply | 5 V, as the tractor's TM171 |
+
+- Before the TX goes on, power the TM171 alone and measure TX to GND with a multimeter: it must idle at about 3.3 V, the most a Teensy
+  pin takes.
+- Its settings are the tractor TM171's, better at 100 Hz: they are [written](#tm171-settings-from-the-page) with it plugged in
+  place of the tractor's, or by its USB cable, **before** it goes on the wheel. From the radio port it is only read.
+- A serial wire that long next to a motor is less sure than the CAN bus: shielded, away from the motor's wires. A frame damaged on
+  the way is thrown away and counted (*damaged* on the card).
+
+**Settings, Radio port (Serial3), Wired there: wheel's TM171**, Save. It is taken at once, kept through restarts, refused while
+autosteer is on, and Restore defaults goes back to the radio. From then on everything of this section holds as with the node: a test
+beside the WAS, and [the wheel angle](#steering-by-it) once *Wheel angle from* says Wheel IMU. It goes off for the same reasons, a
+broken wire within 0.2 s.
+
+- The port still on the radio: the Messages say that a TM171 sends there, and nothing steers by it.
+- A radio still in its socket: no angle comes, and the card says so.
+- A node on the CAN bus at the same time is not used; the Messages say so.
+- An implement's GPS keeps the port for the radio, whatever is chosen.
+
 #### Steering by it
 
-**It needs** the node, the tractor's own IMU (TM171, BNO085 or LSM6DSK320X) and the GPS. A WAS is not needed; one still fitted
+**It needs** the node (or the [TM171 on the radio port](#without-a-node-a-tm171-on-the-radio-port)), the tractor's own IMU (TM171, BNO085 or LSM6DSK320X) and the GPS. A WAS is not needed; one still fitted
 is only shown for comparison.
 
 1. With the WAS still steering, drive a few passes and look at the Status tab, card *Wheel IMU*: the **Difference** should stay
@@ -1180,6 +1211,8 @@ With a steer switch left on it stays off until the switch has been off once.
 | On the screen | What to look at |
 |---|---|
 | `wheel IMU not on the CAN bus (cable, power?)` | the node's 12 V, CAN H and L not swapped |
+| `no yaw from the wheel's TM171 (wire, power?)` | on the radio port: its TX wire, GND and 5 V |
+| `wheel TM171: no yaw (a radio on its port?)` | on the radio port: bytes come and they are no angles. The radio is still in its socket, or the TM171 sends other outputs |
 | `no yaw from the tractor IMU (wire, power?)` | the tractor's IMU was there and stopped |
 | `the wheel IMU needs the tractor's own IMU: none found` | a tractor with two antennas and no IMU cannot use it |
 | `wheel IMU does not see the turns: fit it lying flat` | the box stands on its side; upside down is fine |
@@ -1418,7 +1451,7 @@ The Firmware tab shows the longest pass. The diagnostic report has the pass rate
 - **IMU**: Serial5 (TM171, BNO085 RVC) or I2C (BNO085, LSM6DSK320X).
 - **GPS2 port**: Serial2, 460800: the XIAO or the second F9P.
 - **Keya**: CAN3.
-- **Correction radio**: Serial3 RX, 115200 (XBee on the Micro, radio header on the Standard), passed to the receiver.
+- **Correction radio**: Serial3 RX, 115200 (XBee on the Micro, radio header on the Standard), passed to the receiver. Or, chosen in Settings, [the wheel's TM171](#without-a-node-a-tm171-on-the-radio-port).
   - The RTCM messages from the radio and from NTRIP (UDP 2233) are counted: good, bad checksum, types.
   - The tractor's module also shares the radio's on the network for an implement's GPS
     ([Radio corrections for an implement's GPS](#radio-corrections-for-an-implements-gps)).
@@ -1729,7 +1762,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `zKeyaZero.ino` | a [Keya without a WAS](#keya-without-a-was): its wheel zero |
 | `zCanMonitor.ino` | the [CAN tab](#can-tab): what is heard on the CAN bus |
 | `zTractorCan.ino` / `.h` | [a tractor's own steering](#a-tractors-own-steering) through its CAN bus |
-| `zWheelImu.ino` / `.h` | [wheel IMU](#wheel-imu): the wheel angle from a node on the knuckle, a test or instead of the WAS |
+| `zWheelImu.ino` / `.h` | [wheel IMU](#wheel-imu): the wheel angle from a node on the knuckle or a TM171 on the radio port, a test or instead of the WAS |
 | `zSafety.ino` / `.h` | WAS check, autosteer off, program's screen messages, watchdog, crash, start reason, the chip's temperature |
 | `zNet.h`, `zEthernet.ino` | Ethernet, network stack run from the loop, mDNS (`aio.local`) |
 | `zRtcm.h` | RTCM counter |

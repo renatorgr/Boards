@@ -128,6 +128,7 @@ void driveOne(const Setup& s, Tally& y, uint32_t number)
     w.wimu.fitted = true;
     const bool port = s[4] == 3;            // no node: wired straight to the Teensy (Serial3)
     w.wimu.onPort3 = port;
+    w.wimu.portMs = number % 5 < 2 ? 10 : 40;   // as it comes (25 Hz), or set to 100 Hz before it went on the wheel
     w.wimu.src = port ? 0 : (uint8_t)s[4];
     w.wimu.upsideDown = s[5] == 1;
     w.was.unplugged = s[6] == 0;

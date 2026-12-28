@@ -1071,8 +1071,8 @@ void World::tickWheelImu(uint64_t ms)
         const float rate = n.lastMs ? dy / ((ms - n.lastMs) * 0.001f) : 0.0f;
         n.lastYaw = yaw;
         n.lastMs = ms;
-        // a TM171 wired to the radio port sends by itself, as the tractor's own (tickImu): yaw at 25 Hz, its status at 1 Hz
-        if (n.onPort3 && n.canWired && n.imuOk && ms - n.lastPortMs >= 40)
+        // a TM171 wired to the radio port sends by itself, as the tractor's own (tickImu): its yaw, and its status at 1 Hz
+        if (n.onPort3 && n.canWired && n.imuOk && ms - n.lastPortMs >= n.portMs)
         {
             n.lastPortMs = ms;
             std::vector<uint8_t> c;
