@@ -120,7 +120,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 28 Dec 2026 | Choice [Wheel IMU](#choosing-the-set-up): a TM171 straight on the radio port; the check opens it. |
+| 28 Dec 2026 | Choice [Wheel IMU](#choosing-the-set-up): a TM171 straight on the radio port; the check opens it. A Keya's soft step in Settings, checked too. |
 | 24 Dec 2026 | The check: on the Teensy page's Status and Machine tabs no value leaves its card, with the longest ones, in three columns and on a phone. A question box may take up to 5 s to open or close on a busy runner. |
 | 23 Dec 2026 | The IMU tab's start direction test: once switched on, a pretend start from standstill every minute (one in three in reverse), checked against the antennas with two of them. |
 | 22 Dec 2026 | Choice [CAN bus](#choosing-the-set-up): every steer-ready tractor the firmware knows; and [Steering](#choosing-the-set-up) by the tractor's own. Choice [Wheel IMU](#choosing-the-set-up): it can steer instead of the WAS. The check runs its two halves side by side. |

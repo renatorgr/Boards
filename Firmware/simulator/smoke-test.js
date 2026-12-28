@@ -547,10 +547,10 @@ async function teensyPages(browser, port) {
   ["?gps=dualf9p&imu=rvc&motor=ibt2&prog=aog&mach=v26", "dualf9p"], ["?imu=none&motor=danfoss&impl=sprayer&mach=two", "noimu"], ["?mach=two", "two"], ["?wimu=port", "port3"]]) {
   const pg = await teensy(browser, port, q, name);
   // tabs and cards show only with something on them: the CAN tab with a frame heard, the IMU tab with a TM171, the XIAO card with
-  // a XIAO, the dual heading's settings with two antennas, the Keya's angle row with a Keya; the radio's rows never here
-  const on = await pg.evaluate(() => Object.fromEntries(["navCan", "navImu", "xiaoCard", "dualSet", "gpsWas", "radioKB", "radio"].map(i => [i, !document.getElementById(i).classList.contains("hidden")])));
+  // a XIAO, the dual heading's settings with two antennas, the Keya's angle row and its soft step with a Keya; the radio's rows never here
+  const on = await pg.evaluate(() => Object.fromEntries(["navCan", "navImu", "xiaoCard", "dualSet", "gpsWas", "ksRow", "radioKB", "radio"].map(i => [i, !document.getElementById(i).classList.contains("hidden")])));
   const want = {navCan: name === "f9p", navImu: !["f9p", "dualf9p", "noimu"].includes(name), xiaoCard: !["x20p", "dualf9p"].includes(name),
-   dualSet: !["x20p", "f9p"].includes(name), gpsWas: name === "f9p", radioKB: false, radio: true};
+   dualSet: !["x20p", "f9p"].includes(name), gpsWas: name === "f9p", ksRow: name === "f9p", radioKB: false, radio: true};
   for (const i in want) if (on[i] !== want[i]) fail.push("Teensy page " + (q || "(default)") + ": #" + i + (want[i] ? " does not show" : " shows with nothing on it"));
   // a wheel IMU node on the CAN bus beside the Keya (zWheelImu.ino): its card on Status, waiting for the tractor IMU's direction
   if (/wimu=1/.test(q)) { await pg.click('nav button[data-t="status"]'); await expect(pg, "Teensy page " + q, "#wimuState", /^wheel IMU: drive a turn of 90 deg or more$/);
@@ -561,6 +561,14 @@ async function teensyPages(browser, port) {
    await inCards(pg, "Teensy page " + q + ", Status", {});
    await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(200);
    if (await pg.evaluate(() => document.querySelector('[name="port3"]').value) !== "1") fail.push("Teensy page " + q + ": Settings does not show the wheel's TM171 on the radio port"); }
+  // the Keya set soft near the set point: saved, its Messages say it, and the choice is there when the tab opens again
+  if (name === "f9p") { await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(300);
+   await pg.selectOption('[name="keyaSoft"]', "4"); await pg.click('#fs button[type="submit"]');
+   await expectSoon(pg, "Teensy page " + q, "#setMsg", /^Saved/);
+   await pg.click('nav button[data-t="log"]');
+   await expectSoon(pg, "Teensy page " + q, "#log", /Keya soft near the set point: its Min To Move comes in over 3\.0 deg/);
+   await pg.reload(); await pg.waitForTimeout(2500); await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(300);
+   if (await pg.evaluate(() => document.querySelector('[name="keyaSoft"]').value) !== "4") fail.push("Teensy page " + q + ": the Keya's soft step was not kept"); }
   // the longest values: everything through the XIAO's WiFi, a radio and NTRIP at once, then a sprayer silent for 12 minutes
   if (name === "noimu") {
    const radio = {radio: true, radioKB: 12520, radioBps: 1318, radioOk: 123600, radioBad: 12410, radioTypes: "1006 1008 1033 1075 1085 1095 1125 1230"};
