@@ -727,6 +727,7 @@ FLASHMEM void wimuPort3Poll(uint32_t now)
         if (wimuPort3Byte((uint8_t)SerialRTK.read())) { tYawMs = msStamp(now); wimuPort3Take(true, now); }
     if (!tBytes) return;
     if (tmElapsed(now, tByteMs, tYawMs ? WIMU_LOST_MS : WIMU_PORT_RADIO_MS)) { tBytes = false; tPos = 0; return; }
+    if (tYawMs && !tmElapsed(tByteMs, tYawMs, WIMU_LOST_MS / 2)) return;   // (the last bytes came with the last yaw: all stopped)
     if (tmElapsed(now, tYawMs ? tYawMs : tFirstMs, tYawMs ? WIMU_LOST_MS : WIMU_PORT_START_MS) && now - tNoYawMs >= WIMU_PORT_NOYAW_MS)
     {
         tNoYawMs = now;

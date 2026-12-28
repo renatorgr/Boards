@@ -25,7 +25,7 @@ const std::vector<Factor> FACTORS = {
     { "drive",         { "Cytron", "IBT2", "Danfoss", "Keya" } },
     { "tractor IMU",   { "TM171", "BNO085", "LSM6DSK320X" } },
     { "engage by",     { "the screen", "a switch", "a button" } },
-    { "wheel IMU",     { "TM171", "board's chip", "BNO085" } },
+    { "wheel IMU",     { "TM171", "board's chip", "BNO085", "TM171 on the radio port" } },
     { "node fitted",   { "upright", "upside down" } },
     { "WAS",           { "none", "still fitted" } },
     { "steering loop", { "40 Hz", "100 Hz" } },
@@ -126,7 +126,9 @@ void driveOne(const Setup& s, Tally& y, uint32_t number)
     World w(k);
     if (s[0] == 1) w.rx.hpr = false;
     w.wimu.fitted = true;
-    w.wimu.src = (uint8_t)s[4];
+    const bool port = s[4] == 3;            // no node: wired straight to the Teensy (Serial3)
+    w.wimu.onPort3 = port;
+    w.wimu.src = port ? 0 : (uint8_t)s[4];
     w.wimu.upsideDown = s[5] == 1;
     w.was.unplugged = s[6] == 0;
     w.tractor.wheelbase = 3.20f;
@@ -147,13 +149,17 @@ void driveOne(const Setup& s, Tally& y, uint32_t number)
     const char* const imuName[] = { "TM171", "BNO", "LSM6DSK320X" };
     y.must("finds-imu", st["tm"]["type"].str().find(imuName[s[2]]) != std::string::npos && st["tm"]["ok"].num() == 1, "Finds the tractor's IMU by itself and says which", st["tm"]["type"].str());
     y.must("finds-gps", st["fix"]["q"].num() == 4 || st["gnss"]["fix"].num() == 4 || w.aow.nmeaGga > 0, "Finds the receiver by itself: positions reach the program", fmt("%u positions", w.aow.nmeaGga));
-    y.must("finds-node", st["steer"]["wimu"]["heard"].num() == 1 && st["steer"]["wimu"]["src"].num() == s[4], "Finds the wheel IMU's node by itself and says which IMU it has",
-           fmt("heard %g, src %g", st["steer"]["wimu"]["heard"].num(), st["steer"]["wimu"]["src"].num()));
+    if (port)
+        y.must("finds-on-port", w.aio.logHas("A TM171 sends on the radio port (Serial3), and the port is set for a correction radio") && st["steer"]["wimu"]["heard"].num() == 0,
+               "A TM171 on the radio port: its Messages say so and what to choose, nothing used of it yet", w.aio.logLine("TM171 sends"));
+    else
+        y.must("finds-node", st["steer"]["wimu"]["heard"].num() == 1 && st["steer"]["wimu"]["src"].num() == s[4], "Finds the wheel IMU's node by itself and says which IMU it has",
+               fmt("heard %g, src %g", st["steer"]["wimu"]["heard"].num(), st["steer"]["wimu"]["src"].num()));
     y.must("not-by-itself", st["steer"]["imuWas"].num() == 0, "Never steers by the wheel IMU without the user's choice");
 
-    // the choice (and the steering loop's), the only settings on the module's page
-    const Http h = w.http("POST", "/api/settings", s[7] ? "wasFrom=1&steerLoop100=1" : "wasFrom=1");
-    y.must("chosen", h.code == 200 && w.status()["steer"]["imuWas"].num() == 1, "Takes the choice at once, no restart", fmt("HTTP %d", h.code));
+    // the choice (what the radio port is for and the steering loop's with it), the only settings on the module's page
+    const Http h = w.http("POST", "/api/settings", std::string("wasFrom=1") + (port ? "&port3=1" : "") + (s[7] ? "&steerLoop100=1" : ""));
+    y.must("chosen", h.code == 200 && w.status()["steer"]["imuWas"].num() == 1 && w.status()["steer"]["wimu"]["port"].b == port, "Takes the choice at once, no restart", fmt("HTTP %d", h.code));
 
     // AutoSteer before the drive: refused, and the screen says what to do
     size_t smark = w.aow.screen.size();
@@ -212,7 +218,7 @@ void driveOne(const Setup& s, Tally& y, uint32_t number)
     const uint64_t off = msUntilOff(w, 1500);
     y.must("plug-out", off <= 350, "The node's plug out while it steers: off within 0.35 s", fmt("%llu ms", (unsigned long long)off));
     w.run(300);
-    y.must("plug-out-told", w.aow.screenHas("wheel IMU not on the CAN bus", smark), "...and the screen says so", lastScreen(w));
+    y.must("plug-out-told", w.aow.screenHas(port ? "no yaw from the wheel's TM171" : "wheel IMU not on the CAN bus", smark), "...and the screen says so", lastScreen(w));
 
     for (const Rule& r : w.rules) y.must(r.key, r.violations == 0, r.what, r.firstDetail);
     y.must("no-watchdog-reset", w.aio.dev.wdtResets == 0, "No watchdog restart");
@@ -712,4 +718,270 @@ SCENARIO(User::Careless, "wimu-on-an-implement", "Chooses the wheel IMU and the 
     w.startUp();
     must("kept", w.status()["steer"]["imuWas"].num() == 1 && w.status()["steer"]["imuBlock"].num() == 1, "A tractor's module again: the choice was kept, the angle learned anew first");
     reportRules(w);
+}
+
+// ---------------------------------------------------------------- the wheel's TM171 on the radio port (Serial3), no node
+namespace
+{
+const char* const PORT_TM171 = "port3=1&wasFrom=1";
+
+// The tractor turns 90 deg and drives straight, twice at most. Its angle is known then?
+bool learns(World& w)
+{
+    w.tractor.kmh = 8;
+    bool known = false;
+    for (int i = 0; i < 2 && !known; i++)       // (one antenna: the first turn may only give the tractor's own heading)
+    {
+        driveWheels(w, 0, 2000);
+        driveWheels(w, 25, 9700);
+        for (int k = 0; k < 5 && !known; k++)
+        {
+            driveWheels(w, 0, 4000);
+            known = w.status()["steer"]["imuBlock"].num() == 0;
+        }
+    }
+    return known;
+}
+
+// AutoSteer on: the wheels go where the program asks, both ways
+void steersWell(World& w, const char* key, const char* what)
+{
+    w.aow.guide = false;
+    engage(w, true);
+    std::string bad;
+    for (float set : { 6.0f, -6.0f, 0.0f })
+    {
+        w.aow.setDeg = set;
+        w.run(3500);
+        if (!w.engaged() || fabsf(w.tractor.wheelDeg - set) > 1.5f) bad += fmt("asked %.0f, wheels %.2f, engaged %d; ", set, w.tractor.wheelDeg, (int)w.engaged());
+    }
+    must(key, bad.empty(), what, bad);
+}
+
+// The base's corrections by the XBee radio, once a second. The bytes sent so far
+std::shared_ptr<uint32_t> radioOn(World& w)
+{
+    auto sent = std::make_shared<uint32_t>(0);
+    w.watchers.push_back([&w, sent] {
+        if (w.now() % 1000 != 0) return;
+        for (uint16_t type : { 1005, 1077, 1087, 1097 })
+        {
+            const std::vector<uint8_t> m = rtcmMsg(type, type == 1005 ? 19 : 180, (int)(w.now() / 1000 + type));
+            w.radioWire.insert(w.radioWire.end(), m.begin(), m.end());
+            *sent += (uint32_t)m.size();
+        }
+    });
+    return sent;
+}
+}
+
+SCENARIO(User::Careful, "wimu-port-a-day", "The wheel's TM171 wired straight to the radio port: chooses it, drives, steers; its wire breaks and is put right; the module restarts", KITS_IMU)
+{
+    World w(kit);
+    w.wimu.onPort3 = true;
+    choose(w);                                  // the wheel IMU chosen first, the port not yet
+    must("port-by-default", w.http("GET", "/api/settings").json["port3"].num() == 0 && !w.status()["steer"]["wimu"]["port"].b, "The port is the correction radio's until the user changes it");
+    Http h = w.http("POST", "/api/settings", "port3=1");
+    must("port-chosen", h.code == 200 && w.status()["steer"]["wimu"]["port"].b, "Takes the port's choice at once", fmt("HTTP %d", h.code));
+    w.run(1500);
+    must("heard", w.aio.logHas("[status] Wheel TM171 heard on the radio port (Serial3): autosteer steers by it"), "Its Messages say it hears it there", w.aio.logLine("Wheel TM171"));
+    Json st = w.status();
+    must("card", st["steer"]["wimu"]["heard"].num() == 1 && fabs(st["steer"]["wimu"]["fps"].num() - 25) <= 3 && st["steer"]["wimu"]["bad"].num() == 0, "Its card: heard, at about 25 Hz, no damaged frame",
+         fmt("heard %g, %g Hz, bad %g", st["steer"]["wimu"]["heard"].num(), st["steer"]["wimu"]["fps"].num(), st["steer"]["wimu"]["bad"].num()));
+    must("learns", learns(w), "Its angle known after one turn and a straight stretch", w.status()["steer"]["imuWhy"].str());
+    steersWell(w, "steers", "Steers: the wheels go within 1.5 deg of the angle asked");
+
+    // a quick wheel turn, asked at once
+    w.aow.setDeg = 25;
+    w.run(3000);
+    must("quick-turn", w.engaged() && fabsf(w.tractor.wheelDeg - 25) < 1.5f, "A quick wheel turn of 25 deg does not take it off", fmt("wheels %.2f, off '%s'", w.tractor.wheelDeg, w.status()["steer"]["off"].str().c_str()));
+    w.aow.setDeg = 0;
+    w.run(4000);
+
+    // the wire breaks while it steers
+    size_t smark = w.aow.screen.size(), mark = w.aio.logMark();
+    w.wimu.canWired = false;
+    const uint64_t off = msUntilOff(w, 1500);
+    must("wire-off", off <= 350, "The wire broken while it steers: off within 0.35 s", fmt("%llu ms", (unsigned long long)off));
+    w.run(500);
+    must("wire-told", w.aow.screenHas("no yaw from the wheel's TM171", smark) && w.aio.logHas("[status] Wheel TM171 on the radio port lost", mark), "...and the screen and the Messages say so", lastScreen(w));
+    engage(w, false);
+    w.wimu.canWired = true;
+    w.run(2000);
+    must("wire-back", w.aio.logHas("[status] Wheel TM171 back on the radio port", mark), "The wire put right: the Messages say it is back", w.aio.logLine("Wheel TM171", mark));
+    learns(w);
+    steersWell(w, "steers-again", "Steers again");
+    engage(w, false);
+
+    // the next day
+    w.aio.powerOff();
+    w.run(500);
+    w.startUp();
+    must("kept", w.status()["steer"]["wimu"]["port"].b && w.status()["steer"]["imuWas"].num() == 1 && w.status()["steer"]["imuBlock"].num() == 1, "Restarted: both choices kept, the angle learned anew first");
+    must("learns-2", learns(w), "...in the first turn", w.status()["steer"]["imuWhy"].str());
+    steersWell(w, "steers-2", "...and steers");
+    must("no-watchdog-reset", w.aio.dev.wdtResets == 0, "No watchdog restart");
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-port-not-chosen", "Wires the wheel's TM171 to the radio port, chooses the wheel IMU, and not what the port is for", KITS_IMU)
+{
+    World w(kit);
+    w.wimu.onPort3 = true;
+    choose(w);
+    driveAsTold(w);
+    const std::string page = triesInVain(w, "never-steers", "Never steers");
+    must("told-page", page.find("not on the CAN bus") != std::string::npos, "The page says it hears no wheel IMU", page);
+    must("told-messages", w.aio.logHas("A TM171 sends on the radio port (Serial3)") && w.aio.logHas("change Radio port on the Settings tab"), "The Messages say where it is and what to change", w.aio.logLine("TM171 sends"));
+    size_t times = 0;
+    for (size_t at = 0; (at = w.aio.log.find("A TM171 sends on the radio port", at)) != std::string::npos; at++) times++;
+    must("told-once", times == 1, "...once", fmt("%zu times", times));
+    w.http("POST", "/api/settings", "port3=1");
+    must("learns", learns(w), "Changed as told: its angle is learned", w.status()["steer"]["imuWhy"].str());
+    steersWell(w, "steers", "...and it steers");
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-port-has-the-radio", "Chooses the wheel's TM171 on the radio port, but the correction radio is still on it", KITS_IMU)
+{
+    World w(kit);
+    w.was.unplugged = true;
+    w.tractor.wheelbase = 3.20f;
+    w.startUp();
+    const auto sent = radioOn(w);
+    const uint32_t rx0 = w.rx.bytesFromModule;
+    w.run(5000);
+    must("radio-first", w.rx.bytesFromModule - rx0 >= *sent && *sent > 0, "(bench) the corrections reach the receiver before", fmt("%u of %u bytes", w.rx.bytesFromModule - rx0, *sent));
+    w.http("POST", "/api/settings", PORT_TM171);
+    driveAsTold(w);
+    const size_t smark = w.aow.screen.size();
+    const std::string page = triesInVain(w, "never-steers", "Never steers: a radio's bytes are never taken for an angle");
+    toldBoth(w, smark, page, "no yaw (a radio on its port?)", "no yaw comes and that a radio may be on the port");
+    must("told-messages", w.aio.logHas("bytes arrive, but no yaw (a correction radio wired there?)"), "The Messages say the same", w.aio.logLine("Wheel TM171"));
+    must("radio-off", w.status()["net"]["radioOff"].b, "The GPS tab says the radio is not used");
+    // put back
+    w.http("POST", "/api/settings", "port3=0&wasFrom=0");
+    w.run(1500);
+    const uint32_t rx1 = w.rx.bytesFromModule, sent1 = *sent;
+    w.run(5000);
+    must("radio-again", w.rx.bytesFromModule - rx1 >= *sent - sent1 && !w.status()["net"]["radioOff"].b, "Set back to the radio: the corrections reach the receiver again, no restart",
+         fmt("%u of %u bytes", w.rx.bytesFromModule - rx1, *sent - sent1));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-port-and-a-node", "A TM171 on the radio port and a wheel IMU node on the CAN bus, both sending", KITS_IMU)
+{
+    World w(kit);
+    w.wimu.onPort3 = w.wimu.nodeToo = true;
+    w.wimu.src = 1;                             // the node's own chip
+    choose(w);
+    w.http("POST", "/api/settings", "port3=1");
+    must("learns", learns(w), "Its angle is learned", w.status()["steer"]["imuWhy"].str());
+    const Json st = w.status();
+    must("one-only", st["steer"]["wimu"]["src"].num() == 0 && fabs(st["steer"]["wimu"]["fps"].num() - 25) <= 3 && st["steer"]["wimu"]["jumps"].num() == 0, "Only the TM171 is read, the node is left out",
+         fmt("src %g at %g Hz, %g jumps", st["steer"]["wimu"]["src"].num(), st["steer"]["wimu"]["fps"].num(), st["steer"]["wimu"]["jumps"].num()));
+    must("told", w.aio.logHas("Wheel IMU node heard on the CAN bus: not used, the radio port is set for the wheel's TM171"), "...and the Messages say so", w.aio.logLine("Wheel IMU node"));
+    steersWell(w, "steers", "Steers");
+    engage(w, false);
+    w.run(500);
+    // back to the node
+    const Http h = w.http("POST", "/api/settings", "port3=0");
+    must("learns-node", h.code == 200 && learns(w) && w.status()["steer"]["wimu"]["src"].num() == 1, "The port set back: the node is used, its angle learned anew", w.status()["steer"]["imuWhy"].str());
+    steersWell(w, "steers-node", "...and it steers by the node");
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-port-bad-wire", "An unshielded wire to the wheel's TM171: a byte in 700 is changed on the way", KITS_IMU)
+{
+    World w(kit);
+    w.wimu.onPort3 = true;
+    uint32_t x = 12345, bytes = 0;
+    size_t before = 0;
+    choose(w);
+    w.http("POST", "/api/settings", "port3=1");
+    w.watchers.push_back([&] {                  // the bytes put on the wire since the last look
+        const size_t n = w.radioWire.size();
+        if (n > before)
+            for (size_t i = before; i < n; i++)
+            {
+                bytes++;
+                x = x * 1103515245u + 12345u;
+                if ((x >> 16) % 700 == 0) w.radioWire[i] ^= (uint8_t)(1u << ((x >> 8) & 7));
+            }
+        before = n;
+    });
+    must("learns", learns(w), "Its angle is learned", w.status()["steer"]["imuWhy"].str());
+    steersWell(w, "steers", "Steers: a damaged frame is left out, never taken as an angle");
+    w.aow.setDeg = 0;
+    w.run(20000);
+    const Json st = w.status();
+    must("stays-on", w.engaged(), "...and stays on", st["steer"]["off"].str());
+    must("counted", st["steer"]["wimu"]["bad"].num() >= 3 && st["steer"]["wimu"]["jumps"].num() == 0, "The page counts the damaged frames; no jump of the yaw",
+         fmt("%g bad, %g jumps, %u bytes", st["steer"]["wimu"]["bad"].num(), st["steer"]["wimu"]["jumps"].num(), bytes));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-port-no-yaw", "The wheel's TM171 stops giving its angles while it steers (its chip fails); only its status still comes", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.wimu.onPort3 = true;
+    choose(w);
+    w.http("POST", "/api/settings", "port3=1");
+    learns(w);
+    steersWell(w, "steers", "(bench) steers before");
+    const size_t smark = w.aow.screen.size();
+    w.wimu.imuOk = false;
+    const uint64_t off = msUntilOff(w, 1500);
+    must("off", off <= 350, "Off within 0.35 s", fmt("%llu ms", (unsigned long long)off));
+    w.run(1500);
+    must("told", w.aow.screenHas("wheel's TM171", smark) || w.aow.screenHas("wheel TM171", smark), "...and the screen says so", lastScreen(w));
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-port-wrong-values", "Sends the page values of the port that mean nothing, changes the port while autosteer steers, and restores the defaults", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.wimu.onPort3 = true;
+    choose(w);
+    for (const char* b : { "port3=2", "port3=-1", "port3=abc", "port3=", "port3=0.5", "port3=1x", "port3=1&steerMaxKmh=200" })
+    {
+        const Http h = w.http("POST", "/api/settings", b);
+        must(std::string("refused:") + b, h.code == 400 && !w.status()["steer"]["wimu"]["port"].b, std::string("Refuses ") + b + ", the port stays the radio's", fmt("HTTP %d", h.code));
+    }
+    must("not-written", w.aio.dev.eeprom[300] == 0xFF, "Nothing written to the EEPROM", fmt("%02X", w.aio.dev.eeprom[300]));
+    w.http("POST", "/api/settings", "port3=1");
+    learns(w);
+    steersWell(w, "steers", "(bench) steers");
+    Http h = w.http("POST", "/api/settings", "port3=0");
+    must("not-while-steering", h.code == 409 && w.engaged() && w.status()["steer"]["wimu"]["port"].b, "Not changed while autosteer steers", fmt("HTTP %d", h.code));
+    engage(w, false);
+    w.run(500);
+    h = w.http("POST", "/api/settings", "defaults=1");
+    must("defaults", h.code == 200 && !w.status()["steer"]["wimu"]["port"].b && w.status()["steer"]["imuWas"].num() == 0, "Restore defaults: the port is the radio's again, the angle the WAS's", fmt("HTTP %d", h.code));
+    // the record damaged: read as the radio
+    w.http("POST", "/api/settings", "port3=1");
+    w.aio.powerOff();
+    w.run(300);
+    w.aio.dev.eeprom[302] ^= 0x03;
+    w.startUp();
+    must("damaged-record", !w.status()["steer"]["wimu"]["port"].b, "A damaged record in the EEPROM reads as the radio");
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "wimu-port-on-an-implement", "The port chosen for the wheel's TM171, then the module becomes an implement's GPS with a correction radio", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp();
+    w.http("POST", "/api/settings", PORT_TM171);
+    w.http("POST", "/api/settings", "role=1");
+    w.aio.powerOff();
+    w.run(500);
+    w.aio.powerOn();
+    w.run(5000);
+    const auto sent = radioOn(w);
+    const uint32_t rx0 = w.rx.bytesFromModule;
+    w.run(6500);
+    must("radio-kept", *sent > 0 && w.rx.bytesFromModule - rx0 >= *sent && !w.status()["net"]["radioOff"].b, "An implement's port is always the radio's: its corrections reach the receiver",
+         fmt("%u of %u bytes", w.rx.bytesFromModule - rx0, *sent));
+    must("never-steers", w.engagedMs == 0, "It never steers");
 }

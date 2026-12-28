@@ -520,7 +520,7 @@ function Module(key) {
   if (h.wimu) L.push([WIMU_HEARD, implNow() ? "[status] Wheel IMU node heard on the CAN bus: not used, this module is an implement's GPS (no steering)"
    : imuWas() ? "[status] Wheel IMU node heard on the CAN bus (id 0x300): autosteer steers by it once a turn and a straight stretch have set its angle"
    : "[status] Wheel IMU node heard on the CAN bus (id 0x300): test only, its wheel angle is shown on the page, not used to steer"]);
-  if (h.wimu && !implNow() && !parked) L.push([WIMU_DIR, "[status] Wheel IMU: the node turns the same way as the tractor's IMU"]);
+  if (h.wimu && !implNow() && !parked) L.push([WIMU_DIR, "[status] Wheel IMU: it turns the same way as the tractor's IMU"]);
   if (h.wimu && !implNow() && !parked && wimuYawAt() >= 0) L.push([Math.max(wimuYawAt(), WIMU_DIR) + WIMU_ZERO, imuWas() ? "[status] Wheel IMU: zero learned from the GPS, its angle is known - autosteer can be engaged" : "[status] Wheel IMU: zero learned from the GPS (test only: not used to steer)"]);
   L.push([4.1, "[status] Ethernet: link up, module IP " + ip() + " (web page http://" + ip() + "/), " + (implNow() ? "positions to UDP 9990" : "sending to " + st.net + ".255:9999")]);
   L.push([4.5, "[status] GPS receiver: " + rx.maker + " " + rx.model + ", firmware " + rx.fw]);

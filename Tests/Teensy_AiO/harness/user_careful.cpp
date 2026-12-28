@@ -12,7 +12,6 @@
 using namespace bench;
 using namespace chk;
 
-static std::vector<uint8_t> rtcmMsg(uint16_t type, uint16_t len, uint32_t seed);   // (below: the radio scenarios)
 
 SCENARIO(User::Careful, "careful-day", "Starts, AgOpenWeb engages autosteer and follows a line for 40 s, then disengages", allKits())
 {
@@ -896,31 +895,6 @@ SCENARIO(User::Careful, "careful-led-mode",
 
 // ---------------------------------------------------------------- a radio base's corrections shared on the network
 // (firmware README "Radio corrections for an implement's GPS")
-// An RTCM 3 message: D3, the length, the payload (its first 12 bits the type), the CRC-24Q. The payload has no D3 byte, so
-// what the module finds after a damaged message is what the scenario put there.
-static std::vector<uint8_t> rtcmMsg(uint16_t type, uint16_t len, uint32_t seed)
-{
-    std::vector<uint8_t> m = { 0xD3, (uint8_t)(len >> 8), (uint8_t)len };
-    for (uint16_t i = 0; i < len; i++)
-    {
-        seed = seed * 1103515245u + 12345u;
-        const uint8_t b = (uint8_t)(seed >> 16);
-        m.push_back(b == 0xD3 ? 0xD2 : b);
-    }
-    m[3] = (uint8_t)(type >> 4);
-    m[4] = (uint8_t)((type << 4) | (m[4] & 0x0F));
-    uint32_t c = 0;
-    for (uint8_t b : m)
-    {
-        c ^= (uint32_t)b << 16;
-        for (int k = 0; k < 8; k++) { c <<= 1; if (c & 0x1000000u) c ^= 0x1864CFBu; }
-    }
-    c &= 0xFFFFFFu;
-    m.push_back((uint8_t)(c >> 16));
-    m.push_back((uint8_t)(c >> 8));
-    m.push_back((uint8_t)c);
-    return m;
-}
 // The CRC-24Q again after a scenario changed bytes of a message
 static void rtcmSeal(std::vector<uint8_t>& m)
 {
@@ -1757,7 +1731,7 @@ SCENARIO(User::Careful, "careful-wheel-imu",
     else
     {
         wheelImuLearn(w);
-        must("direction", w.aio.logHas("[status] Wheel IMU: the node turns the same way as the tractor's IMU"), "Learns which way the node turns in the U-turn",
+        must("direction", w.aio.logHas("[status] Wheel IMU: it turns the same way as the tractor's IMU"), "Learns which way the node turns in the U-turn",
              w.aio.logLine("Wheel IMU:"));
         must("zero-said", w.aio.logHas("[status] Wheel IMU: zero learned from the GPS (test only: not used to steer)"), "Learns its zero on the straight pass and says so");
         st = w.status();
