@@ -1057,7 +1057,7 @@ void World::tickWheelImu(uint64_t ms)
     if (!n.fitted || !n.powered) return;
     n.driftDeg += n.driftDps * 0.001f;
     if (!n.loose) n.looseDeg = tractor.wheelDeg;
-    const bool bus = n.canWired && d.canBegun && d.canBaud == 250000 && aio.on();
+    const bool bus = n.canWired && (!n.onPort3 || n.nodeToo) && d.canBegun && d.canBaud == 250000 && aio.on();
     if (ms - n.lastMs >= 10)
     {
         float yaw = (n.onItsSide ? 0.0f : tractor.headingDeg + n.looseDeg) + n.mountDeg + n.driftDeg + 0.02f * frand(seed_);
@@ -1071,6 +1071,23 @@ void World::tickWheelImu(uint64_t ms)
         const float rate = n.lastMs ? dy / ((ms - n.lastMs) * 0.001f) : 0.0f;
         n.lastYaw = yaw;
         n.lastMs = ms;
+        // a TM171 wired to the radio port sends by itself, as the tractor's own (tickImu): yaw at 25 Hz, its status at 1 Hz
+        if (n.onPort3 && n.canWired && n.imuOk && ms - n.lastPortMs >= 40)
+        {
+            n.lastPortMs = ms;
+            std::vector<uint8_t> c;
+            putF(c, ms * 0.001f); putF(c, 1.0f); putF(c, 0.3f); putF(c, yaw);
+            tmFrame(radioWire, 35, c);
+            n.sent++;
+        }
+        if (n.onPort3 && n.canWired && ms - n.lastPortInfoMs >= 1000)
+        {
+            n.lastPortInfoMs = ms;
+            std::vector<uint8_t> c;
+            putF(c, 0); putF(c, 31.5f);
+            c.push_back(0); c.push_back(0); c.push_back(4); c.push_back(0);
+            tmFrame(radioWire, 22, c);
+        }
         if (bus && d.canRx.size() < 256)
         {
             fake::CanFrame f;

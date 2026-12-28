@@ -275,8 +275,10 @@ struct WheelImu
 {
     bool     fitted = false;
     bool     powered = true;            // its 12 V
-    bool     canWired = true;           // CAN H / L right and plugged in
+    bool     canWired = true;           // CAN H / L right and plugged in (on the radio port: the TM171's TX wire)
     bool     imuOk = true;              // its IMU sends (else the valid bit is off)
+    bool     onPort3 = false;           // no node: a TM171 wired straight to the module's radio port (Serial3), 25 Hz...
+    bool     nodeToo = false;           // ...and a node on the CAN bus as well (both send)
     uint8_t  src = 0;                   // its IMU (byte 7): 0 a TM171, 1 the board's own chip, 2 a BNO085
     bool     upsideDown = false;        // fitted the other way up: its yaw turns the other way from the tractor's IMU
     bool     loose = false;             // off its bracket: it turns with the tractor, no longer with the wheels
@@ -286,7 +288,7 @@ struct WheelImu
     float    driftDps = 0;              // its gyro's drift, degrees a second
     float    driftDeg = 0;
     uint8_t  counter = 0;
-    uint64_t lastMs = 0, lastInfoMs = 0;
+    uint64_t lastMs = 0, lastInfoMs = 0, lastPortMs = 0, lastPortInfoMs = 0;
     float    lastYaw = 0;
     uint32_t sent = 0;
 };

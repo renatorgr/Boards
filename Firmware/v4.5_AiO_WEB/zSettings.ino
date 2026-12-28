@@ -143,6 +143,7 @@ void settingsLoad()
     roleLoad();                       // tractor or implement, its own place too (zSettings.h)
     ledModeLoad();                    // the LED meanings, their own place too (zSettings.h)
     wasFromLoad();                    // where the wheel angle comes from, its own place too (zSettings.h)
+    port3Load();                      // the radio port: the radio or the wheel's TM171, its own place too (zSettings.h)
     tractorLoad();                    // a steer-ready tractor's brand, its own place too (zSettings.h)
     startDirLoad();                   // the start direction test on or off, its own place too (zStartDir.ino)
 }
@@ -285,6 +286,18 @@ FLASHMEM void wasFromSave(uint8_t from)
     if (from > WAS_FROM_IMU || from == wasFrom) return;
     choiceSave(WASFROM_EEPROM_ADDR, WASFROM_MAGIC, from);
     wasFrom = from;
+}
+
+// What is wired to the radio port (README "Wheel IMU"). Written only on a change
+uint8_t port3 = PORT3_RADIO;
+
+FLASHMEM void port3Load() { port3 = choiceLoad(PORT3_EEPROM_ADDR, PORT3_MAGIC, PORT3_WHEEL_TM171); }
+
+FLASHMEM void port3Save(uint8_t what)
+{
+    if (what > PORT3_WHEEL_TM171 || what == port3) return;
+    choiceSave(PORT3_EEPROM_ADDR, PORT3_MAGIC, what);
+    port3 = what;
 }
 
 // A tractor steered through its own CAN bus (README "Steer-ready tractors"). Written only on a change

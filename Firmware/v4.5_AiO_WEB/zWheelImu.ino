@@ -1,5 +1,5 @@
-/* zWheelImu.ino - the wheel IMU: an IMU on the steered wheel's knuckle (the node in Firmware/WheelImu_Node) as a
-   wheel angle sensor. By default a test next to the WAS: shown on the page and kept for 5 minutes, not used to steer.
+/* zWheelImu.ino - the wheel IMU: an IMU on the steered wheel's knuckle (the node in Firmware/WheelImu_Node, or a TM171
+   wired straight to the radio port) as a wheel angle sensor. By default a test next to the WAS: shown on the page and kept for 5 minutes, not used to steer.
    Chosen on the page (Settings, Steering, "Wheel angle from"), autosteer steers by it instead of the WAS.
    Part of AiO_WEB, Teensy 4.1 firmware for the AiO v4.5 boards.
    Written 2026 by Claude (Anthropic) for renatorgr. The method (the wheel angle is the wheel IMU's yaw minus the tractor
@@ -13,8 +13,10 @@
 */
 // zWheelImu.ino
 // README "Wheel IMU" says what it is for and how to fit it. In short:
-//  - the node sends its IMU's yaw (the board's own chip, or a TM171 or BNO085 wired to it; byte 7 says which) up to 100 times a
-//    second (CAN id 0x300, KeyaCANBUS.ino hands it here); the
+//  - the node sends its IMU's yaw (the board's own chip, or a TM171 or BNO085 wired to it; byte 7 says which) at up to
+//    100 Hz (CAN id 0x300, KeyaCANBUS.ino hands it here). A TM171 on the radio port (Serial3), chosen on the Settings tab
+//    (wheelOnPort3(), zSettings.h), needs no node: wimuPort3Poll() reads it and hands each yaw on as the node would, so
+//    all that follows is the same for both. The
 //    tractor's own IMU (Serial5, zImu.ino) gives the tractor's yaw. Both turn with the tractor; only the wheel IMU turns
 //    with the wheels too. So the difference of their changes, added up, is the wheel angle plus a constant (the zero)
 //    plus the two IMUs' drift.
@@ -52,7 +54,10 @@
 //    swapped (WS_SWAPPED). It is checked once: a yaw lost later only needs the straight stretch.
 // The new texts are in flash (PSTR): on the Teensy 4.1 a string constant otherwise takes RAM1, which the stack needs.
 
-#define WIMU_LOST_MS          200     // no frame from the node for this long: lost
+#define WIMU_LOST_MS          200     // no frame from the node (no byte from a TM171 on the radio port) for this long: lost
+#define WIMU_PORT_START_MS    1000    // the radio port: bytes for this long and never a yaw: not a TM171...
+#define WIMU_PORT_RADIO_MS    1500    // ...and the pause between such bytes (a base's corrections come at 1 Hz)
+#define WIMU_PORT_NOYAW_MS    50      // "no yaw" is handed on this often meanwhile, so that it does not count as lost
 #define WIMU_JUMP_DEG         45.0f   // a tractor IMU yaw step no tractor turns between two samples: a new start
 #define WIMU_KN_JUMP_DEG      2.0f    // the wheel IMU's yaw may change by this...
 #define WIMU_KN_JUMP_DPS      120.0f  // ...plus this much a second (the tractor's turn and the wheels' together): more
@@ -138,10 +143,22 @@ static uint32_t wMissed = 0, wJumps = 0, wShort = 0;
 static uint8_t  wSeq = 0;
 static bool     wSeqHave = false;
 static uint8_t  wQos = 7;
-static bool     wInfoHave = false;        // its once-a-second frame (0x301)
+static bool     wInfoHave = false;        // its health frame (0x301, 1 Hz)
 static uint32_t wInfoMs = 0;
 static uint8_t  wVer = 0, wImuHz = 0, wTxFail = 0;
 static uint16_t wImuBad = 0, wUpMin = 0;
+
+// ---- a TM171 on the radio port instead (wheelOnPort3())
+static uint8_t  tFr[64];                  // the frame being read
+static uint8_t  tPos = 0;
+static bool     tBytes = false;           // bytes arrive
+static uint32_t tFirstMs = 0, tByteMs = 0;   // since when, and the last one
+static uint32_t tYawMs = 0, tYawUs = 0;   // its last yaw (0 = none since the bytes began)
+static float    tYaw = 0, tRate = 0;
+static uint8_t  tQos = 7, tSeq = 0;
+static uint32_t tNoYawMs = 0, tBad = 0;   // the last "no yaw" handed on; frames damaged on the way
+static bool     tSaid = false, tNodeSaid = false;   // heard; a node heard on the CAN bus as well
+static uint8_t  tSniff = 0;               // yaws heard on the port while it is set for the radio
 
 // ---- the sums
 static bool     kHave = false;            // a wheel IMU yaw to take the next change from
@@ -238,6 +255,9 @@ FLASHMEM static void wimuSay(const char* text, bool always)
     StatusLog.line("%s", text);
 }
 
+// Which one it is, in the Messages
+FLASHMEM static const char* wimuWho() { return wheelOnPort3() ? PSTR("Wheel TM171 on the radio port") : PSTR("Wheel IMU node"); }
+
 // The node's IMU in the Messages
 FLASHMEM static const char* wimuSrcText() { return wSrc == 1 ? "its board's IMU chip" : wSrc == 0 ? "its TM171" : wSrc == 2 ? PSTR("its BNO085") : "its IMU"; }
 
@@ -323,8 +343,8 @@ FLASHMEM static void wimuTractor(uint32_t now)
             {
                 wFlat = false;
                 knRel = sCorr > 0 ? 1 : -1;
-                wimuSay(knRel > 0 ? "[status] Wheel IMU: the node turns the same way as the tractor's IMU"
-                                  : "[status] Wheel IMU: the node turns the other way from the tractor's IMU (fitted upside down?): taken into account", true);
+                wimuSay(knRel > 0 ? PSTR("[status] Wheel IMU: it turns the same way as the tractor's IMU")
+                                  : PSTR("[status] Wheel IMU: it turns the other way from the tractor's IMU (fitted upside down?): taken into account"), true);
             }
             else if (sMag > 360.0f) { sCorr = sMag = sTurn = 0; }
         }
@@ -542,31 +562,10 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
     }
 }
 
-// A standard CAN frame (KeyaCANBUS.ino). True when it was the wheel IMU's.
-FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now)
+// One yaw of the wheel IMU: the 8 bytes of the node's frame (Firmware/WheelImu_Node), or the same made here from a TM171 on
+// the radio port: yaw and its rate in hundredths (big end first), bit 0 = valid, a counter, the QoS, which IMU
+FLASHMEM static void wimuTake(const uint8_t* b, uint32_t now)
 {
-    if (id != WIMU_CAN_YAW && id != WIMU_CAN_INFO) return false;
-    if (!wHeard)
-    {
-        wHeard = true;
-        if (implementMode()) StatusLog.line("[status] Wheel IMU node heard on the CAN bus: not used, this module is an implement's GPS (no steering)");
-        else if (wasIsImu()) StatusLog.line(PSTR("[status] Wheel IMU node heard on the CAN bus (id 0x300): autosteer steers by it once a turn and a straight stretch have set its angle"));
-        else StatusLog.line("[status] Wheel IMU node heard on the CAN bus (id 0x300): test only, its wheel angle is shown on the page, not used to steer");
-    }
-    if (implementMode()) return true;
-    if (len < 8) { wShort++; return true; }
-    if (id == WIMU_CAN_INFO)
-    {
-        wInfoHave = true;
-        wInfoMs = msStamp(now);
-        wVer = b[0];
-        wImuHz = b[1];
-        wImuBad = (uint16_t)(b[2] << 8 | b[3]);
-        wQos = b[4] & 7;
-        wUpMin = (uint16_t)(b[5] << 8 | b[6]);
-        wTxFail = b[7];
-        return true;
-    }
     wLastMs = msStamp(now);
     wFrames++;
     wFramesSec++;
@@ -578,7 +577,7 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
     if (wLost)
     {
         wLost = false;
-        if (wLostSaid) { wLostSaid = false; wimuSay("[status] Wheel IMU node back on the CAN bus", true); }
+        if (wLostSaid) { wLostSaid = false; wimuSay(wheelOnPort3() ? PSTR("[status] Wheel TM171 back on the radio port") : PSTR("[status] Wheel IMU node back on the CAN bus"), true); }
         wimuForget();
     }
     wValid = (b[4] & 1) != 0;
@@ -604,11 +603,12 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
     {
         wValidSaid = wValid;
         char t[128];
-        if (wValid) snprintf(t, sizeof(t), "[status] Wheel IMU node: %s sends again", wimuSrcText());
+        if (wheelOnPort3()) snprintf(t, sizeof(t), "[status] %s: %s", wimuWho(), wValid ? PSTR("its yaw arrives") : PSTR("bytes arrive, but no yaw (a correction radio wired there?)"));
+        else if (wValid) snprintf(t, sizeof(t), "[status] Wheel IMU node: %s sends again", wimuSrcText());
         else snprintf(t, sizeof(t), "[status] Wheel IMU node: %s sends nothing%s", wimuSrcText(), wSrc == 1 ? "" : " (its wire or power?)");
         wimuSay(t, false);
     }
-    if (!wValid) { wimuForget(); wState = WS_NODE_IMU; return true; }
+    if (!wValid) { wimuForget(); wState = WS_NODE_IMU; return; }
 
     wimuTractor(now);                   // the tractor IMU's latest yaw first: both sums as fresh as they can be
     const float yaw = (float)(int16_t)(b[0] << 8 | b[1]) * 0.01f;
@@ -618,8 +618,9 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
     {
         dt = (float)(now - kMs) * 0.001f;
         float d = wrap180(yaw - kYaw);
-        // (the time the change took: at least 20 ms a frame, missed ones too, as frames can wait in the CAN controller)
-        const float took = fmaxf(dt, 0.02f * (float)(gap + 1));
+        // (the time the change took: at least 20 ms a frame, missed ones too, as frames can wait in the CAN controller; a
+        // TM171 on the radio port sends at 25 Hz, and its bytes can wait too)
+        const float took = fmaxf(dt, (wheelOnPort3() ? 0.04f : 0.02f) * (float)(gap + 1));
         if (fabsf(d) > WIMU_KN_JUMP_DEG + WIMU_KN_JUMP_DPS * took) { wJumps++; wimuForget(); d = 0.0f; dt = 0; }   // from the new yaw on
         else if (wimuStill(now) && fabsf(kRate) < WIMU_TURNING_DPS) d = 0.0f;         // standing, wheels still: drift
         kSum += d;
@@ -629,7 +630,137 @@ FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
     kMs = now;
     kHave = true;
     wimuUpdate(now, dt);
+}
+
+// A standard CAN frame (KeyaCANBUS.ino). True when it was the wheel IMU's.
+FLASHMEM bool wimuFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now)
+{
+    if (id != WIMU_CAN_YAW && id != WIMU_CAN_INFO) return false;
+    if (wheelOnPort3())                 // one wheel IMU at a time: the one chosen on the Settings tab
+    {
+        if (!tNodeSaid) StatusLog.line(PSTR("[status] Wheel IMU node heard on the CAN bus: not used, the radio port is set for the wheel's TM171 (Settings tab)"));
+        tNodeSaid = true;
+        return true;
+    }
+    if (!wHeard)
+    {
+        wHeard = true;
+        if (implementMode()) StatusLog.line("[status] Wheel IMU node heard on the CAN bus: not used, this module is an implement's GPS (no steering)");
+        else if (wasIsImu()) StatusLog.line(PSTR("[status] Wheel IMU node heard on the CAN bus (id 0x300): autosteer steers by it once a turn and a straight stretch have set its angle"));
+        else StatusLog.line("[status] Wheel IMU node heard on the CAN bus (id 0x300): test only, its wheel angle is shown on the page, not used to steer");
+    }
+    if (implementMode()) return true;
+    if (len < 8) { wShort++; return true; }
+    if (id == WIMU_CAN_INFO)
+    {
+        wInfoHave = true;
+        wInfoMs = msStamp(now);
+        wVer = b[0];
+        wImuHz = b[1];
+        wImuBad = (uint16_t)(b[2] << 8 | b[3]);
+        wQos = b[4] & 7;
+        wUpMin = (uint16_t)(b[5] << 8 | b[6]);
+        wTxFail = b[7];
+        return true;
+    }
+    wimuTake(b, now);
     return true;
+}
+
+// ---------------------------------------------------------------- a TM171 on the radio port (Serial3), with no node
+// It sends by itself at 115200, the port's own speed: roll, pitch and yaw at about 25 Hz, its status at 1 Hz. Frames:
+// AA 55, the length, the payload, a checksum (TM171.ino reads the tractor's own the same way).
+
+// A byte: true when it ended a good frame with a yaw in it
+FLASHMEM static bool wimuPort3Byte(uint8_t c)
+{
+    if (tPos == 0) { if (c == 0xAA) tFr[tPos++] = c; return false; }
+    if (tPos == 1) { if (c == 0x55) tFr[tPos++] = c; else if (c != 0xAA) tPos = 0; return false; }
+    if (tPos == 2 && (c < 4 || c + 5 > (int)sizeof(tFr))) { tBad++; tPos = 0; return false; }
+    tFr[tPos++] = c;
+    if (tPos < tFr[2] + 5) return false;
+    const uint8_t n = tPos;
+    tPos = 0;
+    if (!GoodCRC(tFr, n)) { tBad++; return false; }
+    if (tFr[3] == 22 && tFr[2] >= 4 + 11) tQos = tFr[17] & 7;      // its status
+    if (tFr[3] != 35 || tFr[2] < 4 + 16) return false;             // roll, pitch and yaw: a time stamp and 3 floats
+    float y;
+    memcpy(&y, tFr + 19, sizeof(y));
+    if (!isfinite(y) || fabsf(y) > 360.0f) { tBad++; return false; }
+    const uint32_t us = micros();
+    const float dt = (us - tYawUs) * 1e-6f;
+    if (tYawMs == 0) tRate = 0;
+    else if (dt > 0.002f && dt < 0.5f) tRate = wrap180(y - tYaw) / dt;
+    tYaw = wrap180(y);
+    tYawUs = us;
+    return true;
+}
+
+FLASHMEM static void wimuPort3Take(bool valid, uint32_t now)
+{
+    wHeard = true;
+    if (valid && !tSaid)
+    {
+        tSaid = true;
+        StatusLog.line(wasIsImu() ? PSTR("[status] Wheel TM171 heard on the radio port (Serial3): autosteer steers by it once a turn and a straight stretch have set its angle")
+                                  : PSTR("[status] Wheel TM171 heard on the radio port (Serial3): test only, its wheel angle is shown on the page, not used to steer"));
+    }
+    const int16_t yaw = (int16_t)lroundf(tYaw * 100.0f), rate = valid ? (int16_t)lroundf(constrain(tRate, -300.0f, 300.0f) * 100.0f) : 0;
+    const uint8_t b[8] = { (uint8_t)(yaw >> 8), (uint8_t)yaw, (uint8_t)(rate >> 8), (uint8_t)rate, (uint8_t)(valid ? 1 : 0), tSeq++, tQos, 0 };
+    wimuTake(b, now);
+}
+
+// The bytes that have come: from wimuLoop(), and while setup() waits for a Keya. Nothing at all for WIMU_LOST_MS is a lost
+// wheel IMU, as with the node (wimuLoop). Bytes with no yaw among them (a radio wired there, its output changed) count as
+// an IMU that sends nothing
+FLASHMEM void wimuPort3Poll(uint32_t now)
+{
+    if (!wheelOnPort3()) return;
+    int n = SerialRTK.available();
+    if (n > 256) n = 256;                              // (the rest in the next loop)
+    if (n > 0)
+    {
+        if (!tBytes) { tBytes = true; tFirstMs = msStamp(now); tYawMs = 0; }
+        tByteMs = msStamp(now);
+    }
+    for (; n > 0; n--)
+        if (wimuPort3Byte((uint8_t)SerialRTK.read())) { tYawMs = msStamp(now); wimuPort3Take(true, now); }
+    if (!tBytes) return;
+    if (tmElapsed(now, tByteMs, tYawMs ? WIMU_LOST_MS : WIMU_PORT_RADIO_MS)) { tBytes = false; tPos = 0; return; }
+    if (tmElapsed(now, tYawMs ? tYawMs : tFirstMs, tYawMs ? WIMU_LOST_MS : WIMU_PORT_START_MS) && now - tNoYawMs >= WIMU_PORT_NOYAW_MS)
+    {
+        tNoYawMs = now;
+        wimuPort3Take(false, now);
+    }
+}
+
+// The port set for the radio: a TM171 wired there is told once, as its bytes go to the GPS receiver like corrections
+FLASHMEM void wimuPort3Sniff(const uint8_t* d, int n)
+{
+    if (tSniff >= 3 || implementMode()) return;
+    for (int i = 0; i < n && tSniff < 3; i++)
+        if (wimuPort3Byte(d[i]) && ++tSniff == 3)
+            StatusLog.line(PSTR("[status] A TM171 sends on the radio port (Serial3), and the port is set for a correction radio: for the wheel's TM171, change Radio port on the Settings tab"));
+}
+
+// The choice changed on the page: another IMU or none, so nothing learned with the one before counts
+FLASHMEM void wimuPort3Changed()
+{
+    while (SerialRTK.available() > 0) SerialRTK.read();
+    tPos = tSniff = 0;
+    tBytes = tSaid = tNodeSaid = false;
+    tYawMs = tBad = 0;
+    tQos = 7;
+    wHeard = wLostSaid = wValid = wSeqHave = wInfoHave = false;
+    wLost = wValidSaid = true;
+    wSrc = -1;
+    wQos = 7;
+    wFps = wFramesSec = wFrames = wMissed = wJumps = wShort = wLostCount = 0;
+    knRel = 0;
+    sCorr = sMag = sTurn = 0;
+    wFlat = false;
+    wimuRelearn();
+    wState = WS_LOST;
 }
 
 // ---------------------------------------------------------------- as the wheel angle sensor (Autosteer.ino, wasIsImu())
@@ -652,7 +783,15 @@ static const char WIMU_WHY[WS_COUNT][60] PROGMEM = {
     "GPS says the tractor drives backwards: antennas swapped?",
     "wheel IMU: waits for the GPS (no position)"};
 
-const char* wimuStateText(uint8_t why) { return WIMU_WHY[why < WS_COUNT ? why : (uint8_t)WS_LOST]; }
+static const char WIMU_WHY_PORT[2][48] PROGMEM = {          // the first two with a TM171 on the radio port
+    "no yaw from the wheel's TM171 (wire, power?)",
+    "wheel TM171: no yaw (a radio on its port?)"};
+
+const char* wimuStateText(uint8_t why)
+{
+    if (why >= WS_COUNT) why = WS_LOST;
+    return why <= WS_NODE_IMU && wheelOnPort3() ? WIMU_WHY_PORT[why] : WIMU_WHY[why];
+}
 
 // Its angle against the one the GPS heading gives, driving forward: true when they stay too far apart
 FLASHMEM static bool wimuOdd(uint32_t now)
@@ -743,6 +882,7 @@ FLASHMEM static int16_t wimuCent(float v, float scale)
 
 FLASHMEM void wimuLoop(uint32_t now)
 {
+    wimuPort3Poll(now);
     if (!wHeard || implementMode()) return;
     if (imuYawUs != cSeen) wimuTractor(now);   // (a new tractor IMU yaw: the work is in the flash, RAM1 is short)
     if (!wLost && tmElapsed(now, wLastMs, WIMU_LOST_MS))
@@ -751,7 +891,8 @@ FLASHMEM void wimuLoop(uint32_t now)
         wimuForget();
         wState = WS_LOST;
         wLostCount++;
-        if (!wLostSaid) { wLostSaid = true; wimuSay("[status] Wheel IMU node lost (no frame for 0.2 s): its CAN cable or power?", false); }
+        if (!wLostSaid) { wLostSaid = true; wimuSay(wheelOnPort3() ? PSTR("[status] Wheel TM171 on the radio port lost (nothing for 0.2 s): its wire or power?")
+                                                                              : PSTR("[status] Wheel IMU node lost (no frame for 0.2 s): its CAN cable or power?"), false); }
     }
     if (now - wSecMs >= 1000) { wSecMs = now; wFps = wFramesSec; wFramesSec = 0; }
     if (now - wHistMs >= WIMU_HIST_MS)
@@ -783,6 +924,7 @@ FLASHMEM void wimuJson(Json& j, uint32_t now)
 {
     j.obj("wimu");
     j.bo("heard", wHeard);
+    j.bo(PSTR("port"), wheelOnPort3());                // it is a TM171 on the radio port, not a node
     if (wHeard)
     {
         j.bo("impl", implementMode());
@@ -831,6 +973,7 @@ FLASHMEM void wimuJson(Json& j, uint32_t now)
             j.u("txFail", wTxFail);
             j.i("infoAgo", (long)(now - wInfoMs));
         }
+        if (wheelOnPort3()) j.u(PSTR("bad"), tBad);     // the frames damaged on the way
         j.u("rows", wHistN < WIMU_HIST_N ? wHistN : WIMU_HIST_N);
     }
     j.close();
