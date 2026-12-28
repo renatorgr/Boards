@@ -888,7 +888,7 @@ function render(s){
  set("rtcmFrom",!n.rtcmFrom?"–":viaMod?"the tractor's module "+n.rtcmFrom:"the program "+n.rtcmFrom+(n.rtcmViaXiao?" (on the XIAO's WiFi)":""));
  pill("rtcm",(n.rtcm?"arriving":"stopped"),n.rtcm?"ok":"warn");set("rtcmKB",n.rtcmKB.toFixed(0)+" kB"+(n.rtcm?" · "+n.rtcmBps+" B/s":""));
  set("rtcmMsg",n.rtcmOk+" · "+n.rtcmBad+" "+"with errors",n.rtcmBad?"warn":"");set("rtcmTypes",n.rtcmTypes||"–");
- if(n.radioOff)pill("radio","not used: the wheel's TM171 is on its port","");else pill("radio",(n.radio?"arriving":n.radioKB>0?"stopped":"nothing received"),n.radio?"ok":n.radioKB>0?"warn":"");
+ if(n.radioOff)pill("radio","off: wheel's TM171","");else pill("radio",(n.radio?"arriving":n.radioKB>0?"stopped":"nothing received"),n.radio?"ok":n.radioKB>0?"warn":"");
   /* its other rows once it has received something: most tractors have no radio */
  {const rd=!n.radioOff&&(n.radioKB>0||n.radioOk>0||n.radioBad>0);for(const e of document.querySelectorAll(".rdRow"))e.classList.toggle("hidden",!rd);}
  set("radioKB",n.radioKB.toFixed(0)+" kB"+(n.radio?" · "+n.radioBps+" B/s":""));
