@@ -306,7 +306,8 @@ async function teensy(browser, port, q, name) {
  }
  await expect(pg, what, "#log", /\[boot\]/);
  const spr = /impl=sprayer/.test(q), ours = !/mach=(aog|v26|0)/.test(q);   // our module chosen (not the official one, the AiO v26, none)
- if (!/mach=0|park=1/.test(q)) {       // the seed drill's 19 sections (PGN 229 and its module's PGN 237), or the sprayer's 8 (parked: nothing asked yet)
+ if (!/mach=0|park=1|wimu=port/.test(q)) {   // the seed drill's 19 sections (PGN 229 and its module's PGN 237), or the sprayer's 8 (parked, or
+  // autosteer waiting for the wheel IMU's first turn: nothing asked yet)
   const n = spr ? 8 : 19;
   if ((await pg.locator("#mSec span").count()) !== n) fail.push(what + ": the Machine tab does not show " + n + " sections");
   await expect(pg, what, "#mSecFrom", /mach=aog/.test(q) ? /^hello reply/ : /^PGN 237/);
@@ -557,6 +558,7 @@ async function teensyPages(browser, port) {
   // the wheel's TM171 straight on the radio port (port3): its first step names the port, and the Settings tab has the choice
   if (name === "port3") { await pg.click('nav button[data-t="status"]');
    await expect(pg, "Teensy page " + q, "#wimuSteps", /^✓ TM171 on the radio port\s+✓ tractor's own IMU\s/);
+   await inCards(pg, "Teensy page " + q + ", Status", {});
    await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(200);
    if (await pg.evaluate(() => document.querySelector('[name="port3"]').value) !== "1") fail.push("Teensy page " + q + ": Settings does not show the wheel's TM171 on the radio port"); }
   // the longest values: everything through the XIAO's WiFi, a radio and NTRIP at once, then a sprayer silent for 12 minutes
