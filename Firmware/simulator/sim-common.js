@@ -291,7 +291,7 @@ function Module(key) {
  const fresh = () => ({
   t0: Date.now() - RUNNING * 1000, boot: "power", bootN: 1, net: "192.168.5", role: 0, roleNow: 0,
   cfg: {outputMode: 2, classicNoDual: 0, hprAcceptFloat: 1, epochWaitMs: 60, tm171SwapRollPitch: 0, tm171YawSign: 0, xiaoOff: h.gps2,
-   wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0, wasFrom: opt.wimu === "steer" || opt.wimu === "port" ? 1 : 0, port3: opt.wimu === "port" ? 1 : 0,
+   wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, keyaSoft: 0, ledMode: 0, wasFrom: opt.wimu === "steer" || opt.wimu === "port" ? 1 : 0, port3: opt.wimu === "port" ? 1 : 0,
    tractorBrand: opt.motor === "can" && h.can && h.can.brand || 0},
   wdt: true, saved: true, fwOver: null, prev: null, fwSize: 688128,
   log: [], logNext: 1, tlAt: -1,
@@ -317,7 +317,7 @@ function Module(key) {
  const T = () => (Date.now() - st.t0) / 1000;
  const cfg = st.cfg;
  const isTm = h.imu === "TM171", hasImu = !!h.imu;
- const keya = h.motor === "Keya";
+ const keya = h.motor === "Keya", KEYA_SOFT = ["0.0", "0.5", "1.0", "2.0", "3.0"];   // the error a soft Keya's Min To Move comes in over, by its step
  const noWas = keya && h.noWas;   // a Keya as the wheel angle sensor: the program's WAS on Differential (zKeyaZero.ino)
  // the second F9P is on the GPS2 port (dual F9P), a XIAO otherwise; the GPS2 port is automatic (finds it) or off
  const f9p2Here = () => rx.dual === "f9p";
@@ -497,6 +497,7 @@ function Module(key) {
   if (implNow()) L.push([0.4, "[boot] Settings from the EEPROM: output one $PAOGI / $PANDA per fix (implement mode: the operating mode is not used), GPS2 port " + gps2]);
   else L.push([0.4, "[boot] Settings from the EEPROM: output " + out + ", GPS2 port " + gps2]);
   if (!implNow()) L.push([0.4, "[boot] Steering: minimum " + (cfg.steerMinKmhX10 / 10).toFixed(1) + " km/h, maximum " + cfg.steerMaxKmh + " km/h, soft start " + cfg.softStartX10ms * 10 + " ms (0 = off), current kickout delay " + cfg.currentKickX10ms * 10 + " ms, loop " + (cfg.steerLoop100 ? 100 : 40) + " Hz"]);
+  if (cfg.keyaSoft && !implNow()) L.push([0.4, "[boot] A Keya is driven soft near the set point: its Min To Move comes in over " + KEYA_SOFT[cfg.keyaSoft] + " deg"]);
   if (cfg.wasCheckOff && !implNow()) L.push([0.4, "[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer"]);
   if (tractorSteer()) L.push([3.7, "[boot] Steering through the tractor's own CAN bus: " + TRACTOR_NAME[cfg.tractorBrand] + ", chosen on the Settings tab"]);
   if (tractorSteer()) L.push(tractorHeard(9) ? [3.8, "[status] " + TRACTOR_NAME[cfg.tractorBrand] + " steering heard on the CAN bus: ready"]
@@ -1116,9 +1117,9 @@ function Module(key) {
  const FIELDS = [["outputMode", 0, 2], ["classicNoDual", 0, 1], ["hprAcceptFloat", 0, 1], ["epochWaitMs", 20, 100], ["tm171SwapRollPitch", 0, 1],
   ["tm171YawSign", -1, 1], ["xiaoOff", 0, 1], ["wasCheckOff", 0, 1], ["wdtOff", 0, 1], ["umSingle", 0, 1], ["simMode", 0, 1],
   ["steerMinKmhX10", 1, 30], ["steerMaxKmh", 5, 40], ["softStartX10ms", 0, 100], ["currentKickX10ms", 0, 200], ["steerLoop100", 0, 1],
-  ["ledMode", 0, 1], ["wasFrom", 0, 1], ["port3", 0, 1], ["tractorBrand", 0, 8]];   // the board LEDs' meanings, where the wheel angle comes from, what is wired to the radio port and the tractor's own steering: their own places in the EEPROM, but reset by "defaults" (zWeb.ino apiSettingsPost)
+  ["ledMode", 0, 1], ["wasFrom", 0, 1], ["port3", 0, 1], ["keyaSoft", 0, 4], ["tractorBrand", 0, 8]];   // the board LEDs' meanings, where the wheel angle comes from, what is wired to the radio port and the tractor's own steering: their own places in the EEPROM, but reset by "defaults" (zWeb.ino apiSettingsPost)
  const DEFAULTS = {outputMode: 2, classicNoDual: 0, hprAcceptFloat: 1, epochWaitMs: 60, tm171SwapRollPitch: 0, tm171YawSign: 0, xiaoOff: 0,
-  wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, ledMode: 0, wasFrom: 0, port3: 0, tractorBrand: 0};
+  wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, keyaSoft: 0, ledMode: 0, wasFrom: 0, port3: 0, tractorBrand: 0};
  const settingsJson = () => ({ok: true, settings: Object.assign({}, cfg, {role: st.role || 0}), roleNow: st.roleNow || 0, saved: st.saved, wdt: st.wdt});
  function settingsPost(b) {
   const s = b.defaults === "1" ? Object.assign({}, DEFAULTS) : Object.assign({}, cfg);
@@ -1161,6 +1162,8 @@ function Module(key) {
   if ((cfg.ledMode || 0) !== (was.ledMode || 0))
    line(cfg.ledMode ? "[web] Board LEDs: the old meanings (AiO v4 firmware): no orange, GPS green = dual-antenna heading"
     : "[web] Board LEDs: the AiO 26 meanings: orange = in between, GPS green = RTK fixed");
+  if ((cfg.keyaSoft || 0) !== (was.keyaSoft || 0) && !implNow())
+   line("[web] Keya soft near the set point: " + (cfg.keyaSoft ? "its Min To Move comes in over " + KEYA_SOFT[cfg.keyaSoft] + " deg" : "off"));
   if ((cfg.port3 || 0) !== (was.port3 || 0)) {
    if (!implNow()) line(cfg.port3 ? "[web] Radio port (Serial3): the wheel's TM171, no correction radio is read there" : "[web] Radio port (Serial3): the correction radio, as before"); }
   if ((cfg.wasFrom || 0) !== (was.wasFrom || 0) && !implNow())

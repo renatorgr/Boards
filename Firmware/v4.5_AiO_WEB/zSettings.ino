@@ -144,6 +144,7 @@ void settingsLoad()
     ledModeLoad();                    // the LED meanings, their own place too (zSettings.h)
     wasFromLoad();                    // where the wheel angle comes from, its own place too (zSettings.h)
     port3Load();                      // the radio port: the radio or the wheel's TM171, its own place too (zSettings.h)
+    keyaSoftLoad();
     tractorLoad();                    // a steer-ready tractor's brand, its own place too (zSettings.h)
     startDirLoad();                   // the start direction test on or off, its own place too (zStartDir.ino)
 }
@@ -298,6 +299,18 @@ FLASHMEM void port3Save(uint8_t what)
     if (what > PORT3_WHEEL_TM171 || what == port3) return;
     choiceSave(PORT3_EEPROM_ADDR, PORT3_MAGIC, what);
     port3 = what;
+}
+
+// A Keya soft near the set point (README "A Keya that shakes on the line"). Written only on a change
+uint8_t keyaSoft = 0;
+
+FLASHMEM void keyaSoftLoad() { keyaSoft = choiceLoad(KEYASOFT_EEPROM_ADDR, KEYASOFT_MAGIC, KEYASOFT_MOST); }
+
+FLASHMEM void keyaSoftSave(uint8_t step)
+{
+    if (step > KEYASOFT_MOST || step == keyaSoft) return;
+    choiceSave(KEYASOFT_EEPROM_ADDR, KEYASOFT_MAGIC, step);
+    keyaSoft = step;
 }
 
 // A tractor steered through its own CAN bus (README "Steer-ready tractors"). Written only on a change

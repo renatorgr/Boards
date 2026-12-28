@@ -144,6 +144,18 @@ extern uint8_t port3;                 // the choice in use (zSettings.ino, port3
 void port3Load();                     // from settingsLoad()
 void port3Save(uint8_t what);         // the page (zWeb.ino): saved and used at once
 
+// A Keya soft near the set point (README "A Keya that shakes on the line", AutosteerPID.ino keyaSoftMin), chosen on the page's
+// Settings tab and used at once: 0 off (the default), else over how much error its Min To Move comes in: 1 0.5, 2 1, 3 2,
+// 4 3 deg. A record of its own, as the ones above: one that is blank, damaged or cut short reads as off. "Restore defaults"
+// sets it back to off. Only a Keya reads it: a valve below its Min To Move does not turn the wheels at all.
+#define KEYASOFT_EEPROM_ADDR 304      // after the radio port's record (300-303)
+#define KEYASOFT_MAGIC       0x534B     // "KS"
+#define KEYASOFT_MOST        4
+extern uint8_t keyaSoft;              // the choice in use (zSettings.ino, keyaSoftLoad)
+void keyaSoftLoad();                  // from settingsLoad()
+void keyaSoftSave(uint8_t step);      // the page (zWeb.ino): saved and used at once
+unsigned keyaSoftX10();               // the error it works over in tenths of a deg, 0 = off (AutosteerPID.ino)
+
 // A tractor sold ready for autosteer, steered through its own CAN bus (README "Steer-ready tractors", zTractorCan.ino): its
 // brand, chosen on the page's Settings tab and used at once; none (the default) sends nothing on the bus. A record of its
 // own, as the two above. "Restore defaults" sets it back to none. The numbers are saved: never change one, add at the end.

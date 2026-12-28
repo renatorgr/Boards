@@ -338,6 +338,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <div class="opt"><span>Minimum speed<small>Below it the wheels are not turned. Default 0.2 km/h.</small></span><select name="steerMinKmhX10"><option value="1">0.1 km/h</option><option value="2">0.2 km/h</option><option value="3">0.3 km/h</option><option value="5">0.5 km/h</option><option value="10">1.0 km/h</option><option value="15">1.5 km/h</option><option value="20">2.0 km/h</option><option value="30">3.0 km/h</option></select></div>
  <div class="opt"><span>Maximum speed<small>Above it autosteer switches off. Default 25 km/h.</small></span><select name="steerMaxKmh"><option value="10">10 km/h</option><option value="15">15 km/h</option><option value="20">20 km/h</option><option value="25">25 km/h</option><option value="30">30 km/h</option><option value="35">35 km/h</option><option value="40">40 km/h</option></select></div>
  <div class="opt"><span>Soft start<small>When autosteer engages, the steering output rises over this time instead of jumping. Default off.</small></span><select name="softStartX10ms"><option value="0">off</option><option value="20">0.2 s</option><option value="30">0.3 s</option><option value="50">0.5 s</option><option value="75">0.75 s</option><option value="100">1 s</option></select></div>
+ <div class="opt hidden" id="ksRow"><span>Keya: soft near the set point<small>For a Keya that shakes on the line: its Min To Move comes in little by little over this error. Default off. Set it to off before AgOpenWeb's steer wizard measures the wheels.</small></span><select name="keyaSoft"><option value="0">off</option><option value="1">0.5° (soft)</option><option value="2">1°</option><option value="3">2°</option><option value="4">3° (very soft)</option></select></div>
  <div class="opt"><span>Kickout delay<small>How long the pressure or the current must stay above its limit before autosteer switches off. Default 0.5 s.</small></span><select name="currentKickX10ms"><option value="0">0 (at once)</option><option value="25">0.25 s</option><option value="50">0.5 s</option><option value="100">1 s</option></select></div>
  <div class="opt"><span>Steering loop<small>How often the steering is corrected. Try 100 Hz only once the tractor steers well at 40 Hz (default).</small></span><select name="steerLoop100"><option value="0">40 Hz</option><option value="1">100 Hz</option></select></div>
 </div>
@@ -789,6 +790,7 @@ function render(s){
   set("gpsWas",k.gpsWasOk?fmt(k.gpsWas,1,"°"):"only above 1 km/h, with a heading");}
  const z=k&&k.found?k.zero:null,zs=!!(st.wasless&&z&&!(s.impl&&s.impl.on));   /* a Keya without a WAS: its wheel zero (zKeyaZero.ino) */
  for(const i of ["kzT","kz","kzRow"])$(i).classList.toggle("hidden",!zs);
+ if(k&&k.found)$("ksRow").classList.remove("hidden");   /* Settings: a row for a Keya, once one was heard (or while it is chosen, fillSettings) */
  if(zs){
   const W={slow:"drive forward above 2.5 km/h",reverse:"reversing: drive forward",heading:"no heading that turns yet (dual heading or IMU)",turning:"turning: drive straight",moving:"the steering wheel moved: hold it still",invert:"Invert WAS is on in the program: only the button sets it",driving:"driving straight: "+fmt(z.fill,1," m")+" of "+fmt(z.need,0," m")};
   if(z.known)set("kz",(z.how===2?"set on this page ":"found driving straight ")+ago(z.ago)+" · followed "+fmt(z.moved,1,"°")+" since"+" · GPS − Keya "+fmt(z.err,1,"°")+(z.forgot?" · forgotten "+z.forgot+"× (Keya heartbeat lost)":""),z.block?"warn":"ok");
@@ -1644,7 +1646,7 @@ function fillSettings(s){
  if(f.epochWaitMs.value!==String(s.epochWaitMs)){const o=document.createElement("option");o.textContent=s.epochWaitMs;f.epochWaitMs.appendChild(o);f.epochWaitMs.value=String(s.epochWaitMs);}
  f.tm171YawSign.value=String(s.tm171YawSign);f.xiaoOff.value=String(s.xiaoOff);
  f.wasCheckOn.checked=s.wasCheckOff!=1;f.wdtOn.checked=s.wdtOff!=1;f.simMode.checked=s.simMode==1;
- selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);selVal(f.wasFrom,s.wasFrom===undefined?0:s.wasFrom);selVal(f.port3,s.port3===undefined?0:s.port3);selVal(f.tractorBrand,s.tractorBrand===undefined?0:s.tractorBrand);lastSet=s;
+ selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.keyaSoft,s.keyaSoft===undefined?0:s.keyaSoft);if(s.keyaSoft>0)$("ksRow").classList.remove("hidden");selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);selVal(f.wasFrom,s.wasFrom===undefined?0:s.wasFrom);selVal(f.port3,s.port3===undefined?0:s.port3);selVal(f.tractorBrand,s.tractorBrand===undefined?0:s.tractorBrand);lastSet=s;
  selVal(f.ledMode,s.ledMode===undefined?0:s.ledMode);ledHelp();
 }
 /* the board LEDs (zLeds.ino): what each one means with the choice shown */
@@ -1692,6 +1694,8 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   if(f.role.value==="0"&&!await ask("Make this module a tractor's steer module again? After the restart its positions go to AgOpenWeb: never while it is on an implement on the tractor's network, or AgOpenWeb gets two GPS."))return;
   p.set("role",f.role.value);}
  for(const n of ["steerMinKmhX10","steerMaxKmh","softStartX10ms","currentKickX10ms","steerLoop100"])if(sent(f[n]))p.set(n,f[n].value);
+ // a Keya soft near the set point, only when chosen here (as the role)
+ if(sent(f.keyaSoft)&&lastSet&&f.keyaSoft.value!==String(lastSet.keyaSoft===undefined?0:lastSet.keyaSoft))p.set("keyaSoft",f.keyaSoft.value);
  // what is wired to the radio port, only when chosen here (as the role)
  if(sent(f.port3)&&lastSet&&f.port3.value!==String(lastSet.port3===undefined?0:lastSet.port3)){
   const nt=lastS&&lastS.net;

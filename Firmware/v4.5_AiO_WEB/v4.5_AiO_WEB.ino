@@ -244,6 +244,7 @@ void setup()
         StatusLog.line("[boot] Steering: minimum %u.%u km/h, maximum %u km/h, soft start %u ms (0 = off), current kickout delay %u ms, loop %u Hz",
                        cfg.steerMinKmhX10 / 10, cfg.steerMinKmhX10 % 10, cfg.steerMaxKmh,
                        (unsigned)cfg.softStartX10ms * 10, (unsigned)cfg.currentKickX10ms * 10, cfg.steerLoop100 ? 100u : 40u);
+        if (keyaSoft) StatusLog.line(PSTR("[boot] A Keya is driven soft near the set point: its Min To Move comes in over %u.%u deg"), keyaSoftX10() / 10, keyaSoftX10() % 10);
         if (cfg.wasCheckOff) StatusLog.line("[boot] WAS check OFF (bench setting): a broken WAS wire does not stop autosteer");
     }
     if (wheelOnPort3()) StatusLog.line(PSTR("[boot] Radio port (Serial3): the wheel's TM171, chosen on the Settings tab; no correction radio is read there"));

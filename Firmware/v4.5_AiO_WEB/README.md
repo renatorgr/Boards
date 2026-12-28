@@ -18,7 +18,7 @@ It is the official AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBU
 | **IMU** | BNO085 | TM171, BNO085 (RVC or I2C) or LSM6DSK320X (I2C), found at start-up. TM171: gyro and new-install calibration, set-up check with one-click fix, and its settings, all from the page. |
 | **Output to the program** | `$PAOGI` / `$PANDA` | the same, plus the standard sentence set AgOpenWeb reads (`GGA`, `VTG`, `THS`, `HPR`), chosen automatically from the program's hello. |
 | **Autosteer safety** | kickouts | WAS voltage check (broken wire = autosteer blocked), a Keya cut by its own current when the wheel is held, Keya heartbeat lost = autosteer off, outputs off at once on a crash or a watchdog restart, and the reason autosteer went off on the program's screen. |
-| **Steering settings** | fixed in the code | on the page: minimum and maximum speed, soft start, kickout delay (pressure or current sensor). The wheelbase comes from AgOpenWeb; its maximum wheel angle and minimum steering speed are shown. |
+| **Steering settings** | fixed in the code | on the page: minimum and maximum speed, soft start, a Keya's soft step, kickout delay (pressure or current sensor). The wheelbase comes from AgOpenWeb; its maximum wheel angle and minimum steering speed are shown. |
 | **Diagnostics** | serial prints | `[boot]` and `[status]` messages on the page, a diagnostic report file, why the Teensy last started (with the crash address), the longest loop time. |
 | **Network** | NativeEthernet as it comes | the network stack runs from the loop (a browser could crash the Teensy); 8 KB buffers. |
 | **XIAO ESP32 on the GPS2 port** | none | its own WiFi network and page: module status, messages, settings, update over WiFi; a [WiFi bridge](#wifi-bridge) for a tablet with no network cable. |
@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes (`"aow": ["steerSides"]` in `/api/status`), so that AgOpenWeb unlocks them: [Left / right balance](#left--right-balance). [A TM171 on the wheel wired straight to the Teensy](#without-a-node-a-tm171-on-the-radio-port), off by definition. |
+| 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
 | 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
 | 23 Dec 2026 | [Start direction test](#start-direction-test): with a TM171 or an LSM6DSK320X, the IMU's accelerometer says at each start whether the tractor went forward or in reverse; two antennas say if it was right. It only measures, off by definition. |
@@ -194,6 +194,7 @@ A tab or a card shows once it has something to show or to set, and it then stays
 | Dual-antenna heading (Status, and its settings) | with two antennas |
 | Wheel IMU (Status) | with its node heard, or with the radio port set for the wheel's TM171 |
 | Rows on Status: the radio's details, the Keya's *Angle from the GPS* | once the radio has received something; with a Keya |
+| *Keya: soft near the set point* (Settings, Steering) | with a Keya heard, or when it is set |
 
 An implement's GPS shows less: [Implement mode](#implement-mode).
 
@@ -277,6 +278,7 @@ Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer setting
 | Minimum speed (Steering) | 0.2 km/h | 0.1-3 km/h. Below it (the program's speed) the wheels are not turned. |
 | Maximum speed (Steering) | 25 km/h | 10-40 km/h. Above it autosteer is cut. |
 | Soft start (Steering) | off | 0.2-1 s; see [below](#soft-start) |
+| Keya: soft near the set point (Steering) | off | 0.5°, 1°, 2° or 3°; only with a Keya; its own place in the EEPROM (304), applied at once; see [A Keya that shakes on the line](#a-keya-that-shakes-on-the-line) |
 | Kickout delay (Steering) | 0.5 s | 0 (at once), 0.25, 0.5 or 1 s; see [below](#kickout-delay) |
 | Steering loop (Steering) | 40 Hz | 40 or 100 Hz; see [below](#steering-loop) |
 | Module role | Tractor | Tractor or Implement (a GPS on an implement); its own place in the EEPROM (240, 248), not changed by Restore defaults, taken at the next start; see [Implement mode](#implement-mode) |
@@ -877,6 +879,7 @@ The output follows the program's steer settings ("Motor driver" and the rest):
 - **A motor fault** (over voltage, stall, hall failure, ...) turns autosteer off and is named in the messages.
 - **No heartbeat for 0.5 s** (cable, plug, power) turns autosteer off and blocks it until the heartbeat is back, as in the AiO 26 firmware.
 - **Without a WAS** (WAS set to "differential" in the program): the wheel angle comes from the Keya's position, with a zero found driving straight ([Keya without a WAS](#keya-without-a-was)).
+- **Shakes on the line**: it can be set soft near the set point ([A Keya that shakes on the line](#a-keya-that-shakes-on-the-line)).
 
 **For every driver, as in the AiO firmware:**
 
@@ -908,6 +911,25 @@ The output follows the program's steer settings ("Motor driver" and the rest):
 
 - The Steering card shows them (under «Settings received from the program») next to the firmware's.
 - The firmware does not cut on them: its own limits above stay. This was chosen on 3 Nov 2026, so that a limit typed in the program never surprises on the tractor.
+
+### A Keya that shakes on the line
+
+A Keya turns at the speed it is told, so the program's Min To Move is a speed too: however small the error, the wheel turns
+at least that fast, goes past the set point and comes back. A valve is another matter: below its Min To Move it does not open.
+
+Settings, *Steering*, **Keya: soft near the set point** (off by default) brings Min To Move in little by little: none at the
+set point, all of it from the error chosen on.
+
+The choices: 0.5° (soft), 1°, 2° and 3° (very soft). With 2° and a Min To Move of 25, the motor gets 25 from 2° of error on,
+about 12 at 1° and 6 at 0.5° (the gain adds its part, as always).
+
+- The gain works as before, and past the error chosen nothing changes.
+- Start with 0.5° and go up only while the wheel still shakes. Too soft, the wheels can stop a little short of the angle asked.
+- It acts on the Keya only: with a valve, or a motor on a Cytron or IBT2 driver, the choice does nothing.
+- **Set it to off before AgOpenWeb's steer wizard measures** (*Tune the Wheel Response*): the wizard reads Min To Move from what the
+  module drives, and would read it too low. Put it back after.
+- Taken at once, also with autosteer on. The Messages say it, and at every start when it is not off.
+- Not tried with a real Keya yet.
 
 ### Left / right balance
 

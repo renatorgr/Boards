@@ -343,6 +343,65 @@ SCENARIO(User::WrongSettings, "implement-on-tractor-module", "Chooses Implement 
     reportRules(w);
 }
 
+// The Keya's soft step (Settings tab, firmware README "A Keya that shakes on the line") with a value that is none of them,
+// a record damaged by the power, and chosen on a tractor with a valve: a valve below its Min To Move does not turn the
+// wheels at all, so soft there would stop them short of the angle
+SCENARIO(User::WrongSettings, "keya-soft-wrong-value", "The Keya's soft step sent as 5, -1, a word or nothing: refused, the one in use stays; a damaged record reads as off",
+         { Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    must("good", w.http("POST", "/api/settings", "keyaSoft=2").code == 200, "(bench) 1 deg chosen", "");
+    w.run(500);                                    // (its line in the Messages is out)
+    for (const char* bad : { "5", "-1", "very soft", "", "2.5", "260" })
+    {
+        const size_t mark = w.aio.logMark();
+        const Http h = w.http("POST", "/api/settings", std::string("steerMaxKmh=10&keyaSoft=") + bad);
+        const Http after = w.http("GET", "/api/settings");
+        w.run(200);
+        must(fmt("refused-%s", bad), h.code == 400 && h.body.find("keyaSoft") != std::string::npos && after.json["settings"]["keyaSoft"].num() == 2 && after.json["settings"]["steerMaxKmh"].num() == 25 && !w.aio.logHas("Keya soft", mark),
+             "Refused by its name, and nothing sent with it is taken", fmt("'%s': HTTP %d %s, keyaSoft %g, maximum speed %g", bad, h.code, h.body.substr(0, 80).c_str(), after.json["settings"]["keyaSoft"].num(), after.json["settings"]["steerMaxKmh"].num()));
+    }
+    w.aio.powerOff();
+    w.aio.dev.eeprom[306] = 9;                     // a step no firmware has...
+    w.aio.dev.eeprom[307] = 9 ^ 0xA5;              // ...in a record that reads whole
+    w.run(500);
+    w.aio.powerOn();
+    w.run(8000);
+    must("too-high", w.http("GET", "/api/settings").json["settings"]["keyaSoft"].num() == 0, "A step that does not exist in the EEPROM reads as off", "");
+    must("again", w.http("POST", "/api/settings", "keyaSoft=4").code == 200, "(bench) 3 deg chosen", "");
+    w.aio.powerOff();
+    w.aio.dev.eeprom[307] ^= 0x10;
+    w.run(500);
+    w.aio.powerOn();
+    w.run(8000);
+    must("damaged", w.http("GET", "/api/settings").json["settings"]["keyaSoft"].num() == 0 && !w.aio.logHas("driven soft near"), "A damaged record reads as off", "");
+    reportRules(w);
+}
+
+SCENARIO(User::WrongSettings, "keya-soft-on-a-valve", "The Keya's soft step chosen on a tractor with no Keya: the valve or motor keeps its whole Min To Move",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.tractor.maxRateDps = 0;                      // wheels held still: the PWM read is the module's own
+    w.ruleRightWay = false;
+    w.aow.ss.kp = 20;
+    w.startUp();
+    w.aow.guide = false;
+    w.aow.setDeg = 0.5f;
+    w.tractor.kmh = 3;
+    w.run(500);
+    engage(w, true);
+    w.run(1500);
+    const auto pwm = [&] { const uint64_t t0 = w.now(); w.run(500); int m = -1; for (const auto& p : w.aow.heardPgn(253, t0)) if (p.data.size() > 12) m = p.data[12]; return m; };
+    const int off = pwm();
+    const Http h = w.http("POST", "/api/settings", "keyaSoft=4");
+    w.run(300);
+    const int soft = pwm();
+    must("not-used", w.engaged() && h.code == 200 && off >= w.aow.ss.minPwm && abs(soft - off) <= 1, "Half a degree off, the output is the same with it on", fmt("PWM %d, %d with the Keya's soft step at 3 deg", off, soft));
+    reportRules(w);
+}
+
 // A Keya with no WAS and 'Invert WAS' ticked: as in the AiO firmware, Invert WAS stops the zero being learned from the GPS
 // (zKeyaZero.ino). The screen must say to set it on the web page, not to drive straight for ever.
 SCENARIO(User::WrongSettings, "keya-no-was-invert-was", "A Keya with no WAS and 'Invert WAS' ticked: the zero is never learned driving; the screen says to set it on the web page", { Kit::Um982Keya })

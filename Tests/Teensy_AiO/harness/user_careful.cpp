@@ -1929,6 +1929,120 @@ SCENARIO(User::Careful, "careful-lsm6dsk320x",
     reportRules(w);
 }
 
+// A Keya soft near the set point (firmware AutosteerPID.ino keyaSoftMin, README "A Keya that shakes on the line"): the page's
+// steps, each with the error its Min To Move comes in over. The wheels are held still, so the PWM read in PGN 253 is the
+// module's own for that error.
+static const float KEYA_SOFT_DEG[] = { 0, 0.5f, 1, 2, 3 };
+static int pwmAt(World& w, float deg)
+{
+    w.aow.setDeg = deg;
+    w.run(400);
+    const uint64_t t0 = w.now();
+    w.run(300);
+    int sum = 0, n = 0;
+    for (const auto& p : w.aow.heardPgn(253, t0)) if (p.data.size() > 12) { sum += p.data[12]; n++; }
+    return n ? (sum + n / 2) / n : -1;
+}
+
+SCENARIO(User::Careful, "careful-keya-soft",
+         "A Keya set soft near the set point: off by definition, each step brings Min To Move in over its error, kept through a restart, 'Restore defaults' puts it off",
+         { Kit::Um982Keya })
+{
+    World w(kit);
+    w.tractor.maxRateDps = 0;                      // wheels held still: the PWM read is the module's own
+    w.ruleRightWay = false;
+    w.aow.ss.kp = 20;                              // never at the Max Limit, where wheels that stand still switch autosteer off
+    w.startUp();
+    Http h = w.http("GET", "/api/settings");
+    must("off-by-definition", h.json["settings"]["keyaSoft"].num() == 0 && !w.aio.logHas("driven soft near the set point"), "Off until it is chosen", fmt("keyaSoft %g", h.json["settings"]["keyaSoft"].num()));
+    w.aow.guide = false;
+    w.tractor.kmh = 3;
+    w.aow.setDeg = 1;
+    w.run(500);
+    engage(w, true);
+    w.run(1500);
+    must("engaged", w.engaged(), "(bench) steering", "");
+    static const float ERR[] = { 0.2f, 0.4f, 0.8f, 1.5f, 2.5f, 4.0f };
+    int off[2][6] = {};
+    for (int side = 0; side < 2; side++) for (int i = 0; i < 6; i++) off[side][i] = pwmAt(w, side ? -ERR[i] : ERR[i]);
+    const int least = w.aow.ss.minPwm;
+    must("off-as-before", off[0][0] >= least && off[1][0] >= least, "Off: the whole Min To Move from the first tenths of a degree, as before",
+         fmt("0.2 deg off: PWM %d right, %d left, Min To Move %d", off[0][0], off[1][0], least));
+    for (int step = 1; step <= 4; step++)
+    {
+        const size_t mark = w.aio.logMark();
+        h = w.http("POST", "/api/settings", "keyaSoft=" + std::to_string(step));
+        w.run(200);
+        const float within = KEYA_SOFT_DEG[step];
+        must(fmt("step-%d-taken", step), h.code == 200 && h.json["settings"]["keyaSoft"].num() == step && w.engaged() && w.aio.logHas(fmt("Min To Move comes in over %.1f deg", within), mark),
+             "Taken at once, autosteer goes on, and its Messages say it", fmt("HTTP %d, %s", h.code, w.aio.logLine("Keya soft", mark).c_str()));
+        std::string row;
+        bool right = true;
+        for (int side = 0; side < 2; side++) for (int i = 0; i < 6; i++)
+        {
+            const int got = pwmAt(w, side ? -ERR[i] : ERR[i]);
+            const float share = std::min(1.0f, ERR[i] / within);
+            const float want = off[side][i] - least * (1 - share);     // (3 either way: the angle reads a few hundredths of a degree off)
+            right = right && fabsf(got - want) <= 3.0f && (ERR[i] <= within || abs(got - off[side][i]) <= 1);
+            row += fmt("%s%.1f: %d (%d)", row.empty() ? "" : ", ", side ? -ERR[i] : ERR[i], got, off[side][i]);
+        }
+        must(fmt("step-%d-share", step), right, fmt("Min To Move comes in over %.1f deg, and past it all is as before", within), "error: PWM (PWM with it off): " + row);
+    }
+    // kept through a restart, and said at start-up
+    engage(w, false);
+    w.tractor.kmh = 0;
+    w.run(1000);
+    const uint8_t* e = w.aio.dev.eeprom.data();
+    must("record", e[304] == 0x4B && e[305] == 0x53 && e[306] == 4 && e[307] == (4 ^ 0xA5), "Saved in the EEPROM (address 304, \"KS\")", fmt("%02X %02X %02X %02X", e[304], e[305], e[306], e[307]));
+    const size_t bootMark = w.aio.logMark();
+    w.aio.powerOff();
+    w.run(500);
+    w.aio.powerOn();
+    w.run(8000);
+    h = w.http("GET", "/api/settings");
+    must("kept", h.json["settings"]["keyaSoft"].num() == 4 && w.aio.logHas("[boot] A Keya is driven soft near the set point: its Min To Move comes in over 3.0 deg", bootMark),
+         "Kept through a power cut, and its Messages say so at start-up", w.aio.logLine("driven soft", bootMark));
+    h = w.http("POST", "/api/settings", "defaults=1&keyaSoft=3");
+    must("defaults", h.code == 200 && h.json["settings"]["keyaSoft"].num() == 0, "Restore defaults puts it off, whatever comes with it", fmt("HTTP %d, keyaSoft %g", h.code, h.json["settings"]["keyaSoft"].num()));
+    reportRules(w);
+}
+
+// On the line, a Keya's whole Min To Move either side of the set point throws the wheels from one side to the other
+SCENARIO(User::Careful, "careful-keya-soft-steers",
+         "The same tractor from 1 m beside the line with the Keya's soft step off, 1 deg and 3 deg: it comes onto the line and stays on it, and the motor is driven less on it",
+         { Kit::Um982Keya })
+{
+    float drive[3] = {}, away[3] = {};
+    static const int STEP[] = { 0, 2, 4 };
+    for (int i = 0; i < 3; i++)
+    {
+        World w(kit);
+        w.startUp();
+        if (STEP[i]) must(fmt("set-%d", STEP[i]), w.http("POST", "/api/settings", "keyaSoft=" + std::to_string(STEP[i])).code == 200, "(bench) the page takes it", "");
+        w.tractor.x = 1;
+        w.tractor.kmh = 6;
+        w.run(1000);
+        engage(w, true);
+        w.run(25000);
+        must(fmt("engaged-%d", STEP[i]), w.engaged(), "Still steering after 25 s", "");
+        double sum = 0;
+        int n = 0;
+        for (; n < 1000; n++)                      // 10 s on the line
+        {
+            w.run(10);
+            sum += abs(w.keya.speedCmd);
+            away[i] = std::max(away[i], fabsf(w.tractor.x));
+        }
+        drive[i] = (float)(sum / n);
+        if (STEP[i] == 0) reportRules(w);
+    }
+    const std::string all = fmt("off %.0f, 1 deg %.0f, 3 deg %.0f thousandths of its top speed; furthest from the line %.1f, %.1f, %.1f cm",
+                                drive[0], drive[1], drive[2], away[0] * 100, away[1] * 100, away[2] * 100);
+    note("drive", all);
+    must("calmer", drive[2] < drive[1] && drive[1] < drive[0], "On the line the motor is driven less the softer it is set", all);
+    must("on-the-line", away[0] < 0.05f && away[1] < 0.05f && away[2] < 0.05f, "On the line (within 5 cm) with each of them", all);
+}
+
 // A Keya with no WAS (AgOpenWeb's A/D converter on "Differential"): the motor's position is the wheel angle. The Keya counts
 // from where it got its power, so with the wheels turned at power-on its count says nothing about straight ahead
 // (zKeyaZero.ino). Autosteer waits for the zero: the driver drives straight a few seconds, then it steers.
