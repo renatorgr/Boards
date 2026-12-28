@@ -100,6 +100,7 @@
 #define WIMU_FIT_MAX          2.5f    // ...to this   the tractor's, or the front wheels sliding, stay inside)
 #define WIMU_SIGN_DPS         1.5f    // the node's direction is learned while the tractor turns faster than this (its IMU's
                                       // tremor on a straight road is no turn: it added up to "the node stands on its side")
+#define WIMU_VOTE_S           0.1f    // the tractor IMU's yaws wait this long for the wheel IMU's next one
 #define WIMU_FLAT_DEG         120.0f  // the tractor turned this much and the node's yaw hardly: it stands on its side
 #define WIMU_TRACK_STEP       10.0f   // the GPS track against the tractor IMU, in steps of this many degrees...
 #define WIMU_TRACK_DEG        45.0f   // ...judged after this many
@@ -166,6 +167,7 @@ static float    kYaw = 0, kRate = 0;
 static uint32_t kMs = 0;
 static double   kSum = 0, cSum = 0;       // the wheel IMU's and the tractor IMU's changes, added up (degrees)
 static double   kAcc = 0;                 // the wheel IMU's change since the tractor IMU's last yaw (for the direction)
+static float    cAcc = 0, cAccS = 0;      // the tractor IMU's since the wheel IMU's last one, and the seconds of it
 static bool     cHave = false;
 static float    cYaw = 0;
 static uint32_t cUs = 0, cSeen = 0;       // the tractor IMU's last yaw: when (micros), and imuYawUs then
@@ -307,7 +309,7 @@ FLASHMEM static void wimuTractor(uint32_t now)
     if (imuYawUs == cSeen) return;
     cSeen = imuYawUs;
     const float y = YawV.fValue;
-    if (!cHave) { cHave = true; cYaw = y; cUs = cSeen; kAcc = 0; return; }
+    if (!cHave) { cHave = true; cYaw = y; cUs = cSeen; kAcc = 0; cAcc = cAccS = 0; return; }
     const float dt = (float)(cSeen - cUs) * 1e-6f;
     float d = wrap180(y - cYaw);
     cYaw = y;
@@ -317,6 +319,7 @@ FLASHMEM static void wimuTractor(uint32_t now)
         // a gap (as long as wimuUpdate() calls stale) or a glitch: from here on. The turn in it is not trusted in the
         // sum, and the turn rate is old
         kAcc = 0;
+        cAcc = cAccS = 0;
         cRate = 0;
         cGoodMs = 0;
         wimuForget();
@@ -330,12 +333,17 @@ FLASHMEM static void wimuTractor(uint32_t now)
     if (knRel != 0 && yawSignLocked) zero += (dH >= 0.0f ? eR : eL) * dH;           // the drift per turn, as learned
     turnAcc += dH;
     // the node's direction: in a turn the wheel IMU turns with the tractor (the wheels' own turn is small beside it).
-    // Only intervals the node measured count (its IMU sending, on the bus): a silent node is no vote against
-    if (knRel == 0 && lastSpeedKmh > 1.0f && fabsf(cRate) >= WIMU_SIGN_DPS && fabsf(d) >= 0.02f && kAcc != 0.0 && wValid && !wLost && kHave)
+    // Only intervals the node measured count (its IMU sending, on the bus): a silent node is no vote against. The slower
+    // of the two sets the pace: a TM171 on the radio port (25 Hz) beside a tractor IMU at 100 Hz has a new yaw at one in
+    // four of the tractor's, and the turn of all four goes with it
+    cAcc += d;
+    const bool turning = knRel == 0 && lastSpeedKmh > 1.0f && fabsf(cRate) >= WIMU_SIGN_DPS && wValid && !wLost && kHave;
+    if (turning && kAcc == 0.0 && (cAccS += dt) < WIMU_VOTE_S) return;
+    if (turning && fabsf(cAcc) >= 0.02f && kAcc != 0.0)
     {
-        sCorr += (kAcc * d > 0) ? fabsf(d) : -fabsf(d);
-        sMag  += fabsf(d);
-        sTurn += d > 0.0f ? (float)kAcc : -(float)kAcc;
+        sCorr += (kAcc * cAcc > 0) ? fabsf(cAcc) : -fabsf(cAcc);
+        sMag  += fabsf(cAcc);
+        sTurn += cAcc > 0.0f ? (float)kAcc : -(float)kAcc;
         if (sMag >= WIMU_SIGN_DEG)
         {
             if (sMag >= WIMU_FLAT_DEG && fabsf(sTurn) < 0.3f * sMag) wFlat = true;
@@ -350,6 +358,7 @@ FLASHMEM static void wimuTractor(uint32_t now)
         }
     }
     kAcc = 0;
+    cAcc = cAccS = 0;
 }
 
 // The tractor IMU's turns against the GPS track's (each new VTG), which knows nothing of any IMU: a yaw direction set
