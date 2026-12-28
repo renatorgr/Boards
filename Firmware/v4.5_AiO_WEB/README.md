@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes (`"aow": ["steerSides"]` in `/api/status`), so that AgOpenWeb unlocks them: [Left / right balance](#left--right-balance). Steering unchanged. |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
 | 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
 | 23 Dec 2026 | [Start direction test](#start-direction-test): with a TM171 or an LSM6DSK320X, the IMU's accelerometer says at each start whether the tractor went forward or in reverse; two antennas say if it was right. It only measures, off by definition. |
@@ -923,6 +924,10 @@ rod's side holds less oil), and a valve can need more PWM to start one way than 
   the motor is wired.
 - The balance only lowers the faster side: the PWM never goes above the Max Limit.
 - With both at 0 the output is exactly as before. AgOpenGPS sends 0 there, so with AgOpenGPS nothing changes.
+- The module says that it takes them: `"aow": ["steerSides"]` in the answer of `/api/status` (no password; through the
+  XIAO's WiFi, in `/api/teensy`). AgOpenWeb asks for it when the module connects, and locks *Slow the Faster Side* and the
+  two sides' *Minimum To Move* with a firmware that does not take them. AiO_WEB of 30 Nov 2026 or later without the code
+  is known by its name and date. Any other firmware that reads the two bytes can send the same code.
 - They are not kept in the EEPROM: every PGN 251 carries them, so they are 0 until the program's first one after a
   restart (the program sends 251 when it connects).
 - The safety checks use each side's own limits: the "wheels did not follow" check (90 % of that side's most) and the
