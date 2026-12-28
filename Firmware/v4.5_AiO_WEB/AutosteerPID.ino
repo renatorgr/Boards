@@ -100,6 +100,17 @@ int16_t steerSideMax(bool toRight)
     return lo + (int16_t)(((int32_t)(hi - lo) * steerSidePct(toRight) + 50) / 100);
 }
 
+// AiO_WEB: a Keya soft near the set point (Settings tab, off by default; README "A Keya that shakes on the line"). A Keya
+// turns at any speed it is asked for, so its whole Min To Move either side of the set point throws the wheels from one side
+// to the other. With a step chosen, Min To Move comes in little by little: none at the set point, all of it from the step's
+// error on. Only a Keya: a valve below its Min To Move does not turn the wheels at all, they would stop short of the angle
+unsigned keyaSoftX10() { return keyaSoft == 1 ? 5 : keyaSoft == 2 ? 10 : keyaSoft == 3 ? 20 : keyaSoft == 4 ? 30 : 0; }
+static int16_t keyaSoftMin(int16_t sideMin, float error)
+{
+    const float within = isKeya ? keyaSoftX10() * 0.1f : 0.0f;
+    return error < within ? (int16_t)((float)sideMin * error / within + 0.5f) : sideMin;
+}
+
 void calcSteeringPID(void)
 {
     // AiO_WEB: a tractor steered through its own CAN bus: the step of the commanded curve instead (zTractorCan.ino)
@@ -135,8 +146,9 @@ void calcSteeringPID(void)
     if (newMax > steerSettings.highPWM) newMax = steerSettings.highPWM;
 
     //add min throttle factor so no delay from motor resistance.
-    if (pwmDrive < 0) pwmDrive -= sideMin;
-    else if (pwmDrive > 0) pwmDrive += sideMin;
+    const int16_t minNow = keyaSoftMin(sideMin, errorAbs);    // AiO_WEB: all of it, but for a Keya set soft near the set point
+    if (pwmDrive < 0) pwmDrive -= minNow;
+    else if (pwmDrive > 0) pwmDrive += minNow;
 
     //Serial.print(newMax); //The actual steering angle in degrees
     //Serial.print(",");
@@ -151,7 +163,7 @@ void calcSteeringPID(void)
     if (sidePct < 100 && pwmDrive != 0)
     {
         int16_t mag = abs(pwmDrive);
-        if (mag > sideMin) mag = sideMin + (int16_t)(((int32_t)(mag - sideMin) * sidePct + 50) / 100);
+        if (mag > minNow) mag = minNow + (int16_t)(((int32_t)(mag - minNow) * sidePct + 50) / 100);
         pwmDrive = toRight ? -mag : mag;
     }
 
