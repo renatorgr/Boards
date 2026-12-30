@@ -124,10 +124,10 @@ FLASHMEM static bool tcWrite(uint32_t id, const uint8_t* b, uint8_t len)
     return Keya_Bus.write(m) > 0;
 }
 
-FLASHMEM static void tcanClaim()
+FLASHMEM static bool tcanClaim()
 {
     static const uint8_t NAME[8] PROGMEM = { 0x00, 0x00, 0xC0, 0x0C, 0x00, 0x17, 0x02, 0x20 };
-    tcWrite(0x18EEFF00u | TC[tractorBrand].address, NAME, 8);
+    return tcWrite(0x18EEFF00u | TC[tractorBrand].address, NAME, 8);
 }
 
 FLASHMEM void tcanBegin()
@@ -252,9 +252,8 @@ FLASHMEM bool tcanSteerCheck(uint32_t now)
         return keyaNow;
     }
     tcUsed = true;
-    const bool bus = canMonitorHeard(now, TCAN_BUS_MS);
-    if (bus && !tcBus) tcanClaim();               // (a controller may stay silent until then)
-    tcBus = bus;
+    // The address is claimed with the first frame heard (a controller may stay silent until then); not taken by the CAN chip, again next loop
+    tcBus = canMonitorHeard(now, TCAN_BUS_MS) && (tcBus || tcanClaim());
     const bool silent = !tcHeardMs || tmElapsed(now, tcHeardMs, TCAN_LOST_MS);
     if (!silent && !tcHeard)
     {

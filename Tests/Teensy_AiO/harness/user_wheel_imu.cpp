@@ -643,6 +643,59 @@ SCENARIO(User::Careful, "wimu-backs-up-in-the-field", "One antenna: backs up 70 
     reportRules(w);
 }
 
+SCENARIO(User::Careful, "wimu-backs-up-far", "One antenna: drives to the field, then backs up 160 m with autosteer off", KITS_ONE_ANTENNA)
+{
+    World w(kit);
+    choose(w);
+    w.run(3000);
+    driveAsTold(w);
+    w.tractor.kmh = 10;
+    driveWheels(w, 0, 45000);
+    w.tractor.kmh = -6;
+    driveWheels(w, 0, 96000);
+    must("not-turned", !w.aio.logHas("Forward and reverse turned round"), "Driven off forwards, however far it backs up its forward and reverse stay", w.aio.logLine("turned round"));
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 5000);
+    engage(w, true);
+    w.aow.guide = false;
+    w.aow.setDeg = 8;
+    w.run(4000);
+    must("still-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 8) < 1.5f, "It steers at once, nothing to learn again",
+         fmt("engaged %d, %.1f deg, ", (int)w.engaged(), w.tractor.wheelDeg) + w.status()["steer"]["imuWhy"].str());
+    engage(w, false);
+    reportRules(w);
+}
+
+SCENARIO(User::Careless, "keya-zero-backs-out-first", "One antenna, a Keya without a WAS: backs out of the shed in a slight bend, then drives off", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;                        // nothing on the WAS plug
+    w.aow.sc.singleWas = false;                    // 'Differential': the Keya is the wheel angle sensor
+    w.rx.hpr = false;
+    w.imu.kind = Imu::TM171;
+    w.imu.on = true;
+    w.aow.guide = false;
+    w.startUp();
+    w.run(3000);
+    w.tractor.kmh = -5;
+    driveWheels(w, 0, 9000);                       // the first movement: taken for forward
+    driveWheels(w, 25, 9000);                      // (the tractor IMU's direction learned)
+    driveWheels(w, 1.6f, 14000);
+    const bool early = w.status()["steer"]["kzKnown"].b;
+    w.tractor.kmh = 0;
+    w.run(3000);
+    w.tractor.kmh = 8;
+    driveWheels(w, 25, 9700);
+    driveWheels(w, 0, 36000);
+    must("told", w.aio.logHas("Forward and reverse turned round"), "The Messages say that the tractor had backed up first", w.aio.logLine("in reverse"));
+    tell("early", !early || w.aio.logHas("Keya wheel zero forgotten"), "A zero found backing out is let go of", w.aio.logLine("Keya wheel zero"));
+    driveWheels(w, 0, 6000);
+    const Json st = w.status();
+    must("zero-right", st["steer"]["kzKnown"].b && fabsf((float)st["steer"]["was"].num() - w.tractor.wheelDeg) < 0.6f,
+         "Driven off forwards, the wheels' angle is right", fmt("%.2f deg read, %.2f real", (float)st["steer"]["was"].num(), w.tractor.wheelDeg));
+    reportRules(w);
+}
+
 SCENARIO(User::Careless, "wimu-backs-out-imus-swapped", "One antenna, the two IMUs swapped, and backs out of the shed in a curve first", KITS_ONE_ANTENNA)
 {
     World w(kit);

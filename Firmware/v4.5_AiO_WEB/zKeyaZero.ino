@@ -112,6 +112,14 @@ FLASHMEM void keyaZeroForget(const char* why)
     if (keyaAsWas()) StatusLog.line(PSTR("[status] Keya wheel zero forgotten (%s): autosteer blocked until it is found again (drive straight)"), why);
 }
 
+// Forward and reverse were the wrong way round (zHandlers.ino dirCheck, one antenna): a zero found while the tractor was
+// backed out has its bend's sign wrong, up to twice KZ_STRAIGHT_DEG off. One set on the web page is kept.
+FLASHMEM void keyaZeroDirTurned()
+{
+    if (kzHow == 1) keyaZeroForget(PSTR("forward and reverse were the wrong way round"));
+    else kzWinN = 0;
+}
+
 // Web page: "The wheels are straight now" (zWeb.ino, only with autosteer off). False (and why) when not possible.
 FLASHMEM bool keyaZeroSetNow(const char** why)
 {
