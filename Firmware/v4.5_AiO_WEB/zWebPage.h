@@ -509,14 +509,14 @@ p.chk{text-align:right;margin:4px 0 0}
   <div class="row hidden" id="tmFixRow"><button class="act" type="button" id="tmFixBtn" data-lock="e">Fix TM171 setup</button><span class="note" id="tmFixNote">–</span></div>
   <details id="tmSetDet"><summary class="note" id="tmSetSum">TM171 settings</summary>
    <div style="margin-top:8px">
-   <label class="opt"><input type="checkbox" id="tsMag"><span>Enable magnetometer<small>Leave off for AgOpenGPS: heading is aligned to GPS instead.</small></span></label>
+   <label class="opt"><input type="checkbox" id="tsMag"><span>Enable magnetometer<small>Leave off: the heading is aligned to the GPS instead.</small></span></label>
    <label class="opt"><input type="checkbox" id="tsGyroErr"><span>GyroErrFilter<small>Accelerometer gain: <input type="number" id="tsAcc" min="0.01" max="20" step="0.01"> (the dial next to GyroErrFilter in ImuAssistant; 3.50 recommended)</small></span></label>
    <label class="opt"><input type="checkbox" id="tsSelfAdapt"><span>Self-Adapt Filter<small>Magnetometer gain: <input type="number" id="tsMagG" min="0.01" max="20" step="0.01"> (the dial next to Self-Adapt; 1.00 recommended)</small></span></label>
    <label class="opt"><input type="checkbox" id="tsStatus"><span>Status output<small>Temperature and signal quality (QoS). Roll-pitch-yaw and UART output are always left on.</small></span></label>
    <div class="row"><span>Boot mode</span><select id="tsBoot"><option value="0">Auto</option><option value="1">Static</option><option value="2">Dynamic</option></select><span class="note">Applies after the module is switched off and on; requires "Save to flash".</span></div>
-   <div class="row"><span>Output data rate</span><select id="tsRate"><option value="100">100 Hz</option><option value="50">50 Hz</option><option value="25">25 Hz</option></select><span class="note">25 Hz is the AgOpenGPS forum set-up, 100 Hz what the AiO v6 firmware uses: this firmware takes the newest sample at each GPS fix, so a higher rate only makes that sample fresher. Currently measured: <span id="tsRateNow">–</span>. The TM171's inhibit time (the shortest gap between two packets) is left as read: <span id="tsInhibit">–</span>.</span></div>
+   <div class="row"><span>Output data rate</span><select id="tsRate"><option value="100">100 Hz</option><option value="50">50 Hz</option><option value="25">25 Hz</option></select><span class="note">25 Hz is the recommended set-up (from the AgOpenGPS forum), 100 Hz what the AiO v6 firmware uses: this firmware takes the newest sample at each GPS fix, so a higher rate only makes that sample fresher. Currently measured: <span id="tsRateNow">–</span>. The TM171's inhibit time (the shortest gap between two packets) is left as read: <span id="tsInhibit">–</span>.</span></div>
    <label class="opt"><input type="checkbox" id="tsSave" checked><span>Save to flash<small>If unchecked, the settings are lost when the TM171 is powered off.</small></span></label>
-   <div class="row"><button class="sec" type="button" id="tsRead" data-lock="b">Read from TM171</button><button class="sec" type="button" id="tsAog">AgOpenGPS defaults</button><button class="act" type="button" id="tsWrite" data-lock="e">Write to TM171</button></div>
+   <div class="row"><button class="sec" type="button" id="tsRead" data-lock="b">Read from TM171</button><button class="sec" type="button" id="tsAog">Recommended settings</button><button class="act" type="button" id="tsWrite" data-lock="e">Write to TM171</button></div>
    <p class="note" id="tsMsg">–</p>
    <p class="note">Settings are read from the TM171 at start-up (requires the TX5 wire). UART baud rate: <span id="tsBaud">–</span>. The baud rate is only changed by "Fix TM171 setup".</p>
    </div></details>
@@ -745,7 +745,7 @@ function render(s){
   let su="–",suc="";
   if(noWire){su="RX pin not wired to Teensy TX5: nothing can be changed from here";suc="bad";
    set("tmFixNote","No reply from the TM171: its RX pin is not wired to Teensy TX5 (pin 20). The TM171 still sends roll, pitch and yaw, but calibration, settings and setup cannot be changed from this page. Solder one wire from Teensy pin 20 to the TM171 RX pin, then restart the module.","bad");$("tmFixBtn").disabled=true;}
-  else if(why){su="not set up for AgOpenGPS: "+why;suc="warn";
+  else if(why){su="not set up as recommended: "+why;suc="warn";
    if(t.set.pending)set("tmFixNote","Writing…","");
    else set("tmFixNote",t.set.valid?"Click Fix TM171 setup: it writes 115200 baud and the AgOpenGPS settings to the TM171's flash and reads them back. Then switch the whole module off and on and run New install calibration.":"Waiting for the TM171's settings (needs the TX5 wire). Until they are read, nothing can be written.","warn");
    $("tmFixBtn").disabled=!t.set.valid||!!t.set.pending;}
@@ -880,7 +880,7 @@ function render(s){
  if(f2a&&!f2a.on&&f2a.seen)al.push(f2a.port==="off"?"A GNSS receiver is sending data on the GPS2 port, but the port is off. For a dual F9P, set GPS2 port to «automatic» in Settings."
   :f2a.port==="XIAO"?"Valid GNSS data on the GPS2 port while a XIAO says hello there: one thing at a time on the port."
   :"A GNSS receiver is sending data on the GPS2 port: it becomes the second F9P once autosteer is off.");
- if(s.tm&&s.tm.type==="TM171"&&s.tm.set&&s.tm.set.setupWhy)al.push("TM171 not set up for AgOpenGPS ("+s.tm.set.setupWhy+"). See the IMU tab, Fix TM171 setup.");
+ if(s.tm&&s.tm.type==="TM171"&&s.tm.set&&s.tm.set.setupWhy)al.push("TM171 not set up as recommended ("+s.tm.set.setupWhy+"). See the IMU tab, Fix TM171 setup.");
  if(s.tm&&s.tm.type==="TM171"&&s.tm.set&&s.tm.set.noWire)al.push("TM171 RX pin not wired to Teensy TX5 (pin 20): roll, pitch and yaw still work, but gyro calibration, new install calibration, settings and Fix TM171 setup are unavailable. Solder one wire from Teensy pin 20 to the TM171 RX pin (see the IMU tab).");
  const n=s.net;
  pill("link",n.link?"connected":"unplugged",n.link?"ok":"bad");
@@ -1160,7 +1160,7 @@ $("wimuCsv").addEventListener("click",async()=>{
  }catch(e){set("wimuCsvNote","not saved: "+e.message,"bad");}
  finally{b.disabled=false;}});
 $("tsRead").addEventListener("click",()=>{tsSeen=null;delete $("tsMsg").dataset.err;tmCalPost("setread");});
-$("tsAog").addEventListener("click",()=>{tsFill({mag:0,gyroErr:1,selfAdapt:1,status:1,boot:0,accGain:350,magGain:100,odr:25});set("tsMsg","AgOpenGPS defaults loaded into the form (magnetometer off, GyroErrFilter 3.50, Self-Adapt 1.00, RPY + Status, 25 Hz, Auto boot). Click \"Write to TM171\" to apply.","warn");$("tsMsg").dataset.err="1";});
+$("tsAog").addEventListener("click",()=>{tsFill({mag:0,gyroErr:1,selfAdapt:1,status:1,boot:0,accGain:350,magGain:100,odr:25});set("tsMsg","Recommended settings loaded into the form, the same values for AgOpenWeb and AgOpenGPS (magnetometer off, GyroErrFilter 3.50, Self-Adapt 1.00, RPY + Status, 25 Hz, Auto boot). Click \"Write to TM171\" to apply.","warn");$("tsMsg").dataset.err="1";});
 $("tsWrite").addEventListener("click",async()=>{
  if(!await ask("Write these settings to the TM171"+($("tsSave").checked?" and save them to its flash memory":"")+"?"))return;
  const n=id=>Math.round(parseFloat($(id).value)||0),rate=n("tsRate");

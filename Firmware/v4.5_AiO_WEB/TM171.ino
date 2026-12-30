@@ -382,7 +382,7 @@ static const TmSetForm TM171_AOG_FORM = { false, true, true, true, true, 0, TM17
 
 uint32_t tmFixMs = 0;   // "Fix TM171 setup" pressed (0 = never)
 
-// "" when the TM171 is set up for AgOpenGPS, else what differs (for the page, the log and the program)
+// "" when the TM171 is set up as recommended (the same for AgOpenWeb and AgOpenGPS), else what differs (for the page, the log and the program)
 const char* tm171SetupWhy()
 {
     static char why[120];
@@ -519,14 +519,14 @@ void tm171SettingLoop()
     if (why[0] && !tmSetWriteMs && !tmBaudSwitchMs && tmElapsed(now, firstMs, 10000) && (!warned || now - warnMs > 60000))
     {
         warnMs = now;
-        if (!warned) StatusLog.line("[status] TM171: not set up for AgOpenGPS (%s) - IMU tab, Fix TM171 setup", why);
+        if (!warned) StatusLog.line("[status] TM171: not set up as recommended (%s) - IMU tab, Fix TM171 setup", why);
         warned = true;
         hwMessage("TM171 not set up: module page, IMU tab, Fix TM171 setup", 10, true);
     }
     else if (!why[0] && warned)
     {
         warned = false;
-        StatusLog.println("[status] TM171: set up for AgOpenGPS");
+        StatusLog.println("[status] TM171: set up as recommended");
     }
     if (tmSetReqMs && tmElapsed(now, tmSetReqMs, TM171_ANSWER_MS))
     {
