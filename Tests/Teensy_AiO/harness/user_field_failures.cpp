@@ -1290,6 +1290,22 @@ SCENARIO(User::FieldFailures, "wheel-imu-other-imu",
     reportRules(w);
 }
 
+// The GPS tab's "UBX output" button (act=ubxon) with a u-blox receiver: the command must hold the one setting it is for
+SCENARIO(User::FieldFailures, "ubx-output-on", "A u-blox receiver without UBX output: the GPS tab's button asks it to switch the output on", { Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.startUp();
+    w.run(3000);
+    w.rx.fromModule.clear();
+    const Http h = w.http("POST", "/api/gps", "act=ubxon");
+    w.run(1500);
+    // UBX-CFG-VALSET, 9 bytes: version 0, the layers, CFG-UART1OUTPROT-UBX (0x10740001) = 1
+    static const char want[] = { (char)0xB5, 0x62, 0x06, (char)0x8A, 9, 0, 0, 7, 0, 0, 0x01, 0x00, 0x74, 0x10, 0x01 };
+    must("asked", h.code == 200 && w.rx.fromModule.find(std::string(want, sizeof(want))) != std::string::npos,
+         "The receiver is sent CFG-UART1OUTPROT-UBX = 1", fmt("HTTP %d, %zu bytes to the receiver", h.code, w.rx.fromModule.size()));
+    reportRules(w);
+}
+
 // Steering by the wheel IMU (chosen on the Settings page), no WAS on the board, on AgOpenWeb's line
 static void wheelImuSteering(World& w)
 {
@@ -1301,6 +1317,36 @@ static void wheelImuSteering(World& w)
     w.aow.lineX = w.tractor.x + 0.3f;
     steerFor(w, 8, 8000);
     must("steering", w.engaged() && w.status()["steer"]["imuWas"].num() == 1, "Steering by the wheel IMU, no WAS on the board", w.status()["steer"]["imuWhy"].str());
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-step",
+         "Steering by the wheel IMU, the tractor IMU's heading steps 10 deg at once (a knock, its compass): it is no turn, so the wheel angle is not steered by it",
+         { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
+{
+    World w(kit);
+    if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;
+    wheelImuSteering(w);
+    w.aow.guide = false;
+    w.aow.setDeg = 0;
+    w.run(2000);
+    const float before = w.tractor.wheelDeg;
+    w.expectOff("the tractor IMU's heading stepped", 350);
+    w.imu.yaw0 += 10;
+    float most = 0;
+    for (int k = 0; k < 30; k++) { w.run(100); most = std::max(most, fabsf(w.tractor.wheelDeg - before)); }
+    must("wheels-stay", most < 2.0f, "The wheels do not follow the step", fmt("%.1f deg", most));
+    must("off", !w.engaged() && w.status()["steer"]["off"].str() == "wheelimu", "Autosteer is off, and the page says why",
+         fmt("engaged %d, off '%s'", (int)w.engaged(), w.status()["steer"]["off"].str().c_str()));
+    w.expectOffEnd();
+    driveWheels(w, 0, 12000);
+    engage(w, false);
+    w.run(500);
+    engage(w, true);
+    w.aow.setDeg = 8;
+    w.run(4000);
+    must("then-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 8) < 1.5f, "After a straight stretch it steers again, the wheels where they are asked",
+         fmt("engaged %d, %.1f deg", (int)w.engaged(), w.tractor.wheelDeg));
+    reportRules(w);
 }
 
 SCENARIO(User::FieldFailures, "wheel-imu-was-unplugged",

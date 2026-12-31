@@ -342,6 +342,10 @@ static bool lsmProbe()
     return false;
 }
 
+// How often an IMU on I2C is asked. Silent for a second (its wires, a bus held low), only now and then: each try can wait for the
+// bus, and the steering waits with it
+static uint32_t imuI2cEvery(uint32_t ms) { return TM171lastData > 1000 ? 250 : ms; }
+
 static void lsmRead()
 {
     uint8_t b[8];
@@ -501,11 +505,11 @@ void imuProcess()
             while (SerialImu->available()) rvcByte(SerialImu->read(), true);
             break;
         case IMU_BNO_I2C:
-            if (millis() - bnoReadMs >= BNO_READ_MS) { bnoReadMs = millis(); bnoRead(); }
+            if (millis() - bnoReadMs >= imuI2cEvery(BNO_READ_MS)) { bnoReadMs = millis(); bnoRead(); }
             bnoWatch();
             break;
         case IMU_LSM_I2C:
-            if (millis() - lsmReadMs >= LSM_READ_MS) { lsmReadMs = millis(); lsmRead(); }
+            if (millis() - lsmReadMs >= imuI2cEvery(LSM_READ_MS)) { lsmReadMs = millis(); lsmRead(); }
             lsmRawRead();                                   // the start direction test only (zStartDir.ino)
             lsmWatch();
             break;
