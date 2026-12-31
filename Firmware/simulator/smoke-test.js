@@ -643,6 +643,14 @@ async function teensyPages(browser, port) {
   await expectSoon(pg, what, "#canFind", /^Case IH \/ New Holland: steering$/);
   await expect(pg, what, "#trDeg", /^measured -?[\d.]+° · commanded -?[\d.]+°$/);
   await expect(pg, what, "#trBtn", /^heard · pressed 1×$/);
+  // blocked: what the card says (its status changed by hand here). The unlock only with the chosen brand's controller, or none, heard
+  const notReady = {why: "tractor's steering not ready: switched on?", heard: true}, unlock = " Switched on and wired, and still so? Some newer tractors need their maker's unlock before another make's guidance can steer them.",
+   brand = " Heard: Claas. Choose the tractor's brand in Settings", first = "Tractor's steering not ready: switched on?.";
+  for (const [t, says] of [[notReady, first + unlock], [Object.assign({other: "Claas"}, notReady), first + unlock + brand],
+   [{why: "another brand's steering is on the CAN bus", heard: false, other: "Claas"}, "Another brand's steering is on the CAN bus." + brand]]) {
+   const said = await pg.evaluate(t => { Object.assign(lastS.steer.tractor, {on: false, ready: false, block: true, other: undefined}, t); renderTr(); return document.getElementById("trTip").textContent; }, t);
+   if (said !== says) fail.push(what + ": #trTip says «" + said + "», not «" + says + "»");
+  }
   await pg.close();
  }
  // a restart with an X20P (Renato, 8 Dec 2026): until the receiver is identified again (its UBX-MON-VER answer), the GPS tab

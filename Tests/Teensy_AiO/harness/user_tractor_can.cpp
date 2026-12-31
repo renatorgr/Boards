@@ -186,9 +186,12 @@ void careful(int brand)
     engage(w, false);
     w.run(500);
 
+    must("aow-codes-none", w.status()["aow"].size() == 0, "/api/status: AgOpenWeb's left / right balance is not taken while the tractor's own steering is used");
+
     // and off again: nothing more is sent
     must("off", w.http("POST", "/api/settings", "tractorBrand=0").code == 200, "(bench) the brand set back to off");
     w.run(200);
+    must("aow-codes-back", w.status()["aow"].size() == 1, "... and is again with the brand off");
     const uint32_t sent = w.canSent;
     w.run(2000);
     must("silent-again", w.canSent == sent, "Set back to off: nothing more is sent on the bus", fmt("%u frames", w.canSent - sent));

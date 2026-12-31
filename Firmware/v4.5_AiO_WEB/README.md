@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 31 Dec 2026 | [Steer switch](#steering): after a kickout autosteer waits for the switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. |
+| 31 Dec 2026 | [Steer switch](#steering): after a kickout autosteer waits for the switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer unlock hint. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
 | 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
@@ -952,7 +952,8 @@ rod's side holds less oil), and a valve can need more PWM to start one way than 
 - The module says that it takes them: `"aow": ["steerSides"]` in the answer of `/api/status` (no password; through the
   XIAO's WiFi, in `/api/teensy`). AgOpenWeb asks for it when the module connects, and locks *Slow the Faster Side* and the
   two sides' *Minimum To Move* with a firmware that does not take them. AiO_WEB of 30 Nov 2026 or later without the code
-  is known by its name and date. Any other firmware that reads the two bytes can send the same code.
+  is known by its name and date. Any other firmware that reads the two bytes can send the same code. With a tractor steered
+  through its own CAN bus the list is empty: that steering does not use the two values.
 - They are not kept in the EEPROM: every PGN 251 carries them, so they are 0 until the program's first one after a
   restart (the program sends 251 when it connects).
 - The safety checks use each side's own limits: the "wheels did not follow" check (90 % of that side's most) and the
@@ -1041,8 +1042,8 @@ for years, for the brands the AiO v4.5 can steer with its one CAN port:
 | JCB, Lindner | the tractor's button, or the screen |
 | Cat MT, late and early | the tractor's button, or the screen |
 
-**Before buying or wiring anything: the unlock and the plug.** Newer tractors let another make's guidance steer them only after
-their maker's unlock, and each model has its own plug. Ask the dealer about the tractor's exact model and year. What is published:
+**Before buying or wiring anything: the unlock and the plug.** Some newer tractors let another make's guidance steer them only
+after their maker's unlock, and each model has its own plug. Ask the dealer about the tractor's exact model and year. What is published:
 
 | Tractor | Unlock | Steering CAN bus (V-Bus) |
 |---|---|---|
