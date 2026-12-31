@@ -129,8 +129,8 @@ FLASHMEM void startDirSet(bool on)
     if ((uint8_t)on == startDirOn) return;
     choiceSave(SDIR_EEPROM_ADDR, SDIR_MAGIC, on ? 1 : 0);
     startDirOn = on ? 1 : 0;
-    StatusLog.line(on ? PSTR("[status] Start direction test: on (it measures each start from standstill; nothing goes to the program)")
-                      : PSTR("[status] Start direction test: off"));
+    StatusLog.line(on ? PSTR("[web] Start direction test: on (it measures each start from standstill; nothing goes to the program)")
+                      : PSTR("[web] Start direction test: off"));
 }
 
 // TM171.ino: the TM171's raw data output is wanted (switched on for the session while this is true)

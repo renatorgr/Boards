@@ -320,6 +320,37 @@ SCENARIO(User::FieldFailures, "startdir-raw-slows-rpy",
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "startdir-raw-off-not-taken",
+         "Switches the test off and the TM171 does not take the write that ends the raw output: tried again, and said when it never does",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    tm171Answers(w);
+    w.startUp();
+    switchOn(w);
+    w.imu.keepsRawOn = 1;
+    switchOn(w, false);
+    w.run(6000);
+    must("tried-again", !rawOn(w) && sdir(w)["rawOurs"].num() == 0, "One write not taken: the next one is, the raw output is off",
+         fmt("raw %d, writes %u; ", (int)rawOn(w), w.imu.writes) + show(sdir(w)));
+    switchOn(w);
+    w.imu.keepsRawOn = 1000;
+    switchOn(w, false);
+    w.run(20000);
+    const Json d = sdir(w);
+    const uint32_t writes = w.imu.writes;
+    w.run(20000);
+    must("given-up", rawOn(w) && d["raw"].num() == 1 && d["rawOurs"].num() == 1 && d["rawNoTake"].num() == 1 && w.imu.writes == writes,
+         "Never taken: three writes, then the page knows it is still on", fmt("writes %u then %u; ", writes, w.imu.writes) + show(d));
+    must("told", w.aio.logHas("did not switch the raw data output off"), "The Messages say so", w.aio.logLine("raw data"));
+    w.imu.keepsRawOn = 0;
+    w.http("POST", "/api/imu", "act=setwrite&mag=0&gyroErr=1&selfAdapt=1&status=1&save=1&boot=0&accGain=350&magGain=100&odr=25");
+    w.run(3000);
+    must("never-saved", w.imu.writesSaved == 1 && !rawInFlash(w), "The settings saved from the page then: the raw output is not kept in its flash",
+         fmt("saved %u, in flash %d", w.imu.writesSaved, (int)rawInFlash(w)));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "startdir-tm171-power-cut",
          "The TM171 loses its power with the test on (a loose wire): it comes back with its own settings, and the raw output is switched on again",
          { Kit::PumaCytron })

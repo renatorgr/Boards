@@ -636,7 +636,8 @@ FLASHMEM static void tm171RawWrite(bool on)
     tm171Send(21, s, TM171_SET_LEN);
     tmSetAckMs = 0;
     tmSetWriteMs = msStamp(millis());    // read back 500 ms later (tm171SettingLoop)
-    tmRawOurs = on;
+    if (on) tmRawOurs = true;            // off: until it is read back off (tm171RawLoop), or a write it did not take was
+                                         // never tried again, and saving the settings kept the output on for good
     StatusLog.line(on ? PSTR("[status] TM171: raw data output switched on for this session (start direction test; switches 0x%08lX, not saved)")
                       : PSTR("[status] TM171: raw data output switched off (switches 0x%08lX, not saved)"), (unsigned long)w);
 }
@@ -652,6 +653,7 @@ FLASHMEM void tm171RawLoop()
     if (!test) tmRawRefused = false;         // switched off and on again: tried again
     const bool want = test && !tmRawRefused;
     if (on && want) tmRawOurs = true;
+    if (!on && !want) tmRawOurs = false;
     if (on && want && tmRawRate == 0 && TM171rpyRate > 0)
     {
         if (!tmRawQuietMs) tmRawQuietMs = msStamp(now);
@@ -677,7 +679,7 @@ FLASHMEM void tm171RawLoop()
     }
     // the roll-pitch-yaw output must keep its rate
     const uint16_t odr = tmSetU16(tmSet + 18);
-    if (on && tmRawOurs && odr && TM171rpyRate * 10UL < (uint32_t)odr * 8UL)
+    if (on && want && odr && TM171rpyRate * 10UL < (uint32_t)odr * 8UL)
     {
         if (!tmRawSlowMs) tmRawSlowMs = msStamp(now);
         else if (tmElapsed(now, tmRawSlowMs, 5000))

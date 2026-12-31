@@ -1183,6 +1183,9 @@ function renderSdir(d,steering){
   else if(d.raw)t="TM171 raw data "+d.rawRate+" Hz"+(d.rawOurs?" (on for this session)":"")+" · roll-pitch-yaw "+d.rpyRate+" Hz";
   else{t="switching the TM171's raw data output on…"+(steering?" (waits for autosteer off)":"");}}
  else if(on)t=d.rate+" Hz";
+ else if(d.raw&&d.rawOurs){   /* switched off, the TM171 still sends it */
+  if(d.rawNoTake){t="the TM171 did not switch its raw data output off: it goes off when the TM171 is powered off.";c="warn";}
+  else t="switching the TM171's raw data output off…"+(steering?" (waits for autosteer off)":"");}
  if(on&&d.gyroN)t+=" · gyro in "+(d.gyro===1?"rad/s":d.gyro===2?"deg/s":"an unknown unit ("+d.gyroR+")");
  set("sdData",t,c);
  const n=d.n;

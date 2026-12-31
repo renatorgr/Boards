@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 31 Dec 2026 | Five from Sourcery's reviews ([The users](#the-users)): `wimu-backs-up-far`, `wimu-tractor-imu-froze`, `keya-zero-backs-out-first`, `keya-no-was-short-blip`, and a last "do not steer" checked in `tractor-can-keya-appears`. |
+| 31 Dec 2026 | From Sourcery's reviews ([The users](#the-users)): `wimu-backs-up-far`, `wimu-tractor-imu-froze`, `keya-zero-backs-out-first`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, and a check in `tractor-can-keya-appears`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 23 Dec 2026 | [The start direction test](#the-start-direction-test): the TM171 and the LSM6DSK320X feel the tractor's starts (accelerometer, gyro), the TM171 answers its settings and sends raw data. 12 scenarios. |
@@ -441,7 +441,8 @@ Six starts from standstill: soft (0.2 m/s2) and brisk (1.3 m/s2), forward and in
 the wrong way** (a start counted the other way round from the rest); "can't tell" is allowed, but told. With a TM171 (two antennas,
 one antenna), with the LSM6DSK320X, the box turned round, the accelerometer's other sign, a tractor that squats a lot, the engine
 revved standing, the TM171's RX not wired, switched on while autosteer steers (nothing written until it is off), a TM171 that slows its
-roll-pitch-yaw with the raw output on (let go), and its power cut (on again, never in its flash).
+roll-pitch-yaw with the raw output on (let go), its power cut (on again, never in its flash), and a TM171 that does not take the write
+that switches the raw output off (`startdir-raw-off-not-taken`: tried again, said when it never does, never saved).
 
 ## The checks
 

@@ -796,7 +796,9 @@ void World::tm171Hears(const uint8_t* d, size_t n)
         {
             m.writes++;
             const uint32_t sw = c[0] | c[1] << 8 | c[2] << 16 | (uint32_t)c[3] << 24;
+            const bool rawStays = m.keepsRawOn > 0 && (m.setRam[0] & 0x40) && !(c[0] & 0x40);
             memcpy(m.setRam, c, 20);
+            if (rawStays) { m.setRam[0] |= 0x40; m.keepsRawOn--; }
             m.setRam[2] &= (uint8_t)~0x06;                     // bits 17 and 18: commands, not kept
             if (sw & (1u << 18)) { memcpy(m.setFlash, m.setRam, 20); m.writesSaved++; }
             if (sw & (1u << 17)) tmFrame(m.wire, 13, { 21, 0x01 });

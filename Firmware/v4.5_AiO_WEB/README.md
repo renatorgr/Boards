@@ -781,7 +781,7 @@ IMU tab › **Start direction test** › *Switch on* (off by definition; the cho
   and the accelerometer, 25 Hz) **for this session only**: never saved in the TM171, so a power-off puts it back
   as it was. Never written while autosteer is engaged (it waits). If the roll, pitch and yaw come at under 80 % of their
   rate for 5 s with it on, it is switched off again for the session and the card says why. *Switch off* switches the raw
-  output off again.
+  output off again, tried three times when the TM171 does not take it; then the card says it is still on, until its power is off.
 - or an **LSM6DSK320X** on I2C (the AiO_Micro45_IMU board): its gyro and accelerometer registers, read at 25 Hz.
 - The BNO085 sends no raw data here: the card does not show.
 
