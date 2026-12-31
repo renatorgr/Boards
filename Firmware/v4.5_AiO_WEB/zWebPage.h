@@ -316,7 +316,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <label class="opt"><input type="checkbox" name="hprAcceptFloat" value="1"><span>Accept a float heading (QF 5)<small>Off: only a fixed one (QF 4). UM982 only.</small></span></label>
  <div class="opt"><span>Longest wait for the heading<small>How long each position waits for its heading, in ms. Default 60.</small></span><select name="epochWaitMs"><option>20</option><option>30</option><option>40</option><option>50</option><option>60</option><option>70</option><option>80</option><option>100</option></select></div>
 </div>
-<div class="card"><h2>IMU (TM171 / BNO085)</h2>
+<div class="card"><h2>IMU (TM171, BNO085, LSM6DSK320X)</h2>
  <label class="opt"><input type="checkbox" name="tm171SwapRollPitch" value="1"><span>Swap roll and pitch<small>For an IMU turned 90° on the board. The "Use Y axis" of AgOpenGPS does the same.</small></span></label>
  <div class="opt"><span>Yaw direction<small>Automatic: learned in the first turns.</small></span><select name="tm171YawSign"><option value="0">automatic</option><option value="1">+1</option><option value="-1">−1</option></select></div>
 </div>
