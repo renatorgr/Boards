@@ -151,8 +151,32 @@ async function canRecording(pg, what) {
   const n = fs.readFileSync(await dl.path(), "utf8").split("\n").filter(l => l[0] === "#"), m2 = marks(n);
   if (!n.some(l => /Cut short: the module restarted$/.test(l))) fail.push(what + ": the file does not say that the module restarted");
   if (m2.length !== 2 || m2[1] < m2[0] + 0.7) fail.push(what + ": the steps' times are " + m2.join(", "));
+  if (await pg.evaluate(() => { crRun(); return !!cr; })) fail.push(what + ": a new recording starts while the page is about to load again");
   await pg.waitForFunction(() => !window.__old, null, {timeout: 8000});
  } catch (e) { fail.push(what + ": " + e.message); }
+ // the restart seen by the frames' own answer first: the file is saved then, and the browser still gets its 2 s to take it
+ what = what.replace("silent bus and restart", "restart seen by the frames first");
+ await pg.reload(); await pg.waitForTimeout(1500); await pg.click('nav button[data-t="can"]');
+ if (!(await pg.isVisible("#crGo"))) await pg.click("#crDet summary");
+ await pg.evaluate(() => { window.__old = 1; const f = window.fetch; window.__low = 0; window.fetch = async (u, o) => {
+  if (window.__low && /\/api\/can\?from=/.test(String(u))) return new Response("0000000000,0000000000,0000000000\n");
+  const r = await f(u, o); if (!window.__low || !/\/api\/status/.test(String(u))) return r;
+  const s = JSON.parse(await r.text()); s.up = 1; return new Response(JSON.stringify(s)); }; });
+ await pg.click("#crGo");
+ await expectSoon(pg, what, "#crNote", /^step 1 of 6 · \d+ s left · [1-9]/);
+ try {
+  await Promise.all([pg.waitForEvent("download", {timeout: 8000}), pg.evaluate(() => { window.__low = 1; })]);
+  await pg.waitForTimeout(1500);
+  if (!(await pg.evaluate(() => window.__old))) fail.push(what + ": the page is loaded again before the file is taken");
+  await pg.waitForFunction(() => !window.__old, null, {timeout: 8000});
+ } catch (e) { fail.push(what + ": " + e.message); }
+ // the pretend module, not asked for its frames for 6 s (the CAN tab asks): those left out are told, the ones kept keep their numbers
+ await pg.waitForTimeout(1500); await pg.click('nav button[data-t="log"]');
+ const g = await pg.evaluate(async () => { const row = async n => (await (await fetch("/api/can?from=" + n)).text()).split("\n");
+  let a = await row(JSON.parse(await (await fetch("/api/can")).text()).row); await new Promise(r => setTimeout(r, 1000));
+  a = await row(+a[0].split(",")[1]); await new Promise(r => setTimeout(r, 6000)); const n = +a[0].split(",")[1], b = await row(n);
+  return [n, +b[0].split(",")[0], parseInt(a[a.length - 2], 16), parseInt(b[1], 16)]; });
+ if (!(g[1] > g[0] && g[3] > g[2])) fail.push(what + ": after a pause the module gives " + g.join(", "));
 }
 // the pages' own question box (ask / askText / askShow in the pages) answered with OK as soon as it opens, as a person would;
 // `text` is typed into its field first (the module's password, when it asks for one). What each box said is kept for asked()
