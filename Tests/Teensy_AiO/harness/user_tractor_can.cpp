@@ -494,9 +494,11 @@ SCENARIO(User::FieldFailures, "tractor-can-keya-appears", "A Keya gets its power
     start(w, CT::Valtra);
     engage(w, true);
     steersTo(w, 5);
+    const uint32_t idle0 = w.ct.idleCmds;
     w.keya.fitted = true;
     const uint64_t off = msUntilOff(w, 1000);
     must("off", off <= 400, "The tractor's steering is let go at once", fmt("%llu ms", (unsigned long long)off));
+    must("let-go", w.ct.idleCmds == idle0 + 1, "The tractor is told once \"do not steer\"", fmt("%u times", w.ct.idleCmds - idle0));
     w.run(300);
     const uint32_t cmds = w.ct.steerCmds + w.ct.idleCmds;
     engage(w, false);

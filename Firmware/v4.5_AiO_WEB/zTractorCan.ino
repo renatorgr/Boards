@@ -241,6 +241,7 @@ FLASHMEM bool tcanSteerCheck(uint32_t now)
     if (!tractorSteer())
     {
         const bool keyaNow = tcUsed && isKeya;    // its heartbeat came while the tractor steered: off once, the Keya's rules from now on
+        if (tcSteering && tractorBrand != TB_NONE) tcanDrive(0, false);   // one last "do not steer": not left to its own timeout
         tcUsed = tcBlock = tcSteering = false;
         if (keyaNow)
         {

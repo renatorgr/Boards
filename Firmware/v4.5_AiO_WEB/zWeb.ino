@@ -864,7 +864,7 @@ static void apiSettingsPost(Client& c, const char* body)
         tractorSave((uint8_t)brand);
         tcanBegin();
         steerLoopApply();
-        if (!was) wimuFromChanged();     // (the zeros of the Keya and the wheel IMU: learned again before they steer)
+        if (!was && tractorSteer()) wimuFromChanged();   // (the zeros of the Keya and the wheel IMU: learned again before they steer; a Keya on the bus goes on steering)
         if (!implementMode())
             StatusLog.line(!brand ? PSTR("[web] Tractor's own steering: off, nothing more is sent on its CAN bus")
                          : isKeya ? PSTR("[web] Tractor's own steering: %s chosen, but a Keya is on the CAN bus and steers: nothing is sent to the tractor")
