@@ -258,7 +258,7 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("Renato's drill at 23° leg", d23.leg, 24.6);            // 2 × 16 points, 0.77 m apart
 }
 
-// the examples with typical measures, on Renato's Case (its rear tyres guessed: 650/65 R38 on a 1.81 m track)
+// the examples with typical measures, on a Case with bigger rear tyres than Renato's Maxxum: 650/65 R38 on a 1.81 m track
 {
  const caseTractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 42, overhang: 1.5, margin: 1, trackWidth: 1.81, tyreWidth: 0.65, wheelDiameter: 1.8, drawbarWidth: 0.3};
  // a tandem-axle manure spreader on the drawbar, its pin 0.7 m behind the rear axle (inside the tyres' 0.9 m back edge):
@@ -296,7 +296,7 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("spreader at the drawbar's height row", row(mh, "fold").value, "touches the tyres at 65°");
  if (!/0\.81 m at the drawbar's 0\.5 m height/.test(row(mh, "fold").why)) fail.push("spreader: the tyres row should give the tyre's reach at the drawbar's height");
  // Renato's Farmall 115C: 540/65 R34 tyres (1.57 m) reach only 0.73 m back at the drawbar's 0.5 m height and its pin is 0.74 m back,
- // so the drawbar touches late (76°) and the spreader turns tighter than on the Maxxum; its shorter, narrower nose needs less room
+ // so the drawbar touches late (76°) and the spreader turns tighter than on that Case; its shorter, narrower nose needs less room
  const farmall = {machine: "tractor", wheelbase: 2.3, maxSteerDeg: 45, overhang: 0.85, trackWidth: 1.7, tyreWidth: 0.54, wheelDiameter: 1.57, drawbarHeight: 0.5, margin: 1};
  const fs = S.suggest(Object.assign({mount: "trailed", width: 10, overlap: 0, hitchLength: 0.74, drawbar: 4.8, pivotToTool: 3, length: 3.3, drawbarWidth: 0.3}, farmall));
  eq("Farmall spreader problems", fs.problems.length, 0);
@@ -305,14 +305,25 @@ const tractor = {machine: "tractor", wheelbase: 2.7, maxSteerDeg: 40, overhang: 
  eq("Farmall spreader headland", row(fs, "headland").value, "30 m (3 tool widths)");
  eq("Farmall tightest turn", fs.rMin, 2.3);                 // 2.3 m ÷ tan 45°
  // Renato's own manure spreader: one axle 4.2 m behind the pin, the body and its beaters 1.5 m past it. Short behind its axle, it is
- // straight on the next pass soon: on the Maxxum the Omega turn's headland sum is 20.1 m, just over two passes, so both turns need
+ // straight on the next pass soon: on that Case the Omega turn's headland sum is 20.1 m, just over two passes, so both turns need
  // three; on the Farmall (R 4.7) the 10 m passes fit a Wide turn, but its headland sum is over 20 m: three passes too
  const own = {mount: "trailed", width: 10, overlap: 0, drawbar: 4.2, pivotToTool: 1.5, length: 1.5, drawbarWidth: 0.3};
  const om = S.suggest(Object.assign({}, own, {hitchLength: 0.7}, caseTractor, {drawbarHeight: 0.5, overhang: 1.0}));
- eq("own spreader on the Maxxum radius", om.radius, 5.3);
- eq("own spreader on the Maxxum turn", row(om, "style").value, "U-turn (Wide), skip 1");   // 30 m like the Omega turn, and shallower
- eq("own spreader on the Maxxum headland", row(om, "headland").value, "30 m (3 tool widths)");
- eq("own spreader on the Maxxum Omega sum", om.options.find(o => o.key === "omega0").headland.sum, 20.1);
+ eq("own spreader on the Case radius", om.radius, 5.3);
+ eq("own spreader on the Case turn", row(om, "style").value, "U-turn (Wide), skip 1");   // 30 m like the Omega turn, and shallower
+ eq("own spreader on the Case headland", row(om, "headland").value, "30 m (3 tool widths)");
+ eq("own spreader on the Case Omega sum", om.options.find(o => o.key === "omega0").headland.sum, 20.1);
+ // Renato's Maxxum has 540/65 R38 rear tyres (1.67 m): lower and narrower, so the drawbar touches at 71°, not 65°. Steered to 42° the
+ // spreader turns on 5 m, onto the next pass; at the 23° its AutoSteer uses the tractor sets the radius and the advice is the same as before
+ const maxxum = Object.assign({}, caseTractor, {tyreWidth: 0.54, wheelDiameter: 1.67, drawbarHeight: 0.5, overhang: 1.0});
+ const ox = S.suggest(Object.assign({}, own, {hitchLength: 0.7}, maxxum));
+ eq("own spreader on the Maxxum touches the tyre", ox.touchDeg, 71);
+ eq("own spreader on the Maxxum radius", ox.radius, 5);
+ eq("own spreader on the Maxxum turn", row(ox, "style").value, "U-turn (Wide), skip 0");
+ eq("own spreader on the Maxxum headland", row(ox, "headland").value, "30 m (3 tool widths)");
+ const ox23 = S.suggest(Object.assign({}, own, {hitchLength: 0.7}, maxxum, {maxSteerDeg: 23}));
+ eq("own spreader on the Maxxum at 23° radius", ox23.radius, 7.7);
+ eq("own spreader on the Maxxum at 23° turn", row(ox23, "style").value, "U-turn (Wide), skip 1");
  // Renato's Puma 180 CVX: tall 650/65 R42 tyres (1.91 m) but a wide 2 m track and the pin 0.9 m back: the drawbar touches at 82.5°;
  // its manual's turning circle (8.87 m at the rear axle's centre, 2.884 m wheelbase) gives 33° of steering, so the tractor sets the radius;
  // its front quick hitch 1.1 m ahead of the front axle (measured 13 Nov 2026), the 8 m boom 2.1 m ahead of the front axle: a Hitch Length of 4.98 m

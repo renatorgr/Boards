@@ -420,10 +420,10 @@ async function teensyPages(browser, port) {
   // Renato's one-axle manure spreader, then two examples with typical measures: a trailed disc harrow, a reversible plough
   await pg.click("button:has-text('10 m manure spreader')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#presetNote", /^Renato's manure spreader: one axle 4\.2 m behind the drawbar pin/);
-  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5\.3 m$/);     // its drawbar pin inside the rear tyres: they set the radius (the tyre at the drawbar's 50 cm height)
-  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Wide\), skip 1$/);
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5 m$/);     // its drawbar pin inside the rear tyres: they set the radius (the tyre at the drawbar's 50 cm height)
+  await expect(pg, what, "#results tbody tr[data-key=style] td.v", /^U-turn \(Wide\), skip 0$/);
   await expect(pg, what, "#results tbody tr[data-key=headland] td.v", /^30 m \(3 tool widths\)$/);
-  await expect(pg, what, "#results tbody tr[data-key=fold] td.v", /^touches the tyres at 65°$/);
+  await expect(pg, what, "#results tbody tr[data-key=fold] td.v", /^touches the tyres at 71°$/);     // its 540/65 R38 rear tyres
   if (!(await pg.locator("#drawbarHeight").isVisible())) fail.push(what + ": a trailed implement needs the drawbar's height");
   if (!(await pg.locator("#hitch").isVisible())) fail.push(what + ": a trailed implement needs the Vehicle's Hitch Length");
   await shot(pg, "aow-settings-spreader");
@@ -447,7 +447,7 @@ async function teensyPages(browser, port) {
   if ((await pg.inputValue("#steer")) !== "23") fail.push(what + ": the Maxxum button should set its Max Steer Angle, 23°");
   await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^7\.7 m$/);     // AutoSteer steers it to 23° at most: the tractor sets the radius
   await pg.fill("#steer", "42"); await pg.waitForTimeout(300);
-  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5\.3 m$/);     // steered to 42°, the tyres set it again
+  await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^5 m$/);     // steered to 42°, the tyres set it again
   // Renato's centre-pivot mower conditioner comes with the Farmall, on its lower links, swung across in the turn, onto the next pass; then back to the Maxxum
   await pg.click("button:has-text('3.2 m centre-pivot mower conditioner')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#implements button.on", /^3\.2 m centre-pivot mower conditioner$/);
@@ -483,7 +483,7 @@ async function teensyPages(browser, port) {
   await shot(pg, "aow-settings-plough");
   await pg.click("button:has-text('3.2 m roller')"); await pg.waitForTimeout(300);
   await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^4\.2 m$/);     // its own 60° stop sets the radius
-  await expect(pg, what, "#results tbody tr[data-key=fold] td.v", /^touches the tyres at 113\.5°, at most 60°$/);
+  await expect(pg, what, "#results tbody tr[data-key=fold] td.v", /^touches the tyres at 116°, at most 60°$/);
   await pg.fill("#foldClearanceDeg", "10"); await pg.waitForTimeout(300);
   await expect(pg, what, "#results tbody tr[data-key=radius] td.v", /^4\.6 m$/);     // more room before the stop: a wider turn
   await shot(pg, "aow-settings-roller");
