@@ -643,6 +643,33 @@ SCENARIO(User::Careful, "wimu-backs-up-in-the-field", "One antenna: backs up 70 
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "wimu-tractor-imu-froze", "The tractor's IMU stands still for 5 s in a gentle turn and then goes on 20 deg out: its turn is lost, so the wheels' zero is learned again", KITS_IMU)
+{
+    World w(kit);
+    choose(w);
+    w.run(3000);
+    driveAsTold(w);
+    must("ready", w.status()["steer"]["wimu"]["ok"].num() == 1, "Known after the turn and the straight stretch", w.status()["steer"]["wimu"]["state"].str());
+    w.tractor.kmh = 6;
+    w.imu.frozen = true;
+    driveWheels(w, 5, 5000);
+    w.imu.yaw0 += 20;
+    w.imu.frozen = false;
+    w.run(1500);
+    const Json st = w.status();
+    must("not-by-the-old-zero", st["steer"]["wimu"]["ok"].num() == 0, "It does not steer by the zero from before",
+         fmt("ok %g, %s, the wheels at %.1f deg", st["steer"]["wimu"]["ok"].num(), st["steer"]["wimu"]["state"].str().c_str(), w.tractor.wheelDeg));
+    driveWheels(w, 0, 12000);
+    engage(w, true);
+    w.aow.guide = false;
+    w.aow.setDeg = 8;
+    w.run(4000);
+    must("then-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 8) < 1.5f, "After a straight stretch it steers, the wheels where they are asked",
+         fmt("engaged %d, %.1f deg, ", (int)w.engaged(), w.tractor.wheelDeg) + w.status()["steer"]["imuWhy"].str());
+    engage(w, false);
+    reportRules(w);
+}
+
 SCENARIO(User::Careful, "wimu-backs-up-far", "One antenna: drives to the field, then backs up 160 m with autosteer off", KITS_ONE_ANTENNA)
 {
     World w(kit);

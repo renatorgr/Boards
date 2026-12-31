@@ -816,7 +816,7 @@ void World::tickImu(uint64_t ms)
     const bool tmRaw = (m.setRam[0] >> 6) & 1;
     if (m.on && m.kind != Imu::None)
     {
-        float roll = tractor.rollDeg + m.rollOffsetDeg + 0.05f * frand(seed_), yaw = tractor.headingDeg + 0.05f * frand(seed_);
+        float roll = tractor.rollDeg + m.rollOffsetDeg + 0.05f * frand(seed_), yaw = fmodf(tractor.headingDeg + m.yaw0 + 0.05f * frand(seed_) + 360.0f, 360.0f);
         if (m.onWheel) yaw = fmodf(yaw + tractor.wheelDeg + 360.0f, 360.0f);
         if (m.frozen) { roll = m.frozenRoll; yaw = m.frozenYaw; }
         else { m.frozenRoll = roll; m.frozenYaw = yaw; }

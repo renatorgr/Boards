@@ -758,8 +758,8 @@ void autosteerLoop()
 			watchdogTimer = WATCHDOG_FORCE_VALUE;
 		}
 
-		// AiO firmware: WAS map (inputWAS -> outputWAS, the same values = no change)
-		steerAngleActual = canSteer ? tcanMap(steerAngleActual) : wasMap(steerAngleActual);
+		// AiO firmware: WAS map (inputWAS -> outputWAS, the same values = no change); the wheel IMU gives real degrees
+		if (!imuWas) steerAngleActual = canSteer ? tcanMap(steerAngleActual) : wasMap(steerAngleActual);
 
 		const bool steerOn = watchdogTimer < WATCHDOG_THRESHOLD;
 		if (steerOn)

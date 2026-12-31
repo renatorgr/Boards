@@ -221,6 +221,7 @@ struct ImuDev
     bool     on = true;
     uint32_t baud = 115200;
     bool     frozen = false;            // keeps sending the same values
+    float    yaw0 = 0;                  // its yaw this much further round than it was (a turn it lost)
     bool     onWheel = false;           // the two IMUs swapped: this one is on the steered wheel's knuckle
     float    rollOffsetDeg = 0;         // the AiO box (the IMU in it) tipped in the cab: its roll this much off the tractor's
     std::deque<uint8_t> wire;
