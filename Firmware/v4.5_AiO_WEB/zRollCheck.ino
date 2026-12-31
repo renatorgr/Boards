@@ -107,6 +107,7 @@ static float    rckBinImu = 0, rckBinAnt = 0;
 static float    rckPrevHdg = 0;
 static uint32_t rckPrevMs = 0;
 static int8_t   rckSwapUsed = -1;   // the TM171 axes swapped (1) or not (0) for what is learned now
+static uint8_t  rckSavedImu = 0;    // the IMU the saved difference is for (rollCheckSaved)
 
 static bool rckSwapNow() { return (cfg.tm171SwapRollPitch != 0) != (steerConfig.IsUseY_Axis != 0); }
 
@@ -131,6 +132,8 @@ FLASHMEM static void rckStartOver()
     rckSx = rckSy = rckSxx = rckSyy = rckSxy = rckSd = rckSdd = 0;
     rckEmaInit = false;
     rckBadS = rckOkS = 0;
+    rckBinMs = 0;                       // the second under way is not counted for what is learned now
+    rollCheckLastMs = 0;
 }
 
 // From setup() (and once more if it was never called): the saved direction and difference, if they are for this IMU
@@ -153,6 +156,7 @@ FLASHMEM void rollCheckLoad()
     rollCheckRef    = r.ref;
     rollCheckSpread = r.spread;
     rollCheckSaved  = true;
+    rckSavedImu     = r.imu;
     rollCheckPhase  = RCK_CHECKING;
     StatusLog.line(PSTR("[boot] Roll check: the IMU's roll counts %s the antennas', antennas minus IMU %+.2f deg (saved)"),
                    r.sign > 0 ? PSTR("the same way as") : PSTR("the other way round from"), r.ref);
@@ -292,6 +296,12 @@ FLASHMEM void rollCheckEpoch(uint32_t now, float imuRoll)
         rckSwapUsed = sw;
         if (rollCheckPhase != RCK_DIRECTION || rollCheckN > 0)
             StatusLog.line(PSTR("[status] Roll check: the IMU's roll is read from the other axis now (Use Y axis): learning again"));
+        rckStartOver();
+    }
+    // found only after the saved difference was read (a TM171 is heard some time after the start), and it is another IMU
+    if (rollCheckSaved && imuType != IMU_NONE && imuType != rckSavedImu)
+    {
+        StatusLog.line(PSTR("[status] Roll check: the saved difference was for another IMU: learning again"));
         rckStartOver();
     }
     // this epoch: good for the check?
