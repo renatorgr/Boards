@@ -489,6 +489,7 @@ struct HttpRequest
     bool fromAp = true;                     // asked on the module's own network (else the tractor network)
     std::vector<uint8_t> file;              // an upload (POST /api/update)
     std::string fileName;
+    bool breaksOff = false;                 // the upload's connection is lost before its end
 };
 struct HttpResponse
 {

@@ -207,6 +207,8 @@ static const char* rcWait()
     if (cfg.rcBy == RC_BY_FLOW && !hasFlow()) return "the flow meter is not ticked (Settings)";
     if (cfg.rcBy == RC_BY_PRESSURE && !rcPressureOk()) return "no pressure sensor";
     if (cfg.rcBy == RC_BY_PRESSURE && expectedLpm < 0) return "no nozzle chart values (Settings)";
+    // by the flow too: with the sensor's plug off nothing would stop it at the maximum pressure
+    if (hasPressure() && pressureUnplugged && cfg.maxBar > 0) return "the pressure sensor is unplugged? (none fitted: untick it in Settings)";
     if (rcPressureOk() && pressureBar < RC_PUMP_BAR) return "no pressure (the pump off?)";
     if (cfg.rcBy == RC_BY_FLOW && flowLpm < NO_FLOW_LPM) return "no flow (the pump off?)";
     return nullptr;

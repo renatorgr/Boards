@@ -72,6 +72,7 @@ public:
 
     Http http(HTTPMethod m, const std::string& uri, const std::map<std::string, std::string>& args = {},
               bool fromAp = true, const std::vector<uint8_t>* file = nullptr, const std::string& fileName = "");
+    bool uploadBreaksOff = false;   // the next file sent with http() stops half way: the connection is lost
     Json status();              // GET /api/status; a broken JSON answer is counted in badStatus
     int  badStatus = 0;
     std::string lastBadStatus;

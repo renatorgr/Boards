@@ -7,7 +7,7 @@ Each section is one linear actuator, switched by a 12 V DPDT relay. Two boards:
 - the **[Relay24_ESP32](../../Relay24_ESP32)** board of this repository (the default): an ESP32 DevKitC on a board with 24 DPDT relays and a network socket, the actuators wired straight to it
 - a **KinCony KC868-A32** (ESP32, 32 relays, network socket), each relay switching an external DPDT relay
 
-Version 0.2.29, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
+Version 0.2.30, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | **0.2.30**: a program update broken off half way is let go, and the next one goes in at the first try ([Notes](#notes)). |
 | 31 Dec 2026 | **0.2.29**: messages that waited while the module was busy open no row, nor does a module left on for 50 days; a KC868 relay chip that misses the switch-off is tried again ([Safety](#safety)). |
 | 25 Dec 2026 | **0.2.28**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
 | 6 Dec 2026 | **0.2.26**: fixes from Sourcery's reviews of older pull requests: outputs at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.2.27**: the rows close after 2 s also with the module busy ([Safety](#safety)). |
@@ -236,7 +237,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.29` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.30` and `ready`.
 
 ### Later program updates
 
@@ -516,6 +517,7 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
   - On the tractor's Wi-Fi (instead of the cable) the page says why it was not joined (*the password looks wrong*, *no network of that name in range*, *the signal was lost*), and the log says it once.
   - The module's name takes only letters, digits and `-`.
   - A program update that holds the other module's program is refused by the module itself, not only by the page.
+  - A program update that breaks off half way (the phone's Wi-Fi lost) is let go, and the events say so (0.2.30). It was left open, and the next update failed once.
 - **Fixed in 0.2.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
   - An "outputs inverted" byte in flash other than 0 or 1 reads as normal (7 used to close every relay).

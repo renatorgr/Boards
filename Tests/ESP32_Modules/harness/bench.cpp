@@ -291,7 +291,14 @@ Http Module::http(HTTPMethod m, const std::string& uri, const std::map<std::stri
     dev.req.args = args;
     dev.req.fromAp = fromAp;
     dev.req.host = fromAp ? dev.apIp.toString().str() : dev.tractorIp().toString().str();
-    if (file) { dev.req.file = *file; dev.req.fileName = fileName; }
+    if (file)
+    {
+        dev.req.file = *file;
+        dev.req.fileName = fileName;
+        dev.req.breaksOff = uploadBreaksOff;
+        if (uploadBreaksOff) dev.req.file.resize(file->size() / 2);
+        uploadBreaksOff = false;
+    }
     dev.reqPending = true;
     step();                                 // loop() -> server.handleClient()
     if (!dev.resp.done) return h;

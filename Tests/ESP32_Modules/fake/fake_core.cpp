@@ -380,8 +380,9 @@ void WebServer::handleClient()
                 r.ufn();
             }
             upload_.currentSize = 0;
-            upload_.status = UPLOAD_FILE_END;
+            upload_.status = cur->req.breaksOff ? UPLOAD_FILE_ABORTED : UPLOAD_FILE_END;
             r.ufn();
+            if (cur->req.breaksOff) return;                 // as the ESP32 core: nobody to answer
         }
         r.fn();
         return;
@@ -502,6 +503,7 @@ size_t Preferences::putBytes(const char* key, const void* buf, size_t len) { ret
 UpdateClass Update;
 bool UpdateClass::begin(size_t)
 {
+    if (cur->updBegun) return false;        // as the core: "already running", until it ends or is aborted
     cur->updBegun = true;
     cur->updError = false;
     cur->updBytes = 0;
@@ -513,7 +515,7 @@ size_t UpdateClass::write(uint8_t* data, size_t len)
 {
     if (!cur->updBegun || cur->updError) return 0;
     // as the ESP32 core: an app image starts with the magic byte 0xE9 (a .merged.bin starts with the bootloader's padding)
-    if (cur->updBytes == 0 && len > 0 && data[0] != 0xE9) { cur->updError = true; return 0; }
+    if (cur->updBytes == 0 && len > 0 && data[0] != 0xE9) { abort(); return 0; }
     cur->updImage.insert(cur->updImage.end(), data, data + len);
     cur->updBytes += len;
     return len;

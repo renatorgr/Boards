@@ -1033,6 +1033,42 @@ SCENARIO(User::Careful, "sprayer-rate-control-limits", "sprays with the rate con
     statusAlwaysJson(m);
 }
 
+// The rate followed by the flow meter, and the pressure sensor's plug comes off: nothing would stop the valve at the
+// maximum pressure, so it stands still until the sensor is back.
+SCENARIO(User::Careful, "sprayer-rate-control-pressure-sensor-off", "sprays with the rate control on by the flow meter when the pressure sensor's plug comes off, and speeds up",
+         sprayerBoards())
+{
+    World w;
+    Module& m = valveSprayer(w, board, 3.0f, 8.0f);     // this valve can give 8 bar; the page's maximum is 6
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 6);
+    Http r = saveRateControl(m, true);
+    must("control-saved", r.code == 200, "the page switches automatic on", fmt("answer %d %s", r.code, r.body.c_str()));
+    driveAndCompare(w, m, first(6), rs, 15000);
+
+    rig.pressureFitted = false;
+    w.run(3000);
+    float top = 0;
+    w.watchers.push_back([&]() { top = std::max(top, rig.bar); });
+    w.aow.kmh = 14.0f;                                  // needs 9.2 bar
+    w.run(40000);
+    w.watchers.clear();
+    Json st = m.status();
+    must("no-raise-without-its-pressure", top <= 6.05f, "with its pressure sensor off the valve is not taken past the 6 bar maximum",
+         fmt("%.2f bar at most, state %g: %s", top, st["rc"]["state"].num(), st["rc"]["why"].str().c_str()));
+    must("sensor-off-said", st["rc"]["state"].num() == 2 && contains(st["rc"]["why"].str(), "unplugged"), "the page says why it waits",
+         fmt("state %g: %s", st["rc"]["state"].num(), st["rc"]["why"].str().c_str()));
+
+    rig.pressureFitted = true;
+    w.aow.kmh = 10.0f;
+    const uint32_t moved = rig.regMovedMs;
+    w.run(20000);
+    st = m.status();
+    must("goes-on-with-the-sensor-back", rig.regMovedMs > moved && st["rc"]["state"].num() != 2, "with the sensor back it goes on by itself",
+         fmt("the motor ran %u ms, state %g: %s", rig.regMovedMs - moved, st["rc"]["state"].num(), st["rc"]["why"].str().c_str()));
+    statusAlwaysJson(m);
+}
+
 // 0.10.34: the tank runs empty with the rate control on. The pump gives less and less, the control raises, the flow
 // keeps falling: it must not wind the valve to its end (full pressure when the tank is filled and the pump starts).
 SCENARIO(User::Careful, "sprayer-rate-control-tank-empty", "sprays with the rate control on until the tank is empty, fills it and sprays on", sprayerBoards())

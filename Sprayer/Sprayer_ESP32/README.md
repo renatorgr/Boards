@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.44, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.45, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | **0.10.45**: the rate control by the flow meter stands still while the pressure sensor is unplugged ([Rate control](#rate-control)); an update broken off half way is let go, and the next one goes in ([Notes](#notes)). |
 | 31 Dec 2026 | **0.10.44**: messages that waited while the module was busy open no section, nor does a module left on for 50 days ([Safety](#safety)); the first L/ha after that is the new one. |
 | 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
 | 6 Dec 2026 | **0.10.41**: fixes from Sourcery's reviews of older pull requests: relays at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.10.42**: the sections close after 2 s also with the module busy ([Safety](#safety)). |
@@ -645,6 +646,7 @@ At 1 Hz, while spraying:
 - the module is restarting or a program update is running (cut by the chip's timer: an upload holds the module's loop)
 - the sections changed less than 2 s ago or since the pulse began, or the tractor is below 1 km/h
 - there is no target rate, no section widths, or the sensor it follows is missing or unplugged
+- it follows the flow meter, a maximum pressure is set and the pressure sensor is ticked but unplugged (0.10.45): nothing would stop the valve at the maximum. With no pressure sensor on the sprayer, untick it in Settings
 - there is no pressure (under 0.3 bar) or no flow (under 0.5 L/min) with a section open: the pump is off, and winding the valve up would give a burst when it starts
 - the chip gave no timer for the valve's pulses or for the pressure reads (it should never happen): the page says *no timer from the chip (restart the module)*
 
@@ -895,6 +897,7 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - The page says why the tractor network was not joined (*the password looks wrong*, *no network of that name in range*, *the signal was lost*), and the log says it once.
   - The module's name takes only letters, digits and `-` (a space made `http://my sprayer.local/` unreachable).
   - A program update that holds the other module's program is refused by the module itself, not only by the page.
+  - A program update that breaks off half way (the phone's Wi-Fi lost) is let go, and the events say so (0.10.45). It was left open: the rate control waited for it until a restart, and the next update failed once.
 - **Fixed in 0.10.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
   - The calibration save takes only digits for *Sensors fitted* (`abc` used to save "no sensors").
