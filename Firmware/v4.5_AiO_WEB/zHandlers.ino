@@ -669,6 +669,7 @@ static bool hprQfOk(int qf)
 #define DIR_TURN_M    50.0f
 #define DIR_KNOWN_M  100.0f
 #define DIR_TURN_KMH  5.0f
+#define DIR_IMU_GONE_MS 1000     // the IMU silent this long: it may have restarted, with its yaw from another zero
 static bool  dirTurned = false;                        // workingDir: the aligned IMU heading points backwards
 static float dirBackM  = 0;                            // metres "in reverse" since the last ones forward
 static float dirFwdM   = 0;                            // ...and "forward" since the last ones in reverse; from DIR_KNOWN_M on kept
@@ -690,6 +691,26 @@ FLASHMEM static void dirCheck(float dt)
     StatusLog.line(PSTR("[status] Driven far \"in reverse\": the tractor backed up first after the start (one antenna). Forward and reverse turned round"));
 }
 
+// AiO_WEB: the two antennas' heading comes only now, and it says the other way than was taken for forward until then (backed
+// out of the shed before it came): what was learned meanwhile has its turns' sign wrong, a Keya's zero up to 3 deg. With
+// dirCheck()'s turn already made, or the antennas lost and back while driving, the two agree and nothing is let go of.
+FLASHMEM static void dirDualCheck(uint32_t now)
+{
+    static float    fwd   = 0;                         // the heading taken for forward, from the aligned IMU
+    static uint32_t fwdMs = 0;                         // when (0 = none since the antennas' heading is used)
+    if (dualActive)
+    {
+        if (fwdMs && now - fwdMs < 1000 && fabsf(wrap180(dualHeading - fwd)) > 90.0f)
+        {
+            wimuDirTurned();
+            keyaZeroDirTurned();
+            StatusLog.line(PSTR("[status] The two antennas' heading is here: the tractor had backed up first after the start. Forward and reverse put right"));
+        }
+        fwdMs = 0;
+    }
+    else if (tmHeadingUsable()) { fwd = lastOut + (dirTurned ? 180.0f : 0.0f); fwdMs = msStamp(now); }
+}
+
 // AiO_WEB: wheel angle from the turn rate of the heading and the speed (as in the AiO firmware, for the
 // Keya without a WAS, Autosteer.ino): rate = change of the dual heading (or the aligned IMU heading)
 // between epochs; reverse when the GPS track is more than 120 deg from it
@@ -699,6 +720,7 @@ static void wheelAngleFromHeading(uint32_t now, const char* track)
     static uint32_t msPrev = 0;
     static bool     have   = false;
     float h;
+    dirDualCheck(now);
     if (epochDual)               h = dualHeading;
     else if (tmHeadingUsable())  h = lastOut;
     else { have = false; wheelAngleGPSOk = false; return; }
@@ -939,7 +961,7 @@ static void courseCorrect(float tmRaw)
             yawOffset    = wrap180(course - tmYaw);
             offsetSeeded = true;
             dirTurned    = false;                          // forward assumed (dirCheck)
-            dirFwdM      = 0;
+            dirFwdM      = dirBackM = 0;
             offsetFrom   = 'C';
             courseState  = 'F';
             seedLastMs   = 0;
@@ -960,7 +982,7 @@ static void courseCorrect(float tmRaw)
         {
             yawOffset    = wrap180(course - tmYaw);        // forward assumed
             dirTurned    = false;
-            dirFwdM      = 0;
+            dirFwdM      = dirBackM = 0;
             offsetFrom   = 'C';
             courseBadRun = 0;
             courseReseedCount++;
@@ -1107,7 +1129,8 @@ void gnssProcess()
     {
         tmPrevOk = false;
         lastOut = lastRoll = 0;
-        dirFwdM = 0;                                       // (it may come back with another zero: dirCheck)
+        // silent for longer than a hiccup, it may come back with another zero: which way is forward starts again (dirCheck)
+        if (tmPrevMs == 0 || now - tmPrevMs > DIR_IMU_GONE_MS) dirFwdM = dirBackM = 0;
     }
 
     // ---- heading of the classic $PAOGI (UM982)

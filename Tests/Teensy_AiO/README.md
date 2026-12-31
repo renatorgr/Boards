@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 31 Dec 2026 | From Sourcery's reviews ([The users](#the-users)): `wimu-backs-up-far`, `wimu-tractor-imu-froze`, `keya-zero-backs-out-first`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, and a check in `tractor-can-keya-appears`. |
+| 31 Dec 2026 | From Sourcery's reviews ([The users](#the-users)), 7 scenarios: backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`; a check in `tractor-can-keya-appears`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 23 Dec 2026 | [The start direction test](#the-start-direction-test): the TM171 and the LSM6DSK320X feel the tractor's starts (accelerometer, gyro), the TM171 answers its settings and sends raw data. 12 scenarios. |
@@ -333,11 +333,14 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `keya-no-was-short-blip`: the same with the power gone for less than the heartbeat check waits: the zero is forgotten as well (the angle
     was 13 deg out with autosteer free before).
   - `keya-zero-backs-out-first`: one antenna, the tractor backs out of the shed in a slight bend first: that way teaches no zero, the drive off does.
+  - `keya-zero-backs-out-dual-late`: the same before the two antennas give a heading: the zero found backing out (3.3 deg out) is let go of as it comes;
+    lost and back while driving, nothing is.
 - The wheel IMU as the WAS: `wheel-imu-was-unplugged` (off within 0.35 s; known again after a straight stretch, it waits for the steer switch), `wheel-imu-was-tractor-imu-dies` (0.45 s),
   `wheel-imu-was-frozen` (the tractor's IMU repeats itself in a curve: off after 3 s), `wheel-imu-was-loose` (off its bracket: off after 0.9 s, the wheels at 14 deg),
   `wheel-imu-was-no-fix` (no position for 6 s in a curve, the speed empty: the angle stays right; it was 20 deg out before the firmware asked for a position).
   - `wimu-tractor-imu-froze`: the tractor's IMU stands still for 5 s in a gentle turn and goes on 20 deg out: the wheels' zero is learned again.
-  - `wimu-backs-up-far`: one antenna, 160 m backed up with autosteer off: the direction is not taken for forwards.
+  - `wimu-backs-up-far`: one antenna, 160 m backed up with autosteer off: the direction is not taken for forwards. `imu-gap-then-backs-up-far`: the same
+    after the tractor's IMU was silent for 0.6 s.
 - The wheel IMU node as a test beside the WAS:
   - `wheel-imu-unplugged`: its CAN cable off while AgOpenWeb steers: lost on the page and in the Messages, the steering goes on; the wheels
     turned meanwhile, so back on the bus it learns its zero again before its angle counts, then right within 0.5 deg.

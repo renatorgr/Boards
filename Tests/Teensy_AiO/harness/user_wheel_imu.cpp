@@ -723,6 +723,59 @@ SCENARIO(User::Careless, "keya-zero-backs-out-first", "One antenna, a Keya witho
     reportRules(w);
 }
 
+SCENARIO(User::Careless, "keya-zero-backs-out-dual-late", "A Keya without a WAS: backs out of the shed in a slight bend before the two antennas give a heading", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;
+    w.aow.sc.singleWas = false;
+    w.rx.hpr = false;                              // the second antenna has no fix yet
+    w.imu.kind = Imu::TM171;
+    w.imu.on = true;
+    w.aow.guide = false;
+    w.startUp();
+    w.run(3000);
+    w.tractor.kmh = -5;
+    driveWheels(w, 0, 9000);                       // the first movement: taken for forward
+    driveWheels(w, 25, 9000);                      // (the tractor IMU's direction learned)
+    driveWheels(w, 1.6f, 8000);
+    const bool early = w.status()["steer"]["kzKnown"].b;
+    const float off = fabsf((float)w.status()["steer"]["was"].num() - w.tractor.wheelDeg);
+    w.rx.hpr = true;                               // and now it has
+    driveWheels(w, 1.6f, 2000);
+    must("let-go", !early || !w.status()["steer"]["kzKnown"].b, "A zero found backing out is let go of as the antennas say which way is forward",
+         fmt("found early %d, %.1f deg out then, known now %d; ", (int)early, off, (int)w.status()["steer"]["kzKnown"].b) + w.aio.logLine("Keya wheel zero"));
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 6000);
+    const Json st = w.status();
+    must("zero-right", st["steer"]["kzKnown"].b && fabsf((float)st["steer"]["was"].num() - w.tractor.wheelDeg) < 0.6f,
+         "Driven off forwards, the wheels' angle is right", fmt("%.2f deg read, %.2f real", (float)st["steer"]["was"].num(), w.tractor.wheelDeg));
+    w.rx.hpr = false;                              // the second antenna lost for a moment and back: nothing is let go of
+    driveWheels(w, 0, 2000);
+    w.rx.hpr = true;
+    driveWheels(w, 0, 2000);
+    must("kept", w.status()["steer"]["kzKnown"].b && w.status()["steer"]["keya"]["zero"]["forgot"].num() == st["steer"]["keya"]["zero"]["forgot"].num(),
+         "The antennas' heading lost and back while driving: the zero is kept", w.aio.logLine("Keya wheel zero forgotten"));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "imu-gap-then-backs-up-far", "One antenna: driven to the field, the tractor's IMU silent for 0.6 s, then 160 m backed up", KITS_ONE_ANTENNA)
+{
+    World w(kit);
+    choose(w);
+    w.run(3000);
+    driveAsTold(w);
+    w.tractor.kmh = 10;
+    driveWheels(w, 0, 45000);
+    w.imu.on = false;
+    driveWheels(w, 0, 600);
+    w.imu.on = true;
+    driveWheels(w, 0, 1000);
+    w.tractor.kmh = -6;
+    driveWheels(w, 0, 96000);
+    must("not-turned", !w.aio.logHas("Forward and reverse turned round"), "Which way is forward is still known", w.aio.logLine("turned round"));
+    reportRules(w);
+}
+
 SCENARIO(User::Careless, "wimu-backs-out-imus-swapped", "One antenna, the two IMUs swapped, and backs out of the shed in a curve first", KITS_ONE_ANTENNA)
 {
     World w(kit);
