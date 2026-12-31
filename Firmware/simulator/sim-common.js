@@ -411,10 +411,10 @@ function Module(key) {
  // GET /api/wimu?from=: the history, rows at 10 Hz, the last 3000 (zWheelImu.ino wimuCsv), in pieces of
  // 120 rows at most (WIMU_CSV_ROWS); the first line says where the next piece starts
  // a Keya without a WAS, its wheel zero (zKeyaZero.ino): found after 5 m (at least 2 s) of the first straight after moving
- // off, or set with the page's button; parked: never found driving
+ // off, or set with the page's button (one set is followed, not learned again); parked: never found driving
  function kzNow(t) {
   const btn = st.kz && st.kz.at >= 0 && st.kz.at <= t ? st.kz.at : -1, kzT = START + Math.max(2, 5 / V), drove = !parked && t >= kzT ? kzT : -1;
-  const at = btn >= 0 && (drove < 0 || btn > drove) ? btn : drove, known = at >= 0;
+  const at = btn >= 0 ? btn : drove, known = at >= 0;
   const moving = !parked && t >= START;
   return {known: known, json: {known: known, block: !known, how: known ? (at === btn ? 2 : 1) : 0, ago: known ? Math.floor(t - at) : -1, off: known ? -3.42 : 0,
    moved: known ? r2(Math.min(0.4, (t - at) / 600), 2) : 0, err: known ? r2(wob(t, 0.15, 0.3), 2) : 0,
@@ -467,7 +467,7 @@ function Module(key) {
  function keyaPost(b) {
   if ((b.act || "") !== "zero") return err(400, b.act ? "unknown act" : "no act");
   if (steering()) return err(409, ENGAGED);
-  if (!noWas || imuWas()) return err(409, "only for a Keya without a WAS (the WAS on Differential in the program)");
+  if (!noWas || imuWas() || implNow()) return err(409, "only for a Keya without a WAS (the WAS on Differential in the program)");
   st.kz = {at: T()}; line("[web] Keya wheel zero set on the web page (the wheels straight): -3.4 deg on the motor's angle"); return ok();
  }
  function wimuCsv(from) {
@@ -836,7 +836,7 @@ function Module(key) {
   // current, 0-255 = 0-8 A, so 160 is a limit of 5 A)
   if (h.motor === "Danfoss") Object.assign(base, {cytron: false, danfoss: true, sw: true, btn: false, counts: 118, offset: 12});
   if (h.motor === "IBT2") Object.assign(base, {cytron: false, pressure: false, current: true, kickMax: 70, sw: true, btn: false, counts: 118, offset: 12});
-  if (h.motor === "Keya") Object.assign(base, {kp: 40, minPwm: 20, lowPwm: 30, counts: 1, offset: 0, cytron: false, pressure: false, current: true, kickMax: 160});
+  if (h.motor === "Keya") Object.assign(base, {kp: 40, minPwm: 20, lowPwm: 30, counts: 1, offset: 0, cytron: false, pressure: false, current: true, kickMax: 160, singleWas: !noWas});
   // a single-rod cylinder (the IBT2 kit's): the steer wizard slowed its faster side (the right) and found the left needs 4 more to start
   if (h.motor === "IBT2") Object.assign(base, {bal: 22, minX: -4});
   return base;
@@ -1259,6 +1259,7 @@ function Module(key) {
    if (fw !== undefined) st.fwOver = fw;
    st.t0 = Date.now() + offMs; st.boot = "restart"; st.bootN++; st.wdt = !cfg.wdtOff; st.roleNow = st.role || 0;
    st.log = []; st.logNext = 1; st.tlAt = -1; st.simSince = cfg.simMode ? 0 : -1; st.heldBase = 0;
+   st.kz = {at: -1}; st.canFrom = -1;   // the wheel zero and the CAN table are gone with the module's memory
    st.id = {st: "done", at: 4.5}; st.ubx.op = st.um.op = st.ck.op = ""; st.ubx.at = rx.kind === "ublox" ? 5 : -1; st.um.at = rx.kind === "um982" ? 5 : -1;
    st.tm.calib = ""; st.tm.doneAt = -1; st.tm.readAt = 4.6; st.tm.ackAt = -1; st.tm.pend = null; st.umLines = []; st.umNext = 1;
    save(key, st);

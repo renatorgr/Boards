@@ -132,7 +132,6 @@ SCENARIO(User::WrongWiring, "keya-no-was-powered-late", "A Keya as the wheel ang
     w.tractor.x = -0.5f;
     steerFor(w, 8, 20000);
     must("found-later", w.aio.logHas("Keya motor found"), "Finds the Keya when it starts later", w.aio.logLine("Keya"));
-    must("steers", w.keya.speedCmds > 100, "Steers with it", fmt("%u commands", w.keya.speedCmds));
     const Json st = w.status();
     must("no-was-fault", st["steer"]["wasOut"].num() == 0 && st["steer"]["wasBlock"].num() == 0 && st["steer"]["wasJump"].num() == 0,
          "With the Keya as the wheel angle the page does not go on showing a WAS fault",
@@ -143,6 +142,16 @@ SCENARIO(User::WrongWiring, "keya-no-was-powered-late", "A Keya as the wheel ang
          "Nothing about a WAS fault is said when AgOpenWeb asks to steer", logSince(w, mark, 300) + " / " + lastScreen(w));
     tell("zero-found", w.aio.logHas("Keya wheel zero found driving straight", mark), "Finds the wheel zero (no WAS) while driving straight, before it steers",
          w.aio.logLine("Keya wheel zero"));
+    // (the switch was closed before the zero was known: held, it does not engage by itself; the commands counted then
+    // are the zero-speed ones, so what steers is looked at after the switch is off and on again)
+    must("held-switch", !w.engaged(), "Does not steer by itself as the zero is found: the switch off and on first");
+    engage(w, false);
+    w.run(1500);
+    const uint32_t enables = w.keya.enables;
+    engage(w, true);
+    w.run(6000);
+    must("steers", w.engaged() && w.keya.enables > enables, "Steers with it once the switch is off and on again",
+         fmt("%s, %u enables, %.2f m off the line", w.engaged() ? "engaged" : "not engaged", w.keya.enables - enables, fabsf(w.tractor.x)));
     engage(w, false);
     w.run(1500);
     const std::string off = w.status()["steer"]["off"].str();
