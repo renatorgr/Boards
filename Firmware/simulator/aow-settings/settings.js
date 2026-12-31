@@ -15,7 +15,7 @@
 // K-turn, which backs up.
 "use strict";
 (function (root) {
- const VERSION = "2.0";        // shown under the page's title and in index.html's "settings.js?v=": raise both with every change
+ const VERSION = "2.1";        // shown under the page's title and in index.html's "settings.js?v=": raise both with every change
  const RADIUS_FACTOR = 1.2;    // the turn radius over the tightest AutoSteer steers: the steering stays off its Max Steer Angle
  const RADIUS_FLOOR = 2.0;     // AgOpenGPS's U-Turn Radius box goes no lower than 2 m
  const MARGIN = 1.0;           // room kept between what sweeps the widest and the field edge, unless `margin` says otherwise

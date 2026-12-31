@@ -11,7 +11,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Set up AgOpenGPS from your measures</title>
-<script src="settings.js?v=2.0"></script>   <!-- the version in the address: a browser that kept the old file fetches the new one -->
+<script src="settings.js?v=2.1"></script>   <!-- the version in the address: a browser that kept the old file fetches the new one -->
 <style>
 :root{color-scheme:dark;--bg:#121511;--card:#1b1f1a;--ink:#e7ebe3;--mute:#9aa395;--line:#2e352b;--warn:#ffb74d;--acc:#8cc068;--accInk:#10140f;--soft:#232a21;--pass:#4a5a44;--fence:#e06c5a;--tool:#6aa4d9}
 @media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#f2f4ef;--card:#ffffff;--ink:#1c2318;--mute:#5f6b5a;--line:#d4dbcf;--warn:#b45309;--acc:#4c7d2a;--accInk:#ffffff;--soft:#e9eee5;--pass:#b9c7b1;--fence:#c0392b;--tool:#2f6fb0}}
@@ -121,8 +121,8 @@ code{background:var(--soft);border-radius:4px;padding:0 4px}
   <div class="row"><label for="steer" id="steerLabel">Max Steer Angle (°)<small><i>AutoSteer.</i> AgOpenGPS never steers further, in a U-turn too, so its turns are never tighter than this allows (the wheels' stop if that is less)</small></label><input id="steer" type="number" step="1" min="10" max="89" value="23"></div>
   <p class="sub">Not in AgOpenGPS</p>
   <div class="row"><label for="overhang" id="overhangLabel">Front overhang (cm)<small>front axle to the nose, weights included</small></label><input id="overhang" type="number" step="5" min="0" value="100"></div>
-  <div class="row"><label for="tyreWidth">Rear tyre width (cm)<small>65 for a 650/65 R38, 54 for a 540/65 R34</small></label><input id="tyreWidth" type="number" step="1" min="10" value="65"></div>
-  <div class="row" data-for="trailed"><label for="wheelDiameter">Rear wheel height (cm)<small>its diameter: 180 for a 650/65 R38, 191 for a 650/65 R42, 157 for a 540/65 R34</small></label><input id="wheelDiameter" type="number" step="1" min="30" value="180"></div>
+  <div class="row"><label for="tyreWidth">Rear tyre width (cm)<small>54 for a 540/65 R38, 65 for a 650/65 R42</small></label><input id="tyreWidth" type="number" step="1" min="10" value="54"></div>
+  <div class="row" data-for="trailed"><label for="wheelDiameter">Rear wheel height (cm)<small>its diameter: 167 for a 540/65 R38, 180 for a 650/65 R38, 191 for a 650/65 R42, 157 for a 540/65 R34</small></label><input id="wheelDiameter" type="number" step="1" min="30" value="167"></div>
   <div class="row" data-for="trailed"><label for="drawbarHeight">Drawbar height (cm)<small>the hitch pin above the ground, 35 to 55 cm on most tractors: the tyre is shorter there than at its axle; 0 = count the whole wheel</small></label><input id="drawbarHeight" type="number" step="5" min="0" value="50"></div>
   <div class="row"><label for="margin">Safety margin to the field edge (m)<small>room between what sweeps the widest in the turn and the boundary; more where the edge is irregular</small></label><input id="margin" type="number" step="0.1" min="0" value="1"></div>
  </div>
@@ -197,8 +197,8 @@ function labels() {
 const TRACTORS = {
  // Renato's tractors, by power (the buttons' order too), in metres: they fill the Vehicle card. `pin`: the drawbar's hitch pin behind the rear axle, the Hitch
  // Length of the implements that go on the drawbar (`onDrawbar` below); a semi-mounted implement brings its own pivot instead.
- maxxum: {machine: "tractor", wheelbase: 2.7, steer: 23, overhang: 1.0, trackWidth: 1.81, tyreWidth: 0.65, wheelDiameter: 1.8, pin: 0.7,
-  note: "Renato's Case IH Maxxum 135: 270 cm wheelbase, 23° the Max Steer Angle its AutoSteer uses (its wheels go further by hand, but AutoSteer never steers past it, so its tightest turn is 2.7 ÷ tan 23° = 6.4 m), 181 cm rear track, its nose 1 m ahead of the front axle. Its rear tyres (650/65 R38) and the drawbar pin 0.7 m behind the rear axle are guessed until he measures them."},
+ maxxum: {machine: "tractor", wheelbase: 2.7, steer: 23, overhang: 1.0, trackWidth: 1.81, tyreWidth: 0.54, wheelDiameter: 1.67, pin: 0.7,
+  note: "Renato's Case IH Maxxum 135: 270 cm wheelbase, 23° the Max Steer Angle its AutoSteer uses (its wheels go further by hand, but AutoSteer never steers past it, so its tightest turn is 2.7 ÷ tan 23° = 6.4 m), 181 cm rear track, 540/65 R38 rear tyres, its nose 1 m ahead of the front axle. The drawbar pin 0.7 m behind the rear axle is guessed until he measures it."},
  puma: {machine: "tractor", wheelbase: 2.88, steer: 33, overhang: 1.1, trackWidth: 2.0, tyreWidth: 0.65, wheelDiameter: 1.91, pin: 0.9,
   note: "Renato's Case IH Puma 180 CVX: 288 cm wheelbase (its manual), 200 cm rear track, 650/65 R42 rear tyres, the drawbar pin 0.9 m behind the rear axle. 33° of steering from the manual: the middle of the rear axle turns on an 8.87 m circle with a 1.83 m front track (5.15 m with 1.55 m). A wider front track may let it steer a little more: the steer wizard will tell. If its AutoSteer Max Steer Angle is less, type that here: AgOpenGPS never steers further. Its front quick hitch, the nose with nothing on it, is 1.1 m ahead of the front axle."},
  farmall: {machine: "tractor", wheelbase: 2.3, steer: 45, overhang: 0.85, trackWidth: 1.7, tyreWidth: 0.54, wheelDiameter: 1.57, pin: 0.74,
