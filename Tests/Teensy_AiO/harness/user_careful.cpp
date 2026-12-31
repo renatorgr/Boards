@@ -2221,6 +2221,8 @@ SCENARIO(User::Careful, "careful-can-record",
         int n;
         do { n = ask(from); good = good && n >= 0; holes = holes || first != from; from = next; } while (n >= 300);
     }
+    w.run(100);                                  // the last frames read: every one is asked for
+    for (int n = 300; n >= 300; from = next) { n = ask(from); good = good && n >= 0; holes = holes || first != from; }
     must("answers", good && !holes, "40 answers in 10 s, as the page asks: each with its first line and as many frames as it says, none let go of between them");
     uint32_t got = 0, keya = 0, wrong = 0;
     bool order = true, kinds = true;
@@ -2232,7 +2234,7 @@ SCENARIO(User::Careful, "careful-can-record",
         got++;
         if (rows[i].id == 0x613 ? (rows[i].ext || rows[i].len != 4) : (!rows[i].ext || rows[i].len != 8)) kinds = false;
     }
-    must("every-frame", got + 21 >= sent - sent0 && wrong == 0, "Every frame of the tractor is there once and in order",
+    must("every-frame", got == sent - sent0 && wrong == 0, "Every frame of the tractor is there once and in order",
          fmt("%u of %u, %u out of place", got, sent - sent0, wrong));
     must("kinds", kinds && keya >= 450 && keya <= 550, "11-bit and 29-bit frames keep their kind and length; the Keya's frames (50 Hz) are there too", fmt("%u of the Keya", keya));
     const uint32_t span = rows.empty() ? 0 : rows.back().us - rows.front().us;
@@ -2250,10 +2252,11 @@ SCENARIO(User::Careful, "careful-can-record",
     const int late = ask(from);
     must("asked-late", late > 0 && first > from && next > first, "Asked too late, the answer begins at the oldest frame it still has: the page counts the ones between",
          fmt("asked %u, begins at %u", from, first));
-    ask(next + 1000000);
-    must("restarted", next < from + 1000000 && first == next, "Asked for a frame that is not there yet (the module restarted), it says where it is");
-    const Http bad = w.http("GET", "/api/can?from=12x");
-    must("bad-from", bad.code == 400, "A \"from\" that is not a number is refused (400)", fmt("HTTP %d", bad.code));
+    for (int n = 300; n >= 300; from = next) n = ask(from);
+    const int none = ask(next + 1000000);
+    must("restarted", none == 0 && first == next && next >= from && next < from + 100, "Asked for a frame that is not there yet (the module restarted), it says where it is");
+    const Http bad = w.http("GET", "/api/can?from=12x"), cut = w.http("GET", "/api/can?from=000000000000000x");
+    must("bad-from", bad.code == 400 && cut.code == 400, "A \"from\" that is not a number is refused (400), also a long one", fmt("HTTP %d, %d", bad.code, cut.code));
     must("steering-on", w.engaged(), "Still steering with the Keya");
     reportRules(w);
 }
