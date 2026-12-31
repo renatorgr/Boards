@@ -1050,7 +1050,11 @@ static void apiGpsPost(Client& c, const char* body)
         StatusLog.println("[web] GPS receiver: asked again what it is");
     }
     else if (!strcmp(act, "read")) err = ubxStartRead();
-    else if (!strcmp(act, "ubxon")) err = ubxOutputOn();
+    else if (!strcmp(act, "ubxon"))
+    {
+        if (autosteerEngaged()) { webSendError(c, 409, "autosteer is engaged - disengage it first"); return; }
+        err = ubxOutputOn();
+    }
     else if (!strcmp(act, "umread")) err = umStartRead();
     else if (!strcmp(act, "umwrite"))
     {

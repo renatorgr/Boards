@@ -1319,11 +1319,9 @@ static void wheelImuSteering(World& w)
     must("steering", w.engaged() && w.status()["steer"]["imuWas"].num() == 1, "Steering by the wheel IMU, no WAS on the board", w.status()["steer"]["imuWhy"].str());
 }
 
-SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-step",
-         "Steering by the wheel IMU, the tractor IMU's heading steps 10 deg at once (a knock, its compass): it is no turn, so the wheel angle is not steered by it",
-         { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
+// slewMs: the 10 deg come in small steps over this long (0: at once)
+static void tractorYawStep(World& w, int slewMs)
 {
-    World w(kit);
     if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;
     wheelImuSteering(w);
     w.aow.guide = false;
@@ -1331,7 +1329,8 @@ SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-step",
     w.run(2000);
     const float before = w.tractor.wheelDeg;
     w.expectOff("the tractor IMU's heading stepped", 350);
-    w.imu.yaw0 += 10;
+    for (int t = 0; t < slewMs; t++) { w.imu.yaw0 += 10.0f / slewMs; w.run(1); }
+    if (!slewMs) w.imu.yaw0 += 10;
     float most = 0;
     for (int k = 0; k < 30; k++) { w.run(100); most = std::max(most, fabsf(w.tractor.wheelDeg - before)); }
     must("wheels-stay", most < 2.0f, "The wheels do not follow the step", fmt("%.1f deg", most));
@@ -1347,6 +1346,22 @@ SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-step",
     must("then-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 8) < 1.5f, "After a straight stretch it steers again, the wheels where they are asked",
          fmt("engaged %d, %.1f deg", (int)w.engaged(), w.tractor.wheelDeg));
     reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-step",
+         "Steering by the wheel IMU, the tractor IMU's heading steps 10 deg at once (a knock, its compass): it is no turn, so the wheel angle is not steered by it",
+         { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
+{
+    World w(kit);
+    tractorYawStep(w, 0);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-slew",
+         "The same 10 deg put right by the tractor IMU in small steps over 50 ms: faster than any tractor turns, so no turn either",
+         { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
+{
+    World w(kit);
+    tractorYawStep(w, 50);
 }
 
 SCENARIO(User::FieldFailures, "wheel-imu-was-unplugged",

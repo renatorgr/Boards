@@ -342,15 +342,17 @@ static bool lsmProbe()
     return false;
 }
 
-// How often an IMU on I2C is asked. Silent for a second (its wires, a bus held low), only now and then: each try can wait for the
-// bus, and the steering waits with it
-static uint32_t imuI2cEvery(uint32_t ms) { return TM171lastData > 1000 ? 250 : ms; }
+// How often an IMU on I2C is asked. Three tries in a row with no answer, or silent for a second (its wires, a bus held low): only now
+// and then, as each try can wait for the bus, and the steering waits with it
+static uint8_t imuI2cFails = 0;
+static uint32_t imuI2cEvery(uint32_t ms) { return TM171lastData > 1000 || imuI2cFails >= 3 ? 250 : ms; }
 
 static void lsmRead()
 {
     uint8_t b[8];
     const bool ok = lsmWrite(LSM_FUNC_CFG, 0x80) && lsmRegs(LSM_QUAT, b, sizeof(b));
-    lsmWrite(LSM_FUNC_CFG, 0x00);                           // always back to the main bank
+    if (ok || imuI2cFails == 0) lsmWrite(LSM_FUNC_CFG, 0x00);   // back to the main bank (not again on a bus that does not answer)
+    imuI2cFails = ok ? 0 : imuI2cFails < 255 ? imuI2cFails + 1 : 255;
     if (!ok) return;                                        // no answer: lsmWatch starts it again after 3 s
     float q[4];
     for (uint8_t k = 0; k < 4; k++) q[k] = lsmHalf((uint16_t)(b[2 * k] | (b[2 * k + 1] << 8)));
@@ -363,7 +365,7 @@ static void lsmRead()
 // bytes on I2C every LSM_RAW_MS, in the main bank (lsmRead leaves it there)
 FLASHMEM void lsmRawRead()
 {
-    if (!startDirWantsLsmRaw()) return;
+    if (!startDirWantsLsmRaw() || imuI2cFails) return;      // (nor on a bus that does not answer)
     const uint32_t now = millis();
     if (now - lsmRawMs < LSM_RAW_MS) return;
     lsmRawMs = now;

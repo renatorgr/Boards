@@ -536,6 +536,7 @@ static void ubxOpLoop(uint32_t now)
     {
         if (ubxWait == 0) { ubxSetSend(); return; }
         if (ubxGot == 0 && now - rxTxSentMs < UBX_SET_MS) return;
+        if (ubxGot == 2 && ubxLayers == 7) { ubxLayers = 3; ubxWait = 0; return; }   // again without the flash
         ubxRes = UBXRES_UBXON;
         StatusLog.line("[status] GPS receiver: UBX output on UART1 %s", ubxGot == 1 ? "switched on" : ubxGot == 2 ? "refused" : "requested (no answer)");
         ubxOpEnd();

@@ -59,7 +59,8 @@
 #define WIMU_PORT_RADIO_MS    1500    // ...and the pause between such bytes (a base's corrections come at 1 Hz)
 #define WIMU_PORT_NOYAW_MS    50      // "no yaw" is handed on this often meanwhile, so that it does not count as lost
 #define WIMU_JUMP_DEG         2.0f    // the tractor IMU's yaw may change by this...
-#define WIMU_JUMP_DPS         60.0f   // ...plus this much a second (no tractor turns faster): more is no turn: a new start
+#define WIMU_JUMP_DPS         60.0f   // ...plus this much a second (no tractor turns faster), over the samples together (a
+                                      // correction in small steps too): more is no turn: a new start
 #define WIMU_KN_JUMP_DEG      2.0f    // the wheel IMU's yaw may change by this...
 #define WIMU_KN_JUMP_DPS      120.0f  // ...plus this much a second (the tractor's turn and the wheels' together): more
                                       // is no turn (its IMU restarted, a bad frame): a new start
@@ -173,6 +174,7 @@ static bool     cHave = false;
 static float    cYaw = 0;
 static uint32_t cUs = 0, cSeen = 0;       // the tractor IMU's last yaw: when (micros), and imuYawUs then
 static float    cRate = 0;                // the tractor IMU's turn rate as it comes (deg/s), smoothed (x yawSign: + = to the right)
+static float    cRoom = WIMU_JUMP_DEG;    // the change its yaw may still make without being a jump (deg, wimuTractor)
 static uint32_t cGoodMs = 0;              // stamp: its yaw has come without a gap since then (0 = not since the last gap)
 static float    cSign = 0;                // the tractor IMU's direction (yawSign) the learned values go with (0 = none yet)
 static int8_t   knRel = 0;                // +1 the node turns the same way as the tractor IMU, -1 the other way, 0 not known
@@ -315,9 +317,12 @@ FLASHMEM static void wimuTractor(uint32_t now)
     float d = wrap180(y - cYaw);
     cYaw = y;
     cUs = cSeen;
-    // (samples can wait while the loop is busy: at least one TM171 sample's time)
-    if (dt <= 0.0f || dt * 1000.0f > (float)WIMU_TRACTOR_FRESH_MS || (fabsf(d) > WIMU_JUMP_DEG + WIMU_JUMP_DPS * fmaxf(dt, 0.04f) && !wimuStill(now)))
+    // What the yaw may still change by: it fills at the fastest turn, and every sample takes its change out of it. (At least
+    // 0.04 s of turn: samples can wait while the loop is busy, and then come together)
+    cRoom = fminf(cRoom + WIMU_JUMP_DPS * dt, WIMU_JUMP_DEG + WIMU_JUMP_DPS * fmaxf(dt, 0.04f)) - fabsf(d);
+    if (dt <= 0.0f || dt * 1000.0f > (float)WIMU_TRACTOR_FRESH_MS || (cRoom < 0.0f && !wimuStill(now)))
     {
+        cRoom = WIMU_JUMP_DEG;
         // a gap (as long as wimuUpdate() calls stale) or a glitch: from here on. The turn in it is not trusted in the
         // sum, and the turn rate is old
         kAcc = 0;
