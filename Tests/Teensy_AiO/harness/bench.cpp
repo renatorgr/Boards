@@ -677,7 +677,7 @@ void World::tickGnss(uint64_t ms)
             if (r.kind == Gnss::UM982 && r.hpr)
             {
                 snprintf(b, sizeof(b), "GNHPR,%s,%.2f,%.2f,%.2f,%d,%d,1.0,0000", t,
-                         r.antennasSwapped ? fmodf(tractor.headingDeg + 180.0f, 360.0f) : tractor.headingDeg,
+                         fmodf(tractor.headingDeg + (r.antennasSwapped ? 180.0f : 0.0f) + (r.headingNoiseDeg ? r.headingNoiseDeg * frand(seed_) : 0.0f) + 360.0f, 360.0f),
                          r.antennasLengthwise ? 0.3f : tractor.rollDeg, 0.0, r.fix == '4' ? 4 : 5, r.sats);
                 s += nmeaSum(b);
             }
@@ -921,6 +921,8 @@ void World::tickKeya(uint64_t ms)
     if (k.enabled && ms - k.lastCmdMs > k.cmdTimeoutMs) { k.enabled = false; k.speedCmd = 0; }   // its own safety stop
     const float rpmLike = k.enabled ? k.speedCmd / 10.0f : 0;
     k.motorDeg += (tractor.moduleDps + tractor.handDps) * 0.001f * 15.0f * (tractor.wheelDeg < 0 ? k.leftRatio : 1);   // the steering wheel turns ~15x the wheels
+    if (k.holdsFault && k.enabled) k.faultTries = ms;
+    if (k.holdsFault && k.faultTries && ms - k.faultTries > 100) { k.holdsFault = false; k.faults = 0; }
     k.amps = k.enabled ? 0.5f + fabsf(k.speedCmd) / 1000.0f * 3.0f + (tractor.handDps != 0 ? 4.0f : 0) : 0.2f;
     if (ms - k.lastBeatMs >= 20)
     {

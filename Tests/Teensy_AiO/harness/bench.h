@@ -205,6 +205,7 @@ struct Receiver
                                           // pitch (here 0.3 deg), not its roll
     bool     antennasSwapped = false;   // the two antenna cables the wrong way round: HPR's heading points backwards
     int      rateHz = 10;
+    float    headingNoiseDeg = 0;       // the noise of the dual-antenna heading, either way
     bool     garbage = false;           // sends noise instead of NMEA
     std::deque<uint8_t> wire;           // bytes on their way at the baud rate
     double   credit = 0;
@@ -263,6 +264,8 @@ struct Keya
     uint64_t lastCmdMs = 0;             // its own safety: no command for cmdTimeoutMs = it stops
     uint32_t cmdTimeoutMs = 500;        // (assumed; the Keya's own value is not documented)
     uint16_t faults = 0;                // byte 6 << 8 | byte 7 of its heartbeat
+    bool     holdsFault = false;        // it keeps its fault until it is enabled on it (a stall)
+    uint64_t faultTries = 0;            // when that was
     float    motorDeg = 0;              // its position (degrees of the steering wheel), counted from where it got its power
     bool     wasOff = false;            // its power was off: it counts from 0 again when it comes back
     float    leftRatio = 1;             // the steering geometry: how much more it turns for a degree of the wheels to the left

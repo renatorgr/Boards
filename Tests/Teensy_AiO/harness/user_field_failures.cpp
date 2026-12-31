@@ -545,7 +545,9 @@ SCENARIO(User::FieldFailures, "keya-fault-switch", "The Keya reports a fault wit
     reportRules(w);
 }
 
-SCENARIO(User::FieldFailures, "keya-fault-at-rest", "The steer switch is closed on a Keya that reports a fault", { Kit::Um982Keya })
+// A press with the fault still there enables the motor for a moment: its own controller holds it, and the enable may be what
+// clears a fault it keeps. Each press says why it does not steer.
+SCENARIO(User::FieldFailures, "keya-fault-at-rest", "The steer switch is closed on a Keya that reports a fault, one that stays and one it keeps until it is enabled", { Kit::Um982Keya })
 {
     World w(kit);
     w.startUp();
@@ -553,15 +555,25 @@ SCENARIO(User::FieldFailures, "keya-fault-at-rest", "The steer switch is closed 
     w.keya.faults = 1 << 6;
     w.run(1000);
     w.ruleSteerOnlyWhenAsked = false;
-    engage(w, true);
-    uint32_t driven = 0;
-    for (int i = 0; i < 3000; i++) { w.run(1); driven += w.keya.enabled; }
-    must("never-enabled", driven == 0, "The motor is not enabled for a moment", fmt("%u ms of 3000", driven));
+    for (int press = 1; press <= 2; press++)
+    {
+        const size_t said = w.aow.screen.size();
+        engage(w, true);
+        uint32_t driven = 0;
+        for (int i = 0; i < 4000; i++) { w.run(1); driven += w.keya.enabled; }
+        must("a-moment", driven <= 100, "The motor is on for a moment only", fmt("press %d: %u ms of 4000", press, driven));
+        bool why = false;
+        for (size_t i = said; i < w.aow.screen.size(); i++) why |= w.aow.screen[i].find("Keya motor fault") != std::string::npos;
+        must("told", why, "The program's screen says the Keya has a fault", fmt("press %d", press));
+        engage(w, false);
+        w.run(1000);
+    }
+    w.keya.holdsFault = true;
+    steerFor(w, 8, 3000);
     engage(w, false);
-    w.keya.faults = 0;
     w.run(1000);
-    steerFor(w, 8, 2000);
-    must("steers-after", w.engaged(), "The fault gone, it steers as before");
+    steerFor(w, 8, 3000);
+    must("steers-after", w.engaged(), "The fault it kept until it was enabled is gone: it steers as before");
     reportRules(w);
 }
 

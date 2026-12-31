@@ -472,6 +472,25 @@ SCENARIO(User::WrongSettings, "keya-zero-ackermann", "A Keya without a WAS and A
     reportRules(w);
 }
 
+// Each position's wheel angle from the heading is off by degrees at walking pace, either way alike: the zero must stay
+SCENARIO(User::WrongSettings, "keya-zero-ackermann-noise", "A Keya without a WAS, Ackermann at 60 %, straight on at 4 km/h with a noisy heading: its zero stays", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;
+    w.aow.sc.singleWas = false;
+    w.aow.ss.ackerman = 60;
+    w.keya.leftRatio = 1.67f;
+    w.rx.headingNoiseDeg = 0.25f;
+    w.startUp();
+    w.tractor.kmh = 4;
+    w.run(60000);
+    must("found", w.status()["steer"]["kzKnown"].b, "Its zero is found driving straight");
+    double sum = 0;
+    for (int i = 0; i < 60; i++) { w.run(1000); sum += w.status()["steer"]["was"].num(); }
+    must("stays", fabs(sum / 60) < 0.4, "A minute of straight: 0 degrees", fmt("%.2f deg on average", sum / 60));
+    reportRules(w);
+}
+
 // The motor far from where it began and the program's WAS offset with it: more than 16 bits
 SCENARIO(User::WrongSettings, "keya-far-from-its-start", "A Keya without a WAS whose count is near its end, and a WAS offset: the zero set on the page reads 0", { Kit::Um982Keya })
 {

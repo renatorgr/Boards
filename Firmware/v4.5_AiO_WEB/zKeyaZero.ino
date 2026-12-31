@@ -74,11 +74,12 @@ static float keyaMotorAngle()
     return (float)(keyaSteeringPosition + steerSettings.wasOffset) / steerSettings.steerSensorCounts;
 }
 
-// The GPS wheel angle on the motor's scale: the steering loop takes a left angle times the program's Ackermann % after the
-// zero. Compared as it is, a long bend to the left moved a right zero with any Ackermann but 100 %.
-static float gpsMotorAngle()
+// A GPS wheel angle on the motor's scale: the steering loop takes a left angle times the program's Ackermann % after the
+// zero. Compared as it is, a long bend to the left moved a right zero with any Ackermann but 100 %. left: by an angle with no
+// noise (the average, ours). By each epoch's own sign only the noise to the left was scaled, and the zero moved on a straight.
+static float onMotorScale(float gps, bool left)
 {
-    return wheelAngleGPS < 0 && steerSettings.AckermanFix > 0.1f ? wheelAngleGPS / steerSettings.AckermanFix : wheelAngleGPS;
+    return left && steerSettings.AckermanFix > 0.1f ? gps / steerSettings.AckermanFix : gps;
 }
 
 // The steering loop (Autosteer.ino): the wheel angle from the motor's angle
@@ -153,7 +154,8 @@ FLASHMEM void keyaZeroEpoch(uint32_t now)
     {
         // follow slowly (as the AiO firmware did, now per GPS epoch and only forward, near straight)
         if (bad != KZW_NONE || gap == 0 || gap > KZ_EPOCH_GAP_MS || fabsf(m + kzOffset) > KZ_FOLLOW_MAX_DEG) return;
-        const float diff = gpsMotorAngle() - (m + kzOffset);
+        const float ours = m + kzOffset;
+        const float diff = onMotorScale(wheelAngleGPS, ours < 0) - ours;
         const float k    = (gap / 1000.0f) / KZ_FOLLOW_S;
         kzOffset += diff * k;
         kzErr = kzErr * 0.95f + diff * 0.05f;
@@ -167,7 +169,7 @@ FLASHMEM void keyaZeroEpoch(uint32_t now)
     // is the heading's change over those metres)
     const float ds = kzWinN == 0 ? 0.0f : lastSpeedKmh / 3.6f * (gap / 1000.0f);
     if (kzWinN == 0) { kzWinMs = now; kzSumG = 0; kzSumM = 0; kzDist = 0; kzMinM = m; kzMaxM = m; }
-    kzSumG += gpsMotorAngle() * ds;
+    kzSumG += wheelAngleGPS * ds;
     kzSumM += m * ds;
     kzDist += ds;
     kzMinM = fminf(kzMinM, m);
@@ -177,7 +179,7 @@ FLASHMEM void keyaZeroEpoch(uint32_t now)
     if (kzDist < KZ_WINDOW_M || now - kzWinMs < KZ_WINDOW_MIN_MS || kzWinN < KZ_WINDOW_MIN_N) return;
     const float g = kzSumG / kzDist, mm = kzSumM / kzDist;
     if (fabsf(g) > KZ_STRAIGHT_DEG) { kzWait = KZW_TURNING; kzWinN = 0; return; }
-    kzFoundNow(1, g - mm, now, lastSpeedKmh, kzDist, (now - kzWinMs) / 1000.0f);
+    kzFoundNow(1, onMotorScale(g, g < 0) - mm, now, lastSpeedKmh, kzDist, (now - kzWinMs) / 1000.0f);
 }
 
 // The steering loop (40 or 100 Hz, Autosteer.ino), with "the Keya is the wheel angle sensor". True: autosteer must stay

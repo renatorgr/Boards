@@ -276,8 +276,9 @@ bool keyaCheck()
                        switchStillOn ? " - turn the steer switch off and on again to engage autosteer" : " - autosteer can be engaged again");
     }
     if (keyaBlock && !keyaLost && (!steerConfig.SteerSwitch || digitalRead(STEERSW_PIN) == HIGH)) keyaBlock = false;
-    // a fault still there keeps it off at every pass: the steer switch closed on one, the motor was enabled until the next heartbeat
-    return keyaBlock || ((keyaFaults & 0xFFFE) != 0 && !implementMode());
+    // (a fault still there does not block: each press enables the motor until its next heartbeat, 20 ms, which stops it and says
+    // why; that enable may be what clears a fault the Keya holds)
+    return keyaBlock;
 }
 
 // Motor off (autosteer off, firmware update, ...)
