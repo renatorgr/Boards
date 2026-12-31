@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 31 Dec 2026 | [Keya without a WAS](#keya-without-a-was): its wheel zero stays right after a power blip, other counts per degree, or backing out of the shed first with one antenna; long reversing never turns the direction round. [TM171 settings](#tm171-settings-from-the-page): *Recommended settings*. |
+| 31 Dec 2026 | [Steer switch](#steering): after a kickout autosteer waits for the switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
 | 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
@@ -526,7 +526,7 @@ Seen on the bench on 4 Nov 2026:
 - Reading does not change the receiver, and is allowed with autosteer on.
 - Asked through the XIAO (port 8080), the file goes in pieces like the page, and one over 16 kB is refused there: read it on the network cable. Until 6 Dec 2026 a file over 8 kB that way held the Teensy's loop for 3 s and arrived cut.
 
-One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it.
+One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it. With autosteer on that tool is told to wait: until 31 Dec 2026 it took the receiver from the steering.
 
 ### u-blox settings (GPS tab)
 
@@ -893,6 +893,7 @@ The output follows the program's steer settings ("Motor driver" and the rest):
 
 - A change while the module runs turns autosteer off and leaves it ready, as at power-on, with a line in Messages.
 - A steer switch left closed when the mode changes to Switch must be opened and closed again.
+- After a kickout (the wheel held or turned by hand, a Keya fault, the angle out of range, too fast) a steer switch left closed must be opened and closed again too. The program's screen says why it went off and, 6 s later, what it waits for. Until 31 Dec 2026 autosteer came back on by itself 25 ms later.
 - Until 17 Nov 2026 a change from Button to None left it off for good, Free Drive too, until the module restarted.
 
 **Min To Move and the Max Limit**:

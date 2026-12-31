@@ -2184,6 +2184,19 @@ SCENARIO(User::Careful, "loop-held-relays-off", "works with every section open w
     must("short-hold-keeps", opened == 0 && n == 0, "the loop held for 1.5 s: no relay opens",
          opened ? fmt("relays %s opened", hex(opened).c_str()) : bad);
 
+    // the loop slow for a while, 0.7 s from one look at the messages to the next: they are late, not lost
+    uint32_t openedSlow = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        m.loopStuck = true;
+        openedSlow |= openedOver(w, m, 700, all);
+        m.loopStuck = false;
+        openedSlow |= openedOver(w, m, 2, all);
+    }
+    must("slow-loop-keeps", openedSlow == 0, "the loop slow for 6 s, a look at the messages every 0.7 s: no relay opens",
+         fmt("relays %s opened", hex(openedSlow).c_str()));
+    w.run(500);
+
     // the tablet goes silent and the loop is held at the same moment: open as soon, and still open once the loop is back
     w.aow.on = false;
     m.loopStuck = true;
@@ -2198,6 +2211,62 @@ SCENARIO(User::Careful, "loop-held-relays-off", "works with every section open w
     n = driveAndCompare(w, m, first(nSec), rs, 2000, &bad);
     must("silent-back-follow", n == 0, "the tablet back: the relays follow the sections again", bad);
     statusAlwaysJson(m);
+}
+
+// The loop is held and the tablet goes off a second later: the module's socket has kept the first messages of that second.
+// Handled as they were found, they closed every relay again for up to 2 s, with nobody asking.
+SCENARIO(User::Careful, "loop-held-tablet-off", "works with every section open while the module's page holds its loop; the tablet is switched off meanwhile",
+         allBoards())
+{
+    World w;
+    int nSec = 0;
+    Module& m = workingModule(w, board, nSec);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, nSec);
+    std::string bad;
+    int n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works-before", n == 0, "the relays follow the sections", bad);
+
+    m.loopStuck = true;
+    w.run(1000);
+    w.aow.on = false;
+    const int off = msUntilAllOff(w, m, 5000);
+    m.loopStuck = false;
+    const uint32_t closed = closedOver(w, m, 4000);
+    must("held-all-off", off >= 0, "the loop held: every relay opens", "still closed after 5 s");
+    must("old-messages-close-none", closed == 0, "the loop back with the tablet off: the messages that waited in the module close no relay",
+         fmt("relays %s closed", hex(closed).c_str()));
+    w.aow.on = true;
+    n = driveAndCompare(w, m, first(nSec), rs, 2000, &bad);
+    must("back-follow", n == 0, "the tablet back: the relays follow the sections again", bad);
+}
+
+// millis() starts again from 0 after 49.7 days: a module left powered in the shed, silent since, read the last message
+// as one that had just come, and closed the sections it asked for during 2 s.
+SCENARIO(User::Careful, "left-on-for-50-days", "leaves the module powered in the shed for 50 days after working with every section open", allBoards())
+{
+    World w;
+    int nSec = 0;
+    Module& m = workingModule(w, board, nSec);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, nSec);
+    std::string bad;
+    int n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works-before", n == 0, "the relays follow the sections", bad);
+    w.aow.on = false;
+    const int off = msUntilAllOff(w, m, 3000);
+    must("silent-all-off", off >= 0 && off <= 2200, "the tablet off: every relay opens", off < 0 ? "still closed after 3 s" : fmt("after %d ms", off));
+    uint32_t closed = 0;
+    for (int day = 0; day < 49; day++)
+    {
+        m.dev.millisOffset += 24u * 3600 * 1000 - 200;
+        closed |= closedOver(w, m, 200);
+    }
+    // from here to the same place of the clock as the last message, 50 ms at a time
+    m.dev.millisOffset += (uint32_t)(0x100000000ull - 49ull * 24 * 3600 * 1000) - 10000;
+    closed |= closedOver(w, m, 20000);
+    must("no-relay-closes", closed == 0, "50 days later no relay closes", fmt("relays %s closed", hex(closed).c_str()));
+    w.aow.on = true;
+    n = driveAndCompare(w, m, first(nSec), rs, 2000, &bad);
+    must("back-follow", n == 0, "the tablet on: the relays follow the sections", bad);
 }
 
 // The loop writing the relays at the moment the timer looks (it holds their lock): the timer leaves them to it and
@@ -2295,6 +2364,56 @@ SCENARIO(User::Careful, "kc868-chip-silent-in-held-loop", "sows with every secti
     must("back-said", contains(pageLog(m), "relays 9-16 answer again"), "the chip answers again: the events say so", pageLog(m));
     n = driveAndCompare(w, m, first(nSec), rs, 2000, &bad);
     must("works-after", n == 0, "and the relays follow the sections again", bad);
+}
+
+// KC868-A32: the chip of relays 9-16 misses the one write of the timer and answers again a second later, the loop still
+// held: its relays stayed on until the loop was back.
+SCENARIO(User::Careful, "kc868-chip-misses-the-cut-off", "sows with every section open; one relay chip does not answer at the moment the held module's timer opens the relays",
+         { Board::SeederKC868 })
+{
+    World w;
+    int nSec = 0;
+    Module& m = workingModule(w, board, nSec);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, nSec);
+    std::string bad;
+    int n = driveAndCompare(w, m, first(nSec), rs, 3000, &bad);
+    must("works-before", n == 0, "the relays follow the sections", bad);
+
+    m.loopStuck = true;
+    w.run(1500);
+    m.dev.i2cPresent[0x25] = false;
+    w.run(1500);
+    m.dev.i2cPresent[0x25] = true;
+    w.run(100);
+    const uint32_t inHold = m.relays();
+    const uint32_t closed = closedOver(w, m, 2000);
+    m.loopStuck = false;
+    must("tried-again", inHold == 0 && closed == 0, "the chip answers again: its relays open within 100 ms, the loop still held, and stay open",
+         fmt("relays %s closed", hex(inHold | closed).c_str()));
+    w.run(200);
+
+    // the same with the loop back for a moment while the chip is still away, then held again
+    m.loopStuck = true;
+    w.run(1500);
+    m.dev.i2cPresent[0x25] = false;
+    w.aow.on = false;
+    w.run(1500);
+    m.loopStuck = false;
+    w.run(60);
+    m.loopStuck = true;
+    w.run(500);
+    m.dev.i2cPresent[0x25] = true;
+    w.run(100);
+    const uint32_t held2 = m.relays();
+    m.loopStuck = false;
+    w.aow.on = true;
+    must("tried-again-after-the-loop", held2 == 0, "the loop back for 60 ms with the chip still away, then held again: its relays open as it answers",
+         fmt("relays %s closed", hex(held2).c_str()));
+    w.run(300);
+    const std::string log = pageLog(m);
+    must("said-once", contains(log, "2.1 s after the last message"), "the events say when the timer switched the relays off", log);
+    n = driveAndCompare(w, m, first(nSec), rs, 2000, &bad);
+    must("back-follow", n == 0, "the loop back: the relays follow the sections again", bad);
 }
 
 // The events in AgOpenWeb's day log (UDP 9991): AOWLOG, 1, the module's name, the line's number, millis() now, millis() of

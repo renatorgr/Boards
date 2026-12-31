@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 31 Dec 2026 | From Sourcery's reviews ([The users](#the-users)), 7 scenarios: backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`; a check in `tractor-can-keya-appears`. |
+| 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 23 Dec 2026 | [The start direction test](#the-start-direction-test): the TM171 and the LSM6DSK320X feel the tractor's starts (accelerometer, gyro), the TM171 answers its settings and sends raw data. 12 scenarios. |
@@ -361,6 +361,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
     the roll sent is not changed; put back, "Roll check OK again" (130 s).
   - `closed-while-driving`: the same, on the page: not "moving", no old speed or line, a TM171 calibration is taken.
   - `encoder-kickout`: a steering wheel encoder turned by hand, a pulse every 10 ms: one pulse counts every 25 ms whatever the steering loop does, and autosteer is off within 185 ms at a count of 5.
+  - `encoder-kickout-switch`, `keya-fault-switch`: the same turn of the wheel, and a fault of the Keya, with a steer switch left on: autosteer stays off until the switch has been opened and closed, and the log and the program's screen say so.
+  - `switch-on-turning-the-wheel`: the switch closed while the pressure is still over its limit (nothing was steering): autosteer comes on when the pressure drops.
+  - `gps-tool-while-steering`: AgIO's GPS tool opened over the USB cable with autosteer on: told to wait, the positions and the steering go on; with autosteer off it finds the receiver.
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.
 - The web page: `web-hammer`, `bad-requests`.
 - Updates: `update-while-steering`, `update-bad-files`, `update-and-back` (with the program sending all along: its packets must not pile up at the module while the file comes in).

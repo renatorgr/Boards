@@ -83,7 +83,8 @@ const char* noRelayWhere() { return cfg.firstSection ? "module Settings" : "AgOp
 // up at the far end, U3 output QH) and relay 1 last (U1 output QA), then one latch pulse moves them all to the
 // outputs at once. Written every time: a bit upset by noise on the wires is put right within 50 ms.
 // quiet: called from the chip's timer task (the cut-off below), where nothing may be written to the events
-static void relaysWrite(uint32_t bits, bool /*quiet*/)
+// Returns false when a relay did not take it (never here: these chips do not answer).
+static bool relaysWrite(uint32_t bits, bool /*quiet*/)
 {
     for (int8_t i = NUM_RELAYS - 1; i >= 0; i--)
     {
@@ -93,6 +94,7 @@ static void relaysWrite(uint32_t bits, bool /*quiet*/)
     }
     digitalWrite(SR_LATCH, HIGH);
     digitalWrite(SR_LATCH, LOW);
+    return true;
 }
 
 void outputsInit()
@@ -112,12 +114,14 @@ void outputsInit()
 // is only written when its byte changes, and at 1 Hz anyway (a chip that missed a write catches up).
 // quiet: called from the chip's timer task (the cut-off below), where nothing may be written to the events: a chip
 // whose answer changed there is said by the loop's next write (chipOk is left as the loop last found it).
+// Returns false when a chip did not answer: its relays are as they were.
 static int16_t chipSent[4] = { -1, -1, -1, -1 };
 static bool    chipOk[4] = { true, true, true, true };
 static uint32_t chipRefreshMs = 0;
 
-static void relaysWrite(uint32_t bits, bool quiet)
+static bool relaysWrite(uint32_t bits, bool quiet)
 {
+    bool all = true;
     const bool refresh = millis() - chipRefreshMs >= 1000;
     if (refresh) chipRefreshMs = millis();
     for (uint8_t c = 0; c < 4; c++)
@@ -129,11 +133,13 @@ static void relaysWrite(uint32_t bits, bool quiet)
         Wire.write(b);
         const bool ok = Wire.endTransmission() == 0;
         chipSent[c] = ok ? b : -1;
+        all &= ok;
         if (quiet) continue;
         if (ok != chipOk[c]) logEvent(ok ? "relays %u-%u answer again" : "relays %u-%u: no answer from their chip (I2C 0x%02X)",
                                       c * 8 + 1, c * 8 + 8, RELAY_CHIP[c]);
         chipOk[c] = ok;
     }
+    return all;
 }
 
 void outputsInit()
@@ -158,12 +164,13 @@ static SemaphoreHandle_t  relayLock = nullptr;
 static esp_timer_handle_t cutOffTimer = nullptr;    // nullptr: the chip gave none, the loop alone switches them off
 static volatile bool      cutOffFired = false;      // the timer switched the relays off: applyOutputs() says so
 static volatile uint32_t  cutOffAtMs = 0, cutOffSilentMs = 0;   // when, and how old the program's last message was
+static volatile bool      cutOffAgain = false;      // relays that did not take it: the timer tries them again
 static void cutOffRun(void*);
 
 static void relaysSet(uint32_t bits, uint64_t open)
 {
     if (relayLock) xSemaphoreTake(relayLock, portMAX_DELAY);
-    relaysWrite(bits, false);
+    cutOffAgain = !relaysWrite(bits, false);                // the loop held again before it could: the timer tries on
     relayBits = bits;
     sectionsOn = open;
     if (relayLock) xSemaphoreGive(relayLock);
@@ -182,7 +189,7 @@ void outputsAllOff() { relaysSet(0, 0); }
 // sectionsOn has 64 bits: a page being made in the held loop at that very moment can read half of it as it was.
 static bool cutOffNow()
 {
-    if (!relayBits || !have239) return false;
+    if ((!relayBits && !cutOffAgain) || !have239) return false;
     // the message's time before the time now: read the other way round, a message handled between the two reads
     // would be newer than "now", and the difference a huge number
     uint32_t last = last239Ms, now = millis();
@@ -190,10 +197,11 @@ static bool cutOffNow()
     if (xSemaphoreTake(relayLock, 0) != pdTRUE) return false;   // the loop is writing them this moment: it is back
     last = last239Ms;                                           // looked at again with the lock held: a message that
     now = millis();                                             // came meanwhile has its relays written after this
-    const bool late = relayBits && now - last >= NO_DATA_TIMEOUT_MS + CUT_OFF_LATE_MS;
+    const bool silent = now - last >= NO_DATA_TIMEOUT_MS + CUT_OFF_LATE_MS;
+    const bool late = silent && relayBits;
+    if (silent && (late || cutOffAgain)) cutOffAgain = !relaysWrite(0, true);
     if (late)
     {
-        relaysWrite(0, true);
         relayBits = 0;
         sectionsOn = 0;
         cutOffAtMs = now;
@@ -254,6 +262,10 @@ void applyOutputs()
                  (millis() - at) / 1000.0f, silent / 1000.0f);
     }
     const uint32_t now = millis();
+    // Silent for weeks (a module left powered): the messages' times are held at 24 days ago, or as millis() starts again
+    // from 0, 49.7 days on, the last one would be "just now" once more and its sections close for 2 s.
+    if (now - last239Ms > 0x7FFFFFFF) last239Ms = now - 0x7FFFFFFF;
+    if (now - last229Ms > 0x7FFFFFFF) last229Ms = now - 0x7FFFFFFF;
     linkOk = have239 && (now - last239Ms) < NO_DATA_TIMEOUT_MS;
 
     // sections 17-64 come in PGN 229, which the program sends with every 239 when the tool has more than 16

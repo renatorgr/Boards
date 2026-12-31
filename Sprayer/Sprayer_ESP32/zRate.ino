@@ -143,8 +143,11 @@ void rateTick()
     litresWas = litresS;
     // A "second" that holds much more than a second (the loop was held for a while) is used now, with the second
     // before it, and not kept: as the second before of the next rate it would outweigh the new second, and the rate
-    // would go on showing the time the module was held.
-    if (openMs > RATE_KEEP_MS) areaWas = litresWas = 0;
+    // would go on showing the time the module was held. The same for what a held loop left of the second it began in.
+    static uint32_t lastTickMs = 0;
+    const uint32_t tickMs = millis(), sinceTick = tickMs - lastTickMs;
+    lastTickMs = tickMs;
+    if (openMs > RATE_KEEP_MS || sinceTick > RATE_KEEP_MS) areaWas = litresWas = 0;
 
     const float p = hasPressure() ? pressureBar : 0;
     const bool chart = cfg.nozzleFlow > 0 && cfg.nozzleBar > 0;

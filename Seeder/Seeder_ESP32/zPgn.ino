@@ -221,6 +221,7 @@ void logShareTick()
 // ==== end shared "log-share"
 
 // ==== shared "pgn-common-cases": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
+static uint32_t pgnFromMs = 0;      // the earliest the message being handled can have come (udpPoll)
 static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddress from)
 {
     switch (pgn)
@@ -233,7 +234,7 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
         tramline = d[8];                                    // bit 0 right, bit 1 left
         geoStop  = d[9];
         sections239 = d[11] | (uint16_t)d[12] << 8;         // sections 1-8, 9-16
-        last239Ms = millis();
+        last239Ms = pgnFromMs;
         have239 = true;
         count239++;
         applyOutputs();                                     // no need to wait for the next 50 ms
@@ -246,7 +247,7 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
         for (uint8_t b = 0; b < 8; b++) s |= (uint64_t)d[5 + b] << (8 * b);
         sections229 = s;
         sections239 = (uint16_t)s;                          // the same sections 1-16 as in the 239
-        last229Ms = last239Ms = millis();
+        last229Ms = last239Ms = pgnFromMs;
         have229 = have239 = true;
         count229++;
         applyOutputs();
@@ -334,6 +335,12 @@ void udpPoll()
         viaGateway = false;
         logEvent("program packets no longer from %s: answering everyone again", gatewayIp().toString().c_str());
     }
+    // The loop held (a page sent to a slow browser): the chip keeps the first messages of that time and drops the later
+    // ones, so what waits here can be as old as the hold was long. A message counts from the last look, never from now:
+    // taken as new, those of a program gone meanwhile closed relays for up to 2 s.
+    static uint32_t lastPollMs = millis();
+    pgnFromMs = lastPollMs;
+    lastPollMs = millis();
     for (int guard = 0; guard < 10 && udp.parsePacket() > 0; guard++)
     {
         const int len = udp.read(rx, sizeof(rx));

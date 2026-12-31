@@ -26,6 +26,7 @@ extern uint32_t rxCkBytes[2];        // bytes from each port (counted by their r
 extern uint32_t rxCkGood[2];         // whole sentences / UBX frames with a valid checksum from each port
 
 bool rxCkOwns(uint8_t port);         // a baud rate search or change has the port: nobody else reads or writes it
+bool ckSteerOn();                    // autosteer is engaged
 bool rxCkBusy(uint8_t port);         // a check, search or load is running on the port (the GPS tab's reads and writes wait)
 bool rxCkUbx(uint8_t port, uint8_t cls, uint8_t id, const uint8_t* p, uint16_t len);   // a UBX frame from the port: true = taken
 void rxCkNoteType(const char* name); // a sentence type from the GPS receiver (for the GGA / VTG / HPR rates)

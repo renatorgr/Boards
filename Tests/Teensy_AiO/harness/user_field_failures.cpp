@@ -439,6 +439,90 @@ SCENARIO(User::FieldFailures, "encoder-kickout", "A steering wheel encoder: the 
     reportRules(w);
 }
 
+// With the switch still on, the loop read its pin again 25 ms after the kickout, and the program's next packet drove the
+// wheels again under the driver's hands.
+SCENARIO(User::FieldFailures, "encoder-kickout-switch", "The same with a steer switch, left on: the driver keeps the wheel, then opens and closes the switch", { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.aow.sc.encoder = true;
+    w.aow.sc.pulseCountMax = 5;
+    w.aow.sc.steerSwitch = true;
+    w.sw.steerClosed = true;
+    w.startUp();
+    w.sw.steerClosed = false; w.run(300); w.sw.steerClosed = true;   // on after the mode is known
+    steerFor(w, 8, 5000);
+    must("on", w.engaged(), "Autosteer is on before the wheel is turned");
+    const size_t mark = w.aio.logMark();
+    const uint64_t t0 = w.now();
+    w.watchers.push_back([&] { w.sw.remoteClosed = ((w.now() - t0) / 5) % 2 == 0; });
+    msUntilOff(w, 2000);
+    w.watchers.pop_back();
+    w.sw.remoteClosed = false;
+    bool again = false;
+    const size_t tmark = w.aow.screen.size();
+    for (int i = 0; i < 140; i++) { w.run(50); again |= w.engaged(); }
+    must("stays-off", !again, "Off until the driver opens and closes the switch", logSince(w, mark, 400));
+    tell("told", w.aio.logHas("turn the steer switch off and on again", mark), "Says to open and close the switch", logSince(w, mark, 400));
+    tell("told-by-itself", w.aow.screenHas("steer switch off and on", tmark), "The program's screen says it a few seconds after the reason, unasked", lastScreen(w));
+    w.aow.engage = false; w.run(500);
+    const size_t smark = w.aow.screen.size();
+    w.aow.engage = true; w.run(1000);          // the program's button pressed again, the switch still on
+    must("still-off", !w.engaged(), "The program's button alone does not turn it on");
+    tell("told-asked", w.aow.screenHas("steer switch off and on", smark), "The program's screen says what it waits for", lastScreen(w));
+    w.sw.steerClosed = false; w.run(500); w.sw.steerClosed = true;
+    w.runUntil([&] { return w.engaged(); }, 3000);
+    must("on-again", w.engaged(), "The switch opened and closed turns it on again", logSince(w, mark, 400));
+    reportRules(w);
+}
+
+// Nothing was steering yet: the driver still turns the wheel as the switch is closed, then lets it go
+SCENARIO(User::FieldFailures, "switch-on-turning-the-wheel", "The steer switch is closed while the pressure is still over its limit, and the pressure drops", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.aow.sc.pressure = true;
+    w.aow.sc.pulseCountMax = 100;
+    w.aow.sc.steerSwitch = true;
+    w.startUp();
+    w.tractor.kmh = 8;
+    w.aow.engage = true;
+    w.aio.dev.analogIn[A10] = 900;
+    w.run(1500);
+    w.sw.steerClosed = true;
+    w.run(1500);
+    must("waits-for-the-pressure", !w.engaged(), "Off while the pressure is over its limit");
+    w.aio.dev.analogIn[A10] = 0;
+    w.runUntil([&] { return w.engaged(); }, 3000);
+    must("then-steers", w.engaged(), "The pressure gone, the closed switch turns it on");
+    w.ruleSteerOnlyWhenAsked = false;
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "keya-fault-switch", "The Keya reports a fault with a steer switch left on, and the fault goes away", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.aow.sc.steerSwitch = true;
+    w.sw.steerClosed = true;
+    w.startUp();
+    w.sw.steerClosed = false; w.run(300); w.sw.steerClosed = true;
+    steerFor(w, 8, 5000);
+    must("on", w.engaged(), "Autosteer is on before the fault");
+    const size_t mark = w.aio.logMark();
+    w.keya.faults = 1 << 6;
+    w.run(500);
+    bool driven = false;
+    for (int i = 0; i < 40; i++) { w.run(25); driven |= w.keya.enabled && w.keya.speedCmd != 0; }
+    must("off", !driven, "Nothing is sent to a motor with a fault", logSince(w, mark, 300));
+    w.keya.faults = 0;
+    bool again = false;
+    for (int i = 0; i < 60; i++) { w.run(50); again |= w.engaged(); }
+    must("stays-off", !again, "The fault gone, it waits for the switch", logSince(w, mark, 300));
+    w.sw.steerClosed = false; w.run(500); w.sw.steerClosed = true;
+    w.runUntil([&] { return w.engaged(); }, 3000);
+    must("on-again", w.engaged(), "The switch opened and closed turns it on again", logSince(w, mark, 300));
+    w.ruleSteerOnlyWhenAsked = false;
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "too-fast", "Drives above 25 km/h (road) with autosteer on", { Kit::PumaCytron, Kit::Um982Keya })
 {
     World w(kit);
@@ -452,6 +536,36 @@ SCENARIO(User::FieldFailures, "too-fast", "Drives above 25 km/h (road) with auto
     w.expectOffEnd();
     w.tractor.kmh = 20;
     w.run(2000);
+    reportRules(w);
+}
+
+// The tool looks for the receiver for a second, with nothing else going on, and then has the receiver to itself
+SCENARIO(User::FieldFailures, "gps-tool-while-steering", "AgIO's GPS tool is opened over the USB cable with autosteer on, then with it off", { Kit::PumaCytron, Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 4000);
+    must("on", w.engaged(), "Autosteer is on before the tool is opened");
+    auto type = [&](const char* t) { for (; *t; t++) w.aio.dev.serial[0].put((uint8_t)*t); };
+    const size_t mark = w.aio.logMark();
+    const uint64_t t0 = w.now();
+    const uint32_t gga = w.aow.nmeaGga;
+    type("!AOGR1");
+    w.run(3000);
+    const size_t status = w.aow.heardPgn(253, t0).size();
+    must("steering-first", w.engaged() && w.aow.nmeaGga - gga >= 27 && status >= 27, "The steering and the positions go on as before",
+         fmt("%u positions and %u answers to the program in 3 s, autosteer %s", w.aow.nmeaGga - gga, (unsigned)status, w.engaged() ? "on" : "off"));
+    tell("told", w.aio.logHas("autosteer is on", mark), "Tells the tool why", logSince(w, mark, 300));
+    w.aow.engage = false; w.run(1000);
+    const size_t mark2 = w.aio.logMark();
+    type("!AOGR1");
+    w.run(3000);
+    must("tool-works", w.aio.logHas("!AOGOK", mark2), "With autosteer off the tool finds the receiver", logSince(w, mark2, 300));
+    type("!AOGED");
+    w.run(1000);
+    const uint32_t gga2 = w.aow.nmeaGga;
+    w.run(2000);
+    must("tool-closed", w.aow.nmeaGga - gga2 >= 17, "The tool closed: the positions go to the program again");
     reportRules(w);
 }
 

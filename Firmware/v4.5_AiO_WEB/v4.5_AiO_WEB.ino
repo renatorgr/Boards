@@ -350,6 +350,13 @@ void loop()
             aogSerialCmdBuffer[aogSerialCmdCounter + 1] = SerialAOG.read();
 
             if (aogSerialCmdBuffer[aogSerialCmdCounter] == 'R' &&
+                aogSerialCmdBuffer[aogSerialCmdCounter + 1] == '1' && ckSteerOn())
+            {
+                // The search holds the loop for a second and the tool then has the receiver: the tractor went on
+                // steering with no position.
+                SerialAOG.println(F("Not now: autosteer is on. Turn it off and try again."));
+            }
+            else if (aogSerialCmdBuffer[aogSerialCmdCounter] == 'R' &&
                 aogSerialCmdBuffer[aogSerialCmdCounter + 1] == '1')
             {
                 // !AOGR1 - verify NMEA GGA at fixed 460800 baud
