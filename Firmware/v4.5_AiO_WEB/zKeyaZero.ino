@@ -74,6 +74,13 @@ static float keyaMotorAngle()
     return (float)(keyaSteeringPosition + steerSettings.wasOffset) / steerSettings.steerSensorCounts;
 }
 
+// The GPS wheel angle on the motor's scale: the steering loop takes a left angle times the program's Ackermann % after the
+// zero. Compared as it is, a long bend to the left moved a right zero with any Ackermann but 100 %.
+static float gpsMotorAngle()
+{
+    return wheelAngleGPS < 0 && steerSettings.AckermanFix > 0.1f ? wheelAngleGPS / steerSettings.AckermanFix : wheelAngleGPS;
+}
+
 // The steering loop (Autosteer.ino): the wheel angle from the motor's angle
 float keyaZeroAngle(float motorAngle)
 {
@@ -125,6 +132,7 @@ FLASHMEM bool keyaZeroSetNow(const char** why)
 {
     if (!keyaAsWas()) { *why = PSTR("only for a Keya without a WAS (the WAS on Differential in the program)"); return false; }
     if (keyaLost)     { *why = PSTR("the Keya does not answer"); return false; }
+    keyaZeroCheck(true);         // counts per degree changed since the last steering pass: the old zero put right first, not this one after
     kzFoundNow(2, -keyaMotorAngle(), millis(), lastSpeedKmh, 0, 0);
     return true;
 }
@@ -145,7 +153,7 @@ FLASHMEM void keyaZeroEpoch(uint32_t now)
     {
         // follow slowly (as the AiO firmware did, now per GPS epoch and only forward, near straight)
         if (bad != KZW_NONE || gap == 0 || gap > KZ_EPOCH_GAP_MS || fabsf(m + kzOffset) > KZ_FOLLOW_MAX_DEG) return;
-        const float diff = wheelAngleGPS - (m + kzOffset);
+        const float diff = gpsMotorAngle() - (m + kzOffset);
         const float k    = (gap / 1000.0f) / KZ_FOLLOW_S;
         kzOffset += diff * k;
         kzErr = kzErr * 0.95f + diff * 0.05f;
@@ -159,7 +167,7 @@ FLASHMEM void keyaZeroEpoch(uint32_t now)
     // is the heading's change over those metres)
     const float ds = kzWinN == 0 ? 0.0f : lastSpeedKmh / 3.6f * (gap / 1000.0f);
     if (kzWinN == 0) { kzWinMs = now; kzSumG = 0; kzSumM = 0; kzDist = 0; kzMinM = m; kzMaxM = m; }
-    kzSumG += wheelAngleGPS * ds;
+    kzSumG += gpsMotorAngle() * ds;
     kzSumM += m * ds;
     kzDist += ds;
     kzMinM = fminf(kzMinM, m);

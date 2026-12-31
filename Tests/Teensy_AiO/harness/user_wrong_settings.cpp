@@ -429,3 +429,62 @@ SCENARIO(User::WrongSettings, "keya-no-was-invert-was", "A Keya with no WAS and 
     must("button", h.code == 200 && st["steer"]["kzKnown"].b, "The page's button sets it", fmt("HTTP %d %s", h.code, h.body.c_str()));
     reportRules(w);
 }
+
+// The Danfoss box of the program left ticked from a valve, a Keya fitted since: its output is not the valve's half voltage
+SCENARIO(User::WrongSettings, "keya-danfoss-ticked", "A Keya with the program's Danfoss still ticked: it steers as any Keya, both ways, and stands still on the line", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.aow.sc.danfoss = true;
+    w.aow.guide = false;
+    w.aow.setDeg = 0;
+    w.startUp();
+    steerFor(w, 8, 4000);
+    must("still", w.engaged() && fabsf(w.tractor.wheelDeg) < 1, "Asked for 0 degrees with the wheels straight, they stay there", fmt("%.1f deg, engaged %d", w.tractor.wheelDeg, (int)w.engaged()));
+    w.aow.setDeg = -6;
+    w.run(4000);
+    must("left", w.engaged() && fabsf(w.tractor.wheelDeg + 6) < 1, "Asked for 6 degrees to the left it goes there", fmt("%.1f deg", w.tractor.wheelDeg));
+    w.aow.setDeg = 6;
+    w.run(4000);
+    must("right", w.engaged() && fabsf(w.tractor.wheelDeg - 6) < 1, "And 6 to the right", fmt("%.1f deg", w.tractor.wheelDeg));
+    reportRules(w);
+}
+
+// Ackermann for a steering that turns more to the left for the same angle: the zero that follows the GPS is on the motor's scale
+SCENARIO(User::WrongSettings, "keya-zero-ackermann", "A Keya without a WAS and Ackermann at 80 %, right for this steering: a long bend to the left does not move its zero", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;
+    w.aow.sc.singleWas = false;
+    w.aow.ss.ackerman = 80;
+    w.keya.leftRatio = 1.25f;
+    w.tractor.wheelbase = 3.20f;
+    w.startUp();
+    w.tractor.kmh = 7;
+    w.run(12000);
+    Json st = w.status();
+    must("found", st["steer"]["kzKnown"].b && fabs(st["steer"]["was"].num()) < 0.4, "Its zero is found driving straight", fmt("%.2f deg", st["steer"]["was"].num()));
+    w.tractor.handDps = -2;
+    w.run(2000);
+    w.tractor.handDps = 0;
+    w.run(60000);
+    st = w.status();
+    must("bend", fabs(st["steer"]["was"].num() - w.tractor.wheelDeg) < 0.35, "After a minute of bend to the left the angle is the wheels' own", fmt("%.2f deg read, %.2f real", st["steer"]["was"].num(), w.tractor.wheelDeg));
+    reportRules(w);
+}
+
+// The motor far from where it began and the program's WAS offset with it: more than 16 bits
+SCENARIO(User::WrongSettings, "keya-far-from-its-start", "A Keya without a WAS whose count is near its end, and a WAS offset: the zero set on the page reads 0", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;
+    w.aow.sc.singleWas = false;
+    w.aow.ss.wasOffset = -1500;
+    w.keya.motorDeg = -3200;
+    w.startUp();
+    w.run(1500);
+    const Http h = w.http("POST", "/api/keya", "act=zero");
+    w.run(300);
+    const Json st = w.status();
+    must("zero", h.code == 200 && fabs(st["steer"]["was"].num()) < 0.2, "The wheels straight and the button pressed: 0 degrees", fmt("HTTP %d, %.2f deg", h.code, st["steer"]["was"].num()));
+    reportRules(w);
+}

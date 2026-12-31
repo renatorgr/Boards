@@ -265,6 +265,7 @@ struct Keya
     uint16_t faults = 0;                // byte 6 << 8 | byte 7 of its heartbeat
     float    motorDeg = 0;              // its position (degrees of the steering wheel), counted from where it got its power
     bool     wasOff = false;            // its power was off: it counts from 0 again when it comes back
+    float    leftRatio = 1;             // the steering geometry: how much more it turns for a degree of the wheels to the left
     float    amps = 0;
     uint64_t lastBeatMs = 0;
     uint32_t enables = 0, speedCmds = 0;

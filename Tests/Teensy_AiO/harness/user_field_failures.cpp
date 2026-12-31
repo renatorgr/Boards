@@ -523,6 +523,43 @@ SCENARIO(User::FieldFailures, "keya-fault-switch", "The Keya reports a fault wit
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "keya-fault-at-rest", "The steer switch is closed on a Keya that reports a fault", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    w.tractor.kmh = 8;
+    w.keya.faults = 1 << 6;
+    w.run(1000);
+    w.ruleSteerOnlyWhenAsked = false;
+    engage(w, true);
+    uint32_t driven = 0;
+    for (int i = 0; i < 3000; i++) { w.run(1); driven += w.keya.enabled; }
+    must("never-enabled", driven == 0, "The motor is not enabled for a moment", fmt("%u ms of 3000", driven));
+    engage(w, false);
+    w.keya.faults = 0;
+    w.run(1000);
+    steerFor(w, 8, 2000);
+    must("steers-after", w.engaged(), "The fault gone, it steers as before");
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "keya-heard-while-steering", "The Keya gets its power with autosteer already on: until then the board's own output was driven", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.keya.powered = false;
+    w.aow.guide = false;
+    w.aow.setDeg = 5;
+    w.startUp();
+    w.tractor.kmh = 8;
+    engage(w, true);
+    w.runUntil([&] { return w.aio.dev.pwm[2] > 0; }, 3000);
+    must("driven-before", w.aio.dev.pwm[2] > 0, "No Keya heard: the board's own output is driven", fmt("pin 2: %d", (int)w.aio.dev.pwm[2]));
+    w.keya.powered = true;
+    w.run(300);
+    must("off-after", w.status()["steer"]["keya"]["found"].b && w.aio.dev.pwm[2] <= 0, "The Keya heard, the output is off", fmt("pin 2: %d", (int)w.aio.dev.pwm[2]));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "too-fast", "Drives above 25 km/h (road) with autosteer on", { Kit::PumaCytron, Kit::Um982Keya })
 {
     World w(kit);

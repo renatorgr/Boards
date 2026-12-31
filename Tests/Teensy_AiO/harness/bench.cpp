@@ -920,7 +920,7 @@ void World::tickKeya(uint64_t ms)
     if (k.wasOff) { k.wasOff = false; k.motorDeg = 0; }   // power back: its position counts from where the motor is now
     if (k.enabled && ms - k.lastCmdMs > k.cmdTimeoutMs) { k.enabled = false; k.speedCmd = 0; }   // its own safety stop
     const float rpmLike = k.enabled ? k.speedCmd / 10.0f : 0;
-    k.motorDeg += tractor.moduleDps * 0.001f * 15.0f + tractor.handDps * 0.001f * 15.0f;   // the steering wheel turns ~15x the wheels
+    k.motorDeg += (tractor.moduleDps + tractor.handDps) * 0.001f * 15.0f * (tractor.wheelDeg < 0 ? k.leftRatio : 1);   // the steering wheel turns ~15x the wheels
     k.amps = k.enabled ? 0.5f + fabsf(k.speedCmd) / 1000.0f * 3.0f + (tractor.handDps != 0 ? 4.0f : 0) : 0.2f;
     if (ms - k.lastBeatMs >= 20)
     {
