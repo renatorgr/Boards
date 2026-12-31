@@ -893,7 +893,7 @@ The output follows the program's steer settings ("Motor driver" and the rest):
 
 - A change while the module runs turns autosteer off and leaves it ready, as at power-on, with a line in Messages.
 - A steer switch left closed when the mode changes to Switch must be opened and closed again.
-- After a kickout (the wheel held or turned by hand, a Keya fault, the angle out of range, too fast) a steer switch left closed must be opened and closed again too. Until 31 Dec 2026 autosteer came back on by itself 25 ms later.
+- After a kickout (the wheel held or turned by hand, a Keya fault, the angle out of range, too fast) a steer switch left closed must be opened and closed again too. The program's screen says why it went off and, 6 s later, what it waits for. Until 31 Dec 2026 autosteer came back on by itself 25 ms later.
 - Until 17 Nov 2026 a change from Button to None left it off for good, Free Drive too, until the module restarted.
 
 **Min To Move and the Max Limit**:

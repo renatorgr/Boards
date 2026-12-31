@@ -2184,6 +2184,19 @@ SCENARIO(User::Careful, "loop-held-relays-off", "works with every section open w
     must("short-hold-keeps", opened == 0 && n == 0, "the loop held for 1.5 s: no relay opens",
          opened ? fmt("relays %s opened", hex(opened).c_str()) : bad);
 
+    // the loop slow for a while, 0.7 s from one look at the messages to the next: they are late, not lost
+    uint32_t openedSlow = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        m.loopStuck = true;
+        openedSlow |= openedOver(w, m, 700, all);
+        m.loopStuck = false;
+        openedSlow |= openedOver(w, m, 2, all);
+    }
+    must("slow-loop-keeps", openedSlow == 0, "the loop slow for 6 s, a look at the messages every 0.7 s: no relay opens",
+         fmt("relays %s opened", hex(openedSlow).c_str()));
+    w.run(500);
+
     // the tablet goes silent and the loop is held at the same moment: open as soon, and still open once the loop is back
     w.aow.on = false;
     m.loopStuck = true;
@@ -2378,6 +2391,25 @@ SCENARIO(User::Careful, "kc868-chip-misses-the-cut-off", "sows with every sectio
     must("tried-again", inHold == 0 && closed == 0, "the chip answers again: its relays open within 100 ms, the loop still held, and stay open",
          fmt("relays %s closed", hex(inHold | closed).c_str()));
     w.run(200);
+
+    // the same with the loop back for a moment while the chip is still away, then held again
+    m.loopStuck = true;
+    w.run(1500);
+    m.dev.i2cPresent[0x25] = false;
+    w.aow.on = false;
+    w.run(1500);
+    m.loopStuck = false;
+    w.run(60);
+    m.loopStuck = true;
+    w.run(500);
+    m.dev.i2cPresent[0x25] = true;
+    w.run(100);
+    const uint32_t held2 = m.relays();
+    m.loopStuck = false;
+    w.aow.on = true;
+    must("tried-again-after-the-loop", held2 == 0, "the loop back for 60 ms with the chip still away, then held again: its relays open as it answers",
+         fmt("relays %s closed", hex(held2).c_str()));
+    w.run(300);
     const std::string log = pageLog(m);
     must("said-once", contains(log, "2.1 s after the last message"), "the events say when the timer switched the relays off", log);
     n = driveAndCompare(w, m, first(nSec), rs, 2000, &bad);

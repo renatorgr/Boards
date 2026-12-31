@@ -138,7 +138,7 @@ An alarm also goes to the program as PGN 221, the text message it shows on its s
 - The valves are normally closed: no power = valve closed.
 - No message from the program for **2 seconds** (Wi-Fi gone, tablet frozen): every section closes.
   - Also while the module is busy (0.10.42). The loop closed them, and a page sent over a weak Wi-Fi can hold the loop for seconds. A timer of the chip now looks every 50 ms: with a section still open 2.1 s after the program's last message, it closes them all itself. When the loop is back the events say so: *loop held: the timer switched the relays off 3.9 s ago, 2.1 s after the last message*.
-  - What the program sent while the module was busy is old when the module gets to it, so its sections are not taken (0.10.44). With the program already gone, they opened the sections again for up to 2 s. The next message is at most 0.1 s away.
+  - What the program sent while the module was busy counts from when it can have come, not from when the module gets to it (0.10.44). Taken as new, with the program already gone, it opened the sections again for up to 2 s.
   - A module left powered for 50 days with the program off switches nothing when its clock starts again from 0 (0.10.44): it took the last message for a new one.
   - A chip that gives no timer for it says so in the events at the start (*no timer for the relays' cut-off*): the loop alone closes them then, as before 0.10.42.
 - The master switch cuts the 12 V to the relay COM terminals in the wiring. So it works even if the ESP32 or the tablet freezes.

@@ -639,9 +639,19 @@ FLASHMEM void blockedSay()
     hwMessage(m, 8, true);
 }
 
+static uint32_t swKickMs = 0;           // a kickout left the steer switch to be opened and closed: when (0 = none, or said)
+
 // Called from the steering loop (40 or 100 Hz, Autosteer.ino), after wasCheck() and keyaCheck()
 void blockedAskNote()
 {
+    // The program does not ask while the switch reads off, so what the module waits for goes on its screen by itself, once
+    // the reason ("Autosteer off: ...", 6 s) has been read.
+    if (!swWaitOpen || !steerConfig.SteerSwitch) swKickMs = 0;
+    else if (swKickMs && millis() - swKickMs >= 6000)
+    {
+        swKickMs = 0;
+        hwMessage(PSTR("Autosteer waits: steer switch off and on"), 8, true);
+    }
     static bool asked = false;
     const bool ask = (guidanceStatus & 1) != 0;
     if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock || tcBlock || kickAtRest || (swWaitOpen && steerConfig.SteerSwitch))) blockedSay();
@@ -698,11 +708,12 @@ uint32_t offModuleCount = 0;           // times the module itself turned it off
 uint32_t pgn254Ms = 0, pgn252Ms = 0, pgn251Ms = 0;   // last steering data / settings / configuration
 
 // With a steer switch, left on, the loop reads its pin again 25 ms later and steered on under the driver's hands: like the
-// blocks above, it stays off until the switch has been opened and closed (Autosteer.ino, swWaitOpen).
+// blocks above, it stays off until the switch has been opened and closed (Autosteer.ino, swWaitOpen). Only when it was
+// steering: a sensor over its limit as the switch is closed keeps it off until it drops, as before.
 void steerKick(uint8_t cause, int value)
 {
     kickCause = cause; kickMs = millis(); kickValue = value;
-    if (steerConfig.SteerSwitch) swWaitOpen = true;
+    if (steerConfig.SteerSwitch && steerWasOn && !swWaitOpen) { swWaitOpen = true; swKickMs = msStamp(kickMs); }
 }
 static bool switchToOpen() { return swWaitOpen && steerConfig.SteerSwitch; }
 void steerNote254() { pgn254Ms = millis(); }

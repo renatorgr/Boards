@@ -121,7 +121,7 @@ The datagram is text, its fields parted by tabs: `AOWLOG`, `1`, `Seed drill`, th
 - No message from the program for **2 seconds** (cable pulled, tablet frozen): every relay drops and every row closes.
   - Also while the module is busy (0.2.27). The loop dropped them, and a page sent to a slow browser can hold the loop for seconds. A timer of the chip now looks every 50 ms: with a relay still on 2.1 s after the program's last message, it drops them all itself. When the loop is back the events say so: *loop held: the timer switched the relays off 3.9 s ago, 2.1 s after the last message*.
   - A chip that gives no timer for it says so in the events at the start (*no timer for the relays' cut-off*): the loop alone drops them then, as before 0.2.27.
-  - What the program sent while the module was busy is old when the module gets to it, so its sections are not taken (0.2.29). With the program already gone, they lowered the rows again for up to 2 s. The next message is at most 0.1 s away.
+  - What the program sent while the module was busy counts from when it can have come, not from when the module gets to it (0.2.29). Taken as new, with the program already gone, it lowered the rows again for up to 2 s.
   - KC868-A32: a relay chip that does not answer at that moment is tried again every 50 ms while the module is busy (0.2.29). Its relays stayed as they were until the module was free.
   - A module left powered for 50 days with the program off switches nothing when its clock starts again from 0 (0.2.29): it took the last message for a new one.
 - No pressure or flow sensor: no PGN 160 (that is the sprayer's).

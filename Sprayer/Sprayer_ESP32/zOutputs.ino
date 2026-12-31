@@ -83,10 +83,9 @@ static void cutOffRun(void*);
 static void relaysSet(uint32_t bits, uint64_t open)
 {
     if (relayLock) xSemaphoreTake(relayLock, portMAX_DELAY);
-    relaysWrite(bits, false);
+    cutOffAgain = !relaysWrite(bits, false);                // the loop held again before it could: the timer tries on
     relayBits = bits;
     sectionsOn = open;
-    cutOffAgain = false;                                    // the loop is back: it writes them itself
     if (relayLock) xSemaphoreGive(relayLock);
 }
 

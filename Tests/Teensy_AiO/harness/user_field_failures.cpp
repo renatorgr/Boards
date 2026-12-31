@@ -459,9 +459,11 @@ SCENARIO(User::FieldFailures, "encoder-kickout-switch", "The same with a steer s
     w.watchers.pop_back();
     w.sw.remoteClosed = false;
     bool again = false;
-    for (int i = 0; i < 60; i++) { w.run(50); again |= w.engaged(); }
+    const size_t tmark = w.aow.screen.size();
+    for (int i = 0; i < 140; i++) { w.run(50); again |= w.engaged(); }
     must("stays-off", !again, "Off until the driver opens and closes the switch", logSince(w, mark, 400));
     tell("told", w.aio.logHas("turn the steer switch off and on again", mark), "Says to open and close the switch", logSince(w, mark, 400));
+    tell("told-by-itself", w.aow.screenHas("steer switch off and on", tmark), "The program's screen says it a few seconds after the reason, unasked", lastScreen(w));
     w.aow.engage = false; w.run(500);
     const size_t smark = w.aow.screen.size();
     w.aow.engage = true; w.run(1000);          // the program's button pressed again, the switch still on
@@ -470,6 +472,28 @@ SCENARIO(User::FieldFailures, "encoder-kickout-switch", "The same with a steer s
     w.sw.steerClosed = false; w.run(500); w.sw.steerClosed = true;
     w.runUntil([&] { return w.engaged(); }, 3000);
     must("on-again", w.engaged(), "The switch opened and closed turns it on again", logSince(w, mark, 400));
+    reportRules(w);
+}
+
+// Nothing was steering yet: the driver still turns the wheel as the switch is closed, then lets it go
+SCENARIO(User::FieldFailures, "switch-on-turning-the-wheel", "The steer switch is closed while the pressure is still over its limit, and the pressure drops", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.aow.sc.pressure = true;
+    w.aow.sc.pulseCountMax = 100;
+    w.aow.sc.steerSwitch = true;
+    w.startUp();
+    w.tractor.kmh = 8;
+    w.aow.engage = true;
+    w.aio.dev.analogIn[A10] = 900;
+    w.run(1500);
+    w.sw.steerClosed = true;
+    w.run(1500);
+    must("waits-for-the-pressure", !w.engaged(), "Off while the pressure is over its limit");
+    w.aio.dev.analogIn[A10] = 0;
+    w.runUntil([&] { return w.engaged(); }, 3000);
+    must("then-steers", w.engaged(), "The pressure gone, the closed switch turns it on");
+    w.ruleSteerOnlyWhenAsked = false;
     reportRules(w);
 }
 
