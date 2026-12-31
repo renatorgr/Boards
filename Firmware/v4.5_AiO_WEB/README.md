@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | [Wheel IMU](#steering-by-it): a step of the tractor IMU's heading is no turn of the wheels. [u-blox](#u-blox-settings-gps-tab): the button for a receiver with no UBX output really switches it on. A silent I2C IMU no longer slows the loop. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout autosteer waits for the switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer unlock hint. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
@@ -544,6 +545,8 @@ One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) sto
 
 - The UART1 baud rate and a factory reset are not on the form: the Teensy would lose the receiver.
 - Other NMEA sentences the receiver sends are named under the card.
+- A receiver that answers nothing in UBX: the tab's button asks it to send UBX on its UART1 (`CFG-UART1OUTPROT-UBX`). Until 1 Jan 2027 it
+  sent an empty message and said it was done.
 
 ### UM982 settings (GPS tab)
 
@@ -623,7 +626,8 @@ At start-up the firmware looks for:
 - RVC or I2C is chosen on the BNO085 module (its PS0 / PS1 pins).
 - The yaw direction is learned in turns (or set on the page); yaw jumps over 25° are compensated.
 
-**A silent BNO085** on I2C (3 s) is started again, only with autosteer off.
+**A silent BNO085** on I2C (3 s) is started again, only with autosteer off. An I2C IMU that does not answer is asked at 4 Hz until it does:
+asked on every pass, a stuck bus held the loop up while steering.
 
 - Counted from its own start since 3 Nov 2026.
 - Before, it was started again once at every boot for nothing ("silent for 3 s" right after being found), which held the loop for up to 1.5 s.
@@ -1227,7 +1231,8 @@ degrees and the zero from the GPS. So **Zero WAS** and **Smart WAS** in the prog
 **Autosteer goes off** and stays blocked until the zero is learned again (5 m straight) when:
 
 - no frame comes from the node for 0.2 s, its IMU stops, or the tractor's IMU stops or freezes;
-- one of the two yaws jumps;
+- one of the two yaws jumps (the tractor IMU's by more than 2° and 60° a second: until 1 Jan 2027 a step of up to 45° was taken as a turn, and
+  the wheel angle was that much out until the check against the GPS stopped autosteer);
 - the angle stays more than 8° (in sharp turns 70 %) from the one the GPS heading gives, for 1.5 s above 3 km/h: an IMU loose on
   its bracket;
 - the wheels do not follow at the Max Limit for 0.5 s (as with a WAS, here also with the WAS check off).

@@ -35,6 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | Two scenarios: `wheel-imu-was-tractor-yaw-step`, `ubx-output-on` ([The users](#the-users)). |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -338,6 +339,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - The wheel IMU as the WAS: `wheel-imu-was-unplugged` (off within 0.35 s; known again after a straight stretch, it waits for the steer switch), `wheel-imu-was-tractor-imu-dies` (0.45 s),
   `wheel-imu-was-frozen` (the tractor's IMU repeats itself in a curve: off after 3 s), `wheel-imu-was-loose` (off its bracket: off after 0.9 s, the wheels at 14 deg),
   `wheel-imu-was-no-fix` (no position for 6 s in a curve, the speed empty: the angle stays right; it was 20 deg out before the firmware asked for a position).
+  - `wheel-imu-was-tractor-yaw-step`: the tractor IMU's heading steps while AgOpenWeb steers by the wheel IMU: autosteer off at once,
+    the wheels stay where they were, and the zero is learned again.
   - `wimu-tractor-imu-froze`: the tractor's IMU stands still for 5 s in a gentle turn and goes on 20 deg out: the wheels' zero is learned again.
   - `wimu-backs-up-far`: one antenna, 160 m backed up with autosteer off: the direction is not taken for forwards. `imu-gap-then-backs-up-far`: the same
     after the tractor's IMU was silent for 0.6 s.
@@ -363,6 +366,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `encoder-kickout`: a steering wheel encoder turned by hand, a pulse every 10 ms: one pulse counts every 25 ms whatever the steering loop does, and autosteer is off within 185 ms at a count of 5.
   - `encoder-kickout-switch`, `keya-fault-switch`: the same turn of the wheel, and a fault of the Keya, with a steer switch left on: autosteer stays off until the switch has been opened and closed, and the log and the program's screen say so.
   - `switch-on-turning-the-wheel`: the switch closed while the pressure is still over its limit (nothing was steering): autosteer comes on when the pressure drops.
+  - `ubx-output-on`: a u-blox receiver that sends no UBX: the GPS tab's button sends it the one setting that switches it on.
   - `gps-tool-while-steering`: AgIO's GPS tool opened over the USB cable with autosteer on: told to wait, the positions and the steering go on; with autosteer off it finds the receiver.
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.
 - The web page: `web-hammer`, `bad-requests`.

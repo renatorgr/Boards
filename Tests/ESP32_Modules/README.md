@@ -25,6 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | Two scenarios: `sprayer-rate-control-pressure-sensor-off`, `program-upload-broken-off`; the pretend update refuses to begin while one is running, as the chip's ([The users](#the-users)). |
 | 31 Dec 2026 | Three scenarios: `loop-held-tablet-off`, `left-on-for-50-days`, `kc868-chip-misses-the-cut-off`; each socket keeps 6 packets, as the chip ([The users](#the-users)). |
 | 25 Dec 2026 | Two scenarios: each module's events reach AgOpenWeb's day log (UDP 9991), once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 6 Dec 2026 | New ([users](#the-users)): relays at power on with *active high*, none closing before a restart, the restart record, the total reset, a silent relay chip, subnets, Wi-Fi password, long *no relay* lists; 4 with the loop held and sections open. 78 in all. |
