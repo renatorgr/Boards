@@ -1085,6 +1085,8 @@ static const RxCfgMsg RXCFG_RELPOS[] = {
 // sentences off, I2C off), as one message. Message 1 is not in the file: the keys the Teensy needs that the
 // file leaves at their factory values (UBX and RTCM3 in, UBX and NMEA out, GGA and VTG on UART1 every fix,
 // navigation rate 1), so the check and the automatic set-up cover them too.
+// HPG 2.12: loaded on 2026-12-13 (all 32 the same after it), and every key and value is in u-blox's own list for
+// 2.12 (github.com/u-blox/u-blox-X20-interface-description-json).
 static const uint8_t RXCFG_X20P_0[] PROGMEM = {
     0x03, 0x00, 0x51, 0x10, 0x00, 0x06, 0x00, 0x93, 0x10, 0x01, 0xAB, 0x00, 0x91, 0x20, 0x00, 0xAC, 0x00, 0x91, 0x20, 0x00, 0xAD, 0x00, 0x91, 0x20,
     0x00, 0xAE, 0x00, 0x91, 0x20, 0x00, 0xAF, 0x00, 0x91, 0x20, 0x00, 0xBA, 0x00, 0x91, 0x20, 0x00, 0xBC, 0x00, 0x91, 0x20, 0x00, 0xBE, 0x00, 0x91,
@@ -1101,14 +1103,14 @@ static const RxCfgMsg RXCFG_X20P[] = {
     {RXCFG_X20P_0, 129, 25},
     {RXCFG_X20P_1, 36, 7},
 };
-// X20P.txt: 2 messages, 32 keys, firmware HPG 2.11
+// X20P.txt: 2 messages, 32 keys, firmware HPG 2.11 or HPG 2.12
 enum RxCfgRole : uint8_t { RXCFG_ROLE_SINGLE = 0, RXCFG_ROLE_DUALPOS, RXCFG_ROLE_RELPOS, RXCFG_ROLE_X20P };
 #define RXCFG_UBX_N 4                // the u-blox sets (a role below RXCFG_UBX_N has one)
 static const RxCfgSet RXCFG_UBX[RXCFG_UBX_N] = {
     {"Single", "Single.txt", "HPG 1.13", RXCFG_SINGLE, 19, 1212},
     {"Dual - Right - Position", "DualPosition.txt", "HPG 1.13", RXCFG_DUALPOS, 19, 1212},
     {"Dual - Left - RelPos", "DualRelPos.txt", "HPG 1.13", RXCFG_RELPOS, 19, 1212},
-    {"X20P", "X20P.txt", "HPG 2.11", RXCFG_X20P, 2, 32},
+    {"X20P", "X20P.txt", "HPG 2.11 or HPG 2.12", RXCFG_X20P, 2, 32},
 };
 // ConfigUM982D.txt: 27 commands, then SAVECONFIG
 static const char* const RXCFG_UM982D[] = {

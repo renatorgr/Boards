@@ -1376,12 +1376,12 @@ function renderCk(j){
   if(port===0){const n=["GGA","VTG","HPR"].slice(0,um||p.hz[2]?3:2),hzs=n.map((x,i)=>p.hz[i]);
    set(id+"Hz",p.health!=="ok"?"–":hzs.every(x=>x===hzs[0])?n.join(", ")+": "+hz10(hzs[0]):n.map((x,i)=>x+" "+hz10(hzs[i])).join(" · "),fast);}
   else set(id+"Hz",p.health!=="ok"?"–":p.hz[0]?"RELPOSNED "+hz10(p.hz[0]):p.hz[1]?"NMEA "+hz10(p.hz[1])+", no RELPOSNED":"nothing counted yet",p.health==="ok"&&!p.hz[0]?"warn":fast);
-  // the firmware its AgOpenGPS settings are made for (F9P: HPG 1.13, AOGConfigOMatic's; X20P: HPG 2.11, X20P.txt): another
+  // the firmware its AgOpenGPS settings are made for (F9P: HPG 1.13, AOGConfigOMatic's; X20P: HPG 2.11 or 2.12, X20P.txt): another
   // one in orange; on an F9P in red, with where to download HPG 1.13
   const fwBad=p.fwSt==="older"||p.fwSt==="newer",f9p=/F9P/.test(p.model||"");
   set(port===0?"gFw":id+"Fw",(port===0&&j.fw)||p.fw||"–",p.fwSt==="same"?"ok":fwBad?(f9p?"bad":"warn"):"");   /* the first receiver's: in the GPS receiver card */
   $(id+"FwNote").classList.toggle("hidden",!(fwBad&&f9p));
-  if(port===0)set("ck0Note","Baud rate checked at start-up (460800). AgOpenGPS settings: "+(!ublox&&!um?"–":um?"AOGConfigOMatic (lansalot).":!p.set?"none for this receiver (ZED-F9P and ZED-X20P only).":p.file==="X20P.txt"?"X20P.txt, read from a working ZED-X20P (firmware "+p.setFw+").":"AOGConfigOMatic (lansalot) "+p.file+", for F9P firmware "+p.setFw+".")+" Change only with autosteer off.");
+  if(port===0)set("ck0Note","Baud rate checked at start-up (460800). AgOpenGPS settings: "+(!ublox&&!um?"–":um?"AOGConfigOMatic (lansalot).":!p.set?"none for this receiver (ZED-F9P and ZED-X20P only).":p.file==="X20P.txt"?"X20P.txt, from a working ZED-X20P, for firmware "+p.setFw+".":"AOGConfigOMatic (lansalot) "+p.file+", for F9P firmware "+p.setFw+".")+" Change only with autosteer off.");
   // what the Teensy needs: u-blox from its keys, the UM982 from the GPS tab's read
   // values read: the wrong ones first (orange), the right ones below in a closed list
   const ub=port===1||ublox,list=[],bad=[];let miss=null;

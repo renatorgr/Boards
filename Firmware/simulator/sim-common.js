@@ -233,7 +233,7 @@ const UBX_SETS = BUILD.ubxSets || [
  {name: "Single", file: "Single.txt", fw: "HPG 1.13", count: 19, keys: 1212},
  {name: "Dual - Right - Position", file: "DualPosition.txt", fw: "HPG 1.13", count: 19, keys: 1212},
  {name: "Dual - Left - RelPos", file: "DualRelPos.txt", fw: "HPG 1.13", count: 19, keys: 1212},
- {name: "X20P", file: "X20P.txt", fw: "HPG 2.11", count: 2, keys: 32},
+ {name: "X20P", file: "X20P.txt", fw: "HPG 2.11 or HPG 2.12", count: 2, keys: 32},
 ];
 const UM982D = BUILD.um982d || ["CONFIG HEADING TRACTOR", "CONFIG HEADING VARIABLELENGTH", "CONFIG COM1 460800", "MODE ROVER SURVEY", "GPGGA 0.1", "GPVTG 0.1", "GPHPR 0.1"];
 const UM982S = BUILD.um982s || ["CONFIG HEADING VARIABLELENGTH", "CONFIG COM1 460800", "MODE ROVER SURVEY", "GPGGA 0.1", "GPVTG 0.1", "GPHPR 0.1"];
