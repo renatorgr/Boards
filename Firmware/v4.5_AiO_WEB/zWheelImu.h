@@ -35,7 +35,7 @@ void   wimuWasNote(int16_t raw);      // a WAS still fitted: its reading, for th
 void   wimuFromChanged();             // the choice was changed on the page (zWeb.ino)
 extern bool    wimuBlock;             // autosteer blocked by it
 extern uint8_t wimuBlockWhy;          // why it last went off by it (WimuState)
-bool   wimuFault();                   // chosen, and the node or its IMU silent (the STEER LED, zLeds.ino)
+bool   wimuFault();                   // chosen, and the node, its IMU or the tractor's IMU silent or frozen (the STEER LED, zLeds.ino)
 const char* wimuStateText(uint8_t why);   // that, for the program's screen and the Messages
 const char* wimuBlockText();          // why it blocks now ("": known again, only the steer switch is waited for)
 // The web page: "wimu" in the steering object (/api/status), and the history as CSV rows from row number `from`

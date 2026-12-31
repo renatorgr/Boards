@@ -796,7 +796,9 @@ void World::tm171Hears(const uint8_t* d, size_t n)
         {
             m.writes++;
             const uint32_t sw = c[0] | c[1] << 8 | c[2] << 16 | (uint32_t)c[3] << 24;
+            const bool rawStays = m.keepsRawOn > 0 && (m.setRam[0] & 0x40) && !(c[0] & 0x40);
             memcpy(m.setRam, c, 20);
+            if (rawStays) { m.setRam[0] |= 0x40; m.keepsRawOn--; }
             m.setRam[2] &= (uint8_t)~0x06;                     // bits 17 and 18: commands, not kept
             if (sw & (1u << 18)) { memcpy(m.setFlash, m.setRam, 20); m.writesSaved++; }
             if (sw & (1u << 17)) tmFrame(m.wire, 13, { 21, 0x01 });
@@ -816,7 +818,7 @@ void World::tickImu(uint64_t ms)
     const bool tmRaw = (m.setRam[0] >> 6) & 1;
     if (m.on && m.kind != Imu::None)
     {
-        float roll = tractor.rollDeg + m.rollOffsetDeg + 0.05f * frand(seed_), yaw = tractor.headingDeg + 0.05f * frand(seed_);
+        float roll = tractor.rollDeg + m.rollOffsetDeg + 0.05f * frand(seed_), yaw = fmodf(tractor.headingDeg + m.yaw0 + 0.05f * frand(seed_) + 360.0f, 360.0f);
         if (m.onWheel) yaw = fmodf(yaw + tractor.wheelDeg + 360.0f, 360.0f);
         if (m.frozen) { roll = m.frozenRoll; yaw = m.frozenYaw; }
         else { m.frozenRoll = roll; m.frozenYaw = yaw; }

@@ -291,6 +291,7 @@ void dualF9pProcess()
     if (cfg.xiaoOff == GPS2_AUTO && !gps2F9p && !xiaoDetected && gps2ReceiverSeen() && !gps2Steering())
         gps2Take(true, "a GNSS receiver sends valid data on it");
     gps2Begin();
+    if (!dualF9pOn()) gps2Wrong = false;                 // (the port switched off or the XIAO's: nothing to say of it)
     if (!dualF9pOn() || rxCkOwns(RXCK_GPS2)) return;     // (the receiver check is searching for its baud rate)
     const uint32_t now = millis();
     gps2WrongPort(now);

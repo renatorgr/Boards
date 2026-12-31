@@ -82,7 +82,7 @@ Two ways to set them, before the node is closed:
 
 - SYD's **ImuAssistant** on a PC, the TM171 on its USB cable.
 - Or on the AiO board: plug this TM171 in place of the tractor's (with the wire to its RXD that the calibration needs),
-  module page, IMU tab, **TM171 settings**: **AgOpenGPS defaults**, rate 100 Hz, **Write to TM171**. Then the tractor's
+  module page, IMU tab, **TM171 settings**: **Recommended settings**, rate 100 Hz, **Write to TM171**. Then the tractor's
   back.
 
 ## BNO085

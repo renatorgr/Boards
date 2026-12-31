@@ -382,7 +382,7 @@ static const TmSetForm TM171_AOG_FORM = { false, true, true, true, true, 0, TM17
 
 uint32_t tmFixMs = 0;   // "Fix TM171 setup" pressed (0 = never)
 
-// "" when the TM171 is set up for AgOpenGPS, else what differs (for the page, the log and the program)
+// "" when the TM171 is set up as recommended (the same for AgOpenWeb and AgOpenGPS), else what differs (for the page, the log and the program)
 const char* tm171SetupWhy()
 {
     static char why[120];
@@ -519,14 +519,14 @@ void tm171SettingLoop()
     if (why[0] && !tmSetWriteMs && !tmBaudSwitchMs && tmElapsed(now, firstMs, 10000) && (!warned || now - warnMs > 60000))
     {
         warnMs = now;
-        if (!warned) StatusLog.line("[status] TM171: not set up for AgOpenGPS (%s) - IMU tab, Fix TM171 setup", why);
+        if (!warned) StatusLog.line("[status] TM171: not set up as recommended (%s) - IMU tab, Fix TM171 setup", why);
         warned = true;
         hwMessage("TM171 not set up: module page, IMU tab, Fix TM171 setup", 10, true);
     }
     else if (!why[0] && warned)
     {
         warned = false;
-        StatusLog.println("[status] TM171: set up for AgOpenGPS");
+        StatusLog.println("[status] TM171: set up as recommended");
     }
     if (tmSetReqMs && tmElapsed(now, tmSetReqMs, TM171_ANSWER_MS))
     {
@@ -636,7 +636,8 @@ FLASHMEM static void tm171RawWrite(bool on)
     tm171Send(21, s, TM171_SET_LEN);
     tmSetAckMs = 0;
     tmSetWriteMs = msStamp(millis());    // read back 500 ms later (tm171SettingLoop)
-    tmRawOurs = on;
+    if (on) tmRawOurs = true;            // off: until it is read back off (tm171RawLoop), or a write it did not take was
+                                         // never tried again, and saving the settings kept the output on for good
     StatusLog.line(on ? PSTR("[status] TM171: raw data output switched on for this session (start direction test; switches 0x%08lX, not saved)")
                       : PSTR("[status] TM171: raw data output switched off (switches 0x%08lX, not saved)"), (unsigned long)w);
 }
@@ -652,6 +653,7 @@ FLASHMEM void tm171RawLoop()
     if (!test) tmRawRefused = false;         // switched off and on again: tried again
     const bool want = test && !tmRawRefused;
     if (on && want) tmRawOurs = true;
+    if (!on && !want) tmRawOurs = false;
     if (on && want && tmRawRate == 0 && TM171rpyRate > 0)
     {
         if (!tmRawQuietMs) tmRawQuietMs = msStamp(now);
@@ -677,7 +679,7 @@ FLASHMEM void tm171RawLoop()
     }
     // the roll-pitch-yaw output must keep its rate
     const uint16_t odr = tmSetU16(tmSet + 18);
-    if (on && tmRawOurs && odr && TM171rpyRate * 10UL < (uint32_t)odr * 8UL)
+    if (on && want && odr && TM171rpyRate * 10UL < (uint32_t)odr * 8UL)
     {
         if (!tmRawSlowMs) tmRawSlowMs = msStamp(now);
         else if (tmElapsed(now, tmRawSlowMs, 5000))

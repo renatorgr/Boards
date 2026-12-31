@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 31 Dec 2026 | [Keya without a WAS](#keya-without-a-was): its wheel zero stays right after a power blip, other counts per degree, or backing out of the shed first with one antenna; long reversing never turns the direction round. [TM171 settings](#tm171-settings-from-the-page): *Recommended settings*. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
 | 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
@@ -728,7 +729,7 @@ About the rate:
 
 The buttons:
 
-- **AgOpenGPS defaults** loads the values recommended on the AgOpenGPS forum: magnetometer off, GyroErrFilter 3.50, Self-Adapt 1.00, RPY + Status, UART 115200, 25 Hz, Auto boot.
+- **Recommended settings** loads the values recommended on the AgOpenGPS forum, the same for AgOpenWeb and AgOpenGPS: magnetometer off, GyroErrFilter 3.50, Self-Adapt 1.00, RPY + Status, UART 115200, 25 Hz, Auto boot.
 - **Write to TM171** sends the form, saved to flash unless you untick it. It waits for the TM171's acknowledgement and reads the settings back.
 
 **Deliberately out of reach**:
@@ -752,7 +753,7 @@ The buttons:
 
 If nothing answers at 115200 at start-up, the firmware looks for the TM171 at its other baud rates (460800, 230400, 921600, 57600, 38400, 9600). Found, Serial5 stays at that rate and the TM171 works as usual.
 
-A baud rate other than 115200, or settings that differ from the AgOpenGPS set-up above, give:
+A baud rate other than 115200, or settings that differ from the recommended ones above, give:
 
 - a warning at the top of the Status page and in the IMU card (and tab)
 - a `[status]` line
@@ -760,7 +761,7 @@ A baud rate other than 115200, or settings that differ from the AgOpenGPS set-up
 
 **Fix TM171 setup**:
 
-- writes 115200 baud and the AgOpenGPS set-up to the TM171's flash in one go
+- writes 115200 baud and the recommended settings to the TM171's flash in one go
 - switches Serial5 to 115200 and reads the settings back
 - the tab then asks for a **New install calibration**
 - Nothing is written without that click.
@@ -780,7 +781,7 @@ IMU tab › **Start direction test** › *Switch on* (off by definition; the cho
   and the accelerometer, 25 Hz) **for this session only**: never saved in the TM171, so a power-off puts it back
   as it was. Never written while autosteer is engaged (it waits). If the roll, pitch and yaw come at under 80 % of their
   rate for 5 s with it on, it is switched off again for the session and the card says why. *Switch off* switches the raw
-  output off again.
+  output off again, tried three times when the TM171 does not take it; then the card says it is still on, until its power is off.
 - or an **LSM6DSK320X** on I2C (the AiO_Micro45_IMU board): its gyro and accelerometer registers, read at 25 Hz.
 - The BNO085 sends no raw data here: the card does not show.
 
@@ -974,6 +975,8 @@ so its count says nothing about where straight ahead is.
   - The wheel angle the GPS heading gives (the dual heading's turn, or the aligned IMU's, and the speed), averaged over those 5 m, must be within 2°.
   - That average is the wheelbase × the heading's change over the 5 m ÷ 5 m, so the noise of each epoch cancels and only the heading's error at the two ends is left: about 0.2° with two antennas, at any speed. A time instead (2 s) would give 0.3-0.6° at 2.5 km/h.
   - The Messages say *Keya wheel zero found driving straight*, and the program's screen that autosteer can be engaged (or, with a steer switch left on, to switch it off and on).
+  - With one antenna, a zero found while the tractor was backing out of the shed first is let go of once forward and reverse are turned round, and found again driving on straight. The same with two antennas, when the tractor backed out before they gave a heading.
+  - It is let go of too when the Keya was without its power for a moment, even less than its heartbeat check's 0.5 s: it counts from 0 again. Other counts per degree in the program leave it where the wheels are straight.
 - **Then it follows** the GPS wheel angle slowly (20 s), forward, while the wheels are within 10°, for the motor's slow slip. Before 21 Dec 2026 this was all there was: the power-up position was taken as straight ahead, so with the wheels turned when the tractor was started autosteer could start several degrees wrong.
 - **The wheels are straight now** (Status, Steering card) sets the zero at once, with autosteer off: for a yard, or a tractor standing still.
 - **Invert WAS** on in the program, as in the AiO firmware: nothing is learned from the GPS. The screen then says to set the zero on the web page.
@@ -1212,7 +1215,8 @@ is only shown for comparison.
    card shows the four steps with the one it waits for. The program's screen says *Wheel IMU ready: autosteer can be engaged*.
 4. **With one antenna, start off forwards if you can.** The module takes the first movement for forward. If the tractor backs out
    of the shed first, it takes a turn, about 50 m driven on above 5 km/h (the way to the field), then step 3; the Messages say
-   *Forward and reverse turned round*. With two antennas it knows from the start. Reversing teaches it nothing either way.
+   *Forward and reverse turned round*. With two antennas it knows from the start, and with one after 100 m driven off forwards:
+   from then on it is never turned round, however far the tractor backs up. Reversing teaches it nothing either way.
 
 Nothing of the program's WAS settings is used (counts per degree, Invert WAS, Ackermann, WAS offset): the angle comes in real
 degrees and the zero from the GPS. So **Zero WAS** and **Smart WAS** in the program do nothing here; pressing them only shows

@@ -221,6 +221,7 @@ struct ImuDev
     bool     on = true;
     uint32_t baud = 115200;
     bool     frozen = false;            // keeps sending the same values
+    float    yaw0 = 0;                  // its yaw this much further round than it was (a turn it lost)
     bool     onWheel = false;           // the two IMUs swapped: this one is on the steered wheel's knuckle
     float    rollOffsetDeg = 0;         // the AiO box (the IMU in it) tipped in the cab: its roll this much off the tractor's
     std::deque<uint8_t> wire;
@@ -245,6 +246,7 @@ struct ImuDev
     uint8_t  setFlash[20] = { 0x3B, 0xA8, 0x18, 0x00, 0, 0, 0x80, 0x04, 0, 0, 0x5E, 0x01, 0x64, 0x00, 0x0A, 0x00, 0, 0, 0x19, 0x00 };
                                         // ...and in its flash: a real TM171 set up for AgOpenGPS (24 Oct 2026), raw data output off
     bool     tmPowered = false;
+    uint32_t keepsRawOn = 0;            // this many writes that switch the raw data output off are not taken
     bool     rawHalvesRpy = false;      // with the raw data output on it sends the roll-pitch-yaw half as often (not known)
     std::vector<uint8_t> heard;         // what the Teensy sent it, not a whole frame yet
     uint32_t requests = 0, writes = 0, writesSaved = 0, rawFrames = 0;

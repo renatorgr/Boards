@@ -35,6 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 31 Dec 2026 | From Sourcery's reviews ([The users](#the-users)), 7 scenarios: backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`; a check in `tractor-can-keya-appears`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 23 Dec 2026 | [The start direction test](#the-start-direction-test): the TM171 and the LSM6DSK320X feel the tractor's starts (accelerometer, gyro), the TM171 answers its settings and sends raw data. 12 scenarios. |
@@ -329,9 +330,17 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - The Keya: `keya-lost`, `keya-fault`, `keya-lost-was-back` (the Keya still silent when the WAS is back: the screen says the Keya).
   - `keya-no-was-power-blip`: a Keya with no WAS loses its power for 1 s while steering and the driver turns the wheel 5 deg meanwhile: the zero is
     forgotten, autosteer stays blocked and the screen says to drive straight; found again, the angle right.
+  - `keya-no-was-short-blip`: the same with the power gone for less than the heartbeat check waits: the zero is forgotten as well (the angle
+    was 13 deg out with autosteer free before).
+  - `keya-zero-backs-out-first`: one antenna, the tractor backs out of the shed in a slight bend first: that way teaches no zero, the drive off does.
+  - `keya-zero-backs-out-dual-late`: the same before the two antennas give a heading: the zero found backing out (3.3 deg out) is let go of as it comes;
+    lost and back while driving, nothing is.
 - The wheel IMU as the WAS: `wheel-imu-was-unplugged` (off within 0.35 s; known again after a straight stretch, it waits for the steer switch), `wheel-imu-was-tractor-imu-dies` (0.45 s),
   `wheel-imu-was-frozen` (the tractor's IMU repeats itself in a curve: off after 3 s), `wheel-imu-was-loose` (off its bracket: off after 0.9 s, the wheels at 14 deg),
   `wheel-imu-was-no-fix` (no position for 6 s in a curve, the speed empty: the angle stays right; it was 20 deg out before the firmware asked for a position).
+  - `wimu-tractor-imu-froze`: the tractor's IMU stands still for 5 s in a gentle turn and goes on 20 deg out: the wheels' zero is learned again.
+  - `wimu-backs-up-far`: one antenna, 160 m backed up with autosteer off: the direction is not taken for forwards. `imu-gap-then-backs-up-far`: the same
+    after the tractor's IMU was silent for 0.6 s.
 - The wheel IMU node as a test beside the WAS:
   - `wheel-imu-unplugged`: its CAN cable off while AgOpenWeb steers: lost on the page and in the Messages, the steering goes on; the wheels
     turned meanwhile, so back on the bus it learns its zero again before its angle counts, then right within 0.5 deg.
@@ -435,7 +444,8 @@ Six starts from standstill: soft (0.2 m/s2) and brisk (1.3 m/s2), forward and in
 the wrong way** (a start counted the other way round from the rest); "can't tell" is allowed, but told. With a TM171 (two antennas,
 one antenna), with the LSM6DSK320X, the box turned round, the accelerometer's other sign, a tractor that squats a lot, the engine
 revved standing, the TM171's RX not wired, switched on while autosteer steers (nothing written until it is off), a TM171 that slows its
-roll-pitch-yaw with the raw output on (let go), and its power cut (on again, never in its flash).
+roll-pitch-yaw with the raw output on (let go), its power cut (on again, never in its flash), and a TM171 that does not take the write
+that switches the raw output off (`startdir-raw-off-not-taken`: tried again, said when it never does, never saved).
 
 ## The checks
 

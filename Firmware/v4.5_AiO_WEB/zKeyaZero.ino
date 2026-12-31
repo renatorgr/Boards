@@ -105,11 +105,19 @@ FLASHMEM static void kzFoundNow(uint8_t how, float offset, uint32_t now, float k
 FLASHMEM void keyaZeroForget(const char* why)
 {
     kzWinN = 0;
-    if (!kzKnown) return;
+    if (!kzKnown) { kzWait = KZW_SLOW; return; }
     kzKnown = false;
     kzForgotten++;
     kzWait = KZW_SLOW;
     if (keyaAsWas()) StatusLog.line(PSTR("[status] Keya wheel zero forgotten (%s): autosteer blocked until it is found again (drive straight)"), why);
+}
+
+// Forward and reverse were the wrong way round (zHandlers.ino dirCheck, one antenna): a zero found while the tractor was
+// backed out has its bend's sign wrong, up to twice KZ_STRAIGHT_DEG off. One set on the web page is kept.
+FLASHMEM void keyaZeroDirTurned()
+{
+    if (kzHow == 1) keyaZeroForget(PSTR("forward and reverse were the wrong way round"));
+    else kzWinN = 0;
 }
 
 // Web page: "The wheels are straight now" (zWeb.ino, only with autosteer off). False (and why) when not possible.
@@ -169,6 +177,14 @@ FLASHMEM void keyaZeroEpoch(uint32_t now)
 // switch has been seen off (so autosteer does not start by itself when the zero is found).
 bool keyaZeroCheck(bool keyaWas)
 {
+    // the program's counts per degree changed: the zero was found with the old ones (the angle where it was found stays 0)
+    static float counts = 0;
+    const float c = steerSettings.steerSensorCounts;
+    if (c > 0 && c != counts)
+    {
+        if (kzKnown && counts > 0) { kzOffset *= counts / c; kzAtOffset *= counts / c; }
+        counts = c;
+    }
     if (!keyaWas) { kzBlock = false; return false; }
     if (!kzKnown) kzBlock = true;
     else if (kzBlock && (!steerConfig.SteerSwitch || digitalRead(STEERSW_PIN) == HIGH)) kzBlock = false;

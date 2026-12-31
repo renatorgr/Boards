@@ -453,6 +453,7 @@ FLASHMEM static void wimuUpdate(uint32_t now, float dt)
                            (uint32_t)(micros() - cUs) < (uint32_t)WIMU_TRACTOR_FRESH_MS * 1000u;
     if (!tractorOk)
     {
+        if (imuFrozen) wimuForget();      // its yaw stood still while the tractor drove on: a turn made meanwhile may not be in it
         wState = TM171DataSeen ? WS_TRACTOR_IMU : WS_NO_TRACTOR_IMU;
         wOk = fHave = wRefOk = tHave = fitHave = false;
         return;
@@ -859,7 +860,7 @@ float wimuSteerAngle() { return (wState == WS_ZERO || wState == WS_READY) && wim
 
 FLASHMEM const char* wimuBlockText() { return wimuStateText(wOk && !wLost ? (uint8_t)WS_READY : wState); }
 
-FLASHMEM bool wimuFault() { return wasIsImu() && (wLost || !wValid); }
+FLASHMEM bool wimuFault() { return wasIsImu() && (wLost || !wValid || wState == WS_TRACTOR_IMU || wState == WS_NO_TRACTOR_IMU); }
 
 // A WAS still fitted while the wheel IMU steers: its angle as Autosteer.ino computes it, for the page and the history (so
 // the two can be compared). Without one the open input reads anything
