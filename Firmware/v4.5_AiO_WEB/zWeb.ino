@@ -969,7 +969,7 @@ FLASHMEM static bool webRowFrom(uint32_t& from)
     uint64_t f = 0;
     from = 0;
     if (!formValue(rq.query, "from", v, sizeof(v))) return true;
-    if (v[0] == '\0') return false;
+    if (v[0] == '\0' || strlen(v) == sizeof(v) - 1) return false;   // (as long as v holds: maybe cut short)
     for (const char* p = v; *p; p++)
     {
         if (*p < '0' || *p > '9') return false;

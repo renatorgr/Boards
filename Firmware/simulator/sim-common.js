@@ -445,9 +445,12 @@ function Module(key) {
  function canLogTo(t) {
   if (t < canLog.t) { canLog.t = 0; canLog.n = 0; canLog.rows = []; }   // the module restarted
   const from = Math.max(canLog.t, t - 4), L = [];
-  for (const f of canFrames(t)) for (let k = Math.ceil(from * f.hz); k < t * f.hz; k++) {
-   const at = k / f.hz, g = canFrames(at).find(x => x.id === f.id);
-   if (g) L.push([at, g]);
+  for (const f of canFrames(t)) {
+   canLog.n += Math.ceil(from * f.hz) - Math.ceil(canLog.t * f.hz);   // not asked for longer than that: counted, so the page tells them lost
+   for (let k = Math.ceil(from * f.hz); k < t * f.hz; k++) {
+    const at = k / f.hz, g = canFrames(at).find(x => x.id === f.id);
+    if (g) L.push([at, g]);
+   }
   }
   L.sort((a, b) => a[0] - b[0]);
   const h8 = v => (v >>> 0).toString(16).toUpperCase().padStart(8, "0");
