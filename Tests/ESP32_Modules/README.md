@@ -25,6 +25,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 31 Dec 2026 | Three scenarios: `loop-held-tablet-off`, `left-on-for-50-days`, `kc868-chip-misses-the-cut-off`; each socket keeps 6 packets, as the chip ([The users](#the-users)). |
 | 25 Dec 2026 | Two scenarios: each module's events reach AgOpenWeb's day log (UDP 9991), once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 6 Dec 2026 | New ([users](#the-users)): relays at power on with *active high*, none closing before a restart, the restart record, the total reset, a silent relay chip, subnets, Wi-Fi password, long *no relay* lists; 4 with the loop held and sections open. 78 in all. |
 | 5 Dec 2026 | More in `two-seeders-ip-fixed-first`, `sprayer-power-dip`. New ([users](#the-users)): the sprayer's rate, flow noise, calibration, pressure peak and its result, alarm numbers, 2 on the flow test, 6 on rate control; two seeders after an IP change. 64 in all. |
@@ -145,6 +146,9 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `loop-held-lock-busy`: the same with the relays' lock taken (`Device::lockBusy`): the timer does not wait for it, and closes them within 60 ms of the lock being free.
 - `no-cut-off-timer`: the chip gives no timer for the cut-off (`Device::timerFailName`): the events say so at the start, the module works, the loop closes the sections 2 s after the tablet goes silent; on the sprayer the flow after a 6 s hold is the real one.
 - `kc868-chip-silent-in-held-loop` (the KC868-A32): the loop held and one relay chip stops answering meanwhile: the others are dropped by the timer, the loop says the hold first and the silent chip after, and again when it answers.
+- `kc868-chip-misses-the-cut-off` (the KC868-A32): the chip does not answer at the one moment the timer opens the relays, and answers a second later, the loop still held: its relays open within 100 ms.
+- `loop-held-tablet-off`: the loop held and the tablet switched off a second later: the messages that waited in the module close no relay when the loop is back. Each socket keeps 6 packets, as the chip does, and drops the later ones (`Device::receive`).
+- `left-on-for-50-days`: the module's clock starts again from 0 with the program silent since the first day: no relay closes.
 - `kc868-relay-chip-silent-from-start` (the KC868-A32): powered on with one of its four relay chips not answering (`i2cPresent` of the pretend chip): the events say which relays; it answers again, the events say so and the relays follow the sections.
 
 **Module never set up**

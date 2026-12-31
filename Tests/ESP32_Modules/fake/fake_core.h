@@ -585,6 +585,15 @@ struct Device
     std::set<uint16_t> udpBusy;             // ports that cannot be opened (WiFiUDP::begin gives 0) while they are in here
     bool        listens(uint16_t port) const { return udpPorts.count(port) != 0; }
     std::deque<Packet> rx;                  // to one of the module's ports, waiting for that socket's parsePacket()
+    // Each socket keeps UDP_WAITING packets (the Arduino core's setting) and the chip drops what comes after: a program
+    // that does not read finds the OLDEST ones when it is back, however long that was.
+    static constexpr size_t UDP_WAITING = 6;
+    void receive(const Packet& p)
+    {
+        size_t n = 0;
+        for (const Packet& q : rx) n += q.dstPort == p.dstPort;
+        if (n < UDP_WAITING) rx.push_back(p);
+    }
     std::vector<Packet> tx;                 // sent by the module (the harness takes them away)
 
     // web

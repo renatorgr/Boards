@@ -405,14 +405,16 @@ void logShareTick()
 // ==== end shared "log-share"
 
 // ==== shared "pgn-common-cases": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
+static bool pgnWaited = false;      // the message waited while the loop was held: it is old (udpPoll)
 static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddress from)
 {
     switch (pgn)
     {
     case 239:                                               // machine data, at 10 Hz
         if (dataLength < 8) return;
-        uTurn    = d[5];
         gpsKmh   = d[6] / 10.0f;                            // km/h x 10 in one byte
+        if (pgnWaited) return;                              // newer than the speed there was, but no section on its word
+        uTurn    = d[5];
         hydLift  = d[7];                                    // 1 lower, 2 raise
         tramline = d[8];                                    // bit 0 right, bit 1 left
         geoStop  = d[9];
@@ -425,7 +427,7 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
 
     case 229:                                               // sections 1-64, with every 239 on a tool of 17+ sections
     {
-        if (dataLength < 8) return;
+        if (dataLength < 8 || pgnWaited) return;
         uint64_t s = 0;
         for (uint8_t b = 0; b < 8; b++) s |= (uint64_t)d[5 + b] << (8 * b);
         sections229 = s;
@@ -533,6 +535,7 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
     }
 }
 
+#define PGN_WAITED_MS   500         // the loop away from the messages for this long: the sections in those waiting are old
 void udpPoll()
 {
     if (viaGateway && millis() - viaGatewayMs >= GATEWAY_HOLD_MS)
@@ -540,6 +543,13 @@ void udpPoll()
         viaGateway = false;
         logEvent("program packets no longer from %s: answering everyone again", gatewayIp().toString().c_str());
     }
+    // The loop held (a page sent to a slow browser): the chip keeps the first messages of that time and drops the later
+    // ones, so what waits here is as old as the hold was long. Its sections are not taken: they closed relays for up to
+    // 2 s with the program gone meanwhile. The program's next message is at most 100 ms away; everything else is handled.
+    static uint32_t lastPollMs = 0;
+    const uint32_t pollMs = millis();
+    pgnWaited = pollMs - lastPollMs > PGN_WAITED_MS;
+    lastPollMs = pollMs;
     for (int guard = 0; guard < 10 && udp.parsePacket() > 0; guard++)
     {
         const int len = udp.read(rx, sizeof(rx));

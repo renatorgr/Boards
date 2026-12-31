@@ -514,12 +514,18 @@ FLASHMEM void blockedSay()
 {
     static uint32_t saidMs = 0;
     const uint32_t now = millis();
-    if (!wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock && !wimuBlock && !tcBlock && !kickAtRest) return;
+    const bool switchOnly = !wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock && !wimuBlock && !tcBlock && !kickAtRest;
+    if (switchOnly && !(swWaitOpen && steerConfig.SteerSwitch)) return;
     if (saidMs && now - saidMs < 3000) return;
     saidMs = msStamp(now);
     // A fault still there (live) wins the screen's line over a "back again, switch off and on" line.
     char m[64] = "";
     bool live = false;
+    if (switchOnly)                       // after a kickout, or a change to Switch mode
+    {
+        snprintf(m, sizeof(m), PSTR("Autosteer waits: steer switch off and on"));
+        StatusLog.line(PSTR("[status] The program asks to steer: turn the steer switch off and on again to engage autosteer"));
+    }
     if (stuckBlock)
     {
         snprintf(m, sizeof(m), "Wheels did not follow: steer switch off and on");
@@ -638,7 +644,7 @@ void blockedAskNote()
 {
     static bool asked = false;
     const bool ask = (guidanceStatus & 1) != 0;
-    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock || tcBlock || kickAtRest)) blockedSay();
+    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock || tcBlock || kickAtRest || (swWaitOpen && steerConfig.SteerSwitch))) blockedSay();
     asked = ask;
 }
 
@@ -691,7 +697,14 @@ int      offValue = 0;                 // ...with the value (kickouts)
 uint32_t offModuleCount = 0;           // times the module itself turned it off
 uint32_t pgn254Ms = 0, pgn252Ms = 0, pgn251Ms = 0;   // last steering data / settings / configuration
 
-void steerKick(uint8_t cause, int value) { kickCause = cause; kickMs = millis(); kickValue = value; }
+// With a steer switch, left on, the loop reads its pin again 25 ms later and steered on under the driver's hands: like the
+// blocks above, it stays off until the switch has been opened and closed (Autosteer.ino, swWaitOpen).
+void steerKick(uint8_t cause, int value)
+{
+    kickCause = cause; kickMs = millis(); kickValue = value;
+    if (steerConfig.SteerSwitch) swWaitOpen = true;
+}
+static bool switchToOpen() { return swWaitOpen && steerConfig.SteerSwitch; }
 void steerNote254() { pgn254Ms = millis(); }
 void steerNote252() { pgn252Ms = millis(); }
 void steerNote251() { pgn251Ms = millis(); }
@@ -794,7 +807,7 @@ void steerOnNote(bool on)
     offModuleCount++;
     char t[72];
     offText(t, sizeof(t), c, v);
-    StatusLog.line("[status] Autosteer OFF: %s", t);
+    StatusLog.line(PSTR("[status] Autosteer OFF: %s%s"), t, switchToOpen() ? PSTR(" - turn the steer switch off and on again to engage autosteer") : "");
     if (c == SO_WAS || c == SO_KEYA_LOST || c == SO_WAS_JUMP) return;   // wasCheck() / keyaCheck() / wasJumpCheck() have put it on the program's screen
     char m[96];
     snprintf(m, sizeof(m), "Autosteer off: %s", t);

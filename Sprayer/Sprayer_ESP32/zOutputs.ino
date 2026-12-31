@@ -43,10 +43,12 @@ uint8_t relayFn(uint8_t i)
 
 // The regulating valve's two relays are left alone: only zRateControl.ino drives them.
 // quiet: called from the chip's timer task (the cut-off below), where nothing may be written to the events
-static void relaysWrite(uint32_t bits, bool /*quiet*/)
+// Returns false when a relay did not take it (never here: they are pins of the chip).
+static bool relaysWrite(uint32_t bits, bool /*quiet*/)
 {
     for (uint8_t i = 0; i < NUM_RELAYS; i++)
         if (!rcRelay(i)) digitalWrite(RELAY_PIN[i], relayLevel((bits >> i) & 1));
+    return true;
 }
 
 void outputsInit()
@@ -75,6 +77,7 @@ static SemaphoreHandle_t  relayLock = nullptr;
 static esp_timer_handle_t cutOffTimer = nullptr;    // nullptr: the chip gave none, the loop alone switches them off
 static volatile bool      cutOffFired = false;      // the timer switched the relays off: applyOutputs() says so
 static volatile uint32_t  cutOffAtMs = 0, cutOffSilentMs = 0;   // when, and how old the program's last message was
+static volatile bool      cutOffAgain = false;      // relays that did not take it: the timer tries them again
 static void cutOffRun(void*);
 
 static void relaysSet(uint32_t bits, uint64_t open)
@@ -83,6 +86,7 @@ static void relaysSet(uint32_t bits, uint64_t open)
     relaysWrite(bits, false);
     relayBits = bits;
     sectionsOn = open;
+    cutOffAgain = false;                                    // the loop is back: it writes them itself
     if (relayLock) xSemaphoreGive(relayLock);
 }
 
@@ -99,7 +103,7 @@ void outputsAllOff() { relaysSet(0, 0); }
 // sectionsOn has 64 bits: a page being made in the held loop at that very moment can read half of it as it was.
 static bool cutOffNow()
 {
-    if (!relayBits || !have239) return false;
+    if ((!relayBits && !cutOffAgain) || !have239) return false;
     // the message's time before the time now: read the other way round, a message handled between the two reads
     // would be newer than "now", and the difference a huge number
     uint32_t last = last239Ms, now = millis();
@@ -107,10 +111,11 @@ static bool cutOffNow()
     if (xSemaphoreTake(relayLock, 0) != pdTRUE) return false;   // the loop is writing them this moment: it is back
     last = last239Ms;                                           // looked at again with the lock held: a message that
     now = millis();                                             // came meanwhile has its relays written after this
-    const bool late = relayBits && now - last >= NO_DATA_TIMEOUT_MS + CUT_OFF_LATE_MS;
+    const bool silent = now - last >= NO_DATA_TIMEOUT_MS + CUT_OFF_LATE_MS;
+    const bool late = silent && relayBits;
+    if (silent && (late || cutOffAgain)) cutOffAgain = !relaysWrite(0, true);
     if (late)
     {
-        relaysWrite(0, true);
         relayBits = 0;
         sectionsOn = 0;
         cutOffAtMs = now;
@@ -171,6 +176,10 @@ void applyOutputs()
                  (millis() - at) / 1000.0f, silent / 1000.0f);
     }
     const uint32_t now = millis();
+    // Silent for weeks (a module left powered): the messages' times are held at 24 days ago, or as millis() starts again
+    // from 0, 49.7 days on, the last one would be "just now" once more and its sections close for 2 s.
+    if (now - last239Ms > 0x7FFFFFFF) last239Ms = now - 0x7FFFFFFF;
+    if (now - last229Ms > 0x7FFFFFFF) last229Ms = now - 0x7FFFFFFF;
     linkOk = have239 && (now - last239Ms) < NO_DATA_TIMEOUT_MS;
 
     // sections 17-64 come in PGN 229, which the program sends with every 239 when the tool has more than 16

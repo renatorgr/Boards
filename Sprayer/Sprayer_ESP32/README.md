@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.43, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.44, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 31 Dec 2026 | **0.10.44**: messages that waited while the module was busy open no section, nor does a module left on for 50 days ([Safety](#safety)); the first L/ha after that is the new one. |
 | 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
 | 6 Dec 2026 | **0.10.41**: fixes from Sourcery's reviews of older pull requests: relays at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.10.42**: the sections close after 2 s also with the module busy ([Safety](#safety)). |
 | 5 Dec 2026 | **0.10.28-36**: password and review fixes, *power dip or crash*, L/ha steady, alarm numbers, highest pressure ([Rate and alarms](#rate-and-alarms)), [flow meter test](#calibrating-the-flow-meter). **0.10.39**: [rate control](#rate-control), off as it comes. **0.10.40**: the flow test's saves ([Notes](#notes)). |
@@ -137,6 +138,8 @@ An alarm also goes to the program as PGN 221, the text message it shows on its s
 - The valves are normally closed: no power = valve closed.
 - No message from the program for **2 seconds** (Wi-Fi gone, tablet frozen): every section closes.
   - Also while the module is busy (0.10.42). The loop closed them, and a page sent over a weak Wi-Fi can hold the loop for seconds. A timer of the chip now looks every 50 ms: with a section still open 2.1 s after the program's last message, it closes them all itself. When the loop is back the events say so: *loop held: the timer switched the relays off 3.9 s ago, 2.1 s after the last message*.
+  - What the program sent while the module was busy is old when the module gets to it, so its sections are not taken (0.10.44). With the program already gone, they opened the sections again for up to 2 s. The next message is at most 0.1 s away.
+  - A module left powered for 50 days with the program off switches nothing when its clock starts again from 0 (0.10.44): it took the last message for a new one.
   - A chip that gives no timer for it says so in the events at the start (*no timer for the relays' cut-off*): the loop alone closes them then, as before 0.10.42.
 - The master switch cuts the 12 V to the relay COM terminals in the wiring. So it works even if the ESP32 or the tablet freezes.
 

@@ -7,7 +7,7 @@ Each section is one linear actuator, switched by a 12 V DPDT relay. Two boards:
 - the **[Relay24_ESP32](../../Relay24_ESP32)** board of this repository (the default): an ESP32 DevKitC on a board with 24 DPDT relays and a network socket, the actuators wired straight to it
 - a **KinCony KC868-A32** (ESP32, 32 relays, network socket), each relay switching an external DPDT relay
 
-Version 0.2.28, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
+Version 0.2.29, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 31 Dec 2026 | **0.2.29**: messages that waited while the module was busy open no row, nor does a module left on for 50 days; a KC868 relay chip that misses the switch-off is tried again ([Safety](#safety)). |
 | 25 Dec 2026 | **0.2.28**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
 | 6 Dec 2026 | **0.2.26**: fixes from Sourcery's reviews of older pull requests: outputs at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.2.27**: the rows close after 2 s also with the module busy ([Safety](#safety)). |
 | 5 Dec 2026 | **0.2.23**-**0.2.25**: a warning about another module that any other message hid comes back seconds after it ([Other modules](#other-modules-on-the-network)); the password kept follows refusals and the other card ([The web page](#the-web-page)). |
@@ -120,6 +121,9 @@ The datagram is text, its fields parted by tabs: `AOWLOG`, `1`, `Seed drill`, th
 - No message from the program for **2 seconds** (cable pulled, tablet frozen): every relay drops and every row closes.
   - Also while the module is busy (0.2.27). The loop dropped them, and a page sent to a slow browser can hold the loop for seconds. A timer of the chip now looks every 50 ms: with a relay still on 2.1 s after the program's last message, it drops them all itself. When the loop is back the events say so: *loop held: the timer switched the relays off 3.9 s ago, 2.1 s after the last message*.
   - A chip that gives no timer for it says so in the events at the start (*no timer for the relays' cut-off*): the loop alone drops them then, as before 0.2.27.
+  - What the program sent while the module was busy is old when the module gets to it, so its sections are not taken (0.2.29). With the program already gone, they lowered the rows again for up to 2 s. The next message is at most 0.1 s away.
+  - KC868-A32: a relay chip that does not answer at that moment is tried again every 50 ms while the module is busy (0.2.29). Its relays stayed as they were until the module was free.
+  - A module left powered for 50 days with the program off switches nothing when its clock starts again from 0 (0.2.29): it took the last message for a new one.
 - No pressure or flow sensor: no PGN 160 (that is the sprayer's).
 
 ### The web page
@@ -232,7 +236,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.28` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.29` and `ready`.
 
 ### Later program updates
 

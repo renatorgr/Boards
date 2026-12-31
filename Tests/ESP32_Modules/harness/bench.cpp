@@ -517,7 +517,7 @@ void World::run(uint32_t ms)
             const fake::Packet p = aow.out.front();
             aow.out.pop_front();
             if (!aow.on) continue;
-            if (!xiao.on) { for (auto& m : mods) if (reachesModule(p, *m)) m->dev.rx.push_back(p); continue; }
+            if (!xiao.on) { for (auto& m : mods) if (reachesModule(p, *m)) m->dev.receive(p); continue; }
             // On the XIAO's network: its copy at once to every module it knows, from its own address (not the subnet,
             // the scan, the steering's own) ...
             const uint8_t number = p.data.size() > 3 ? p.data[3] : 0;
@@ -529,7 +529,7 @@ void World::run(uint32_t ms)
                     fake::Packet c = p;
                     c.src = xiao.ip();
                     c.dst = m->dev.tractorIp();
-                    m->dev.rx.push_back(c);
+                    m->dev.receive(c);
                     xiao.copies++;
                 }
             // ... and the tablet's own broadcast later, when the access point lets it out (or never)
@@ -540,7 +540,7 @@ void World::run(uint32_t ms)
         {
             const fake::Packet p = xiao.late.front().second;
             xiao.late.pop_front();
-            for (auto& m : mods) if (reachesModule(p, *m)) m->dev.rx.push_back(p);
+            for (auto& m : mods) if (reachesModule(p, *m)) m->dev.receive(p);
         }
         for (auto it = xiao.known.begin(); it != xiao.known.end();)
             it = fake::clockMs - it->second >= 3000 ? xiao.known.erase(it) : std::next(it);
@@ -558,7 +558,7 @@ void World::run(uint32_t ms)
                     // program must know its own). On the XIAO's WiFi it reaches nobody: whether the XIAO passes a
                     // broadcast on from one of its stations to another is not known (the modules must then stay quiet).
                     if (xiao.on || !m->dev.onTractorNet()) continue;
-                    for (auto& o : mods) if (reachesModule(p, *o)) o->dev.rx.push_back(p);
+                    for (auto& o : mods) if (reachesModule(p, *o)) o->dev.receive(p);
                     continue;
                 }
                 if (p.dstPort == 9991 && p.dst == aow.ip && aow.on && !xiao.on) aow.dayLog.push_back({ p.ms, p.src, p.data });

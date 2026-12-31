@@ -675,7 +675,7 @@ FLASHMEM static void ckLoadBeginUm(bool single, bool automatic)
 }
 
 // autosteer engaged (Autosteer.ino's watchdog): nothing is written to a receiver automatically meanwhile
-static bool ckSteerOn() { return watchdogTimer < WATCHDOG_THRESHOLD; }
+bool ckSteerOn() { return watchdogTimer < WATCHDOG_THRESHOLD; }
 
 // A port may be set up automatically now: the second F9P when the GPS2 port is set to it; the GPS receiver
 // when nothing else has it (the program's GPS tool, the GPS tab's reads and writes)
