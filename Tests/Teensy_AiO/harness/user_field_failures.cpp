@@ -1357,11 +1357,11 @@ SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-step",
 }
 
 SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-slew",
-         "The same 10 deg put right by the tractor IMU in small steps over 50 ms: faster than any tractor turns, so no turn either",
+         "The same 10 deg put right by the tractor IMU in small steps over 0.1 s: faster than any tractor turns, so no turn either",
          { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
 {
     World w(kit);
-    tractorYawStep(w, 50);
+    tractorYawStep(w, 100);
 }
 
 SCENARIO(User::FieldFailures, "wheel-imu-was-unplugged",
