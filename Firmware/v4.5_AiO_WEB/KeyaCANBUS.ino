@@ -33,6 +33,7 @@
 //     and blocks it until the heartbeat is back (keyaCheck, below).
 
 #define KEYA_LOST_MS 500        // as in the AiO 26 firmware (the Keya sends every 20 ms)
+#define KEYA_GAP_MS  150        // a gap this long, and its position at 0 after it: it was without power
 
 // The current is smoothed per heartbeat, as in the AiO 26 firmware (KeyaCANDriver.h): the Keya reports whole
 // amps, and one high reading (the motor starting, a reversal) must not look like a held wheel. 0.9 of the
@@ -117,6 +118,8 @@ void KeyaBus_Receive()
         // Heatbeat
         if (KeyaBusReceiveData.id == 0x07000001)
         {
+            const uint32_t beatGap = isKeya ? millis() - keyaHeartbeatMs : 0;
+            const int16_t  posWas  = keyaSteeringPosition;
             keyaHeartbeatMs = millis();
             keyaHeartbeats++;
 
@@ -132,6 +135,11 @@ void KeyaBus_Receive()
             // 6-7 - Control_Close (error code)
 
             keyaSteeringPosition = (int16_t)((int16_t)KeyaBusReceiveData.buf[0] << 8 | (int16_t)KeyaBusReceiveData.buf[1]) * -1;
+            // without its power for less than KEYA_LOST_MS: it counts from 0 again, and a Keya without a WAS has lost its zero
+            if (beatGap >= KEYA_GAP_MS && steerSettings.steerSensorCounts > 0
+                && fabsf((float)keyaSteeringPosition / steerSettings.steerSensorCounts) < 0.5f
+                && fabsf((float)(posWas - keyaSteeringPosition) / steerSettings.steerSensorCounts) > 1.0f)
+                keyaZeroForget(PSTR("the Keya counts from 0 again: its power was gone for a moment"));
             keyaCurrentActualSpeed = (int16_t)((int16_t)KeyaBusReceiveData.buf[2] << 8 | (int16_t)KeyaBusReceiveData.buf[3]);
             keyaCurrent = (int16_t)((int16_t)KeyaBusReceiveData.buf[4] << 8 | (int16_t)KeyaBusReceiveData.buf[5]);
             // the kickout by current (Autosteer.ino): the size of the current, smoothed

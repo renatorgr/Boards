@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 31 Dec 2026 | One antenna: a tractor backed out of the shed first no longer leaves a [Keya without a WAS](#keya-without-a-was) with a wrong wheel zero, and long reversing never turns its direction round. [TM171 settings](#tm171-settings-from-the-page): *Recommended settings*. |
+| 31 Dec 2026 | [Keya without a WAS](#keya-without-a-was): its wheel zero stays right after a power blip, other counts per degree, or backing out of the shed first with one antenna; long reversing never turns the direction round. [TM171 settings](#tm171-settings-from-the-page): *Recommended settings*. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
 | 24 Dec 2026 | Page: no text leaves its card any more. A long value (RTCM corrections, Connections, Machine module, Sprayer) now goes on to the next line ([radio corrections](#radio-corrections-for-an-implements-gps)). |
@@ -976,6 +976,7 @@ so its count says nothing about where straight ahead is.
   - That average is the wheelbase × the heading's change over the 5 m ÷ 5 m, so the noise of each epoch cancels and only the heading's error at the two ends is left: about 0.2° with two antennas, at any speed. A time instead (2 s) would give 0.3-0.6° at 2.5 km/h.
   - The Messages say *Keya wheel zero found driving straight*, and the program's screen that autosteer can be engaged (or, with a steer switch left on, to switch it off and on).
   - With one antenna, a zero found while the tractor was backing out of the shed first is let go of once forward and reverse are turned round, and found again driving on straight.
+  - It is let go of too when the Keya was without its power for a moment, even less than its heartbeat check's 0.5 s: it counts from 0 again. Other counts per degree in the program leave it where the wheels are straight.
 - **Then it follows** the GPS wheel angle slowly (20 s), forward, while the wheels are within 10°, for the motor's slow slip. Before 21 Dec 2026 this was all there was: the power-up position was taken as straight ahead, so with the wheels turned when the tractor was started autosteer could start several degrees wrong.
 - **The wheels are straight now** (Status, Steering card) sets the zero at once, with autosteer off: for a yard, or a tractor standing still.
 - **Invert WAS** on in the program, as in the AiO firmware: nothing is learned from the GPS. The screen then says to set the zero on the web page.

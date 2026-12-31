@@ -255,6 +255,45 @@ SCENARIO(User::FieldFailures, "keya-no-was-power-blip",
     reportRules(w);
 }
 
+// Shorter than the 500 ms the heartbeat may be gone for: the module sees no loss, but the Keya counts from 0 again
+SCENARIO(User::FieldFailures, "keya-no-was-short-blip",
+         "A Keya with no WAS loses its power for 0.3 s with the wheels turned: its zero is forgotten; and the counts per degree changed in the program leave the zero right",
+         { Kit::Um982Keya })
+{
+    World w(kit);
+    w.was.noLowWire = true;
+    w.aow.sc.singleWas = false;
+    w.tractor.wheelbase = 3.20f;
+    w.keya.motorDeg = 6 * 15;                  // powered with the wheels 6 deg left, then put straight
+    w.startUp();
+    w.tractor.kmh = 6;
+    w.run(5000);
+    must("found", w.status()["steer"]["kzKnown"].b, "Finds the zero driving straight", w.aio.logLine("Keya wheel zero"));
+
+    w.tractor.kmh = 0;
+    w.aow.ss.counts += 40;
+    w.aow.sendSettings();
+    w.run(1000);
+    Json st = w.status();
+    must("counts-changed", fabsf((float)st["steer"]["was"].num() - w.tractor.wheelDeg) < 0.6f, "Other counts per degree: the wheels straight still read 0",
+         fmt("sent %.2f deg, wheels %.2f deg", st["steer"]["was"].num(), w.tractor.wheelDeg));
+
+    w.tractor.handDps = 10;                    // the driver turns the wheels 5 deg to the right
+    w.run(500);
+    w.tractor.handDps = 0;
+    w.run(500);
+    const size_t mark = w.aio.logMark();
+    w.keya.powered = false;
+    w.run(300);
+    w.keya.powered = true;
+    w.run(1000);
+    st = w.status();
+    must("no-loss-said", !w.aio.logHas("no heartbeat for", mark), "Too short for the heartbeat check", w.aio.logLine("no heartbeat", mark));
+    must("forgotten", w.aio.logHas("Keya wheel zero forgotten", mark) && !st["steer"]["kzKnown"].b && st["steer"]["kzBlock"].b,
+         "The zero is forgotten, autosteer blocked until it is found again", fmt("angle sent %.1f deg, wheels %.1f deg", st["steer"]["was"].num(), w.tractor.wheelDeg));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "keya-lost-was-back", "The WAS wire breaks and is mended while the Keya's CAN cable is off", { Kit::Um982Keya })
 {
     World w(kit);

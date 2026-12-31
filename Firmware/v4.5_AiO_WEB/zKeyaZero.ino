@@ -105,7 +105,7 @@ FLASHMEM static void kzFoundNow(uint8_t how, float offset, uint32_t now, float k
 FLASHMEM void keyaZeroForget(const char* why)
 {
     kzWinN = 0;
-    if (!kzKnown) return;
+    if (!kzKnown) { kzWait = KZW_SLOW; return; }
     kzKnown = false;
     kzForgotten++;
     kzWait = KZW_SLOW;
@@ -177,6 +177,14 @@ FLASHMEM void keyaZeroEpoch(uint32_t now)
 // switch has been seen off (so autosteer does not start by itself when the zero is found).
 bool keyaZeroCheck(bool keyaWas)
 {
+    // the program's counts per degree changed: the zero was found with the old ones (the angle where it was found stays 0)
+    static float counts = 0;
+    const float c = steerSettings.steerSensorCounts;
+    if (c > 0 && c != counts)
+    {
+        if (kzKnown && counts > 0) { kzOffset *= counts / c; kzAtOffset *= counts / c; }
+        counts = c;
+    }
     if (!keyaWas) { kzBlock = false; return false; }
     if (!kzKnown) kzBlock = true;
     else if (kzBlock && (!steerConfig.SteerSwitch || digitalRead(STEERSW_PIN) == HIGH)) kzBlock = false;
