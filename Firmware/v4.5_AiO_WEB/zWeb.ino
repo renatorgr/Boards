@@ -330,7 +330,9 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.str("built", __DATE__ " " __TIME__);
     // The AgOpenWeb settings this firmware takes that others don't, by their codes: AgOpenWeb asks the module for them and
     // unlocks each setting by its code. steerSides = the left / right balance (PGN 251 bytes 10 and 11).
-    j.arr("aow"); j.item("steerSides"); j.closeArr();
+    // Steering through the tractor's own CAN bus does not read it (zTractorCan.ino), so the list is there and empty: with no
+    // list AgOpenWeb goes by the firmware's name.
+    j.arr(PSTR("aow")); if (!tractorSteer()) j.item(PSTR("steerSides")); j.closeArr();
     j.str("target", otaFlashId);
     j.str("marker", otaMarker);
     j.u("cpuMhz", F_CPU_ACTUAL / 1000000);                 // AiO_WEB 4 Nov 2026: the clock (the IDE's CPU Speed) and the

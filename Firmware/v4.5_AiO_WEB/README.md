@@ -952,7 +952,8 @@ rod's side holds less oil), and a valve can need more PWM to start one way than 
 - The module says that it takes them: `"aow": ["steerSides"]` in the answer of `/api/status` (no password; through the
   XIAO's WiFi, in `/api/teensy`). AgOpenWeb asks for it when the module connects, and locks *Slow the Faster Side* and the
   two sides' *Minimum To Move* with a firmware that does not take them. AiO_WEB of 30 Nov 2026 or later without the code
-  is known by its name and date. Any other firmware that reads the two bytes can send the same code.
+  is known by its name and date. Any other firmware that reads the two bytes can send the same code. With a tractor steered
+  through its own CAN bus the list is empty: that steering does not use the two values.
 - They are not kept in the EEPROM: every PGN 251 carries them, so they are 0 until the program's first one after a
   restart (the program sends 251 when it connects).
 - The safety checks use each side's own limits: the "wheels did not follow" check (90 % of that side's most) and the

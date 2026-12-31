@@ -713,7 +713,7 @@ function Module(key) {
   const kick = sc.pressure || sc.current ? sc.kickMax : 0;
   const kz = kzNow(t);   // a Keya without a WAS (zKeyaZero.ino)
   const keyaAmps = !keya ? 0 : engaged ? 1.8 + Math.min(2.2, Math.abs(sp - was) * 0.6) : 0.2;   // the Keya's smoothed current (KeyaCANBUS.ino)
-  const j = {fw: fwName() + " " + fwVer(), built: built(), target: "fw_teensy41", marker: "AiO-WEB-OTA-1", up: up, ip: ip(),
+  const j = {fw: fwName() + " " + fwVer(), built: built(), aow: tractorSteer() ? [] : ["steerSides"], target: "fw_teensy41", marker: "AiO-WEB-OTA-1", up: up, ip: ip(),
    cpuMhz: 450, cpuTemp: r2(46.2 + wob(t, 1.5, 0.05), 1), cpuTempMax: 51.2, cpuHot: false,   // the Teensy's clock and temperature (zSafety.ino)
    rxPass: !!st.pass,   // the receiver bridge has the loop (zRxPass.ino)
    prev: st.prev || null};   // the firmware that ran before the last update, kept in the flash (zOTA.ino otaPrevGet)
