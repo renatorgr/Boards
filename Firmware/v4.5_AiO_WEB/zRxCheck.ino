@@ -7,7 +7,7 @@
    (github.com/lansalot/AOGConfigOMatic, GNU GPL v3; the F9P configuration by Jaap van den Handel),
    sent the way that program sends them: each line of its u-center file as one UBX-CFG-VALSET, the
    UM982 commands one at a time, then SAVECONFIG. Those u-blox files are made for firmware HPG 1.13; X20P.txt
-   for HPG 2.11.
+   for HPG 2.11 and 2.12.
    The history of changes is in the README changelog and in the git log.
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
@@ -329,13 +329,15 @@ static int ckHpg(const char* fw)
     return a * 100 + b;
 }
 
-// the receiver's firmware against the one its AgOpenGPS settings are made for (F9P: HPG 1.13, X20P: HPG 2.11):
+// the receiver's firmware against the one its AgOpenGPS settings are made for (F9P: HPG 1.13, X20P: HPG 2.11 or 2.12):
 // "same", "older", "newer", "" (not known, or a receiver without settings)
 static const char* ckFwState(uint8_t port)
 {
     if (!ckHasSet(port)) return "";
-    const int v = ckHpg(ckFw(port)), want = ckHpg(RXCFG_UBX[ckUbxRole(port)].fw);
-    return !v ? "" : v == want ? "same" : v < want ? "older" : "newer";
+    const char* made = RXCFG_UBX[ckUbxRole(port)].fw;        // "HPG 1.13", or the first and the last one: "HPG 2.11 or HPG 2.12"
+    const char* last = strstr(made, " or ");
+    const int v = ckHpg(ckFw(port)), lo = ckHpg(made), hi = last ? ckHpg(last) : lo;
+    return !v ? "" : v < lo ? "older" : v > hi ? "newer" : "same";
 }
 
 static void ckBegin(uint8_t port, uint32_t baud)
