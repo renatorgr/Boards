@@ -344,22 +344,27 @@ void loop()
             aogSerialCmdBuffer[aogSerialCmdCounter] = incoming_char;
             aogSerialCmdCounter++;
         }
-        else if (aogSerialCmdCounter == 4)
+        else if (aogSerialCmdCounter == 4)          // (the sixth may come in the next USB packet: "!AOGE", then "D")
         {
-            aogSerialCmdBuffer[aogSerialCmdCounter]     = incoming_char;
-            aogSerialCmdBuffer[aogSerialCmdCounter + 1] = SerialAOG.read();
+            aogSerialCmdBuffer[4] = incoming_char;
+            aogSerialCmdCounter   = 5;
+        }
+        else if (aogSerialCmdCounter == 5)
+        {
+            aogSerialCmdBuffer[5] = incoming_char;
 
-            if (aogSerialCmdBuffer[aogSerialCmdCounter] == 'R' &&
-                aogSerialCmdBuffer[aogSerialCmdCounter + 1] == '1' && ckSteerOn())
+            if (aogSerialCmdBuffer[4] == 'R' &&
+                aogSerialCmdBuffer[5] == '1' && ckSteerOn())
             {
                 // The search holds the loop for a second and the tool then has the receiver: the tractor went on
                 // steering with no position.
                 SerialAOG.println(F("Not now: autosteer is on. Turn it off and try again."));
             }
-            else if (aogSerialCmdBuffer[aogSerialCmdCounter] == 'R' &&
-                aogSerialCmdBuffer[aogSerialCmdCounter + 1] == '1')
+            else if (aogSerialCmdBuffer[4] == 'R' &&
+                aogSerialCmdBuffer[5] == '1')
             {
                 // !AOGR1 - verify NMEA GGA at fixed 460800 baud
+                steerSafeOff();          // autosteer may have gone off since the last steering pass: its last push would stay on for the search
                 passThroughGPS  = true;
                 bool found = false;
 
@@ -396,8 +401,8 @@ void loop()
                     SerialAOG.println("GNSS receiver not detected at 460800. Check for faults.");
                 }
             }
-            else if (aogSerialCmdBuffer[aogSerialCmdCounter] == 'E' &&
-                     aogSerialCmdBuffer[aogSerialCmdCounter + 1] == 'D')
+            else if (aogSerialCmdBuffer[4] == 'E' &&
+                     aogSerialCmdBuffer[5] == 'D')
             {
                 passThroughGPS  = false;
             }

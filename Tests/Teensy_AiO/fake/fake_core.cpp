@@ -38,7 +38,7 @@ void advance(uint64_t us)
             if (!cur->wdtWarned && cur->wdtWarnMs && since >= (uint64_t)(cur->wdtTimeoutMs - cur->wdtWarnMs) * 1000)
             {
                 cur->wdtWarned = true;
-                if (cur->wdtIsr) cur->wdtIsr();
+                if (cur->wdtIsr && cur->wdtIrqOn) cur->wdtIsr();
             }
             if (since >= (uint64_t)cur->wdtTimeoutMs * 1000)
             {
@@ -94,6 +94,7 @@ void resetRegs(uint32_t srsr)
         cur->wdtWarned = false;
         cur->wdtTimeoutMs = cur->wdtWarnMs = 0;
         cur->wdtIsr = nullptr;
+        cur->wdtIrqOn = false;
     }
 }
 }
@@ -185,8 +186,8 @@ void attachInterruptVector(IRQ_NUMBER_t irq, void (*fn)())
 {
     if (irq == IRQ_WDOG1) cur->wdtIsr = fn;
 }
-void NVIC_ENABLE_IRQ(int) {}
-void NVIC_DISABLE_IRQ(int) {}
+void NVIC_ENABLE_IRQ(int irq)  { if (irq == IRQ_WDOG1) cur->wdtIrqOn = true; }
+void NVIC_DISABLE_IRQ(int irq) { if (irq == IRQ_WDOG1) cur->wdtIrqOn = false; }
 extern "C" uint32_t set_arm_clock(uint32_t f) { return f; }
 float tempmonGetTemp() { return cur->cpuTempC; }
 extern "C" void* fake_teensy_ram2(uint32_t addr) { return cur->ram2 + ((addr - 0x2027FF00u) & 0xFF); }

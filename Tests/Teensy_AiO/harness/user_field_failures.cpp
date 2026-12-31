@@ -125,7 +125,8 @@ SCENARIO(User::FieldFailures, "was-unplugged-reengage", "The WAS plug comes out,
         w.expectOff("the WAS plug still out: only the test push", 3000);
         w.run(500);
         w.tractor.kmh = 0.12f;                 // sent as 0.1 km/h: steering on, below the module's 0.2: no push
-        w.run(1500);
+        // the open input drifts 1.8 deg the pushed way meanwhile: no answer to the push
+        for (int i = 0; i < 30; i++) { w.was.floatV += 0.0027f; w.run(50); }
         const bool failedInPause = w.aio.logHas("did not follow", m3);
         w.tractor.kmh = 8;
         after = true;
@@ -137,6 +138,7 @@ SCENARIO(User::FieldFailures, "was-unplugged-reengage", "The WAS plug comes out,
         note("test-pause", fmt("speed below the minimum in the middle: pushed %u ms in all (%u ms after the pause), wheels moved %s deg",
                                pushing, pushAfter, fmt1(far).c_str()));
         must("pause-no-fail", !failedInPause, "A pause below the minimum speed does not end the test as failed", logSince(w, m3));
+        must("pause-drift", !w.aio.logHas("followed the test push", m3), "The input drifting during the pause does not pass for wheels that followed", logSince(w, m3, 300));
         must("pause-total", pushing <= 800 && pushAfter >= 100 && w.aio.logHas("did not follow", m3),
              "With a pause, the test pushes again once the tractor drives, 0.7 s in all, then turns autosteer off",
              fmt("%u ms of push, %u ms of it after the pause", pushing, pushAfter));
@@ -359,6 +361,26 @@ SCENARIO(User::FieldFailures, "firmware-hangs", "The firmware stops (a hang) whi
     must("restarted", w.aio.boots == 2 && w.aio.dev.wdtResets == 1, "Restarted by the watchdog", fmt("%u starts, %u watchdog resets", w.aio.boots, w.aio.dev.wdtResets));
     must("says-watchdog", w.aio.logHas("Start: WATCHDOG"), "Its log says WATCHDOG and where it stopped", w.aio.logLine("Start:", 0));
     tell("screen-watchdog", w.aow.screenHas("watchdog", smark), "AgOpenWeb's screen says the module restarted by its watchdog", lastScreen(w));
+    reportRules(w);
+}
+
+// The loop held up for 1.7 s goes on; the next hold must be warned of too
+SCENARIO(User::FieldFailures, "firmware-stalls-then-hangs", "The firmware is held up for 1.7 s while steering and goes on, then it stops for good", { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 4000);
+    w.expectWatchdog = true;
+    w.ruleRightWay = false;
+    w.ruleSteerOnlyWhenAsked = false;
+    w.aio.hung = true;
+    w.run(1700);
+    w.aio.hung = false;
+    w.run(3000);
+    must("goes-on", w.engaged() && w.aio.boots == 1, "After the first it steers on, with no restart", fmt("engaged %d, %u starts", (int)w.engaged(), w.aio.boots));
+    w.aio.hung = true;
+    const uint64_t off = msUntilOff(w, 6000);
+    must("off-by-warning", off <= 1600, "The second time too, the outputs go off by the warning (1.5 s), before the restart", fmt("%llu ms", (unsigned long long)off));
     reportRules(w);
 }
 
@@ -598,7 +620,9 @@ SCENARIO(User::FieldFailures, "gps-tool-while-steering", "AgIO's GPS tool is ope
     type("!AOGR1");
     w.run(3000);
     must("tool-works", w.aio.logHas("!AOGOK", mark2), "With autosteer off the tool finds the receiver", logSince(w, mark2, 300));
-    type("!AOGED");
+    type("!AOGE");                             // the last letter in the next USB packet
+    w.run(20);
+    type("D");
     w.run(1000);
     const uint32_t gga2 = w.aow.nmeaGga;
     w.run(2000);

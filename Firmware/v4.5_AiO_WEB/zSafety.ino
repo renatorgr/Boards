@@ -193,6 +193,7 @@ static bool     testOn   = false; // a test push under way (from the first push 
 static uint32_t testUsed = 0;     // ms it has pushed so far (a pause below the minimum speed does not count)
 static uint32_t testLast = 0;     // the last loop that pushed (0 = paused, or not started)
 static float    testFrom = 0;     // the wheel angle when it started
+static float    testHold = 0;     // the wheel angle when the last pause of it began
 static int8_t   testDir  = 0;     // the way the angle must go: +1 / -1
 static int16_t  testPwm  = 0;     // the push, without its sign
 static uint8_t  testSeen = 0;     // readings in a row at WAS_TEST_DEG or more that way
@@ -343,7 +344,7 @@ int16_t wasTestPush(int16_t pwm, float angle, float setPoint)
     // push for ever); the readings in a row start again, so both come while it pushes
     if (pwm == 0)
     {
-        if (testLast) testUsed += millis() - testLast;
+        if (testLast) { testUsed += millis() - testLast; testHold = angle; }
         testLast = 0;
         testSeen = 0;
         return 0;
@@ -369,6 +370,7 @@ int16_t wasTestPush(int16_t pwm, float angle, float setPoint)
         testLast = 0;
         testOn = true;
     }
+    else if (!testLast) testFrom += angle - testHold;     // after a pause: what the angle moved in it is no answer to the push
     if (testLast) testUsed += now - testLast;             // the time the last loop's push lasted
     testLast = msStamp(now);
     const float moved = (angle - testFrom) * testDir;
@@ -960,12 +962,15 @@ void bootReport()
 #define WDOG_WICR_WTIS    ((uint16_t)(1 << 14))
 #define WDOG_WICR_WICT(n) ((uint16_t)((n) & 0xFF))
 bool wdtRunning = false;
+static volatile bool wdtWarned = false;      // the warning came and is off since (wdtWarnC)
 
 void wdtFeed()
 {
     if (!wdtRunning) return;
     WDOG1_WSR = 0x5555;
     WDOG1_WSR = 0xAAAA;
+    // the loop goes on after a stall of 1.5 to 2 s: the next one is warned of too (else its outputs stayed on until the reset)
+    if (wdtWarned) { wdtWarned = false; NVIC_CLEAR_PENDING(IRQ_WDOG1); NVIC_ENABLE_IRQ(IRQ_WDOG1); }
 }
 
 // ---------------------------------------------------------------- loop time (the report, web page Firmware tab)
@@ -1084,6 +1089,7 @@ extern "C" __attribute__((used)) void wdtWarnC(const uint32_t* frame)
     CrashReport.breadcrumb(6, frame ? frame[6] : 0);     // the stacked return address = the code that was running
     WDOG1_WICR = WDOG_WICR_WIE | WDOG_WICR_WTIS | WDOG_WICR_WICT(WDT_WICT);   // flag cleared (WIE, WICT stay)
     NVIC_DISABLE_IRQ(IRQ_WDOG1);
+    wdtWarned = true;
 }
 
 // Entry: pass the stacked frame (main or process stack) to wdtWarnC
@@ -1188,6 +1194,7 @@ void wdtLongTimeout()
 {
     if (!wdtRunning) return;
     NVIC_DISABLE_IRQ(IRQ_WDOG1);
+    wdtWarned = false;                       // (stays off for the copy)
     WDOG1_WCR = (uint16_t)((WDOG1_WCR & 0x00FF) | WDOG_WCR_SRS | WDOG_WCR_WDA | WDOG_WCR_WT(0xFF));
     wdtFeed();
 }
