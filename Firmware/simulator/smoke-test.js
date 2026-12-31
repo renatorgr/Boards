@@ -128,10 +128,31 @@ async function canRecording(pg, what) {
  if (rows.some((l, i) => i && +l.slice(0, 9) < +rows[i - 1].slice(0, 9))) fail.push(what + ": the frames are not in order of time");
  // the Keya sends 50 Hz: none left out between two answers of the module
  const keya = rows.filter(l => l.slice(10, 18) === "07000001").map(l => +l.slice(0, 9)), gap = Math.max(...keya.slice(1).map((v, i) => v - keya[i]));
+ if (keya.length < 2) fail.push(what + ": " + keya.length + " frames of the Keya");
+ const ids = new Set(rows.map(l => l.slice(10, 18))).size; if (ids !== 6) fail.push(what + ": " + ids + " identifiers in the file, not 6");
  if (gap > 21000) fail.push(what + ": a hole of " + gap + " us between two frames of the Keya");
- for (const w of ["# # SavvyCAN log notes v1", "# Test tractor%2C 100%25 stock", "# - 0x0CAC1CD2: ", "# ## Markers", "# - 0.000000 s: wheels straight", " s: other guidance steering"])
+ for (const w of ["# # SavvyCAN log notes v1", "# Test tractor%2C 100%25 stock", "# - 0x0CAC1CD2: ", "# ## Markers", " s: wheels straight", " s: other guidance steering"])
   if (!notes.some(l => l.indexOf(w) >= 0)) fail.push(what + ": the notes lack " + w);
  if (notes.some(l => l.indexOf(",") >= 0) || L.indexOf(notes[0]) <= L.lastIndexOf(rows[rows.length - 1])) fail.push(what + ": the notes are not at the end, or hold a comma");
+ const marks = l => l.map(x => /^# - (\d+\.\d{6}) s: /.exec(x)).filter(m => m).map(m => +m[1]), m1 = marks(notes);
+ if (m1.length !== 6 || m1[0] > 0.2 || m1.some((v, i) => i && v < m1[i - 1] + 0.25)) fail.push(what + ": the steps' times are " + m1.join(", "));
+ // the bus silent after the first answer, then the module restarts, seen by the page's status first: the steps keep their times and the
+ // file is saved before the page is loaded again
+ what += ", silent bus and restart";
+ await pg.evaluate(() => { window.__old = 1; const f = window.fetch; let n = -1; window.fetch = async (u, o) => {
+  if (!/\/api\/can\?from=/.test(String(u))) return f(u, o);
+  if (n >= 0) return new Response([n, n, 0].map(v => String(v).padStart(10, "0")).join(",") + "\n");
+  await new Promise(r => setTimeout(r, 300)); const t = await (await f(u, o)).text(); n = +t.split(",")[1]; return new Response(t); }; });
+ await pg.click("#crGo");
+ await expectSoon(pg, what, "#crNote", /^step 1 of 6 · \d+ s left · [1-9]/);
+ await pg.waitForTimeout(700); await pg.click("#crNext");
+ try {
+  const [dl] = await Promise.all([pg.waitForEvent("download", {timeout: 15000}), pg.evaluate(() => fetch("/api/reboot", {method: "POST"}))]);
+  const n = fs.readFileSync(await dl.path(), "utf8").split("\n").filter(l => l[0] === "#"), m2 = marks(n);
+  if (!n.some(l => /Cut short: the module restarted$/.test(l))) fail.push(what + ": the file does not say that the module restarted");
+  if (m2.length !== 2 || m2[1] < m2[0] + 0.7) fail.push(what + ": the steps' times are " + m2.join(", "));
+  await pg.waitForFunction(() => !window.__old, null, {timeout: 8000});
+ } catch (e) { fail.push(what + ": " + e.message); }
 }
 // the pages' own question box (ask / askText / askShow in the pages) answered with OK as soon as it opens, as a person would;
 // `text` is typed into its field first (the module's password, when it asks for one). What each box said is kept for asked()

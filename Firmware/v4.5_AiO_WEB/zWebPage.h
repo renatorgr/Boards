@@ -1034,7 +1034,7 @@ function pageStale(b){
 }
 async function pollStatus(){
  try{const s=await getJ("/api/status");if(s.error)throw 0;
-  if(lastS&&(s.up+3<lastS.up||s.built!==lastS.built)){reloadAfterRestart(waitingBoot?"Updated. Running: "+s.fw+", built "+s.built+".":"",s.built);return;}
+  if(lastS&&(s.up+3<lastS.up||s.built!==lastS.built)){await crEnd();reloadAfterRestart(waitingBoot?"Updated. Running: "+s.fw+", built "+s.built+".":"",s.built);return;}
   if(pageStale(s.built))return;
   if(waitingBoot&&restarted(s.up)){waitingBoot=false;busy=false;$("prog").classList.add("hidden");fwButtons();
    fwMsg(("Updated. Running: "+s.fw+", built "+s.built+"."),"ok");}
@@ -2005,8 +2005,8 @@ let cr=null;
 const crWait=ms=>new Promise(r=>setTimeout(r,ms));
 const crFetch=u=>Promise.race([fetch(u,{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.text();}),crWait(5000).then(()=>{throw new Error("no answer");})]);
 function crNextStep(){const c=cr;if(++c.step>=CR_STEPS.length){c.stop="done";return;}
- c.until=Date.now()+CR_STEPS[c.step][0]*1000;c.marks.push([c.t,CR_STEPS[c.step][1]]);crShow();}
-function crShow(){const c=cr;$("crGo").classList.toggle("hidden",!!c);for(const i of ["crNext","crStop","crStep"])$(i).classList.toggle("hidden",!c);$("crWho").disabled=!!c;
+ c.until=Date.now()+CR_STEPS[c.step][0]*1000;c.marks.push([performance.now(),CR_STEPS[c.step][1]]);crShow();}
+function crShow(){const c=cr;$("crGo").classList.toggle("hidden",!!c);for(const i of ["crNext","crStop","crStep"])$(i).classList.toggle("hidden",!c||c.step<0);$("crWho").disabled=!!c;
  if(!c||c.step<0||c.step>=CR_STEPS.length)return;
  set("crStep",CR_STEPS[c.step][2]);$("crNext").classList.toggle("hidden",c.step===CR_STEPS.length-1);
  const left=Math.max(0,Math.ceil((c.until-Date.now())/1000));
@@ -2022,6 +2022,7 @@ function crRead(c,t){                                    // one answer; true: th
   if(c.us>=0)c.t+=(us-c.us)>>>0;c.us=us;                  /* the module's micros() starts again every 71 minutes */
   c.rows.push(String(c.t).padStart(9,"0")+","+id+","+x+",Rx,0,"+d.length+","+d.map(b=>b+",").join("")+"\n");
   const k=(x?"x":"s")+id,e=c.ids.get(k);if(e)e.n++;else c.ids.set(k,{id:parseInt(id,16),x:x,n:1});}
+ if(L.length)c.t0=Math.min(c.t0,performance.now()-c.t/1000);   /* the browser's clock at the file's time 0: the steps' times, also on a silent bus */
  return L.length>=300;}
 function crSave(c){
  const d=new Date(),p=x=>String(x).padStart(2,"0"),name="can-recording-"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())+".csv",lost=c.lost+c.missed;
@@ -2029,14 +2030,14 @@ function crSave(c){
  const L=["# SavvyCAN log notes v1","title: Tractor CAN bus, recorded by the steer module","saved: "+d.toISOString().slice(0,19)+"Z","log: "+name,"frames: "+c.rows.length,"",
   "## System",$("crWho").value.trim()||"tractor not written","","## Setup",fwNow()+" on an AiO v4.5, CAN3, 250 kbit/s, only listening","",
   "## Observations",(lost?lost+" frames or more were lost on the way":"No frame lost")+(c.stop&&c.stop!=="done"?". Cut short: "+c.stop:""),...ids,"",
-  "## Markers",...c.marks.map(m=>"- "+(m[0]/1e6).toFixed(6)+" s: "+m[1])];
+  "## Markers",...c.marks.map(m=>"- "+Math.max(0,(m[0]-c.t0)/1000).toFixed(6)+" s: "+m[1])];
  const notes=L.map(x=>x?"# "+x.replace(/%/g,"%25").replace(/,/g,"%2C"):"#").join("\n")+"\n";   /* (its way of writing commas there) */
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([CR_HEAD].concat(c.rows,notes),{type:"text/csv"}));
  a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
  set("crNote",c.rows.length+" frames of "+c.ids.size+" identifiers saved in Downloads ("+name+")"+(lost?" · "+lost+" or more lost on the way":"")+(c.stop&&c.stop!=="done"?" · cut short: "+c.stop:""),lost||(c.stop&&c.stop!=="done")?"warn":"ok");}
 async function crRun(){
  if(cr||busy)return;
- const c=cr={from:0,rows:[],ids:new Map(),t:0,us:-1,lost:0,missed0:0,missed:0,marks:[],step:-1,until:0,stop:"",fails:0};
+ const c=cr={from:0,rows:[],ids:new Map(),t:0,t0:Infinity,us:-1,lost:0,missed0:0,missed:0,marks:[],step:-1,until:0,stop:"",fails:0};
  crShow();set("crNote","asking the module…");
  try{const j=JSON.parse(await crFetch("/api/can"));if(j.row===undefined)throw new Error("this firmware cannot record: install the newest");c.from=j.row;c.missed0=j.missed;}
  catch(e){cr=null;crShow();set("crNote","not started: "+e.message,"bad");return;}
@@ -2049,9 +2050,13 @@ async function crRun(){
   if(!c.stop&&Date.now()>=c.until)crNextStep();
   if(!c.stop){crShow();if(!more)await crWait(c.fails?1000:200);}
  }
+ if(c.stop==="done")try{for(let k=0;k<20&&crRead(c,await crFetch("/api/can?from="+c.from));k++);}   /* the frames since the last answer; 20 answers at most */
+ catch(e){c.stop="no answer for the last frames ("+e.message+")";}
  cr=null;crShow();
  if(c.rows.length)crSave(c);else set("crNote",(c.stop==="done"?"nothing heard on the bus":c.stop)+": no file. Check CAN H and CAN L, the CAN chip (U17, with D5), and that the tractor's ignition is on.","bad");
 }
+// the module restarted (pollStatus): the recording is saved before the page is loaded again, and the browser gets time to take the file
+async function crEnd(){if(!cr)return;if(!cr.stop)cr.stop="the module restarted";while(cr)await crWait(100);await crWait(2000);}
 $("crGo").addEventListener("click",crRun);
 $("crNext").addEventListener("click",()=>{if(cr&&!cr.stop)crNextStep();});
 $("crStop").addEventListener("click",()=>{if(cr)cr.stop="done";});
