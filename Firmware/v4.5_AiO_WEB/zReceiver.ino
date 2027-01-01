@@ -96,7 +96,7 @@ static bool rxTxQueue(const uint8_t* d, uint16_t n)
 static void rxTxFlush(uint32_t now)
 {
     if (!rxTxLen || rxCkOwns(RXCK_GPS)) return;           // (the receiver check is searching for its baud rate)
-    if (!(rtcmBetween(ntripRtcm, now) && rtcmBetween(radioRtcm, now)) && now - rxTxSince < 300) return;
+    if ((rtcmOutWaits() || !rtcmBetween(ntripRtcm, now) || !rtcmBetween(radioRtcm, now)) && now - rxTxSince < 300) return;
     SerialGPS->write(rxTxBuf, rxTxLen);
     rxTxLen    = 0;
     rxTxSentMs = now;

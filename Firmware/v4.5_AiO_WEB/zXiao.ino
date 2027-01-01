@@ -466,10 +466,13 @@ static void xiaoFwRun()
                    xfw.name[0] ? xfw.name : "a .hex file", (unsigned long)xfw.size);
     xiaoFwAnswer(1, 0, 0, "");
     loopStep = 20;                                                  // for the watchdog report (zSafety.ino)
+    uint32_t dropped = 0;
     while (xfw.active)
     {
         wdtFeed();
         netPoll();
+        dropped += netDropUdp();                                    // as in an update from the page (zWeb.ino): kept, a command to
+                                                                    // steer from the minute before steered once it was given up
         while (xfw.active && SerialXIAO.available() > 0) xiaoByte((uint8_t)SerialXIAO.read());
         if (xfw.active && millis() - xfw.lastMs > XIAO_FW_TIMEOUT_MS)
         {
@@ -479,6 +482,7 @@ static void xiaoFwRun()
         }
         if (xfw.active) delayMicroseconds(50);
     }
+    if (dropped) StatusLog.line("[xiao] firmware update: %lu network packets dropped while the file came in", (unsigned long)dropped);
     StatusLog.line("[xiao] firmware update REFUSED: %s (old firmware kept)", xfw.err ? xfw.err : "stopped");
     xfLen = 0;
     xtextLen = 0;
@@ -522,7 +526,7 @@ static void xiaoTakeNet(uint8_t* d, uint8_t n)
 static void xiaoTakeRtcm(const uint8_t* d, uint8_t n)
 {
     if (n == 0 || brState != BRIDGE_WIFI || xfw.active) return;
-    if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(d, n);       // (not while the receiver check searches its baud rate)
+    rtcmToReceiver(d, n);
     const uint8_t src[5] = { brIp[0], brIp[1], brIp[2], brIp[3], 2 };   // the program on the XIAO's WiFi (zUdpNtrip.ino)
     memcpy(ntripRtcm.srcNow, src, sizeof(src));
     const uint32_t good0 = ntripRtcm.good;

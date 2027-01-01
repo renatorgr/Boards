@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | 14 scenarios ([The users](#the-users)): `wheel-imu-was-tractor-yaw-*`, `ubx-output-on`, `tm171-*`, `*-keya-appears-bus-full`, `bno085-i2c-*`, `imu-back-*`, `gnss-impossible-motion`; a receiver that answers: `ublox-*`, `um982-other-port-fast`. |
+| 1 Jan 2027 | 17 scenarios ([The users](#the-users)): `wheel-imu-was-tractor-yaw-*`, `tm171-*`, `*-keya-appears-bus-full`, `bno085-i2c-*`, `imu-back-*`; a receiver that answers (`ublox-*`, `um982-*`), `corrections-in-one-go`, `xiao-update-given-up`. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -369,6 +369,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `ubx-output-on`: a u-blox receiver that sends no UBX: the GPS tab's button sends it the one setting that switches it on.
   - `ublox-settings-file`, `ublox-write-twice`: a u-blox that answers (`harness/user_receiver.cpp`): its settings file taken slowly while the module steers, and a second write refused while the first is under way.
   - `um982-other-port-fast`: a UM982 that answers, its port to the module at 115200 and another one at 460800.
+  - `corrections-in-one-go`: 4 KB of corrections at once, more than the receiver's port takes: they wait, the steering does not.
+  - `xiao-update-given-up`: AutoSteer pressed in the program while the XIAO's page sends a firmware, then the update cancelled.
+  - `kept-firmware-size-damaged`: the kept firmware's header damaged in the flash, its size near 4 GB: the module starts.
   - `tm171-no-angles`: a TM171 that goes on with its status frames and sends no whole roll-pitch-yaw any more, or angles that are no numbers: no roll to the program.
   - `tm171-settings-not-read-back`: its answer after a settings write lost: nothing is written from the settings read before it.
   - `tm171-calibration-start-lost`: its answer to the calibration's start lost: it is told to stop all the same.

@@ -446,6 +446,7 @@ void loop()
 
     loopAt(4);
     udpNtrip();
+    rtcmOutRun();                                 // the corrections to the receiver, as its port takes them (zUdpNtrip.ino)
 
     // Forward RTK radio (XBee LR) corrections to the receiver: everything that has arrived, at once (was
     // one byte per loop), counted for the web page and the [status] messages (zStatus.ino), and shared on the
@@ -460,7 +461,7 @@ void loop()
             uint8_t rb[128];
             if (n > (int)sizeof(rb)) n = sizeof(rb);
             for (int k = 0; k < n; k++) rb[k] = (uint8_t)SerialRTK.read();
-            if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(rb, n);
+            rtcmToReceiver(rb, (uint16_t)n);
             statusNoteRadio(rb, (uint16_t)n);
             rtcmShareRadio(rb, (uint16_t)n);
             wimuPort3Sniff(rb, n);                    // (a TM171 wired there by mistake is told, once)

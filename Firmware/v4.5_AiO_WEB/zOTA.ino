@@ -284,7 +284,7 @@ void otaSetup()
 {
     memcpy(&prevHead, (const void*)OTA_PREV_ADDR, sizeof(prevHead));
     if (prevHead.magic != OTA_PREV_MAGIC) { prevHead.magic = 0; return; }
-    prevOk = prevHead.size >= 16384 && prevHead.size + FLASH_SECTOR_SIZE <= OTA_PREV_SIZE &&
+    prevOk = prevHead.size >= 16384 && prevHead.size <= OTA_PREV_SIZE - FLASH_SECTOR_SIZE &&
              (prevHead.size % FLASH_SECTOR_SIZE) == 0 &&
              otaTextOk(prevHead.fw, sizeof(prevHead.fw)) && otaTextOk(prevHead.built, sizeof(prevHead.built)) &&
              crc32Flash(OTA_PREV_IMAGE, prevHead.size) == prevHead.crc;

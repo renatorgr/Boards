@@ -1,5 +1,5 @@
 /* user_receiver.cpp - a GPS receiver that answers the module's questions: a u-blox (its settings read and written) and a
-   UM982 with its three ports at speeds of their own.
+   UM982 with its three ports at speeds of their own; the corrections' way to it; updates given up, a kept firmware damaged.
    Part of the Teensy test harness (folder Tests/Teensy_AiO of the Boards repository).
    Written 2027 by Claude (Anthropic) for renatorgr.
    The history of changes is in the README changelog and in the git log.
@@ -233,5 +233,101 @@ SCENARIO(User::WrongWiring, "um982-other-port-fast", "A UM982 whose port to the 
     const uint32_t before = w.aow.nmeaGga;
     w.run(3000);
     must("gps", w.aow.nmeaGga - before >= 25, "GPS reaches AgOpenWeb", fmt("%u GGA in 3 s", w.aow.nmeaGga - before));
+    reportRules(w);
+}
+
+// Corrections that come faster than the receiver's port takes them (46 bytes a ms at 460800 baud): they wait, the steering does not
+SCENARIO(User::Careful, "corrections-in-one-go", "An NTRIP program that sends its 4 KB a second all at once, a radio base too, while autosteer steers", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 4000);
+    std::string sent;
+    uint32_t n = 0, radio = 0;
+    size_t burst = 4096;
+    auto oneGo = [&] {
+        std::vector<uint8_t> all;
+        while (all.size() < burst) { const auto m = rtcmMsg(1077, 500, 7000 + n++); all.insert(all.end(), m.begin(), m.end()); }
+        sent.append(all.begin(), all.end());
+        for (size_t i = 0; i < all.size(); i += 256) w.aow.send(std::vector<uint8_t>(all.begin() + i, all.begin() + std::min(i + 256, all.size())), 2233);
+    };
+    Hears r(w);
+    w.rx.answers = false;
+    std::string got;
+    w.watchers.push_back([&] { r.take(); got += r.in; r.in.clear(); });
+    w.aio.resetLoopMax();
+    for (int s = 0; s < 5; s++)
+    {
+        const auto m = rtcmMsg(1005, 19, 8000 + radio++);          // (sharing it on the network reads all that came on UDP 2233 first)
+        w.radioWire.insert(w.radioWire.end(), m.begin(), m.end());
+        oneGo();
+        w.run(1000);
+    }
+    must("steers-on", w.engaged() && w.aio.loopMaxUs < 15000, "The steering loop does not wait for the receiver's port",
+         fmt("longest loop() %.1f ms, steering %d", w.aio.loopMaxUs / 1000.0, (int)w.engaged()));
+    // all of it, in order, the radio's messages between its pieces
+    size_t at = 0;
+    for (char c : got) if (at < sent.size() && c == sent[at]) at++;
+    must("all-of-it", at == sent.size(), "... and the receiver gets all of it, in order", fmt("%zu of %zu bytes", at, sent.size()));
+    const size_t mark = w.aio.logMark();
+    burst = 14000;
+    oneGo();
+    w.run(3000);
+    tell("says-too-much", w.aio.logHas("bytes left out, more came at once", mark), "More than 8 KB at once: its Messages say what was left out", w.aio.logLine("RTCM corrections", mark));
+    burst = 1000;
+    sent.clear();
+    got.clear();
+    oneGo();
+    w.run(1000);
+    must("goes-on", got.find(sent) != std::string::npos, "... and the next ones go out whole");
+    reportRules(w);
+}
+
+// An update from the XIAO's page holds the loop for a minute: what the program sends meanwhile is dropped, as in one from
+// the module's own page, and none of it steers once the update is given up
+SCENARIO(User::FieldFailures, "xiao-update-given-up", "AutoSteer tried in the program while the XIAO page sends the module a firmware, then the update is cancelled", { Kit::PumaCytron, Kit::Um982Keya })
+{
+    World w(kit);
+    w.xiao.fitted = true;
+    w.startUp(12000);
+    const size_t mark = w.aio.logMark();
+    const uint8_t begin[] = { 1, 0, 0x40, 0x42, 0x0F, 0x00, 'n', 'e', 'w', '.', 'h', 'e', 'x' }, cancel[] = { 4, 0, 0 };
+    // (the module does not come back from loop() until the update is over: what happens meanwhile is done by the clock)
+    uint64_t t0 = w.now();
+    uint32_t onMs = 0;
+    size_t waitMax = 0;
+    bool over = false;
+    w.watchers.push_back([&] {
+        const uint64_t t = w.now() - t0;
+        if (t == 500) { w.tractor.kmh = 6; engage(w, true); }
+        if (t == 10000) engage(w, false);
+        if (t == 10300) w.xiao.frame(145, cancel, sizeof(cancel));
+        if (t > 500 && t < 10300) { size_t k = 0; for (auto& q : w.aio.dev.udpIn) k += q.second.size(); waitMax = std::max(waitMax, k); }
+        if (!over && t > 500 && (w.outputActive() || w.engaged())) onMs++;
+    });
+    w.tractor.kmh = 0;
+    w.xiao.frame(145, begin, sizeof(begin));
+    w.run(13000);
+    over = true;
+    must("receiving", w.aio.logHas("firmware update from the XIAO page: receiving new.hex", mark), "The update starts", w.aio.logLine("XIAO page", mark));
+    must("given-up", w.aio.logHas("firmware update REFUSED: cancelled", mark), "Cancelled: the module goes on with its firmware", w.aio.logLine("REFUSED", mark));
+    must("program-packets-dropped", waitMax <= 8, "The program's packets do not pile up meanwhile (the stack's memory is for the page and the tablet)",
+         fmt("up to %zu packets waiting", waitMax));
+    must("never-steers", onMs == 0, "... and never steers by what the program asked before", fmt("steering for %u ms", onMs));
+    steerFor(w, 6, 3000);
+    must("steers-again", w.engaged(), "AutoSteer asked now: it steers");
+    reportRules(w);
+}
+
+// The header of the firmware kept for "go back" damaged in the flash, its text whole: a size near 4 GB
+SCENARIO(User::FieldFailures, "kept-firmware-size-damaged", "The kept firmware's size damaged in the flash", { Kit::PumaCytron })
+{
+    World w(kit);
+    uint8_t* const at = (uint8_t*)(((uintptr_t)w.aio.dev.flash.data() + 4095u) & ~(uintptr_t)4095u) + 0x200000;
+    struct { uint32_t magic, size, crc; char fw[40], built[24]; } h = { 0x50564F41u, 0xFFFFF000u, 0x12345678u, "AiO_WEB 1", "Jan 1 2027 00:00:00" };
+    memcpy(at, &h, sizeof(h));
+    w.startUp();
+    must("starts", w.aio.boots == 1 && w.status().has("fw"), "The module starts and its page answers", fmt("%u starts", w.aio.boots));
+    tell("says-damaged", w.aio.logHas("Previous firmware kept in the flash: damaged"), "It says the kept one is damaged", w.aio.logLine("Previous firmware"));
     reportRules(w);
 }

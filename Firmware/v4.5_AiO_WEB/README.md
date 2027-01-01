@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | Keya with the program's Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a long bend. [IMU](#imu-tm171-or-bno085): one that fails holds no steering, sends no old roll. [Wheel IMU](#steering-by-it): a heading step is no turn. [u-blox](#u-blox-settings-gps-tab): the UBX button works. |
+| 1 Jan 2027 | A Keya with the program's Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. An [IMU](#imu-tm171-or-bno085) that fails, or a burst of corrections, no longer holds the steering. [Wheel IMU](#steering-by-it): a heading step is no turn. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
@@ -412,7 +412,7 @@ For a module whose own page cannot be reached, while the XIAO on the GPS2 port s
 - In pieces of 252 bytes, each confirmed by the Teensy before the next one is sent (about a minute for the 2 MB file).
 - The Teensy checks the file exactly as one from its own page: checksums, Teensy 4.1, the family marker unless **Install it anyway** was ticked.
 - It refuses it with autosteer on or the tractor moving, and keeps autosteer off while it receives.
-- The web page and UDP keep being served meanwhile.
+- The module does nothing else meanwhile: its own page waits, and what the program sends is dropped, so none of it steers once an update is given up.
 - **If anything fails, the running firmware stays** and the XIAO page says why.
 - Without an answer from the Teensy for 15 s, both sides give up.
 
@@ -1498,6 +1498,7 @@ The Firmware tab shows the longest pass. The diagnostic report has the pass rate
 - **Keya**: CAN3.
 - **Correction radio**: Serial3 RX, 115200 (XBee on the Micro, radio header on the Standard), passed to the receiver. Or, chosen in Settings, [the wheel's TM171](#without-a-node-a-tm171-on-the-radio-port).
   - The RTCM messages from the radio and from NTRIP (UDP 2233) are counted: good, bad checksum, types.
+  - They go to the receiver as fast as its port takes them (46 kB/s), and up to 8 KB wait. Until 1 Jan 2027 the steering waited too: up to 0.09 s with a program that sends 4 KB at once.
   - The tractor's module also shares the radio's on the network for an implement's GPS
     ([Radio corrections for an implement's GPS](#radio-corrections-for-an-implements-gps)).
 
