@@ -21,9 +21,10 @@ text to paste into GitHub as a raw markdown code block.
 | `Sprayer/Sprayer_ESP32/`, `Sprayer/Sprayer_Nano/` | sprayer section controller (ESP32 relay board; the older Nano) | their `README.md` |
 | `AiO_Micro45_XIAO_C3/`, `AiO_Std45_XIAO_C3/` | KiCad adapter boards XIAO → GPS2 socket, with JLCPCB files | their `README.md` |
 | `AiO_Micro45_IMU/` | KiCad LSM6DSK320X board for the AiO v4.5 Micro's BNO085 slot (Adafruit outline, pins, holes; I2C 0x6A; SJ1 on I2C-SDA0), written by `tools/make_sch.py`, `make_pcb.py`, `make_fab.py` from `tools/design.py` (the wheel IMU board's code) | its `README.md` |
-| `Tests/ESP32_Modules/` | harness: the real sprayer and seed drill programs on a pretend ESP32, five kinds of user, all four boards | its `README.md` |
-| `Tests/Teensy_AiO/` | harness: the real Teensy firmware on a pretend Teensy and tractor, six kinds of user, four kits | its `README.md` |
-| `Tests/XIAO_ESP32/` | harness: the real XIAO program on a pretend XIAO, with a pretend Teensy, phones on its page, a tablet on its WiFi bridge and section modules on its WiFi, five kinds of user | its `README.md` |
+| `Tests/ESP32_Modules/` | harness: the real sprayer and seed drill programs on a pretend ESP32, six kinds of user, all four boards | its `README.md` |
+| `Tests/Teensy_AiO/` | harness: the real Teensy firmware on a pretend Teensy and tractor, seven kinds of user, four kits | its `README.md` |
+| `Tests/XIAO_ESP32/` | harness: the real XIAO program on a pretend XIAO, with a pretend Teensy, phones on its page, a tablet on its WiFi bridge and section modules on its WiFi, six kinds of user | its `README.md` |
+| `Tests/tools/` | the random careless user's tools: `random_rounds.sh` (many rounds at once), `shrink.py` (a broken round cut down to the events it needs); new rounds every night on GitHub (`random-user.yml`) | each harness's `README.md` |
 | `Tests/HandTests/` | Renato's hand tests, the computer's part: PowerShell 5.1 scripts for the tablet or a PC on the tractor network (7, 17, 42, 44, 46, 48), with a self-test on a pretend board | its `README.md` |
 
 ## Rules for every change

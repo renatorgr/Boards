@@ -1,6 +1,6 @@
 # Module harness check.
 # Builds the real sprayer and seed drill programs (Sprayer/Sprayer_ESP32, Seeder/Seeder_ESP32) for the PC, once per
-# board, and runs Tests/ESP32_Modules: five kinds of user (careful, never set up, wrong settings, wrong slots, a bad
+# board, and runs Tests/ESP32_Modules: six kinds of user (careful, never set up, wrong settings, wrong slots, a bad
 # network) against each board, checking what the relays really do. A failing "must" check that known-bugs.txt does not
 # list fails the run; the report goes in the run's summary and as a download. Plain g++ with 32-bit support, no packages.
 # Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING).

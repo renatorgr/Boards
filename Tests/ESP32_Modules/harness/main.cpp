@@ -77,6 +77,7 @@ static const char* userName(User u)
     case User::WrongSettings: return "Wrong settings";
     case User::WrongSlots:    return "Wrong slots";
     case User::BadNetwork:    return "Bad network";
+    case User::Random:        return "Mistakes and failures drawn at random";
     }
     return "?";
 }

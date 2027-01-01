@@ -300,8 +300,9 @@ Http Module::http(HTTPMethod m, const std::string& uri, const std::map<std::stri
         uploadBreaksOff = false;
     }
     dev.reqPending = true;
+    dev.resp.done = false;
     step();                                 // loop() -> server.handleClient()
-    if (!dev.resp.done) return h;
+    if (!dev.resp.done) { dev.reqPending = false; return h; }      // (the loop held: the browser gives up)
     h.code = dev.resp.code;
     h.body = dev.resp.body;
     if (dev.resp.type == "application/json") h.json = Json::parse(h.body, h.jsonOk);

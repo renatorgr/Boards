@@ -2,13 +2,14 @@
 
 Runs the real **Sprayer_ESP32** and **Seeder_ESP32** programs on a PC, with no board.
 
-It plays five kinds of user against them:
+It plays six kinds of user against them:
 
 - one who sets everything up right;
 - one who never sets the module up;
 - one who types wrong values;
 - one who puts modules, relays or sensors in the wrong place;
-- and a network that misbehaves.
+- a network that misbehaves;
+- and mistakes drawn at random while things break at random.
 
 For each, it checks what the relays really do and whether the module tells the user about the mistake.
 
@@ -25,7 +26,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | Six scenarios ([The users](#the-users)): `sprayer-rate-control-pressure-sensor-off`, `*-cut-short`, `sprayer-valve-relays-inverted`, `sprayer-limits-cut-short`, `lift-with-slow-page`, `program-upload-broken-off`; no update begins while one runs. |
+| 1 Jan 2027 | A sixth user: mistakes and failures drawn at random, new ones every night ([The users](#the-users)). Six scenarios: `sprayer-rate-control-*`, `sprayer-valve-relays-inverted`, `sprayer-limits-cut-short`, `lift-with-slow-page`, `program-upload-broken-off`. |
 | 31 Dec 2026 | Three scenarios: `loop-held-tablet-off`, `left-on-for-50-days`, `kc868-chip-misses-the-cut-off`; each socket keeps 6 packets, as the chip ([The users](#the-users)). |
 | 25 Dec 2026 | Two scenarios: each module's events reach AgOpenWeb's day log (UDP 9991), once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 6 Dec 2026 | New ([users](#the-users)): relays at power on with *active high*, none closing before a restart, the restart record, the total reset, a silent relay chip, subnets, Wi-Fi password, long *no relay* lists; 4 with the loop held and sections open. 78 in all. |
@@ -200,6 +201,20 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `xiao-wifi-late-broadcasts`: the tablet's own packets 1.2 s late, one in three lost, beside the XIAO's copies.
 - `xiao-wifi-bridge-stops`.
 - `peer-port-busy`: the seed drill module's UDP port for the other modules cannot be opened at its start (`udpBusy` in the pretend chip); its log says so, and it hears the other module once the port opens.
+
+**Mistakes and failures drawn at random** (`random-<n>-`, `harness/user_random.cpp`)
+
+Half a minute of work with 3 to 9 events out of 34 kinds: the network, the power, a held loop, a restart, sections and master, nonsense
+and wrong files on the page, a sensor's plug, a relay chip, flash that takes no writes. Which ones, when and for how long come from
+the round's number: the same number is always the same round. One sprayer in three has the rate control on.
+
+- Always: a relay is closed only for a section asked for in the last 2.3 s; with nothing wrong the relays follow whatever is done on
+  the page; no restart by itself; what the page says is saved is saved; a regulating valve is never turned both ways.
+- At the end, with everything put right: the sections work and close, the litres are right, the page's answers are whole.
+
+`run.sh` and the pull requests play rounds 1 to 24, the "Random careless user" check 20000 new ones every night. Many at once, and one
+looked at closely: `Tests/tools/random_rounds.sh Tests/ESP32_Modules 1 20000`, `Tests/tools/shrink.py Tests/ESP32_Modules <n> build/random`,
+`RANDOM_FIRST=<n> RANDOM_ROUNDS=1 RANDOM_KEEP=2,5 RANDOM_TRACE=30,36`. Its first find: the page said "saved" for settings flash had not taken.
 
 ## The checks
 

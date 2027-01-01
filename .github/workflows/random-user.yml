@@ -1,0 +1,58 @@
+# Random careless user, every night.
+# The three harnesses (Tests/Teensy_AiO, Tests/ESP32_Modules, Tests/XIAO_ESP32) have a user who makes mistakes drawn at
+# random while things break at random. On a pull request it plays the same 24 rounds each time; here it plays new ones
+# every night, from a number that grows with the date, so a night that broke a rule can be played again exactly.
+# A round that broke a rule is cut down to the events needed for it, in the run's summary. Plain g++ with 32-bit support.
+# Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING).
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Random careless user
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  pull_request:
+    paths:
+      - 'Tests/tools/**'
+      - '.github/workflows/random-user.yml'
+  workflow_dispatch:
+    inputs:
+      first:
+        description: The first round (empty - tonight's)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  rounds:
+    name: ${{ matrix.harness }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { harness: Teensy_AiO, rounds: 600 }
+          - { harness: ESP32_Modules, rounds: 20000 }
+          - { harness: XIAO_ESP32, rounds: 2000 }
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the 32-bit compiler support
+        run: sudo apt-get update -q && sudo apt-get install -y -q g++-multilib
+
+      - name: Play the rounds
+        env:
+          FIRST: ${{ inputs.first }}
+          ROUNDS: ${{ github.event_name == 'pull_request' && 200 || matrix.rounds }}
+        run: |
+          set -o pipefail
+          # days since 1 January 2027, 20000 numbers a day
+          first=${FIRST:-$(( ($(date -u +%s) - 1798761600) / 86400 * 20000 + 100000 ))}
+          Tests/tools/random_rounds.sh "Tests/${{ matrix.harness }}" "$first" "$ROUNDS" | tee rounds.txt
+
+      - name: The result in the summary
+        if: always()
+        run: |
+          { echo '### ${{ matrix.harness }}'; echo '```'; cat rounds.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true

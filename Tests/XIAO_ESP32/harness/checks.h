@@ -25,7 +25,7 @@ void tell(const std::string& key, bool ok, const std::string& what, const std::s
 void note(const std::string& what, const std::string& detail = "");
 using bench::fmt;
 
-enum class User { Careful, Unconfigured, WrongSettings, WrongConnections, BadLink };
+enum class User { Careful, Unconfigured, WrongSettings, WrongConnections, BadLink, Random };
 
 struct Scenario
 {

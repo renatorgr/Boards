@@ -78,6 +78,7 @@ static const char* userName(User u)
     case User::WrongWiring:   return "Wrong wiring";
     case User::FieldFailures: return "Failures in the field";
     case User::Careless:      return "Careless user (wheel IMU as the WAS)";
+    case User::Random:        return "Mistakes and failures at random";
     }
     return "?";
 }

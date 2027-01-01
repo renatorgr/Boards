@@ -8,13 +8,14 @@ Runs the real **XIAO program** (`Firmware/v4.5_AiO_WEB/v4.5_XIAO_ESP32`) on a PC
 - section modules on that WiFi;
 - and the farm's WiFi around.
 
-Five kinds of user play against it:
+Six kinds of user play against it:
 
 - one who sets everything up right;
 - one who never set the XIAO (or the Teensy beside it) up;
 - one who types wrong settings and chooses wrong files;
 - one who connects things wrong;
-- and a bad link: a weak WiFi, a noisy serial line, browsers that stall or vanish, too much at once.
+- a bad link: a weak WiFi, a noisy serial line, browsers that stall or vanish, too much at once;
+- and mistakes drawn at random while things break at random.
 
 For each, it checks what the XIAO really does: what reaches the Teensy, what goes out on the WiFi, when it restarts, and whether it tells the user about the mistake.
 
@@ -28,6 +29,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | A sixth user: mistakes and failures drawn at random, new ones every night ([The users](#the-users)). |
 | 25 Dec 2026 | Rates written in Hz; the checks read the XIAO's new wording. |
 | 6 Dec 2026 | Nine scenarios for fixes after Sourcery's old reviews: memory short, the official machine module, a restart then autosteer, a search in a page wait, the bridge tied to its own WiFi; [found](#what-it-found) no. 3 fixed ([The users](#the-users)). |
 | 24 Nov 2026 | `memory-low-noted`: lowest free memory, when and what was going on ([How it works](#how-it-works)). The check before an install (`/api/update-check`): wrong password, autosteer on, silent Teensy, said at once ([The users](#the-users)). |
@@ -188,6 +190,20 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - The module's page: `module-page-phone-leaves`, `module-page-noisy-link`, `module-page-low-memory` (never a wrong byte; a cut answer is asked again).
   - `module-page-low-memory-gone`: the memory stays short and the phone left; its request is still given up after 15 s.
   - `module-page-low-memory-nobody`: short of memory with no browser there is not a wait.
+
+**Mistakes and failures drawn at random** (`random-<n>-`, `harness/user_random.cpp`)
+
+A tablet steers through the bridge for half a minute, with 3 to 9 events out of 31 kinds: the link's wires, the power of both boards, a
+program on the cable, a second tablet, modules, phones on weak links, the page used and files sent while steering. Which ones, when
+and for how long come from the round's number: the same number is always the same round.
+
+- Always: what may pass the bridge and where its data goes; with nothing wrong on the link no gap of 1 s in the steering data; a
+  restart only when the page said so, and never while the tablet steers.
+- At the end, with everything put right: the tablet steers through the bridge again and the page answers.
+
+`run.sh` and the pull requests play rounds 1 to 24, the "Random careless user" check 2000 new ones every night. Many at once, and one
+looked at closely: `Tests/tools/random_rounds.sh Tests/XIAO_ESP32 1 2000`, `Tests/tools/shrink.py Tests/XIAO_ESP32 <n> build/random`,
+`RANDOM_FIRST=<n> RANDOM_ROUNDS=1 RANDOM_KEEP=2,5 RANDOM_TRACE=1`. It has found no fault in the program yet.
 
 ## The checks
 

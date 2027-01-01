@@ -503,6 +503,7 @@ public:
     std::vector<Rule> rules;
     bool     ruleSteerOnlyWhenAsked = true;
     bool     ruleRightWay = true;
+    uint32_t ruleSlackMs = 80;              // how long a stop or a turn of the angle asked may take to reach the wheels
     // "from now on the outputs must be off within graceMs" (a WAS fault, a switch off...): expectOff() .. expectOffEnd()
     void     expectOff(const std::string& why, uint32_t graceMs);
     void     expectOffEnd() { offWhy_.clear(); }
