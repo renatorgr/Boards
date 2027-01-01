@@ -234,4 +234,6 @@ To change the board: edit `tools/design.py`, then run (with KiCad 7's `python3` 
 
 The IMU part of the circuit follows chriskinal's LSM6DSK320X breakout
 ([AgOpenWeb-HAT, `hardware/imu-breakout`](https://github.com/chriskinal/AgOpenWeb-HAT/blob/main/hardware/imu-breakout/HARDWARE_IMU_BREAKOUT.md),
-CERN-OHL-P) and ST's adapter boards. Written by Claude (Anthropic) for renatorgr, GPL v3 or later.
+CERN-OHL-P) and ST's adapter boards. The ESP32-C3's parts follow Espressif's datasheet and schematic checklist, the
+buck's Diodes' AP63205 datasheet. Symbols and footprints: KiCad's standard libraries.
+Written by Claude (Anthropic) for renatorgr, GPL v3 or later.

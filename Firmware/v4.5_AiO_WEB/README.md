@@ -1926,8 +1926,11 @@ This firmware is built on other people's work:
 | A tractor's own steering: each brand's messages, the set curve and its steps, a Fendt's angle map (`zTractorCan.ino`), and the identifiers by which the CAN tab names a tractor | the AgOpenGPS CANBUS firmware `AIO_v4_CANBUS_Firmware` (github.com/AgOpenGPS-Official/Boards, GPL v3) by Brian Tischler, MechanicTony (CommonRail), Ryan and others; the Claas Xerion, the Massey Ferguson 5S and the cab buses' buttons: Balázs Gunics (github.com/gunicsba/AOG_CAN_Teensy4.1 and CAN-Autosteer-Activation) |
 | BNO085 reading, RVC on Serial5 and I2C, with their roll / pitch / heading conventions | the AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBUS_HPR_Dual_27.04.2025`, its `BNO_RVC.cpp` from the Adafruit BNO08x RVC library) |
 | LSM6DSK320X registers, set-up steps and half-precision quaternion (written anew in `zImu.ino`) | ST's `lsm6dsk320x-pid` driver (github.com/STMicroelectronics/lsm6dsk320x-pid, Copyright 2019 / 2025 STMicroelectronics, BSD 3-Clause) |
-| BNO080 / BNO085 I2C library (`BNO08x_AOG.*`) | Nathan Seidle, SparkFun Electronics (SparkFun_BNO080_Arduino_Library, MIT License), in the AgOpenGPS version |
-| u-blox messages and configuration keys, UBX-NAV-RELPOSNED | the u-blox ZED-F9P / ZED-X20P interface descriptions (key IDs checked against the list of SparkFun's u-blox GNSS library v3) |
+| The wheel angle from an IMU on the steered wheel (`zWheelImu.ino`): the method, the wheel's yaw less the tractor's (ideas only, no code: neither project has a licence) | MarekJarczewwski's dual-IMU WAS for AgOpenGPS, and its port in NikName227's AOG_v4_Firmware_WebConfig (github.com/NikName227/AOG_v4_Firmware_WebConfig), whose CAN frame 0x300 the wheel IMU node sends |
+| The TM171's frames and commands | SYD Dynamics, TransducerM user guide (EasyProtocol) |
+| The WAS map's sum (`wasMapTo` in `Autosteer.ino`) | MultiMap by Rob Tillaart (github.com/RobTillaart/MultiMap, Copyright (c) 2011-2026 Rob Tillaart, MIT), by way of the AgOpenGPS AiO firmware |
+| BNO080 / BNO085 I2C library (`BNO08x_AOG.*`) | Nathan Seidle, SparkFun Electronics (github.com/sparkfun/SparkFun_BNO080_Arduino_Library, MIT License), in the AgOpenGPS version |
+| u-blox messages and configuration keys, UBX-NAV-RELPOSNED | the u-blox ZED-F9P / ZED-X20P interface descriptions (key IDs checked against the list of SparkFun's u-blox GNSS library v3, the X20P's also against u-blox's own list, github.com/u-blox/u-blox-X20-interface-description-json) |
 | UM982 commands (`VERSIONA`, `CONFIG`, `MASK`, `UNMASK`, `UNILOGLIST`, `MODE`, `UNLOG`, `SAVECONFIG`, the log commands) | the Unicore N4 high precision commands and logs reference |
 | NMEA parser (`zNMEAParser.h`) | Glinnes Hulden (CC0) |
 | ADS1115 (`zADS1115.*`) | ADS1115-Lite by Terry Myers (github.com/terryjmyers/ADS1115-Lite), from the Adafruit library |
@@ -1935,7 +1938,9 @@ This firmware is built on other people's work:
 | Protocol of the XIAO link | the ESP32 bridge of the official AgOpenGPS Teensy firmware v26 "AiO New Dawn" (AgOpenGPS-Official) |
 | Format of the messages on the program's screen (PGN 221) | AgOpenGPS (`UDPComm`, case 221), read the same way by AgOpenWeb |
 | Crash record and reset reason used at start-up | the Teensy core (`CrashReport`, PJRC) |
-| Ethernet library and network stack (used as they are, run from the loop) | NativeEthernet (vjmuzik) and FNET, as they come with Teensyduino |
+| CAN library (used as it is) | FlexCAN_T4 (github.com/tonton81/FlexCAN_T4, Copyright (c) 2019 Antonio Brewer, MIT), as it comes with Teensyduino |
+| Ethernet library and network stack (used as they are, run from the loop) | NativeEthernet (github.com/vjmuzik/NativeEthernet, Copyright (c) 2020 Tino Hernandez, MIT) and FNET (github.com/vjmuzik/FNET, Copyright 2008-2018 Andrey Butok, Apache 2.0), as they come with Teensyduino |
+| What the program runs on: the Teensy core and its libraries | PJRC, Paul Stoffregen (Teensyduino) |
 | Pin comparison of the AiO v4.5 Micro and Standard | the AgOpenGPS board design files (EasyEDA, 2024-02-05) |
 | The AgOpenGPS receiver settings (`zRxConfig.h`) and how they are sent: the F9P files `Single.txt`, `DualPosition.txt`, `DualRelPos.txt` (firmware HPG 1.13), the UM982 commands `ConfigUM982D.txt`, `ConfigUM982S.txt` | AOGConfigOMatic by lansalot (github.com/lansalot/AOGConfigOMatic, GPL v3); the F9P configuration by Jaap van den Handel. `X20P.txt` (HPG 2.11) was read from Renato's X20P with this firmware |
 

@@ -925,3 +925,17 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - as `_http._tcp`, for the AgOpenWeb fork's **Search the network**
   - as `_aowcard._tcp` with TXT `v=1` and `path=/`, the official AgOpenWeb add-on card announcement (`Docs/ADD_ON_CARDS.md`)
   - The earlier `_aow-ui._tcp` and `GET /aow/status` (0.10.0 and 0.10.1) are gone.
+
+## Credits and licence
+
+| Part | From |
+|---|---|
+| The machine module's messages: the hello, the scan, the sections, the pin functions, the lift | the AgOpenGPS `Machine_UDP_v5` module by Brian Tee ([AgOpenGPS-Official/Boards](https://github.com/AgOpenGPS-Official/Boards), GPL v3) |
+| The layout of PGN 237 | the AgOpenGPS AiO 26 firmware (`MachineProcessor`, [Firmware_Teensy_AiO_26](https://github.com/AgOpenGPS-Official/Firmware_Teensy_AiO_26), GPL v3) |
+| The idea of PGN 161 | the proposal of the AgOpenGPS ISOBUS group |
+| The add-on card's announcement (`_aowcard._tcp`) | AgOpenWeb ([AgOpenGPS-Official/AgOpenWeb](https://github.com/AgOpenGPS-Official/AgOpenWeb), `Docs/ADD_ON_CARDS.md`) |
+| What it runs on: the Arduino core for the ESP32, its libraries and ESP-IDF, inside the compiled `.bin` too | Espressif Systems and contributors ([arduino-esp32](https://github.com/espressif/arduino-esp32), LGPL 2.1; [ESP-IDF](https://github.com/espressif/esp-idf), Apache 2.0, and [what it is made from](https://github.com/espressif/esp-idf/blob/master/docs/en/COPYRIGHT.rst)) |
+
+The rest was written in 2026 by Claude (Anthropic) for renatorgr.
+
+**Licence:** GNU General Public License v3 or later ([`COPYING`](../../Firmware/v4.5_AiO_WEB/COPYING)), WITHOUT ANY WARRANTY.
