@@ -413,12 +413,8 @@ void loop()
             aogSerialCmdCounter = 0;
         }
 
-        // Forward to GPS (RTCM corrections pass through to the receiver; not while the receiver check
-        // searches for its baud rate, zRxCheck.ino)
-        if (!passThroughGPS && !rxCkOwns(RXCK_GPS))
-        {
-            SerialGPS->write(incoming_char);
-        }
+        // Forward to GPS: RTCM corrections, in turn with those from the network and the radio (zUdpNtrip.ino)
+        if (!passThroughGPS) rtcmToReceiver(&incoming_char, 1);
     }
 
     // Read NMEA from the receiver (GGA, VTG, HPR): everything waiting, up to GNSS_READ_MAX bytes and one
