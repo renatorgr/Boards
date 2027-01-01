@@ -119,3 +119,9 @@ Run them in that order: `make_sch.py` after `make_pcb.py` leaves a short `.kicad
 The slot (outline, pins, holes, jumpers) is the AiO v4.5 Micro's, from AgOpenGPS-Official/Boards. The generators are
 the wheel IMU board's, on Relay24_ESP32's drawing code and router. The board follows the licence of the AgOpenGPS
 board it plugs into; the scripts are GPL v3.
+
+The IMU's circuit follows ST's DS15060 and the wheel IMU board's, which follows chriskinal's LSM6DSK320X breakout
+([AgOpenWeb-HAT, `hardware/imu-breakout`](https://github.com/chriskinal/AgOpenWeb-HAT/blob/main/hardware/imu-breakout/HARDWARE_IMU_BREAKOUT.md),
+CERN-OHL-P). The outline, the pins and the holes are those of Adafruit's BNO085 breakout, which the slot is made for.
+Symbols and footprints: KiCad's standard libraries ([licence](https://www.kicad.org/libraries/license/): CC BY-SA 4.0, free to use in a design);
+the LSM6DSK320X's symbol, which they lack, is their LSM6DSL with ST's pin names.

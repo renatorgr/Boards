@@ -157,3 +157,8 @@ Things that were assumed and should be checked on the real parts:
   - It turns the 2.54 mm sockets and headers by 90 degrees to match JLCPCB's models.
   - The other rotations are KiCad's. Check the JLCPCB preview, in particular the diodes, the electrolytic capacitors, the TO-263 regulator, the SOT-223 and the QFN.
 - **Actuators** often draw 2-3 A while moving: size the actuator supply and the fuse accordingly.
+
+## Credits
+
+- Design: renatorgr, with Claude (Anthropic), 2026. The scripts are GPL v3 or later.
+- Symbols and footprints: KiCad's standard libraries ([licence](https://www.kicad.org/libraries/license/): CC BY-SA 4.0, free to use in a design); the RTL8201F's symbol, which they lack, is drawn here.

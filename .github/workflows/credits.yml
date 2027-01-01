@@ -1,0 +1,27 @@
+# Credits check.
+# What of others is in the programs (a library, a link to another project) is named in a README's credits.
+# .github/scripts/check_credits.py does the work (plain Python 3, no packages); seconds, so it runs on every pull request.
+# The history of changes is in the git log.
+# Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING).
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Credits
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  credits:
+    name: credits
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the credits of others' work
+        run: python3 .github/scripts/check_credits.py
