@@ -92,7 +92,13 @@ The [`Sprayer_ESP32` README](Sprayer/Sprayer_ESP32) has the wiring, the first up
 
 ## Credits and licence
 
-This work builds on the AgOpenGPS project and its community. The full list of credits is in the [Teensy firmware README](Firmware/v4.5_AiO_WEB/README.md#credits-and-licence).
+This work builds on the AgOpenGPS project and its community. Who made what, with the links and the licences:
+
+- the [Teensy firmware](Firmware/v4.5_AiO_WEB/README.md#credits-and-licence) (the full list) and the [XIAO program](Firmware/v4.5_AiO_WEB/v4.5_XIAO_ESP32/README.md#credits-and-licence)
+- the [sprayer](Sprayer/Sprayer_ESP32/README.md#credits-and-licence), [seed drill](Seeder/Seeder_ESP32/README.md#credits-and-licence) and [wheel IMU](Firmware/WheelImu_Node/README.md#credits-and-licence) programs
+- the boards: [wheel IMU](WheelImu_Board/README.md#credits), [IMU for the Micro](AiO_Micro45_IMU/README.md#credits-and-licence), [Relay24](Relay24_ESP32/README.md#credits), the XIAO adapters ([Micro](AiO_Micro45_XIAO_C3/README.md#credits), [Standard](AiO_Std45_XIAO_C3/README.md#credits)) and the [LED bezel](LED_Bezel/README.md#licence)
+
+Anything new from others gets its line there in the same pull request that brings it in. A check on every pull request (`.github/scripts/check_credits.py`) fails on a library or a link to another project that no list names.
 
 - **Teensy and XIAO firmware:** GNU General Public License v3 or later. See [`COPYING`](Firmware/v4.5_AiO_WEB/COPYING).
 - **Adapter boards:** same licence as the AgOpenGPS boards they fit.

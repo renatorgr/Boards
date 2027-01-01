@@ -595,6 +595,6 @@ To set up or recover the XIAO without opening the box: a panel-mount USB-C socke
 Written in 2026 by Claude (Anthropic) for renatorgr, to go with the Teensy firmware v4.5_AiO_WEB.
 
 - The link to the Teensy uses the same protocol as the ESP32 bridge of the official AgOpenGPS Teensy firmware v26 "AiO New Dawn" (AgOpenGPS-Official).
-- Built with the Arduino ESP32 core (Espressif) and its libraries.
+- Built with the Arduino core for the ESP32 and ESP-IDF, which are inside the compiled `.bin` too: Espressif Systems and contributors ([arduino-esp32](https://github.com/espressif/arduino-esp32), LGPL 2.1; [ESP-IDF](https://github.com/espressif/esp-idf), Apache 2.0, and [what it is made from](https://github.com/espressif/esp-idf/blob/master/docs/en/COPYRIGHT.rst)).
 
 **Licence:** GNU General Public License v3 or later (file `COPYING`), WITHOUT ANY WARRANTY.

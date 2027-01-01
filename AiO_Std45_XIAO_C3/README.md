@@ -149,4 +149,4 @@ Without assembly, J1, J2 and J3 can be cut from one ordinary 1x40 strip of 2.54 
 
 - Design: renatorgr, with Claude (Anthropic), 2026.
 - Pin positions and nets: official AiO v4.5 Standard board files (EasyEDA PCB 2024-02-05, schematic 2024-03-27), AgOpenGPS-Official/Boards.
-- XIAO pin positions: Seeed Studio OPL KiCad library (XIAO-ESP32-C3-DIP-SMD). 0805 and SOD-123 footprints: KiCad standard library.
+- XIAO pin positions: Seeed Studio OPL KiCad library (XIAO-ESP32-C3-DIP-SMD). 0805 and SOD-123 footprints: KiCad standard library ([licence](https://www.kicad.org/libraries/license/): CC BY-SA 4.0, which the copies in `AiO_XIAO_Adapter.pretty` keep).

@@ -170,3 +170,17 @@ CAN 2.0A (11-bit ids), 250 kbit/s, 8 bytes:
 The 0x300 frame is the one of the wheel IMU node of NikName227's AOG_v4_Firmware_WebConfig (bytes 0-4; that firmware
 leaves 5-7 alone), so either firmware can read this node. Only the layout is taken from there, no code. The Teensy
 firmware reads them all; a firmware from before 22 Dec 2026 does not know the 2 in byte 7 and only shows "not known yet".
+
+## Credits and licence
+
+| Part | From |
+|---|---|
+| The CAN frame 0x300 (its layout only, no code: that repository has no licence) | NikName227's [AOG_v4_Firmware_WebConfig](https://github.com/NikName227/AOG_v4_Firmware_WebConfig) |
+| The LSM6DSK320X's registers and set-up steps (written anew here) | ST's `lsm6dsk320x-pid` driver ([STMicroelectronics/lsm6dsk320x-pid](https://github.com/STMicroelectronics/lsm6dsk320x-pid), Copyright (c) 2019 STMicroelectronics, BSD 3-Clause) |
+| The TM171's frames | SYD Dynamics, TransducerM user guide (EasyProtocol) |
+| The BNO085's UART-RVC frames | the AgOpenGPS AiO v4 Teensy firmware's `BNO_RVC.cpp`, from the Adafruit BNO08x RVC library |
+| What it runs on: the Arduino core for the ESP32, its libraries and ESP-IDF, inside the compiled `.bin` too | Espressif Systems and contributors ([arduino-esp32](https://github.com/espressif/arduino-esp32), LGPL 2.1; [ESP-IDF](https://github.com/espressif/esp-idf), Apache 2.0, and [what it is made from](https://github.com/espressif/esp-idf/blob/master/docs/en/COPYRIGHT.rst)) |
+
+The rest was written in 2026 by Claude (Anthropic) for renatorgr.
+
+**Licence:** GNU General Public License v3 or later ([`COPYING`](../v4.5_AiO_WEB/COPYING)), WITHOUT ANY WARRANTY.

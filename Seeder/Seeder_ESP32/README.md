@@ -534,4 +534,17 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
   - The Wi-Fi, the web helpers, the network settings, the PGN handling and the relay driving are the same code in both. They are marked in the sources as `// ==== shared "name"` … `// ==== end shared "name"`.
   - A change to one of those blocks goes in both programs. The "Shared code" check (`.github/scripts/check_shared_blocks.py`) compares them on every pull request.
   - The network cable, the sections above 16 and the relays setting are this program's own.
-- Licence: GNU General Public License v3 or later (`Firmware/v4.5_AiO_WEB/COPYING`). Written 2026 by Claude (Anthropic) for renatorgr.
+
+## Credits and licence
+
+| Part | From |
+|---|---|
+| The machine module's messages: the hello, the scan, the sections, the pin functions, the lift | the AgOpenGPS `Machine_UDP_v5` module by Brian Tee ([AgOpenGPS-Official/Boards](https://github.com/AgOpenGPS-Official/Boards), GPL v3) |
+| The layout of PGN 237 | the AgOpenGPS AiO 26 firmware (`MachineProcessor`, [Firmware_Teensy_AiO_26](https://github.com/AgOpenGPS-Official/Firmware_Teensy_AiO_26), GPL v3) |
+| The add-on card's announcement (`_aowcard._tcp`) | AgOpenWeb ([AgOpenGPS-Official/AgOpenWeb](https://github.com/AgOpenGPS-Official/AgOpenWeb), `Docs/ADD_ON_CARDS.md`) |
+| The KC868-A32's pins | KinCony's pin list |
+| What it runs on: the Arduino core for the ESP32, its libraries and ESP-IDF, inside the compiled `.bin` too | Espressif Systems and contributors ([arduino-esp32](https://github.com/espressif/arduino-esp32), LGPL 2.1; [ESP-IDF](https://github.com/espressif/esp-idf), Apache 2.0, and [what it is made from](https://github.com/espressif/esp-idf/blob/master/docs/en/COPYRIGHT.rst)) |
+
+The rest was written in 2026 by Claude (Anthropic) for renatorgr.
+
+**Licence:** GNU General Public License v3 or later ([`COPYING`](../../Firmware/v4.5_AiO_WEB/COPYING)), WITHOUT ANY WARRANTY.

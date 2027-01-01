@@ -136,3 +136,18 @@ Arduino Nano + ENC28J60 ──► relay board ──► 5 solenoid valves (NC)
   - Fit a filter before the flow meter.
 - The YF-S201 is only about ±10 % accurate.
   - The boom uses about 15 L/min (Albuz AVI110 red nozzles), well inside its 1–30 L/min range.
+
+## Credits and licence
+
+| Part | From |
+|---|---|
+| The machine module's messages | the AgOpenGPS `Machine_UDP_v5` module by Brian Tee ([AgOpenGPS-Official/Boards](https://github.com/AgOpenGPS-Official/Boards), GPL v3) |
+| The network library | EtherCard by Jean-Claude Wippler and others ([njh/EtherCard](https://github.com/njh/EtherCard), GPL v2) |
+| What it runs on | the Arduino core for AVR |
+
+The rest was written in 2026 by Claude (Anthropic) for renatorgr.
+
+**Licence** (this program's source): GNU General Public License v3 or later ([`COPYING`](../../Firmware/v4.5_AiO_WEB/COPYING)), WITHOUT ANY WARRANTY.
+EtherCard is not part of it: each person installs it, under its own licence, GPL v2 with no later version. The two
+licences do not go together in one file, so **compile it for your own Nano, and do not pass a compiled file (`.hex`) on**.
+None is published here.
