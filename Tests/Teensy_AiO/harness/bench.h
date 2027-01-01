@@ -341,6 +341,7 @@ struct CanTractor
     bool     tripped = false;           // the driver turned the wheel: not ready until it is told "do not steer"
     bool     steering = false;          // it turns the wheels for the module
     float    cmdDeg = 0;                // the last curve it was sent
+    uint64_t saidSteerMs = 0;           // the last "steer" the module sent, its wires in or not
     uint64_t lastSteerMs = 0, lastStatusMs = 0, buttonUntilMs = 0, lastButtonMs = 0;
     uint32_t claims = 0, steerCmds = 0, idleCmds = 0, badCmds = 0;   // what it was sent (badCmds: not one of its messages)
     uint8_t  claimedAs = 0;
@@ -503,6 +504,7 @@ public:
     std::vector<Rule> rules;
     bool     ruleSteerOnlyWhenAsked = true;
     bool     ruleRightWay = true;
+    float    rightWayDeg = 2;               // wheels this far past the angle asked: pushed on, it is the wrong way
     uint32_t ruleSlackMs = 80;              // how long a stop or a turn of the angle asked may take to reach the wheels
     // "from now on the outputs must be off within graceMs" (a WAS fault, a switch off...): expectOff() .. expectOffEnd()
     void     expectOff(const std::string& why, uint32_t graceMs);
