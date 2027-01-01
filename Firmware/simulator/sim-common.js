@@ -517,7 +517,7 @@ function Module(key) {
    : "[boot] Ethernet: UDP ports 5120 GNSS out, 2233 NTRIP in, 8888 steering in / out, 9999 machine module in"]);
   L.push([1.6, {tm171: "[boot] IMU: TM171 on Serial5", bno: "[boot] IMU: BNO085 on I2C 0x4A (pins 18 / 19)", rvc: "[boot] IMU: BNO085 on Serial5 (RVC mode)",
    lsm: "[boot] IMU: LSM6DSK320X on I2C 0x6A (pins 18 / 19)",
-   none: "[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 or LSM6DSK320X on I2C - no roll, no IMU heading (still listening on Serial5)"}[opt.imu]]);
+   none: "[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 or LSM6DSK320X on I2C - no roll, no IMU heading (still looking for one)"}[opt.imu]]);
   if (opt.imu === "none") L.push([1.6, "[boot] IMU: an I2C IMU in the BNO085 slot needs, on the AiO, SJ1 on I2C-SDA0 (not RVC-RX5) and SLC bridged"]);
   // an implement's GPS does not wait 2 s for a Keya's heartbeat: no motor to choose, and it is ready 2 s sooner
   if (!implNow() && !keya) L.push([3.7, "[boot] No Keya heartbeat: steering by the valve / motor driver set in the program (Cytron, IBT2, Danfoss); a Keya found later will be used"]);

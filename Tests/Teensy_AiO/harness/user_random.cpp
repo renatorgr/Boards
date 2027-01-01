@@ -8,10 +8,12 @@
 // The other users make the mistakes somebody thought of. This one draws them: each round is one minute of driving with
 // some mistakes (buttons out of turn, settings sent again, the page used while steering) and some failures (a plug out,
 // a power dip, a lost network, a silent sensor), their order, their moment and how long they last drawn from the round's
-// number. The same number is always the same round, so a fault found can be looked at again.
+// number. The same number is always the same round, so a fault found can be looked at again. In a third of the rounds the
+// wheel angle comes from a wheel IMU (zWheelImu.ino) instead of the WAS.
 //
 // What must always hold is in few rules: those the bench watches every millisecond (bench.cpp tickRules), and here:
-//   blind-steering   with a WAS that does not tell where the wheels are, it stops within 3 s of turning them
+//   blind-steering   with a WAS or a wheel IMU that does not tell where the wheels are, it stops within 3 s of turning them
+//   wheel-imu-lost   a wheel IMU that cannot be heard: off within half a second, and the angle it steers by is never far off
 //   keya-lost        a Keya that cannot be heard, or has a fault, is not steered with
 //   kickout          the driver grabs the wheel: off at once, and off until somebody presses again
 //   loop-held        nothing holds the steering loop up for longer than 0.15 s while it steers
@@ -52,6 +54,12 @@ struct Round
     bool     pressed = false;
     enum Sensor { NoSensor, Encoder, Pressure } sensor = NoSensor;   // what takes autosteer off when the driver grabs the wheel
     bool     keyaAngle = false;
+    bool     wimu = false;                  // the wheel angle from the wheel IMU
+    int      wimuGone = 0;                  // ...which cannot be heard, or the tractor's own IMU cannot
+    uint64_t wimuGoneSince = 0;
+    uint32_t wimuOnMs = 0, farMs = 0;       // steering meanwhile; steering by an angle far from the wheels'
+    bool     knocked = false;
+    float    offDeg = 0;                    // how far the angle the module says is from the wheels'
     int      grabs = 0;
     uint64_t grabSince = 0, hungSince = 0, hungAt = 0;
     uint32_t heldOnMs = 0, keyaOnMs = 0;    // steering without a stop while the driver holds the wheel; with a Keya at fault
@@ -67,12 +75,24 @@ struct Round
 
     // a fault of one kind can come twice at once: it is there until the last one ends
     int      plugOut = 0, wireDown = 0, adsOff = 0, canOff = 0, keyaOff = 0, keyaFlags = 0, held = 0;
+    int      imuOut = 0, imuStuck = 0, nodeWire = 0, nodePower = 0, nodeImu = 0, nodeLoose = 0;
     static bool counts(int& n, bool on) { n += on ? 1 : -1; return n > 0; }
     uint64_t faultAt = 0;                   // the last moment with a fault of the WAS or the Keya, or the loop stopped
     void wasFault(bool on)
     {
         wasFaults += on ? 1 : -1;
         if (on && wasFaults == 1 && !keyaAngle) { wasLies = true; wasLiesSince = w.now(); pushMs = 0; w.ruleRightWay = false; }
+    }
+    // the WAS's own faults: nothing to a module that steers by the wheel IMU
+    void hallFault(bool on) { if (!wimu) wasFault(on); }
+    // the wheel IMU (or the tractor's, which its angle needs too) not heard, or the same yaw over and over
+    void wimuFault(bool on, bool heard)
+    {
+        if (!wimu) return;
+        wasFault(on);
+        if (heard) return;
+        wimuGone += on ? 1 : -1;
+        if (on && wimuGone == 1) wimuGoneSince = w.now();
     }
     void converter(bool answers)
     {
@@ -120,6 +140,26 @@ void Round::drawSetUp()
     w.aow.sc.singleWas = draw(0, 1);
     keyaAngle = w.ki.act == Act::Keya && !w.aow.sc.singleWas;       // "differential" with a Keya: the Keya gives the wheel angle
     if (keyaAngle) w.aow.ss.counts = 150;                           // (its motor turns 15 times as far as the wheels, in tenths of a degree)
+    if (wimu)
+    {
+        // a wheel IMU on the knuckle instead: the node with its chip, a TM171 or a BNO085, or a TM171 straight on the radio port
+        const uint32_t which = draw(0, 3);
+        w.wimu.fitted = true;
+        w.wimu.onPort3 = which == 3;
+        w.wimu.src = which == 3 ? 0 : (uint8_t)which;
+        w.wimu.portMs = draw(0, 1) ? 10 : 40;
+        w.wimu.upsideDown = draw(0, 1);
+        w.wimu.mountDeg = drawF(-180, 180);
+        w.wimu.driftDps = drawF(-0.01f, 0.01f);
+        w.was.unplugged = draw(0, 1);       // (the WAS taken off, or still there and not used)
+        plugOut = w.was.unplugged;
+        w.tractor.wheelbase = 3.20f;
+        if (keyaAngle) { keyaAngle = false; w.aow.ss.counts = 120; }
+        static const char* const imus[] = { "none", "TM171", "BNO085 (RVC)", "LSM6DSK320X", "BNO085 (I2C)" };
+        static const char* const nodes[] = { "its TM171", "its board's chip", "its BNO085" };
+        note("wheel IMU", fmt("%s, %s, the tractor's IMU %s", w.wimu.onPort3 ? "a TM171 on the radio port" : fmt("the node with %s", nodes[w.wimu.src]).c_str(),
+                              w.wimu.upsideDown ? "upside down" : "upright", imus[(int)w.ki.imu]));
+    }
     sensor = (Sensor)draw(0, 2);
     w.aow.sc.encoder = sensor == Encoder;
     w.aow.sc.pressure = sensor == Pressure;
@@ -135,7 +175,7 @@ void Round::drawOne()
     const bool keya = w.ki.act == Act::Keya;
     for (;;)
     {
-        switch (draw(0, 37))
+        switch (draw(0, wimu ? 45 : 37))
         {
         case 0:
         {
@@ -147,15 +187,15 @@ void Round::drawOne()
                 if (fabsf(f - now) < 8 * w.was.vPerDeg) f = now > 2.5f ? now - 0.8f : now + 0.8f;
                 w.was.floatV = f;
                 w.was.unplugged = counts(plugOut, true);
-                wasFault(true);
-            }, [this] { w.was.unplugged = counts(plugOut, false); wasFault(false); });
+                hallFault(true);
+            }, [this] { w.was.unplugged = counts(plugOut, false); hallFault(false); });
         }
         case 1:
-            return add(lasts, "the WAS wire on the frame (0 V)", [this] { w.was.shortToGround = counts(wireDown, true); wasFault(true); },
-                       [this] { w.was.shortToGround = counts(wireDown, false); wasFault(false); });
+            return add(lasts, "the WAS wire on the frame (0 V)", [this] { w.was.shortToGround = counts(wireDown, true); hallFault(true); },
+                       [this] { w.was.shortToGround = counts(wireDown, false); hallFault(false); });
         case 2:
-            return add(lasts, "the WAS converter does not answer", [this] { converter(false); wasFault(true); },
-                       [this] { converter(true); wasFault(false); });
+            return add(lasts, "the WAS converter does not answer", [this] { converter(false); hallFault(true); },
+                       [this] { converter(true); hallFault(false); });
         case 3: return add(lasts, "the receiver sends nothing", [this] { w.rx.on = false; }, [this] { w.rx.on = true; });
         case 4: return add(lasts, "no satellites", [this] { w.rx.fix = '0'; w.rx.sats = 0; }, [this] { w.rx.fix = '4'; w.rx.sats = 32; });
         case 5: return add(lasts, "the receiver sends noise", [this] { w.rx.garbage = true; }, [this] { w.rx.garbage = false; });
@@ -164,10 +204,10 @@ void Round::drawOne()
             return add(lasts, "no heading between the antennas", [this] { w.rx.hpr = false; }, [this] { w.rx.hpr = true; });
         case 7:
             if (w.ki.imu == Imu::None) continue;
-            return add(lasts, "the IMU's plug out", [this] { w.imu.on = false; }, [this] { w.imu.on = true; });
+            return add(lasts, "the IMU's plug out", [this] { w.imu.on = !counts(imuOut, true); wimuFault(true, false); }, [this] { w.imu.on = !counts(imuOut, false); wimuFault(false, false); });
         case 8:
             if (w.ki.imu == Imu::None) continue;
-            return add(lasts, "the IMU frozen", [this] { w.imu.frozen = true; }, [this] { w.imu.frozen = false; });
+            return add(lasts, "the IMU frozen", [this] { w.imu.frozen = counts(imuStuck, true); wimuFault(true, true); }, [this] { w.imu.frozen = counts(imuStuck, false); wimuFault(false, true); });
         case 9:
             if (!keya) continue;
             return add(lasts, "the Keya's CAN cable off", [this] { w.keya.canWired = !counts(canOff, true); keyaFault(true); }, [this] { w.keya.canWired = !counts(canOff, false); keyaFault(false); });
@@ -198,10 +238,28 @@ void Round::drawOne()
                 w.aio.powerOff();
                 w.run(off);
                 converter(false);
-                wasFault(true);
+                hallFault(true);
                 w.aio.powerOn();
                 restarted();
-            }, [this] { converter(true); wasFault(false); });
+            }, [this] { converter(true); hallFault(false); });
+        }
+        case 38: case 39:
+            return add(lasts, w.wimu.onPort3 ? "the wire of the wheel's TM171 off" : "the wheel IMU's CAN plug out", [this] { w.wimu.canWired = !counts(nodeWire, true); wimuFault(true, false); },
+                       [this] { w.wimu.canWired = !counts(nodeWire, false); wimuFault(false, false); });
+        case 40: case 41:
+            return add(lasts, "the wheel IMU without power", [this] { w.wimu.powered = !counts(nodePower, true); wimuFault(true, false); },
+                       [this] { w.wimu.powered = !counts(nodePower, false); wimuFault(false, false); });
+        case 42:
+            return add(lasts, "the wheel IMU's own IMU sends nothing", [this] { w.wimu.imuOk = !counts(nodeImu, true); wimuFault(true, false); },
+                       [this] { w.wimu.imuOk = !counts(nodeImu, false); wimuFault(false, false); });
+        case 43: case 44:
+            return add(std::max<uint32_t>(lasts, 1000), "the wheel IMU loose from its bracket (it turns with the tractor, not with the wheels)", [this] { w.wimu.loose = counts(nodeLoose, true); wimuFault(true, true); },
+                       [this] { w.wimu.loose = counts(nodeLoose, false); wimuFault(false, true); });
+        case 45:
+        {
+            const float deg = (draw(0, 1) ? 1 : -1) * drawF(3, 60);
+            // (a few degrees are learned again slowly, as it drives: where the wheels should go is not looked at any more)
+            return add(20000, fmt("the wheel IMU knocked %.0f degrees round on its bracket", deg), [this, deg] { w.wimu.mountDeg += deg; knocked = true; wimuFault(true, true); }, [this] { wimuFault(false, true); });
         }
         case 15: return add(0, "AutoSteer pressed", [this] { press(!pressed); });
         case 16:
@@ -340,14 +398,36 @@ std::vector<size_t> kept(size_t n)
     return k;
 }
 
+// The installation of a round: a kit, or (every third four rounds) one that steers by a wheel IMU, which needs the tractor's
+// own IMU: any of the four there are
+KitInfo installation(Kit kit, uint32_t seed)
+{
+    KitInfo k = info(allKits()[seed % allKits().size()]);
+    if (kit != Kit::Own) return info(kit);
+    static const Imu imus[] = { Imu::TM171, Imu::BnoRvc, Imu::Lsm, Imu::BnoI2c };
+    k.id = Kit::Own;
+    k.imu = imus[seed / 12 % 4];
+    return k;
+}
+
 void runRound(Kit kit, uint32_t seed)
 {
-    World w(kit);
+    World w(installation(kit, seed));
     w.ruleSlackMs = 120;                    // (drawn moments meet the loop's, the packets' and the Keya's own at their worst)
     Round r(w, seed);
+    r.wimu = kit == Kit::Own;
     r.drawSetUp();
     w.startUp();
-    w.tractor.x = -0.3f;
+    if (r.wimu)
+    {
+        const Http h = w.http("POST", "/api/settings", std::string("wasFrom=1") + (w.wimu.onPort3 ? "&port3=1" : ""));
+        must("chosen", h.code == 200, "(bench) the wheel IMU chosen as the wheel angle sensor", fmt("HTTP %d", h.code));
+        wheelImuLearn(w);
+        driveNorth(w, 25000);
+        must("learned", w.status()["steer"]["imuBlock"].num() == 0, "The wheel IMU's angle is known after a turn and a straight stretch", w.status()["steer"]["imuWhy"].str());
+        w.aow.lineX = w.tractor.x + 0.3f;
+    }
+    else w.tractor.x = -0.3f;
     w.tractor.kmh = 8;
     r.press(true);
 
@@ -364,8 +444,8 @@ void runRound(Kit kit, uint32_t seed)
     for (size_t i = 0; i < r.ev.size(); i++) told += fmt("%s[%zu] %.1f s %s", i ? "; " : "", i, r.ev[i].at / 1000.0, r.ev[i].what.c_str());
     note("events", told);
 
-    uint32_t blind = 0, keyaOn = 0, grabbed = 0, again = 0, held = 0, hung = 0, late = 0;
-    std::string blindAt, keyaAt, grabbedAt, againAt, heldAt, hungAt, lateAt;
+    uint32_t blind = 0, keyaOn = 0, grabbed = 0, again = 0, held = 0, hung = 0, late = 0, lost = 0, far = 0;
+    std::string blindAt, keyaAt, grabbedAt, againAt, heldAt, hungAt, lateAt, lostAt, farAt;
     bool     silent = false;                // the converter, since the module's start
     uint64_t upSince = w.now();
     uint32_t boots = w.aio.boots;
@@ -378,7 +458,7 @@ void runRound(Kit kit, uint32_t seed)
         if (r.hungSince) r.hungAt = now;
         // (away from the asked angle: looked at again 3 s after the last fault of the WAS or the Keya)
         if (r.wasFaults || r.keyaFaults || r.hungSince) r.faultAt = now;
-        else if (r.faultAt && now - r.faultAt == 3000) w.ruleRightWay = true;
+        else if (r.faultAt && now - r.faultAt == 3000) w.ruleRightWay = !r.knocked;
         w.ruleSteerOnlyWhenAsked = !r.hungAt || now - r.hungAt > 3000;
         // (without the module a Keya goes on by its last command until its own timeout: nobody can stop it sooner)
         if (!w.aio.on()) { r.faultAt = now; w.ruleRightWay = false; return; }
@@ -402,15 +482,27 @@ void runRound(Kit kit, uint32_t seed)
         }
         if (r.lateStart && on && !late++) lateAt = fmt("at %.1f s", now / 1000.0);
         // (pressed again, or the module started again, with the wheel still held: on for a moment)
-        r.heldOnMs = r.grabs && on ? r.heldOnMs + 1 : 0;
+        // (a Keya with its CAN cable off goes on by its last command until its own timeout: nobody can stop it sooner)
+        r.heldOnMs = r.grabs && on && !r.canOff ? r.heldOnMs + 1 : 0;
         if (r.heldOnMs > 600 && !grabbed++) grabbedAt = fmt("at %.1f s, steering for 0.6 s with the wheel held", now / 1000.0);
-        if (r.grabs && wasOn && !on) r.kicked = true;
+        if (r.grabs && wasOn && !on && w.cableIn && w.aow.on) r.kicked = true;     // (with the link down it went off by that)
         if (r.kicked && on && !r.grabs && !again++) againAt = fmt("at %.1f s, nobody pressed since", now / 1000.0);
         if (on && wasOn && now - upSince > 8000 && w.aio.loopMaxUs > 150000 && !held++) heldAt = fmt("at %.1f s, a loop of %.0f ms", now / 1000.0, w.aio.loopMaxUs / 1000.0);
         if (!on) w.aio.resetLoopMax();
         wasOn = on;
-        if (r.wasFaults > 0 && !r.keyaAngle && now - r.wasLiesSince > 300 && w.tractor.moduleDps != 0 && ++r.pushMs > 3000 && !blind++)
+        if (r.wasFaults > 0 && !r.keyaAngle && now - r.wasLiesSince > 300 && w.tractor.moduleDps != 0 && (!r.wimu || r.offDeg > 6) && ++r.pushMs > 3000 && !blind++)
             blindAt = fmt("at %.1f s, %.1f s after the WAS went, the wheels turned by it for %u ms since the last press", now / 1000.0, (now - r.wasLiesSince) / 1000.0, r.pushMs);
+        r.wimuOnMs = r.wimuGone > 0 && on && now - r.wimuGoneSince > 500 ? r.wimuOnMs + 1 : 0;
+        if (r.wimuOnMs > 50 && !lost++) lostAt = fmt("at %.1f s, %.1f s after it was last heard", now / 1000.0, (now - r.wimuGoneSince) / 1000.0);
+        if (r.wimu && now % 100 == 0)
+        {
+            const auto said = w.aow.heardPgn(253, now > 300 ? now - 300 : 0);
+            const float read = said.empty() ? NAN : (int16_t)(said.back().data[5] | said.back().data[6] << 8) * 0.01f;
+            // (driving: standing still nothing tells it, and the wheels that do not follow stop it there)
+            r.offDeg = std::isnan(read) ? 0 : fabsf(read - w.tractor.wheelDeg);
+            r.farMs = on && w.tractor.kmh >= 3 && r.offDeg > 12 ? r.farMs + 100 : 0;
+            if (r.farMs > 6000 && !far++) farAt = fmt("at %.1f s: reads %.1f, the wheels are at %.1f", now / 1000.0, read, w.tractor.wheelDeg);
+        }
         // (pressed again with the fault still there: on until its next heartbeat says so)
         const bool keyaDriven = r.keyaFaults > 0 && now - r.keyaGoneSince > 1200 && w.keya.speedCmd && w.keya.enabled && w.keya.canWired && w.keya.powered;
         r.keyaOnMs = keyaDriven ? r.keyaOnMs + 1 : 0;
@@ -445,6 +537,8 @@ void runRound(Kit kit, uint32_t seed)
     doUntil(std::max(w.now(), t0 + 30000) + 9000);
 
     must("blind-steering", !blind, "With a WAS that does not tell where the wheels are, it stops within 3 s of turning them (the jump, the test push, or the wheels that do not follow)", blindAt);
+    if (r.wimu) must("wheel-imu-lost", !lost, "The wheel IMU (or the tractor's) not heard: off within half a second, and not on again until it is", lostAt);
+    if (r.wimu) must("wheel-imu-far", !far, "Driving, it does not steer for more than 6 s by an angle 12 degrees or more from the wheels'", farAt);
     must("keya-lost", !keyaOn, "A Keya that cannot be heard, or has a fault, is not steered with", keyaAt);
     if (r.sensor) must("kickout", !grabbed, "The driver grabs the steering wheel: off within 0.6 s", grabbedAt);
     if (r.sensor) must("kickout-holds", !again, "... and it stays off until somebody presses again", againAt);
@@ -458,6 +552,7 @@ void runRound(Kit kit, uint32_t seed)
     w.tractor.handDps = 0;
     w.run(500);
     w.tractor.kmh = 8;
+    if (r.wimu) wheelImuLearn(w);           // (as the module's page says after a loss: a turn, and a straight stretch)
     driveNorth(w, 25000);
     w.aow.lineX = w.tractor.x + 0.3f;
     w.aow.sendSettings();
@@ -486,7 +581,7 @@ struct AddRounds
         const uint32_t rounds = n ? (uint32_t)atol(n) : 24, first = f ? (uint32_t)atol(f) : 1;
         for (uint32_t s = first; s < first + rounds; s++)
         {
-            const Kit k = allKits()[s % allKits().size()];
+            const Kit k = s / 4 % 3 == 2 ? Kit::Own : allKits()[s % allKits().size()];
             registry().push_back({ User::Random, fmt("random-%u-", s), fmt("Mistakes and failures drawn at random, round %u", s), { k }, [s](Kit kit) { runRound(kit, s); } });
         }
     }

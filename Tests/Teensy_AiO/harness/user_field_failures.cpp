@@ -1885,6 +1885,123 @@ SCENARIO(User::FieldFailures, "bno085-i2c-back-from-silence",
     reportRules(w);
 }
 
+// Found by Fable: after the three tries nothing was asked any more until the next start
+SCENARIO(User::FieldFailures, "bno085-i2c-slow-to-start",
+         "A BNO085 on I2C that answers at the start but does not work for a minute (a weak supply): found in the end with no restart, and another chip at the LSM6DSK320X's address is asked once",
+         { Kit::PumaCytron })
+{
+    {
+        World w(kit);
+        w.imu.kind = Imu::BnoI2c;
+        w.imu.yaw0 += 90;
+        w.bno.noPayload = true;
+        w.startUp();
+        w.run(60000);
+        must("said", w.aio.logHas("still does not answer as a BNO085"), "Its tries used up: the Messages say so", w.aio.logLine("[status] IMU"));
+        w.bno.noPayload = false;
+        w.run(70000);
+        must("found", w.status()["tm"]["ok"].num() == 1, "Works again: found within a minute or so", w.aio.logLine("[status] IMU"));
+        reportRules(w);
+    }
+    World w(kit);
+    w.imu.kind = Imu::Lsm;
+    w.imu.on = false;
+    w.startUp();
+    w.imu.on = true;
+    w.run(50);
+    w.lsm.main[0x0F] = 0x70;                            // an LSM6 of another kind
+    w.lsm.main[0x01] = 0x12;
+    const size_t mark = w.aio.logMark();
+    w.run(20000);
+    const std::string said = logSince(w, mark, 4000);
+    size_t n = 0;
+    for (size_t at = 0; (at = said.find("but not as an LSM6DSK320X", at)) != std::string::npos; at++) n++;
+    w.lsm.main[0x01] = 0x12;
+    w.run(20000);
+    must("another-chip", n == 1 && w.lsm.main[0x01] == 0x12, "Another chip there: said once, then left alone", fmt("said %zu times, its register 1 is %02X", n, w.lsm.main[0x01]));
+
+    // (CodeRabbit) its plug moves as it is being set up: it is no other chip
+    World v(kit);
+    v.imu.kind = Imu::Lsm;
+    v.imu.on = false;
+    v.startUp();
+    const uint32_t resets = v.lsm.resets;
+    bool gone = false;
+    v.watchers.push_back([&] { if (!gone && v.lsm.resets > resets) { gone = true; v.imu.on = false; } });
+    v.imu.on = true;
+    v.runUntil([&] { return gone; }, 10000);
+    v.run(3000);
+    v.imu.on = true;
+    v.run(8000);
+    must("lsm-again", gone && v.status()["tm"]["ok"].num() == 1, "The LSM6DSK320X lost while it was being set up: found at the next try", fmt("lost %d, %s", (int)gone, v.aio.logLine("[status] IMU").c_str()));
+}
+
+// The steering outputs go off at the steering loop's next pass; a BNO085 silent for more than 3 s was set up again before it,
+// the loop standing still for up to 1.5 s with the valve open
+SCENARIO(User::FieldFailures, "bno085-i2c-lost-then-steering-off",
+         "A BNO085 on I2C goes silent while autosteer steers, and 4 s later the driver takes autosteer off: the outputs go off at once, not after the IMU is set up again",
+         { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    uint64_t worst = 0;
+    for (int i = 0; i < 12; i++)                        // (at another moment of the loop each time)
+    {
+        World w(kit);
+        w.imu.kind = Imu::BnoI2c;
+        w.imu.yaw0 += 90;
+        w.startUp();
+        w.aow.guide = false;
+        w.tractor.kmh = 8;
+        engage(w, true);
+        w.aow.setDeg = 3;
+        w.run(1500);
+        w.bno.noPayload = true;
+        w.run(4000 + i);
+        w.aow.setDeg = -25;                             // (the outputs at work as it is taken off)
+        w.run(150);
+        const bool on = w.outputActive();
+        engage(w, false);
+        worst = std::max(worst, on ? msUntilOff(w, 3000) : 9999);
+        w.bno.noPayload = false;
+        if (i == 11) reportRules(w);
+    }
+    must("off-at-once", worst <= 150, "AutoSteer off: the outputs off within 0.15 s", fmt("%llu ms at the worst", (unsigned long long)worst));
+}
+
+// Found by the random user (round 5086): with nothing on I2C at the start it was never asked again, and a wheel IMU had no
+// tractor IMU to go with it until the next start
+SCENARIO(User::FieldFailures, "imu-i2c-later-than-the-module",
+         "An IMU on I2C (the BNO085, the LSM6DSK320X) whose plug is out as the module starts, and goes in later: found with no restart, not while autosteer is on",
+         { Kit::PumaCytron, Kit::Um982Keya })
+{
+    for (const Imu kind : { Imu::BnoI2c, Imu::Lsm })
+    {
+        const char* name = kind == Imu::Lsm ? "the LSM6DSK320X" : "the BNO085";
+        const std::string k = kind == Imu::Lsm ? "lsm" : "bno";
+        World w(kit);
+        w.imu.kind = kind;
+        w.imu.yaw0 += 90;                               // (a rotation with no real part is none at 0 deg)
+        w.imu.on = false;
+        w.startUp();
+        w.tractor.rollDeg = 2.0f;
+        must(k + "-none", w.aio.logHas("IMU NOT detected"), std::string("Without ") + name + ": the Messages say there is none", w.aio.logLine("IMU"));
+        w.aio.resetLoopMax();
+        w.run(12000);
+        must(k + "-loop", w.aio.loopMaxUs < 20000, "Looking for it holds no loop() pass up for 20 ms", fmt("%.1f ms", w.aio.loopMaxUs / 1000.0));
+        steerFor(w, 8, 3000);
+        w.imu.on = true;
+        w.aio.resetLoopMax();
+        steerFor(w, 8, 12000);
+        must(k + "-not-steering", w.engaged() && w.aio.loopMaxUs < 50000 && w.status()["tm"]["ok"].num() == 0, "Plugged in while it steers: left alone until autosteer is off (setting it up stops the loop)",
+             fmt("engaged %d, loop %.1f ms", (int)w.engaged(), w.aio.loopMaxUs / 1000.0));
+        engage(w, false);
+        w.run(12000);
+        const Json st = w.status();
+        must(k + "-found", st["tm"]["ok"].num() == 1 && fabsf((float)st["tm"]["roll"].num() - 2.0f) < 0.2f, "Autosteer off: found, and its roll is right",
+             fmt("roll %.2f, %s", st["tm"]["roll"].num(), w.aio.logLine("[status] IMU").c_str()));
+        reportRules(w);
+    }
+}
+
 SCENARIO(User::FieldFailures, "imu-back-from-another-zero",
          "One antenna, driving straight: the IMU loses its power for 4 s (and for 1 s), and its heading comes back 120 deg round: the program is never told the tractor turned",
          { Kit::F9pIbt2, Kit::F9pDanfoss })

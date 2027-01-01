@@ -18,7 +18,7 @@
 // Which IMU (chosen once, in the first 3 s after power-up, and kept until the next power-up):
 //  - a TM171, or a BNO085 in UART-RVC mode, on J5 that sends in those 3 s;
 //  - otherwise the board's own LSM6DSK320X (U3, on SPI), read at 100 Hz;
-//  - neither (the board's IMU does not answer): it waits for one on J5.
+//  - neither (the board's IMU does not answer): the first of them that does, later. The board's IMU is asked again every 2 s.
 // One IMU for a whole run: two IMUs on one knuckle can turn opposite ways (one fitted upside down), and the Teensy learns
 // that way only once.
 //
@@ -47,7 +47,7 @@
 #error "This program is for the wheel IMU board's ESP32-C3 (Arduino IDE: board XIAO_ESP32C3)"
 #endif
 
-#define NODE_VERSION    3
+#define NODE_VERSION    4
 #define IMU_BAUD        115200      // the TM171's UART (AgOpenGPS set-up); a BNO085's in RVC mode is the same, fixed
 #define IMU_RX_PIN      20          // <- the TM171's or BNO085's TXD (J5)
 #define IMU_TX_PIN      21          // -> TM171 RXD (J5)
@@ -484,7 +484,8 @@ static void chipLoop(uint32_t now)
 }
 
 // Once: the IMU on J5 that sends in the first CHOOSE_MS, a TM171 or a BNO085, is the node's; without one, the board's
-// IMU if it answers. With neither, whichever comes to J5 later.
+// IMU if it answers. With neither, whichever comes first later: one on J5, or the board's, asked again every 2 s (asked
+// only at power-up, a board whose IMU was slow to start then had none until its power was taken off and on).
 static void choose(uint32_t now)
 {
     if (chosen) return;
@@ -495,8 +496,9 @@ static void choose(uint32_t now)
     else
     {
         static bool said = false;
-        if (!said) Serial.println("IMU: nothing sends on J5 and the board's IMU does not answer: waiting for a TM171 or a BNO085 on J5");
+        if (!said) Serial.println("IMU: nothing sends on J5 and the board's IMU does not answer: waiting for one of them");
         said = true;
+        if (now - chipStartMs >= CHIP_RESTART_MS) chipProbe();
         return;
     }
     chosen = true;

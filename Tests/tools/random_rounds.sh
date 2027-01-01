@@ -18,7 +18,7 @@ FIRST=$((10#$FIRST)) JOBS=$((ROUNDS < JOBS ? ROUNDS : JOBS))
 mkdir -p "$B"
 SANITIZE=0 BUILD=$B RANDOM_ROUNDS=0 ./run.sh --list > /dev/null 2> "$B/build.txt" || { tail -20 "$B/build.txt"; exit 2; }
 
-export TEENSY_LIB_DIR=$B MODULE_LIB_DIR=$B XIAO_LIB_DIR=$B BOARDS_REPO=$REPO TEENSY_HEX=$REPO/Firmware/v4.5_AiO_WEB/v4.5_AiO_WEB.ino.hex
+export TEENSY_LIB_DIR=$B MODULE_LIB_DIR=$B XIAO_LIB_DIR=$B WIMU_LIB_DIR=$B BOARDS_REPO=$REPO TEENSY_HEX=$REPO/Firmware/v4.5_AiO_WEB/v4.5_AiO_WEB.ino.hex
 rm -f "$B"/rounds-*.txt
 at=$FIRST
 for ((j = 0; j < JOBS; j++)); do

@@ -206,7 +206,7 @@ it together: [`box/`](box/README.md).
   pads, Y1's four pads, every chip's dot on its triangle, J6 with its mouth at the edge, the diodes' stripe and the
   LEDs. JLCPCB's footprints of U5 and Y1 start from the same corner as KiCad's, so no turn was added for them; Renato's
   v0.4 preview (18 Dec) showed every part on its pads. A part that sits turned or off its pads can be fixed right there.
-- **Firmware:** the node program v3 ([`Firmware/WheelImu_Node`](../Firmware/WheelImu_Node)) reads the LSM6DSK320X, or a
+- **Firmware:** the node program v4 ([`Firmware/WheelImu_Node`](../Firmware/WheelImu_Node)) reads the LSM6DSK320X, or a
   TM171 or BNO085 on J5; tried on a pretend chip only, so the first real board is its test.
 
 ## Files

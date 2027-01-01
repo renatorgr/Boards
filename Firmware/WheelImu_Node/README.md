@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections below. Older changes 
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | Node v4: a board whose IMU did not answer at power-up asks it again every 2 s ([Which IMU](#which-imu)). Its program now runs in a [test harness](../../Tests/WheelImu_Node). |
 | 25 Dec 2026 | Rates written in Hz. |
 | 22 Dec 2026 | Node v3: a [BNO085](#bno085) on J5 too, in its UART-RVC mode, found by itself as a TM171 is. |
 | 18 Dec 2026 | Node v1: a TM171's yaw on CAN 0x300 (100 Hz, NikName227's frame), health on 0x301. Node v2: for the wheel IMU board only (renamed from WheelImu_XIAO), reads its LSM6DSK320X; [which IMU](#which-imu), [LED](#status-led), [install](#install-usb-c). |
@@ -25,7 +26,8 @@ Chosen once, in the first 3 seconds after power-up, and kept until the next powe
 
 - a **TM171 or a BNO085 on J5** that sends in those 3 s: that one;
 - otherwise the **board's own LSM6DSK320X** (U3);
-- neither (the board's IMU does not answer, a fault): it waits for one on J5, and the LED blinks quickly.
+- neither (the board's IMU does not answer): the first of them that does, later: one on J5, or the board's, asked again
+  every 2 s. The LED blinks quickly meanwhile.
 
 So to try the board's IMU, leave J5 empty; to use a TM171 or a BNO085, wire it before switching on. One
 wired in later is not used until the next power-up. One IMU for a whole run, because two IMUs on one knuckle can turn
@@ -165,7 +167,7 @@ CAN 2.0A (11-bit ids), 250 kbit/s, 8 bytes:
 | Id | When | Bytes |
 |---|---|---|
 | 0x300 | every yaw (100 Hz), and at least every 20 ms | 0-1 yaw × 100 (signed, big-endian, −18000..18000; clockwise seen from above with the board's IMU); 2-3 yaw rate × 100 (°/s); 4 bit 0 valid (a yaw in the last 100 ms); 5 a counter; 6 the TM171's QoS (7 = none, always 7 with another IMU); 7 the IMU: 0 a TM171, 1 the board's LSM6DSK320X, 2 a BNO085 |
-| 0x301 | at 1 Hz | 0 the node's version (3); 1 the IMU's yaws in the last second; 2-3 bad readings since start-up (TM171 or BNO085 frames with a bad checksum, or the board's IMU not answering); 4 QoS; 5-6 minutes since start-up; 7 CAN frames not sent in the last second |
+| 0x301 | at 1 Hz | 0 the node's version (4); 1 the IMU's yaws in the last second; 2-3 bad readings since start-up (TM171 or BNO085 frames with a bad checksum, or the board's IMU not answering); 4 QoS; 5-6 minutes since start-up; 7 CAN frames not sent in the last second |
 
 The 0x300 frame is the one of the wheel IMU node of NikName227's AOG_v4_Firmware_WebConfig (bytes 0-4; that firmware
 leaves 5-7 alone), so either firmware can read this node. Only the layout is taken from there, no code. The Teensy

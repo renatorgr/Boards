@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # shrink.py - a random round that broke a rule (a harness's harness/user_random.cpp), cut down to the events that are needed for it.
-# Part of the test harnesses (folders Tests/Teensy_AiO, Tests/ESP32_Modules and Tests/XIAO_ESP32 of the Boards repository).
+# Part of the test harnesses (folders Tests/Teensy_AiO, ESP32_Modules, XIAO_ESP32 and WheelImu_Node of the Boards repository).
 # Written 2026 by Claude (Anthropic) for renatorgr. The history of changes is in the README changelog and in the git log.
 # Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING), WITHOUT ANY WARRANTY.
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -18,7 +18,7 @@ import sys
 def run(here, build, number, keep):
     repo = os.path.dirname(os.path.dirname(here))
     sketch = os.path.join(repo, "Firmware", "v4.5_AiO_WEB")
-    env = dict(os.environ, TEENSY_LIB_DIR=build, MODULE_LIB_DIR=build, XIAO_LIB_DIR=build, RANDOM_ROUNDS="1", RANDOM_FIRST=str(number),
+    env = dict(os.environ, TEENSY_LIB_DIR=build, MODULE_LIB_DIR=build, XIAO_LIB_DIR=build, WIMU_LIB_DIR=build, RANDOM_ROUNDS="1", RANDOM_FIRST=str(number),
                ASAN_OPTIONS="detect_leaks=0", BOARDS_REPO=repo, TEENSY_HEX=os.path.join(sketch, "v4.5_AiO_WEB.ino.hex"))
     if keep is not None:
         env["RANDOM_KEEP"] = ",".join(map(str, keep)) or "none"     # (none: no number in it, so no event)
