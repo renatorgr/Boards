@@ -687,7 +687,9 @@ static bool hprQfOk(int qf)
 #define DIR_KNOWN_M  100.0f
 #define DIR_TURN_KMH  5.0f
 #define IMU_ZERO_KEPT_MS 3000   // silent longer than this, its yaw may be anything when it comes back
+#define IMU_TURN_LOST_DEG 15.0f // its yaw stood still and goes on this far from what the GPS track turned meanwhile: aligned again
 #define DIR_IMU_GONE_MS 1000     // the IMU silent this long: it may have restarted, with its yaw from another zero
+static bool  yawWoke   = false;                        // this epoch its yaw goes on after it stood still: a step, no turn rate
 static bool  dirTurned = false;                        // workingDir: the aligned IMU heading points backwards
 static float dirBackM  = 0;                            // metres "in reverse" since the last ones forward
 static float dirFwdM   = 0;                            // ...and "forward" since the last ones in reverse; from DIR_KNOWN_M on kept
@@ -696,6 +698,7 @@ FLASHMEM static void dirCheck(float dt)
 {
     // two antennas: the heading is known, and the IMU's once it is aligned to it (dualActive: not by one epoch alone)
     if (epochDual) { if (dualActive) { dirTurned = false; dirFwdM = DIR_KNOWN_M; } dirBackM = 0; return; }
+    if (imuFrozen) return;                             // its heading stands still: after a U-turn the track only looks like reverse
     const float m = lastSpeedKmh >= DIR_TURN_KMH ? lastSpeedKmh / 3.6f * dt : 0.0f;
     if (workingDir > 0) { dirFwdM += m; if (lastSpeedKmh > 2.0f) dirBackM = 0; return; }
     if (dirFwdM >= DIR_KNOWN_M) return;
@@ -726,7 +729,7 @@ FLASHMEM static void dirDualCheck(uint32_t now)
         }
         fwdMs = 0;
     }
-    else if (tmHeadingUsable()) { fwd = lastOut + (dirTurned ? 180.0f : 0.0f); fwdMs = msStamp(now); }
+    else if (tmHeadingUsable() && !imuFrozen) { fwd = lastOut + (dirTurned ? 180.0f : 0.0f); fwdMs = msStamp(now); }
 }
 
 // AiO_WEB: wheel angle from the turn rate of the heading and the speed (as in the AiO firmware, for the
@@ -742,7 +745,7 @@ static void wheelAngleFromHeading(uint32_t now, const char* track)
     if (epochDual)               h = dualHeading;
     else if (tmHeadingUsable())  h = lastOut;
     else { have = false; wheelAngleGPSOk = false; return; }
-    if (have && now - msPrev > 20 && now - msPrev < 1000)
+    if (have && !yawWoke && now - msPrev > 20 && now - msPrev < 1000)
     {
         headingRateDps = wrap180(h - hPrev) * 1000.0f / (float)(now - msPrev);
         if (track[0] != '\0' && lastSpeedKmh > 0.5f)
@@ -1096,13 +1099,27 @@ void gnssProcess()
     const float tmRaw = YawV.fValue;
     float r = 0, p = 0;
     epochTmOk = TM171DataSeen && (TM171lastData < TM171_FRESH_MS);
+    yawWoke = false;
     if (epochTmOk)
     {
         // It stood still while the tractor drove on (zImu.ino imuFreezeCheck), and changes again: the turns made meanwhile are
-        // in its yaw as one step, or not at all. Neither is a glitch to be taken out: as after a silence, below.
-        static bool stood = false;
-        const bool woke = stood && tmRaw != tmPrevRaw;
-        stood = imuFrozen && !(tmPrevOk && tmRaw != tmPrevRaw);
+        // in its yaw as one step, which is no glitch to be taken out, or they are not, and then it is as after a silence, below.
+        // The GPS track says which: what it turned since the yaw last changed (a track that jumps round is no turn: the
+        // tractor goes the other way).
+        static bool  stood = false;
+        static float turned = 0, trackPrev = -1;
+        if (track[0] != '\0' && lastSpeedKmh > COURSE_MIN_KMH)
+        {
+            const float t = atof(track), d = wrap180(t - trackPrev);
+            if (trackPrev >= 0 && fabsf(d) < 90.0f) turned += d;
+            trackPrev = t;
+        }
+        const bool moved = tmPrevMs != 0 && tmRaw != tmPrevRaw;
+        const bool woke  = stood && moved;
+        const bool lost  = woke && fabsf(wrap180(turned - yawSign * wrap180(tmRaw - tmPrevRaw))) > IMU_TURN_LOST_DEG;
+        if (moved)          { stood = false; turned = 0; }
+        else if (imuFrozen) stood = true;
+        yawWoke = woke;
         // Yaw glitch (a step no tractor turns in 100 ms): shift the offset by the same amount
         if (!woke && tmPrevOk && (now - tmPrevMs) < 300)
         {
@@ -1118,16 +1135,17 @@ void gnssProcess()
         // else from the GPS course; the standard $INHPR goes on from where it was.
         const uint32_t silent = imuSilentMs;
         imuSilentMs = 0;
-        if (woke) dirFwdM = dirBackM = 0;                   // (and which way is forward starts again: dirCheck)
-        if (offsetSeeded && tmPrevMs != 0 && (woke || silent >= 300) &&
-            (woke || silent > IMU_ZERO_KEPT_MS || fabsf(wrap180(tmRaw - tmPrevRaw)) > TM171_JUMP_DEG + 0.06f * (now - tmPrevMs)))
+        if (woke) StatusLog.println(lost ? PSTR("[status] IMU: its heading stood still and goes on without the turns the GPS track made: aligned again")
+                                         : PSTR("[status] IMU: its heading stood still and goes on with the turns the GPS track made"));
+        if (lost) dirFwdM = dirBackM = 0;                   // (and which way is forward starts again: dirCheck)
+        if (offsetSeeded && tmPrevMs != 0 && (lost || silent >= 300) &&
+            (lost || silent > IMU_ZERO_KEPT_MS || fabsf(wrap180(tmRaw - tmPrevRaw)) > TM171_JUMP_DEG + 0.06f * (now - tmPrevMs)))
         {
             offsetSeeded = false;
             offsetLost   = true;
             stdShift     = wrap180(stdPrev - wrap360(yawSign * tmRaw));
             tmJumpCount++;
-            StatusLog.println(woke ? PSTR("[status] IMU: its heading stood still and changes again: aligned again")
-                                   : PSTR("[status] IMU: silent and back with its heading from another zero: aligned again"));
+            if (!lost) StatusLog.println(PSTR("[status] IMU: silent and back with its heading from another zero: aligned again"));
         }
         tmPrevOk  = true;
         tmPrevRaw = tmRaw;

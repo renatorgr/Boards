@@ -651,7 +651,7 @@ a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on eve
 **A frozen IMU** (since 3 Nov 2026): roll and heading stay **exactly the same for 3 s while the tractor drives above 2 km/h**. That is a hung sensor that still sends packets, which the "no data" checks cannot see.
 
 - A message on the program's screen every 8 s, a warning at the top of the Status tab, `FROZEN` on the IMU card and a `[status]` line.
-- "IMU OK again" when the values move. Its heading is then aligned again, as after a silence (since 1 Jan 2027). The turns it missed came as one step, which was taken for a glitch and left out: with one antenna, frozen for a U-turn, the module took forward for reverse from then on, and a wheel IMU's zero was never learned again.
+- "IMU OK again" when the values move. Since 1 Jan 2027 its heading is then held against what the GPS track turned meanwhile. With the turns in it, in one step, it goes on as it is. Without them (15° or more apart) it is aligned again, as after a silence. Before, that step was taken for a glitch and left out: with one antenna, frozen for a U-turn, the module took forward for reverse from then on, and a wheel IMU's zero was never learned again.
 - A speed counts only while it still arrives (a steering packet from the program, or a position from the receiver, in the last second): a parked tractor's IMU is not frozen.
 - Nothing is cut: the program decides what it does with the roll.
 - To test it: on a bench, with the program's simulator driving and the IMU lying still, the warning appears. Move the IMU and it clears.

@@ -66,7 +66,21 @@ struct Round
     bool     tcan = false;                  // the tractor's own steering, through its CAN bus
     int      tcanFaults = 0;                // ...not heard, or not ready
     uint64_t tcanGoneSince = 0, rivalSince = 0, chipFullAt = 0, wireOutSince = 0;
-    uint32_t tcanOnMs = 0, rivalOnMs = 0, stillMs = 0, sentThen = 0;
+    // "Steer" told to the tractor while it should not be: from the first command to the last, one each 300 ms or sooner
+    // (the tractor's own timeout: it goes on by the last one until then)
+    struct Told
+    {
+        uint64_t from = 0, last = 0;
+        uint32_t ms(bool wrong, bool command, uint64_t now)
+        {
+            if (!wrong) { from = 0; return 0; }
+            if (command) { if (!from || now - last > 300) from = now; last = now; }
+            return from ? (uint32_t)(last - from) : 0;
+        }
+    };
+    Told     tcanOn, rivalOn, stillOn;
+    uint64_t saidThen = 0;
+    uint32_t sentThen = 0;
     int      grabs = 0;
     uint64_t grabSince = 0, hungSince = 0, hungAt = 0;
     uint32_t heldOnMs = 0, keyaOnMs = 0;    // steering without a stop while the driver holds the wheel; with a Keya at fault
@@ -530,6 +544,7 @@ void runRound(Kit kit, uint32_t seed)
     // (the curve sent to a tractor runs ahead of its wheels, as in the AgOpenGPS CANBUS firmware: with another angle asked for
     // they go on for as long as that curve takes to come back past them, a quarter of a second)
     if (r.tcan) w.ruleSlackMs = 400;
+    if (r.wimu) w.rightWayDeg = 4;          // (its zero, learned driving straight, may be 2 or 3 deg off)
     r.drawSetUp();
     w.startUp();
     if (r.wimu)
@@ -622,14 +637,14 @@ void runRound(Kit kit, uint32_t seed)
             blindAt = fmt("at %.1f s, %.1f s after the WAS went, the wheels turned by it for %u ms since the last press", now / 1000.0, (now - r.wasLiesSince) / 1000.0, r.pushMs);
         if (r.tcan)
         {
-            const bool says = w.ct.saidSteerMs && now - w.ct.saidSteerMs <= 50;      // the module tells the tractor to steer, heard or not
-            r.tcanOnMs = r.tcanFaults > 0 && says && now - r.tcanGoneSince > 1300 ? r.tcanOnMs + 1 : 0;
-            if (r.tcanOnMs > 100 && !told++) toldAt = fmt("at %.1f s, %.1f s after it was last ready", now / 1000.0, (now - r.tcanGoneSince) / 1000.0);
-            r.rivalOnMs = r.rival && !r.busOut && says && now - r.rivalSince > 400 ? r.rivalOnMs + 1 : 0;
-            if (r.rivalOnMs > 100 && !both++) bothAt = fmt("at %.1f s, %.1f s after the other one began", now / 1000.0, (now - r.rivalSince) / 1000.0);
-            r.stillMs = (r.still || (r.cabOff && w.ct.brand == CanTractor::Fendt)) && says && w.tractor.kmh >= 3 && fabsf(w.ct.cmdDeg - w.tractor.wheelDeg) > 7 ? r.stillMs + 1 : 0;
-            if (r.stillMs > 4500 && !still++) stillAt = fmt("at %.1f s: told %.1f, the wheels are at %.1f", now / 1000.0, w.ct.cmdDeg, w.tractor.wheelDeg);
-            if (!r.busOut || now - r.wireOutSince <= 2500) r.sentThen = w.canSent;
+            const bool says = w.ct.saidSteerMs != r.saidThen;       // the module tells the tractor to steer, heard or not
+            r.saidThen = w.ct.saidSteerMs;
+            if (r.tcanOn.ms(r.tcanFaults > 0 && now - r.tcanGoneSince > 1300, says, now) > 100 && !told++) toldAt = fmt("at %.1f s, %.1f s after it was last ready", now / 1000.0, (now - r.tcanGoneSince) / 1000.0);
+            if (r.rivalOn.ms(r.rival && !r.busOut && now - r.rivalSince > 400, says, now) > 100 && !both++) bothAt = fmt("at %.1f s, %.1f s after the other one began", now / 1000.0, (now - r.rivalSince) / 1000.0);
+            const bool follow = (r.still || (r.cabOff && w.ct.brand == CanTractor::Fendt)) && w.tractor.kmh >= 3 && fabsf(w.ct.cmdDeg - w.tractor.wheelDeg) > 7;
+            if (r.stillOn.ms(follow, says, now) > 4500 && !still++) stillAt = fmt("at %.1f s: told %.1f, the wheels are at %.1f", now / 1000.0, w.ct.cmdDeg, w.tractor.wheelDeg);
+            // (a module started again meanwhile does not know yet that nobody is there: counted from the end of its start)
+            if (!r.busOut || now - r.wireOutSince <= 2500 || now - upSince <= 4000) r.sentThen = w.canSent;
             else if (w.canSent != r.sentThen && !alone++) aloneAt = fmt("at %.1f s, %.1f s after the plug went", now / 1000.0, (now - r.wireOutSince) / 1000.0);
             // the driver turned the wheel against it
             if (w.tractor.handDps != 0 && wasOnBefore && !on && !r.tcanFaults) r.kicked = true;

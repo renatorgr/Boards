@@ -670,6 +670,21 @@ SCENARIO(User::FieldFailures, "wimu-tractor-imu-froze", "The tractor's IMU stand
     reportRules(w);
 }
 
+// One antenna: after the tractor's IMU stood still, a straight stretch and it steers, the wheels where they are asked
+static void steersAfterIt(World& w)
+{
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 20000);
+    engage(w, true);
+    w.aow.guide = false;
+    w.aow.setDeg = 8;
+    w.run(4000);
+    must("then-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 8) < 1.5f, "After a straight stretch it steers, the wheels where they are asked",
+         fmt("engaged %d, %.1f deg, ", (int)w.engaged(), w.tractor.wheelDeg) + w.status()["steer"]["imuWhy"].str());
+    engage(w, false);
+    must("not-turned", !w.aio.logHas("Forward and reverse turned round"), "Forward is never taken for reverse", w.aio.logLine("turned round"));
+}
+
 SCENARIO(User::FieldFailures, "wimu-tractor-imu-froze-in-a-u-turn", "One antenna: the tractor's IMU stands still for a whole U-turn, and has all of it at once when it goes on: no glitch to be taken out",
          KITS_ONE_ANTENNA)
 {
@@ -682,15 +697,49 @@ SCENARIO(User::FieldFailures, "wimu-tractor-imu-froze-in-a-u-turn", "One antenna
     w.imu.frozen = true;
     driveWheels(w, 28, 6500);
     w.imu.frozen = false;
-    driveWheels(w, 0, 20000);
-    must("forward", w.aio.logHas("stood still and changes again"), "Its heading is aligned again", w.aio.logLine("IMU:"));
-    engage(w, true);
-    w.aow.guide = false;
-    w.aow.setDeg = 8;
-    w.run(4000);
-    must("then-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 8) < 1.5f, "After a straight stretch it steers, the wheels where they are asked",
-         fmt("engaged %d, %.1f deg, ", (int)w.engaged(), w.tractor.wheelDeg) + w.status()["steer"]["imuWhy"].str());
-    engage(w, false);
+    driveWheels(w, 0, 1000);
+    must("kept", w.aio.logHas("goes on with the turns the GPS track made"), "Its heading has the turn: its alignment is kept", w.aio.logLine("IMU:"));
+    steersAfterIt(w);
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wimu-tractor-imu-froze-and-lost-the-turn", "One antenna: the tractor's IMU stands still for a whole U-turn and goes on from where it was: the turn is not in its heading",
+         KITS_ONE_ANTENNA)
+{
+    World w(kit);
+    choose(w);
+    w.run(3000);
+    driveAsTold(w);
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 50000);
+    const float before = w.tractor.headingDeg;
+    w.imu.frozen = true;
+    driveWheels(w, 28, 6500);
+    w.imu.yaw0 -= w.tractor.headingDeg - before;
+    w.imu.frozen = false;
+    driveWheels(w, 0, 1000);
+    must("aligned", w.aio.logHas("without the turns the GPS track made: aligned again"), "Its heading is aligned again", w.aio.logLine("IMU:"));
+    steersAfterIt(w);
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wimu-tractor-imu-froze-then-backs-up", "One antenna: the tractor's IMU stands still on a straight pass, and goes on as the tractor backs up",
+         KITS_ONE_ANTENNA)
+{
+    World w(kit);
+    choose(w);
+    w.run(3000);
+    driveAsTold(w);
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 10000);
+    w.imu.frozen = true;
+    driveWheels(w, 0, 8000);
+    w.tractor.kmh = -5;
+    driveWheels(w, 0, 4000);
+    w.imu.frozen = false;
+    driveWheels(w, 0, 12000);                       // (17 m back: an alignment made now would take reverse for forward)
+    must("kept", w.aio.logHas("goes on with the turns the GPS track made"), "No turn made, none missing: its alignment is kept", w.aio.logLine("IMU:"));
+    steersAfterIt(w);
     reportRules(w);
 }
 

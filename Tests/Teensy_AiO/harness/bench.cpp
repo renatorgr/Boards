@@ -1557,12 +1557,12 @@ void World::tickRules(uint64_t ms)
     if (!offWhy_.empty() && active && ms >= offFrom_)
         violate("off-after-fault", "Steering off after a fault or a stop",
                 chk::fmt("outputs still on %llu ms after: %s", (unsigned long long)(ms - offFrom_), offWhy_.c_str()));
-    // the right way: pushing the wheels while they are more than 2 deg from the asked angle, away from it, for 80 ms (ruleSlackMs)
+    // the right way: pushing the wheels while they are more than 2 deg (rightWayDeg) from the asked angle, away from it, for 80 ms (ruleSlackMs)
     if (ruleRightWay && tractor.moduleDps != 0 && ms - activeSinceMs_ > 100)
     {
         const float err = tractor.wheelDeg - setAtModule;
         const int dir = tractor.moduleDps > 0 ? 1 : -1;
-        if (fabsf(err) > 2.0f && (err > 0) == (dir > 0))
+        if (fabsf(err) > rightWayDeg && (err > 0) == (dir > 0))
         {
             if (!wrongDir_) { wrongDir_ = dir; wrongSinceMs_ = ms; wrongFrom_ = tractor.wheelDeg; }
             if (ms - wrongSinceMs_ > ruleSlackMs && fabsf(tractor.wheelDeg - wrongFrom_) > maxWrongWayDeg) maxWrongWayDeg = fabsf(tractor.wheelDeg - wrongFrom_);
