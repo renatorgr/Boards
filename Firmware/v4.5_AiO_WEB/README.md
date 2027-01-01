@@ -487,6 +487,7 @@ Seen on the bench on 4 Nov 2026:
 
 - Found at another one, **the port stays at that speed**: the receiver is identified and checked there.
 - The AgOpenGPS settings (which include 460800 baud) are loaded in one go. The port switches to 460800 as the baud rate message goes out.
+  - A UM982 has three ports, and the one followed is the Teensy's own. Until 1 Jan 2027 another one that was at 460800 already was taken for it, and the receiver was lost until the next start.
 - Only a receiver with nothing to load (an unknown one) gets just its baud rate changed and saved (u-blox: `CFG-UART1-BAUDRATE` in all layers; UM982: `CONFIG COM1/2/3 460800` and `SAVECONFIG`).
 - The **Set to 460800 and save** button does that by hand at any time.
 
@@ -527,7 +528,7 @@ Seen on the bench on 4 Nov 2026:
 - The ones that differ from the factory defaults are kept (up to 512; `CFG-SEC-*` left out).
 - They are downloaded as a u-center configuration file named after the model (`X20P.txt`): a comment line, then `CFG-VALGET - 06 8B …` lines of up to 64 key + value pairs. That is the form of the AOGConfigOMatic files that `zRxConfig.h` is made from.
 - Reading does not change the receiver, and is allowed with autosteer on.
-- Asked through the XIAO (port 8080), the file goes in pieces like the page, and one over 16 kB is refused there: read it on the network cable. Until 6 Dec 2026 a file over 8 kB that way held the Teensy's loop for 3 s and arrived cut.
+- The file goes in pieces like the page, whatever its length, through the XIAO (port 8080) too. Until 1 Jan 2027 a browser slow to take it held the Teensy's loop, and the steering, for up to 3 s, and the file arrived cut.
 
 One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it. With autosteer on that tool is told to wait: until 31 Dec 2026 it took the receiver from the steering.
 

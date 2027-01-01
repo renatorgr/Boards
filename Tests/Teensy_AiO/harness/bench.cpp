@@ -1343,7 +1343,7 @@ void World::tickNetwork(uint64_t ms)
             rx.fromModule.append(s.tx.begin(), s.tx.begin() + n);
             // a command that sets its port to 460800: "CONFIG COM1 460800" (UM982), UBX-CFG-VALSET with 460800 (u-blox)
             static const char ubx460800[4] = { 0x00, 0x08, 0x07, 0x00 };
-            if (rx.baud != 460800 && (rx.fromModule.find("460800") != std::string::npos ||
+            if (!rx.answers && rx.baud != 460800 && (rx.fromModule.find("460800") != std::string::npos ||
                                       rx.fromModule.find(std::string(ubx460800, 4)) != std::string::npos))
             {
                 rx.baud = 460800;

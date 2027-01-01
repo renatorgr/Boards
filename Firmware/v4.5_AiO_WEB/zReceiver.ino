@@ -858,9 +858,11 @@ static void umReadDone()
 {
     uint8_t fast = 0;
     int8_t  p = -1;
-    for (uint8_t k = 0; k < 3; k++) if (umBaud[k] == UM_TEENSY_BAUD) { fast++; p = k; }
+    // (at the speed it answers at: 460800, or its own while it is set up. Looked for at 460800 then too, another
+    // port at 460800 was taken for it, and Serial7 changed its speed with that port's command: the receiver lost)
+    for (uint8_t k = 0; k < 3; k++) if (umBaud[k] == (long)rxGpsBaud) { fast++; p = k; }
     umPort = fast == 1 ? p : -1;
-    if (umPort < 0)                                        // more than one (or none) at 460800: the one sending GGA
+    if (umPort < 0)                                        // more than one (or none) at that speed: the one sending GGA
     {
         int8_t gga = -1, ggaFast = -1;
         for (uint8_t e = 0; e < umLogN; e++)
@@ -869,7 +871,7 @@ static void umReadDone()
                 const int8_t q = umLogs[e].port;
                 if (q < 0) continue;
                 if (gga < 0) gga = q;
-                if (ggaFast < 0 && umBaud[q] == UM_TEENSY_BAUD) ggaFast = q;
+                if (ggaFast < 0 && umBaud[q] == (long)rxGpsBaud) ggaFast = q;
             }
         umPort = ggaFast >= 0 ? ggaFast : gga;
     }

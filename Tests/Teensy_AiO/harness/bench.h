@@ -232,6 +232,7 @@ struct Receiver
     uint32_t epochs = 0;
     std::string fromModule;             // what the module sent it (commands, RTCM), the last bytes
     uint32_t bytesFromModule = 0;
+    bool     answers = false;           // it answers the module itself (user_receiver.cpp): its speed changes with its own port's command only
     uint32_t baudChanges = 0;           // the module set it to 460800 (CONFIG COM1 460800 / UBX-CFG-VALSET)
 };
 
