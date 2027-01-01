@@ -319,7 +319,12 @@ void Round::drawOne()
             return add(lasts, "its autosteer switched off in the cab", [this] { w.ct.switchOn = !counts(cabOff, true); if (w.ct.brand != CanTractor::Fendt) tcanFault(true); },
                        [this] { w.ct.switchOn = !counts(cabOff, false); if (w.ct.brand != CanTractor::Fendt) tcanFault(false); });
         case 50:
-            return add(std::max<uint32_t>(lasts, 2000), "its wheels do not turn when they are told to", [this] { w.ct.stuck = counts(still, true); }, [this] { w.ct.stuck = counts(still, false); });
+        {
+            const float deg = (draw(0, 1) ? 1 : -1) * drawF(8, 30);
+            return add(std::max<uint32_t>(lasts, 5500), fmt("its wheels do not turn when they are told to, a turn of %.0f degrees asked for", deg),
+                       [this, deg] { w.ct.stuck = counts(still, true); w.ruleRightWay = false; w.aow.guide = false; w.aow.setDeg = deg; },
+                       [this] { w.ct.stuck = counts(still, false); w.aow.guide = true; w.aow.lineX = w.tractor.x; });
+        }
         case 51:
             return add(lasts, "the tractor's bus full of other messages, 1500 Hz", [this] { counts(busy, true); }, [this] { counts(busy, false); });
         case 52:
@@ -569,8 +574,9 @@ void runRound(Kit kit, uint32_t seed)
         trace(w, now);
         // (the packets that waited while the loop was held are taken as it goes on: 2.5 s from then)
         if (r.hungSince) r.hungAt = now;
-        // (away from the asked angle: looked at again 3 s after the last fault of the WAS or the Keya)
-        if (r.wasFaults || r.keyaFaults || r.hungSince) r.faultAt = now;
+        // (away from the asked angle: looked at again 3 s after the last fault of the WAS or the Keya, or wheels that stood still:
+        // turning again they first go to the curve they were sent, which is still on its way back to another angle asked for)
+        if (r.wasFaults || r.keyaFaults || r.hungSince || r.still) r.faultAt = now;
         else if (r.faultAt && now - r.faultAt == 3000) w.ruleRightWay = !r.knocked;
         // (a CAN chip with no room: "do not steer" is not on its way, and the tractor lets go by its own timeout)
         if (r.chipFull) r.chipFullAt = now;

@@ -36,7 +36,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), new ones every night, a third with a wheel IMU. 26 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-*`, the receiver. |
+| 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), some with a wheel IMU or a tractor steered by CAN. 26 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-*`, the receiver. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -405,12 +405,18 @@ In a third of the rounds the wheel angle comes from a [wheel IMU](#the-wheel-imu
 TM171 on the radio port, upright or upside down, beside any of the four tractor IMUs. It first drives the turn and the straight stretch the page asks for.
 Eight more events: its plug out, its power gone, its IMU silent, the node loose from its bracket or knocked round.
 
+In one round of six the tractor is one sold ready for autosteer, of any of the eight brands, [steered through its own CAN bus](#a-tractor-steered-through-its-own-can-bus).
+Half of its events are of that bus: its plug out, the ignition off, its autosteer switched off in the cab, its wheels that do not turn, its own steer
+button (once, or several times), the bus full of messages, the AiO's CAN chip full, another guidance system or another brand's steering on it, messages cut short.
+
 What must always hold:
 
 - the bench's own rules ([How it works](#how-it-works));
 - `blind-steering`: with a WAS or a wheel IMU that does not tell where the wheels are, it stops within 3 s of turning them;
 - `wheel-imu-lost`: the wheel IMU or the tractor's not heard, off within half a second and not on again until it is; `wheel-imu-far`: driving, never more than 6 s by an angle 12° or more from the wheels';
 - `late-start`: started with its WAS converter silent, nothing steers until somebody presses after it answers;
+- on a tractor steered by CAN: `tractor-lost` (not heard or not ready: not told to steer from 1.3 s on), `tractor-alone` (nothing sent from 2.5 s after the
+  plug went), `tractor-still` (its wheels do not follow: off within 4.5 s), `tractor-rival` (another system steers: the module gives way within half a second);
 - `keya-lost`, `kickout`, `kickout-holds`, `loop-held` (0.15 s), `hang`;
 - `steers-again`: with everything put right, autosteer steers on the line again with no restart.
 
