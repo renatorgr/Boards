@@ -114,7 +114,7 @@ void statusNoteRadio(const uint8_t* d, uint16_t len)
 }
 
 // every 5 s, for one source of corrections: bad checksums, bytes with no RTCM message in them
-static void statusRtcmWindow(RtcmCounter& r, const char* who, bool& badShown, bool& junkShown)
+FLASHMEM static void statusRtcmWindow(RtcmCounter& r, const char* who, bool& badShown, bool& junkShown)
 {
     r.window(STATUS_SILENCE_MS / 1000);
     if (r.newBad > 0)
@@ -193,7 +193,7 @@ static uint8_t helloKind(const uint8_t* d, uint16_t len)
     return d[8] == ck ? HOST_AGOPENWEB : HOST_OTHER;
 }
 
-static void hostAt(IPAddress ip, bool viaXiao, uint32_t now)
+FLASHMEM static void hostAt(IPAddress ip, bool viaXiao, uint32_t now)
 {
     hostIp[0] = ip[0]; hostIp[1] = ip[1]; hostIp[2] = ip[2]; hostIp[3] = ip[3];
     hostIpMs   = msStamp(now);
@@ -203,7 +203,7 @@ static void hostAt(IPAddress ip, bool viaXiao, uint32_t now)
 // Called from ReceiveUdp() for every hello (PGN 200): d = the packet, len = its length, viaXiao = it came through the XIAO
 // True when the hello is from the program the module follows now (hostNow), from the computer it is followed on: an
 // implement's positions go to it only
-bool statusNoteHello(const uint8_t* d, uint16_t len, IPAddress ip, bool viaXiao)
+FLASHMEM bool statusNoteHello(const uint8_t* d, uint16_t len, IPAddress ip, bool viaXiao)
 {
     const uint32_t now = millis();
     const uint8_t  k   = helloKind(d, len);
@@ -333,7 +333,7 @@ static void csToText(int32_t cs, char* out, size_t n)
 // comparison). Counted before the parser (zHandlers.ino).
 char rxTypesLast[300] = "";        // the last 5 s summary (web page)
 
-static void statusRxTypes()
+FLASHMEM static void statusRxTypes()
 {
     static char reportedSet[160] = "";
     // sort by name (tiny table)

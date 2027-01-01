@@ -116,7 +116,7 @@ static uint64_t machineAsked(uint32_t now)
 }
 
 // The sections of the modules heard in the MACH_SILENCE_MS before this time, put together
-static uint64_t machineSectionsAt(uint32_t at)
+FLASHMEM static uint64_t machineSectionsAt(uint32_t at)
 {
     uint64_t all = 0;
     for (uint8_t i = 0; i < MACH_MODS; i++)
@@ -126,7 +126,7 @@ static uint64_t machineSectionsAt(uint32_t at)
 
 // A module's sections, by its IP: from PGN 237 (all), or from the hello reply / PGN 160 (sections 1-16, only
 // when the module sent no PGN 237 lately). Then the sections of all the modules heard lately put together.
-static void machineSections(uint32_t ip, uint8_t pgn, uint64_t sections, uint32_t now)
+FLASHMEM static void machineSections(uint32_t ip, uint8_t pgn, uint64_t sections, uint32_t now)
 {
     uint8_t m = MACH_MODS;
     for (uint8_t i = 0; i < MACH_MODS && m == MACH_MODS; i++)
@@ -150,7 +150,7 @@ static void machineSections(uint32_t ip, uint8_t pgn, uint64_t sections, uint32_
 }
 
 // Sections 1-64 as 16 hex digits, section 1 = the lowest bit ("000000000007ffff" = sections 1-19)
-static void machineHex(Json& j, const char* k, uint64_t v)
+FLASHMEM static void machineHex(Json& j, const char* k, uint64_t v)
 {
     char t[20];
     snprintf(t, sizeof(t), "%08lx%08lx", (unsigned long)(v >> 32), (unsigned long)(v & 0xFFFFFFFF));
@@ -160,7 +160,7 @@ static void machineHex(Json& j, const char* k, uint64_t v)
 // Called from loop(), once Ethernet is running
 // One packet of a machine module: from UDP 9999 (machineLoop), or from a module on the XIAO's WiFi that the XIAO
 // passed on over the link (PGN 152, machineFromXiao). n = the bytes there are, len = the datagram's own length.
-static void machinePacket(const uint8_t* d, int n, int len, const uint8_t ipb[4], bool wifi, uint32_t now)
+FLASHMEM static void machinePacket(const uint8_t* d, int n, int len, const uint8_t ipb[4], bool wifi, uint32_t now)
 {
     if (n < 5 || d[0] != 0x80 || d[1] != 0x81) return;
     const bool fromModule = d[2] == MACH_SRC;
