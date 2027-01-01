@@ -535,7 +535,17 @@ void UpdateClass::abort()
 bool UpdateClass::hasError() { return cur->updError; }
 bool UpdateClass::isRunning() { return cur->updBegun; }
 
-int xSemaphoreTake(SemaphoreHandle_t, uint32_t wait) { return cur->lockBusy && !wait ? pdFALSE : pdTRUE; }
+SemaphoreHandle_t xSemaphoreCreateMutex() { return (SemaphoreHandle_t)++cur->locks; }
+int xSemaphoreTake(SemaphoreHandle_t lock, uint32_t wait)
+{
+    if (cur->timersAtLock && wait && (uintptr_t)lock == cur->locks)                           // the timers' task comes in just before the loop
+    {
+        cur->timersAtLock = false;
+        for (auto& t : cur->timers) if (t->on && t->periodMs) t->dueMs = fake::clockMs;
+        cur->tickTimers();
+    }
+    return cur->lockBusy && !wait ? pdFALSE : pdTRUE;
+}
 
 // ---------------------------------------------------------------- the chip's timers
 esp_err_t esp_timer_create(const esp_timer_create_args_t* args, esp_timer_handle_t* out)

@@ -376,7 +376,7 @@ bool totalSave()
                  && prefs.putUInt("pulses", totalPulses) == sizeof(uint32_t);
     prefs.end();
     savedAtMs = millis();
-    if (!ok) return false;
+    if (!ok) { savedLitres = -1; return false; }            // one of the two may be in: what flash holds is not known
     savedLitres = totalLitres;
     savedPulses = totalPulses;
     return true;

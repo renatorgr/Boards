@@ -1459,6 +1459,32 @@ SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-slew",
     tractorYawStep(w, 100);
 }
 
+SCENARIO(User::FieldFailures, "wheel-imu-was-yaw-put-right-standing",
+         "Two antennas, steering by the wheel IMU: the tractor stops and its IMU puts its heading 20 deg right just before it drives off: no turn of the tractor's, so the wheel angle stays known",
+         { Kit::PumaCytron, Kit::Um982Keya })
+{
+    World w(kit);
+    if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;
+    wheelImuSteering(w);
+    engage(w, false);
+    w.tractor.kmh = 0;
+    w.run(3000);
+    const bool before = w.status()["steer"]["imuBlock"].num() == 0;
+    w.tractor.kmh = 5;
+    for (int i = 0; i < 4; i++) { w.imu.yaw0 += 5; w.run(10); }
+    w.run(20);
+    const bool still = w.status()["gnss"]["kmh"].num() < 0.5;    // the GPS has not seen it move yet
+    bool lost = false;
+    for (int i = 0; i < 20; i++) { w.run(50); if (w.status()["steer"]["imuBlock"].num() != 0) lost = true; }
+    must("stays-known", before && still && !lost, "The wheel angle is known as it drives off", fmt("known before %d, standing %d, lost %d: %s", before, still, lost, w.status()["steer"]["imuWhy"].str().c_str()));
+    const size_t mark = w.aio.logMark();
+    w.aow.lineX = w.tractor.x;
+    steerFor(w, 8, 6000);
+    const Json st = w.status();
+    must("steers", w.engaged(), "Autosteer goes on at once", fmt("off '%s', block %g '%s'", st["steer"]["off"].str().c_str(), st["steer"]["imuBlock"].num(), st["steer"]["imuWhy"].str().c_str()) + logSince(w, mark, 1500));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "wheel-imu-was-unplugged",
          "Steering by the wheel IMU, its CAN cable comes off: off at once; back on, it waits for a straight stretch and for the steer switch",
          { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
@@ -1766,6 +1792,32 @@ SCENARIO(User::FieldFailures, "imu-back-from-another-zero",
             must(fmt("again-%d-%d", mode, gap), sent() >= 0, "Its heading goes out again within 10 s of straight driving");
         }
     }
+    // The direction its heading turns set on the page, the tractor standing: nothing to align it to until it drives
+    w.http("POST", "/api/settings", fmt("tm171YawSign=%d", (int)w.status()["tm"]["sign"].num()));
+    driveWheels(w, 0, 10000);
+    w.tractor.kmh = 0;
+    w.run(2000);
+    w.aow.nmea.clear();
+    w.run(300);
+    const float stood = sentHeading(w, "$PANDA,", 12) / 10.0f;
+    w.imu.on = false;
+    w.run(4000);
+    w.imu.on = true;
+    float worst = 0;
+    for (int i = 0; i < 50; i++)
+    {
+        w.aow.nmea.clear();
+        w.run(100);
+        const float h = sentHeading(w, "$PANDA,", 12);
+        if (h >= 0 && h < 3600) worst = fmaxf(worst, fabsf(remainderf(h / 10.0f - stood, 360.0f)));
+    }
+    must("standing", stood >= 0 && stood < 360 && worst < 10, "Direction set, standing, silent 4 s: no turn told ($PANDA)", fmt("%.1f deg before, %.1f deg off at most", stood, worst));
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 10000);
+    w.aow.nmea.clear();
+    w.run(300);
+    const float drives = sentHeading(w, "$PANDA,", 12) / 10.0f;
+    must("standing-again", drives < 360 && fabsf(remainderf(drives - w.tractor.headingDeg, 360.0f)) < 10, "It goes out again once the tractor has driven", fmt("%.1f deg, the tractor %.1f", drives, w.tractor.headingDeg));
     reportRules(w);
 }
 
@@ -1795,13 +1847,15 @@ SCENARIO(User::FieldFailures, "gnss-impossible-motion",
     w.rx.lonAdd = 0;
     for (const char* v : { ",99999999999,T,,M,4.3,N,8.0,K,D", ",12.0,T,,M,99999999999,N,,K,D", ",,T,,M,-99999999,N,,K,D", ",nan,T,,M,nan,N,nan,K,D", ",1e38,T,,M,1e38,N,1e38,K,D" })
     {
+        const uint32_t was = w.aow.nmeaGga;
         w.rx.vtg = v;
         w.run(1000);
+        must(fmt("goes-on-%s", v), w.aow.nmeaGga - was >= 8, "The positions go on while it comes", fmt("%u GGA in 1 s", w.aow.nmeaGga - was));
     }
     w.rx.vtg = "";
     const uint32_t gga = w.aow.nmeaGga;
     w.run(2000);
-    must("goes-on", w.aow.nmeaGga - gga >= 18, "VTGs with such numbers: the positions go on", fmt("%u GGA in 2 s", w.aow.nmeaGga - gga));
+    must("goes-on", w.aow.nmeaGga - gga >= 18, "After VTGs with such numbers: the positions go on", fmt("%u GGA in 2 s", w.aow.nmeaGga - gga));
     reportRules(w);
 }
 

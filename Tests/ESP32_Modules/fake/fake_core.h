@@ -224,7 +224,7 @@ typedef void* SemaphoreHandle_t;
 #define pdFALSE 0
 #define pdMS_TO_TICKS(ms) ((uint32_t)(ms))
 #define portMAX_DELAY 0xFFFFFFFFu
-inline SemaphoreHandle_t xSemaphoreCreateMutex() { static int one; return &one; }
+SemaphoreHandle_t xSemaphoreCreateMutex();
 int xSemaphoreTake(SemaphoreHandle_t, uint32_t wait);    // free, unless Device::lockBusy and the take does not wait
 inline int xSemaphoreGive(SemaphoreHandle_t) { return pdTRUE; }
 typedef int portMUX_TYPE;
@@ -545,6 +545,8 @@ struct Device
     std::vector<std::unique_ptr<Timer>> timers; // the program's timers (esp_timer; cleared before the program goes)
     bool timersFail = false;                // esp_timer_create fails (no memory)
     std::string timerFailName;              // or only for the timer of this name ("pressure peak", "rate valve")
+    uintptr_t locks = 0;                    // locks made; the relays' is the last one both programs make
+    bool timersAtLock = false;              // as the loop takes the relays' lock, every periodic timer runs first (the timers' task came in between)
     bool lockBusy = false;                  // a lock between tasks (xSemaphoreTake) is held by the other task for a moment: a take that does not wait fails, one that waits gets it
     void tickTimers();                      // run those that are due
     struct Crash                            // the crash record in flash (ESP-IDF core dump): kept through every start

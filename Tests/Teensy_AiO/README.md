@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | 17 scenarios ([The users](#the-users)): `wheel-imu-was-tractor-yaw-*`, `tm171-*`, `*-keya-appears-bus-full`, `bno085-i2c-*`, `imu-back-*`; a receiver that answers (`ublox-*`, `um982-*`), `corrections-in-one-go`, `xiao-update-given-up`. |
+| 1 Jan 2027 | 18 scenarios ([The users](#the-users)): `wheel-imu-was-*yaw*`, `tm171-*`, `*-keya-appears-bus-full`, `bno085-i2c-*`, `imu-back-*`; a receiver that answers (`ublox-*`, `um982-*`), `corrections-in-one-go`, `xiao-update-given-up`. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -340,7 +340,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   `wheel-imu-was-frozen` (the tractor's IMU repeats itself in a curve: off after 3 s), `wheel-imu-was-loose` (off its bracket: off after 0.9 s, the wheels at 14 deg),
   `wheel-imu-was-no-fix` (no position for 6 s in a curve, the speed empty: the angle stays right; it was 20 deg out before the firmware asked for a position).
   - `wheel-imu-was-tractor-yaw-step`: the tractor IMU's heading steps while AgOpenWeb steers by the wheel IMU: autosteer off at once,
-    the wheels stay where they were, and the zero is learned again. `wheel-imu-was-tractor-yaw-slew`: the same in small steps over 0.1 s (with only each step looked at, the wheels went 10 deg off with autosteer on).
+    the wheels stay where they were, and the zero is learned again. `wheel-imu-was-tractor-yaw-slew`: the same in small steps over 0.1 s (with only each step looked at, the wheels went 10 deg off with autosteer on). `wheel-imu-was-yaw-put-right-standing`: the heading put right with the tractor standing, until it drives off: the wheel angle stays known.
   - `wimu-tractor-imu-froze`: the tractor's IMU stands still for 5 s in a gentle turn and goes on 20 deg out: the wheels' zero is learned again.
   - `wimu-backs-up-far`: one antenna, 160 m backed up with autosteer off: the direction is not taken for forwards. `imu-gap-then-backs-up-far`: the same
     after the tractor's IMU was silent for 0.6 s.
@@ -376,7 +376,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `tm171-settings-not-read-back`: its answer after a settings write lost: nothing is written from the settings read before it.
   - `tm171-calibration-start-lost`: its answer to the calibration's start lost: it is told to stop all the same.
   - `bno085-i2c-lost-steering`, `bno085-i2c-back-from-silence`: a BNO085 on I2C with its values missing, its data line high, its plug out: no loop pass over 50 ms, no old roll; started again, its old roll is not new.
-  - `imu-back-from-another-zero`: one antenna, straight on: the IMU without power for 4 s and for 1 s, back 120° round: the program is never told of a turn.
+  - `imu-back-from-another-zero`: one antenna, straight on: the IMU without power for 4 s and for 1 s, back 120° round: the program is never told of a turn. Nor with its direction set on the page and the tractor standing.
   - `gnss-impossible-motion`: the position half round the earth for a moment, over 180° of longitude, a VTG with numbers no tractor drives: no such speed, the positions go on.
   - `gps-tool-while-steering`: AgIO's GPS tool opened over the USB cable with autosteer on: told to wait, the positions and the steering go on; with autosteer off it finds the receiver.
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.

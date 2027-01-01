@@ -161,7 +161,8 @@ async function canRecording(pg, what) {
  await pg.evaluate(() => { window.__old = 1; const f = window.fetch; window.__low = 0; window.fetch = async (u, o) => {
   if (window.__low && /\/api\/can\?from=/.test(String(u))) return new Response("0000000000,0000000000,0000000000\n");
   const r = await f(u, o); if (!window.__low || !/\/api\/status/.test(String(u))) return r;
-  const s = JSON.parse(await r.text()); s.up = 1; return new Response(JSON.stringify(s)); }; });
+  const s = JSON.parse(await r.text()); s.up = 1; for (let i = 0; i < 200 && cr; i++) await new Promise(r => setTimeout(r, 25));   // the frames' answer first
+  return new Response(JSON.stringify(s)); }; });
  await pg.click("#crGo");
  await expectSoon(pg, what, "#crNote", /^step 1 of 6 · \d+ s left · [1-9]/);
  try {

@@ -171,6 +171,7 @@ float         epochDualRoll = 0;     // AiO_WEB: roll from the two antennas in t
 // TM171 yaw alignment
 float         yawOffset      = 0;    // aligned heading = yawSign * TM171 yaw + yawOffset
 bool          offsetSeeded   = false;
+static bool   offsetLost     = false;     // ... and was: the IMU came back from another zero, not aligned again yet
 float         yawSign        = (TM171_YAW_SIGN == 0) ? 1.0f : (float)TM171_YAW_SIGN;
 bool          yawSignLocked  = (TM171_YAW_SIGN != 0);
 bool          signHaveLast   = false;
@@ -900,8 +901,9 @@ static void sendClassic(const char* kmh, float r, float p)
         // The TM171 heading goes to AgOpenGPS (as its IMU) once its direction is known and it is aligned
         // to the GPS course (or the direction is set on the page): AgOpenGPS then gets an IMU heading that
         // turns the right way and already points the right way. Until then 65535 = no IMU, and AgOpenGPS
-        // uses fix-to-fix only. Roll and pitch go out in any case.
-        const bool imuHeadingOk = epochTmOk && yawSignLocked && (offsetSeeded || cfg.tm171YawSign != 0);
+        // uses fix-to-fix only. Roll and pitch go out in any case. Back from another zero, it is none until it is aligned
+        // again, also with the direction set on the page: the program would take the other zero for a turn.
+        const bool imuHeadingOk = epochTmOk && yawSignLocked && (offsetSeeded || (cfg.tm171YawSign != 0 && !offsetLost));
         if (epochTmOk)
         {
             long h10 = lroundf(lastOut * 10.0f);
@@ -1115,6 +1117,7 @@ void gnssProcess()
             (silent > IMU_ZERO_KEPT_MS || fabsf(wrap180(tmRaw - tmPrevRaw)) > TM171_JUMP_DEG + 0.06f * (now - tmPrevMs)))
         {
             offsetSeeded = false;
+            offsetLost   = true;
             stdShift     = wrap180(stdPrev - wrap360(yawSign * tmRaw));
             tmJumpCount++;
             StatusLog.println(PSTR("[status] IMU: silent and back with its heading from another zero: aligned again"));
@@ -1138,6 +1141,7 @@ void gnssProcess()
             courseBadRun = 0;
         }
         else courseCorrect(tmRaw);
+        if (offsetSeeded) offsetLost = false;
 
         const bool swapAxes = ((cfg.tm171SwapRollPitch != 0) != (steerConfig.IsUseY_Axis != 0));
         if (swapAxes) { r = PitchV.fValue; p = RollV.fValue; }

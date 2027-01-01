@@ -482,7 +482,7 @@ static void xiaoFwRun()
         }
         if (xfw.active) delayMicroseconds(50);
     }
-    if (dropped) StatusLog.line("[xiao] firmware update: %lu network packets dropped while the file came in", (unsigned long)dropped);
+    if (dropped) StatusLog.line(PSTR("[xiao] firmware update: %lu network packets dropped while the file came in"), (unsigned long)dropped);
     StatusLog.line("[xiao] firmware update REFUSED: %s (old firmware kept)", xfw.err ? xfw.err : "stopped");
     xfLen = 0;
     xtextLen = 0;

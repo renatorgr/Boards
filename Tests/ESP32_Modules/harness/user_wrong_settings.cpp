@@ -222,6 +222,28 @@ SCENARIO(User::Careful, "lift-with-slow-page", "lowers the implement for 2 s whi
     }
     must("lower-ends-held", abs(onMs - 2000) <= 450, "with the loop held over its end, the lower relay still opens after 2 s", fmt("on %d ms", onMs));
 
+    // the timer ends it in the moment the loop is back and writes the relays, with what it read before
+    w.aow.hydLift = 2;
+    w.run(3000);
+    w.aow.hydLift = 1;
+    w.run(1500);
+    m.loopStuck = m.dev.lockBusy = true;                    // (the timer finds the lock taken meanwhile)
+    w.run(1020);                                            // (not at the timer's own 50 ms)
+    const bool still = (m.relays() >> 7) & 1;
+    m.loopStuck = m.dev.lockBusy = false;
+    m.dev.timersAtLock = true;
+    bool off = false, back = false;                         // looked at with each write (not the KC868's, on its I2C bus)
+    const auto was = m.dev.onWrite;
+    m.dev.onWrite = [&](uint8_t pin, uint8_t level) {
+        if (was) was(pin, level);
+        if (!((m.relays() >> 7) & 1)) off = true;
+        else if (off) back = true;
+    };
+    w.run(2);
+    m.dev.onWrite = was;
+    must("ended-between", still && !m.dev.timersAtLock && !back && !((m.relays() >> 7) & 1), "ended by the timer as the loop writes the relays: the loop does not put it back on",
+         fmt("on before %d, back on %d, relays %s", still, back, hex(m.relays()).c_str()));
+
     // silent, then only the sections' message (PGN 229) gets through: what the last whole one asked is old
     w.aow.hydLift = 0;
     w.aow.toolSections = 24;
@@ -317,6 +339,27 @@ SCENARIO(User::WrongSettings, "sprayer-limits-cut-short", "saves other pressure 
     const double after = m.status()["spr"]["total"].num();
     must("total-refused", litres > 1 && refused == 500 && after < 0.5, "the litres to 0 with the memory refusing: said, and kept as soon as it takes it",
          fmt("%.1f L before, answer %d, %.1f L after a power cut", litres, refused, after));
+
+    // the next save half written (the litres in, the pulses not), then the litres to 0
+    const uint32_t wrote = m.dev.flashWrites;
+    m.dev.flashWritesLeft = 1;
+    w.aow.sections = first(8);
+    for (int i = 0; i < 200 && m.dev.flashWritesLeft; i++) w.run(500);
+    w.aow.sections = 0;
+    w.run(2000);
+    uint32_t cl = 0;
+    const std::vector<uint8_t>& kept = m.dev.prefs["total"]["cl"].bytes;
+    if (kept.size() == sizeof(cl)) memcpy(&cl, kept.data(), sizeof(cl));
+    const float half = cl / 100.0f;
+    m.dev.flashWritesLeft = -1;
+    const int reset = m.http(HTTP_POST, "/api/total", { { "pw", "agopengps" } }).code;
+    m.powerOff();
+    w.run(200);
+    m.powerOn();
+    w.run(1500);
+    const double zero = m.status()["spr"]["total"].num();
+    must("total-half-written", m.dev.flashWrites > wrote && half > 1 && reset == 200 && zero < 0.5, "the litres to 0 after a save that was only half taken: kept through a power cut",
+         fmt("%.1f L half written, answer %d, %.1f L after the power cut", half, reset, zero));
 }
 
 SCENARIO(User::WrongSettings, "wrong-wifi-password", "types the tractor Wi-Fi's password (or name) wrong on the page", sprayerBoards())

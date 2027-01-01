@@ -171,6 +171,11 @@ static void cutOffRun(void*);
 static void relaysSet(uint32_t bits, uint64_t open)
 {
     if (relayLock) xSemaphoreTake(relayLock, portMAX_DELAY);
+    for (uint8_t i = 0; i < NUM_RELAYS; i++)                // the timer ended the lift (hydEndNow) since bits were made
+    {
+        const uint8_t f = relayFn(i);
+        if ((f == FN_OTHER + 1 && !isLower) || (f == FN_OTHER + 2 && !isRaise)) bits &= ~((uint32_t)1 << i);
+    }
     cutOffAgain = !relaysWrite(bits, false);                // the loop held again before it could: the timer tries on
     relayBits = bits;
     sectionsOn = open;

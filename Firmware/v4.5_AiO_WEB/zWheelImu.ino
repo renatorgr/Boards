@@ -318,9 +318,12 @@ FLASHMEM static void wimuTractor(uint32_t now)
     cYaw = y;
     cUs = cSeen;
     // What the yaw may still change by: it fills at the fastest turn, and every sample takes its change out of it. (At least
-    // 0.04 s of turn: samples can wait while the loop is busy, and then come together)
-    cRoom = fminf(cRoom + WIMU_JUMP_DPS * dt, WIMU_JUMP_DEG + WIMU_JUMP_DPS * fmaxf(dt, 0.04f)) - fabsf(d);
-    if (dt <= 0.0f || dt * 1000.0f > (float)WIMU_TRACTOR_FRESH_MS || (cRoom < 0.0f && !wimuStill(now)))
+    // 0.04 s of turn: samples can wait while the loop is busy, and then come together.) Standing, a change is none of the
+    // tractor's and takes nothing: one put right there left no room for the first sample on the move
+    const bool still = wimuStill(now);
+    if (still) cRoom = WIMU_JUMP_DEG;
+    else cRoom = fminf(cRoom + WIMU_JUMP_DPS * dt, WIMU_JUMP_DEG + WIMU_JUMP_DPS * fmaxf(dt, 0.04f)) - fabsf(d);
+    if (dt <= 0.0f || dt * 1000.0f > (float)WIMU_TRACTOR_FRESH_MS || cRoom < 0.0f)
     {
         cRoom = WIMU_JUMP_DEG;
         // a gap (as long as wimuUpdate() calls stale) or a glitch: from here on. The turn in it is not trusted in the
@@ -333,7 +336,7 @@ FLASHMEM static void wimuTractor(uint32_t now)
         return;
     }
     if (cGoodMs == 0) cGoodMs = msStamp(now);
-    if (wimuStill(now)) d = 0.0f;                                                    // standing: drift, not a turn
+    if (still) d = 0.0f;                                                             // standing: drift, not a turn
     cSum += d;
     const float dH = yawSign * d;                                                    // + = to the right
     cRate += (d / dt - cRate) * fminf(1.0f, dt / 0.2f);
