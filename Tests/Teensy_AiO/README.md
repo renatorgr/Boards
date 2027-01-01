@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | Seven scenarios ([The users](#the-users)): `wheel-imu-was-tractor-yaw-step` and `-slew`, `ubx-output-on`, `tm171-no-angles`, `tm171-settings-not-read-back`, `tm171-calibration-start-lost`, `tractor-can-keya-appears-bus-full`. |
+| 1 Jan 2027 | 11 scenarios ([The users](#the-users)): `wheel-imu-was-tractor-yaw-*`, `ubx-output-on`, `tm171-no-angles`, `tm171-settings-*`, `tm171-calibration-*`, `*-keya-appears-bus-full`, `bno085-i2c-*`, `imu-back-*`, `gnss-impossible-motion`. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -370,6 +370,9 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `tm171-no-angles`: a TM171 that goes on with its status frames and sends no whole roll-pitch-yaw any more, or angles that are no numbers: no roll to the program.
   - `tm171-settings-not-read-back`: its answer after a settings write lost: nothing is written from the settings read before it.
   - `tm171-calibration-start-lost`: its answer to the calibration's start lost: it is told to stop all the same.
+  - `bno085-i2c-lost-steering`, `bno085-i2c-back-from-silence`: a BNO085 on I2C with its values missing, its data line high, its plug out: no loop pass over 50 ms, no old roll; started again, its old roll is not new.
+  - `imu-back-from-another-zero`: one antenna, straight on: the IMU without power for 4 s and for 1 s, back 120° round: the program is never told of a turn.
+  - `gnss-impossible-motion`: the position half round the earth for a moment, over 180° of longitude, a VTG with numbers no tractor drives: no such speed, the positions go on.
   - `gps-tool-while-steering`: AgIO's GPS tool opened over the USB cable with autosteer on: told to wait, the positions and the steering go on; with autosteer off it finds the receiver.
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.
 - The web page: `web-hammer`, `bad-requests`.

@@ -181,6 +181,7 @@ char          offsetFrom     = '-';  // what aligned the TM171 heading: 'D' dual
 bool          tmPrevOk       = false;
 float         tmPrevRaw      = 0;
 uint32_t      tmPrevMs       = 0;
+static float  stdPrev        = 0;     // the standard $INHPR heading of the last epoch with the IMU
 uint32_t      tmJumpCount    = 0;    // TM171 yaw glitches compensated
 uint16_t      courseBadRun   = 0;
 uint32_t      courseFixCount = 0, courseReseedCount = 0;
@@ -500,6 +501,15 @@ static void pushPosition()
     if (posCount < POS_HISTORY) posCount++;
 }
 
+#define MOTION_MAX_KMH 200.0f       // faster than this between two positions is a jump of the position, not driving
+
+// Longitude a less b, the short way round (a step across 180 deg read as once round the earth)
+static double lonDiff(double a, double b)
+{
+    const double d = a - b;
+    return d > 180.0 ? d - 360.0 : d < -180.0 ? d + 360.0 : d;
+}
+
 // GPS course (deg) over the shortest recent stretch of at least COURSE_MIN_DIST_M. False if there
 // is none (stopped, too slow, gap). kmh = speed over it, tmTurn = TM171 yaw change over it (999 = unknown).
 static bool gpsCourse(float& course, float& kmh, float& tmTurn)
@@ -510,13 +520,14 @@ static bool gpsCourse(float& course, float& kmh, float& tmTurn)
         const uint32_t dtMs = posMs[0] - posMs[i];
         if (dtMs > 3000) return false;
         const double dN = (posLatDeg[0] - posLatDeg[i]) * 111194.9;
-        const double dE = (posLonDeg[0] - posLonDeg[i]) * 111194.9 * cos(lat0);
+        const double dE = lonDiff(posLonDeg[0], posLonDeg[i]) * 111194.9 * cos(lat0);
         const double dist = sqrt(dN * dN + dE * dE);
         if (dist >= COURSE_MIN_DIST_M)
         {
             if (dtMs < 50) return false;
             course = wrap360((float)(atan2(dE, dN) * 180.0 / M_PI));
             kmh    = (float)(dist / (dtMs / 1000.0) * 3.6);
+            if (kmh > MOTION_MAX_KMH) return false;
             tmTurn = (posTmOk[0] && posTmOk[i]) ? fabsf(wrap180(posTmYaw[0] - posTmYaw[i])) : 999.0f;
             return true;
         }
@@ -533,9 +544,10 @@ static bool motionFromPositions(float& knots, float& trackDeg)
     if (dtMs < 500 || dtMs > 3000) return false;           // gap or burst: do not trust it
     const double lat0 = posLatDeg[0] * (M_PI / 180.0);
     const double dN   = (posLatDeg[0] - posLatDeg[GGA_SPEED_WINDOW]) * 111194.9;
-    const double dE   = (posLonDeg[0] - posLonDeg[GGA_SPEED_WINDOW]) * 111194.9 * cos(lat0);
+    const double dE   = lonDiff(posLonDeg[0], posLonDeg[GGA_SPEED_WINDOW]) * 111194.9 * cos(lat0);
     knots    = (float)(sqrt(dN * dN + dE * dE) / (dtMs / 1000.0) * 1.943844);
     trackDeg = -1.0f;
+    if (!(knots * 1.852f <= MOTION_MAX_KMH)) return false;  // (it is printed in 12 characters too)
     if (knots < GGA_SPEED_MIN_KNOTS) knots = 0.0f;
     else trackDeg = wrap360((float)(atan2(dE, dN) * 180.0 / M_PI));
     return true;
@@ -601,9 +613,11 @@ void VTG_Handler()
     argCopy(6, vtgKmh,   sizeof(vtgKmh));
     argCopy(8, mode,     sizeof(mode));
 
-    if (vtgKmh[0] == '\0' && knots[0] != '\0') dtostrf(atof(knots) * 1.852, 1, 3, vtgKmh);
+    const double kn = atof(knots);                          // (checked before it is printed: vtgKmh holds 12 characters)
+    if (vtgKmh[0] == '\0' && knots[0] != '\0' && kn >= 0.0 && kn * 1.852 <= MOTION_MAX_KMH) dtostrf(kn * 1.852, 1, 3, vtgKmh);
     if (mode[0] == 'N') { vtgKmh[0] = '\0'; vtgTrack[0] = '\0'; }   // "not valid": no speed
-    if (vtgKmh[0] != '\0' && (atof(vtgKmh) < 0.0f || atof(vtgKmh) > 200.0f)) vtgKmh[0] = '\0';
+    if (vtgKmh[0] != '\0' && !(atof(vtgKmh) >= 0.0 && atof(vtgKmh) <= MOTION_MAX_KMH)) vtgKmh[0] = '\0';
+    if (vtgTrack[0] != '\0' && !(atof(vtgTrack) >= 0.0 && atof(vtgTrack) <= 360.0)) vtgTrack[0] = '\0';
 
     vtgMs = millis();
     vtgRxCount++;
@@ -671,6 +685,7 @@ static bool hprQfOk(int qf)
 #define DIR_TURN_M    50.0f
 #define DIR_KNOWN_M  100.0f
 #define DIR_TURN_KMH  5.0f
+#define IMU_ZERO_KEPT_MS 3000   // silent longer than this, its yaw may be anything when it comes back
 #define DIR_IMU_GONE_MS 1000     // the IMU silent this long: it may have restarted, with its yaw from another zero
 static bool  dirTurned = false;                        // workingDir: the aligned IMU heading points backwards
 static float dirBackM  = 0;                            // metres "in reverse" since the last ones forward
@@ -957,7 +972,7 @@ static void courseCorrect(float tmRaw)
         }
         seedLastMs = now;
         const double dN = (posLatDeg[0] - seedLat) * 111194.9;
-        const double dE = (posLonDeg[0] - seedLon) * 111194.9 * cos(posLatDeg[0] * (M_PI / 180.0));
+        const double dE = lonDiff(posLonDeg[0], seedLon) * 111194.9 * cos(posLatDeg[0] * (M_PI / 180.0));
         if (now - seedMs >= COURSE_SEED_MS && sqrt(dN * dN + dE * dE) >= COURSE_SEED_DIST_M)
         {
             yawOffset    = wrap180(course - tmYaw);
@@ -1019,8 +1034,8 @@ void gnssProcess()
     hprPresent            = startUp || (hprMs != 0 && (now - hprMs) < RECEIVER_SEEN_MS);
     // VTG of this epoch: arrived after the GGA, or just before it (VTG has no time field)
     const bool vtgIn = vtgMs != 0 && (int32_t)(vtgMs - ggaMs) > -30;
-    // HPR of this epoch: same time as the GGA
-    const bool hprIn = hprUtcCs >= 0 && hprUtcCs == ggaUtcCs;
+    // HPR of this epoch: same time as the GGA, and just come (the time of day alone is the same again a day later)
+    const bool hprIn = hprUtcCs >= 0 && hprUtcCs == ggaUtcCs && hprMs != 0 && now - hprMs < 1000;
     const bool complete = (vtgIn || !vtgPresent) && (hprIn || !hprPresent);
     if (!complete && (now - ggaMs) < cfg.epochWaitMs) return;
 
@@ -1091,6 +1106,19 @@ void gnssProcess()
                 tmJumpCount++;
             }
         }
+        // Silent, and back with its yaw somewhere no turn takes it in that time, or silent so long that nobody knows: it may
+        // have restarted, its yaw from another zero. The alignment to it is gone: made again from the dual heading at once,
+        // else from the GPS course; the standard $INHPR goes on from where it was.
+        const uint32_t silent = imuSilentMs;
+        imuSilentMs = 0;
+        if (offsetSeeded && tmPrevMs != 0 && silent >= 300 &&
+            (silent > IMU_ZERO_KEPT_MS || fabsf(wrap180(tmRaw - tmPrevRaw)) > TM171_JUMP_DEG + 0.06f * (now - tmPrevMs)))
+        {
+            offsetSeeded = false;
+            stdShift     = wrap180(stdPrev - wrap360(yawSign * tmRaw));
+            tmJumpCount++;
+            StatusLog.println(PSTR("[status] IMU: silent and back with its heading from another zero: aligned again"));
+        }
         tmPrevOk  = true;
         tmPrevRaw = tmRaw;
         tmPrevMs  = now;
@@ -1126,6 +1154,7 @@ void gnssProcess()
         if (out >= 359.995f) out = 0.0f;                   // never print 360.00
         lastOut  = out;
         lastRoll = r;
+        stdPrev  = lastOut + stdShift;
     }
     else
     {

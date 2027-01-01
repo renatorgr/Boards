@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | Keya with the program's Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a long bend. [TM171](#imu-tm171-or-bno085): no old roll when its angles stop. [Wheel IMU](#steering-by-it): a heading step is no turn. [u-blox](#u-blox-settings-gps-tab): the UBX button works. |
+| 1 Jan 2027 | Keya with the program's Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a long bend. [IMU](#imu-tm171-or-bno085): one that fails holds no steering, sends no old roll. [Wheel IMU](#steering-by-it): a heading step is no turn. [u-blox](#u-blox-settings-gps-tab): the UBX button works. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
@@ -633,6 +633,8 @@ At start-up the firmware looks for:
 a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on every pass, a stuck bus held the loop up while steering.
 
 - Counted from its own start since 3 Nov 2026.
+- While it runs, the steering never waits for it: what does not come at once is left. Until 1 Jan 2027 a BNO085 on I2C that did not answer held the loop for 0.1 s at each try, and for a whole second with its data line stuck high.
+- A report that came without its values is no report, and a BNO085 or LSM6DSK320X being started again gives no roll until its first new one: the old roll counted as new then.
 - Before, it was started again once at every boot for nothing ("silent for 3 s" right after being found), which held the loop for up to 1.5 s.
 
 **LSM6DSK320X on I2C** (since 18 Dec 2026): the small board [`AiO_Micro45_IMU`](../../AiO_Micro45_IMU/README.md) in the AiO v4.5 Micro's BNO085 slot.
@@ -642,6 +644,8 @@ a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on eve
 - Roll, pitch and yaw as from a BNO085 on I2C: the board puts the chip's X and Y axes where the Adafruit BNO085 has its own (arrows on the board). Check the roll's sign once on the bench.
 - Silent for 3 s (no answer, or zeros after a dip in its power) with autosteer off: set up again, at most every 10 s; the IMU card counts these restarts.
 - The registers and steps follow ST's `lsm6dsk320x-pid` driver. **Not tried with a real chip yet**; the Teensy harness has a pretend one (`careful-lsm6dsk320x`, `lsm6dsk320x-unplugged`, `lsm6dsk320x-lost-steering`, `lsm6dsk320x-sj1-on-rvc`).
+
+**Back from a silence** (since 1 Jan 2027): an IMU that lost its power starts its heading from another zero. Silent for more than 3 s, or back with a heading no turn gives in that time, its alignment is dropped and made again: from the two antennas at once, with one antenna after 5 m straight at 3 km/h or more. Until then `$PANDA` says it has no IMU heading, and `$INHPR` goes on from where it was. Before, the program was told the tractor had turned.
 
 **A frozen IMU** (since 3 Nov 2026): roll and heading stay **exactly the same for 3 s while the tractor drives above 2 km/h**. That is a hung sensor that still sends packets, which the "no data" checks cannot see.
 

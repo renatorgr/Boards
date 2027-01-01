@@ -23,7 +23,7 @@
 namespace bench
 {
 enum class Gnss { None, UM982, F9P };
-enum class Imu { None, TM171, BnoRvc, Lsm };   // Lsm: ST LSM6DSK320X on I2C (board AiO_Micro45_IMU in the BNO085 slot)
+enum class Imu { None, TM171, BnoRvc, Lsm, BnoI2c };   // Lsm: ST LSM6DSK320X on I2C (board AiO_Micro45_IMU in the BNO085 slot)
 enum class Act { Cytron, IBT2, Danfoss, Keya, Can };           // Can: the tractor's own steering, on its CAN bus (CanTractor)
 
 // An installation: what is fitted to the AiO board and how AgOpenWeb is set up for it when all is right
@@ -156,6 +156,23 @@ private:
     void put(uint8_t r, uint8_t v);
 };
 
+// BNO085 on Wire (0x4A), as far as the firmware uses it: its product ID, the game rotation vector switched on, a report each
+// 20 ms in one packet (SHTP: a header of 4 bytes, then the payload read in a transfer of its own with the header again).
+struct Bno085 : fake::I2cChip
+{
+    std::deque<std::vector<uint8_t>> out;   // its packets not read yet
+    size_t   at = 0;                        // payload bytes of the first one already read
+    bool     reporting = false, powered = false;
+    bool     noPayload = false;             // the payload's transfer fails, the header's does not
+    bool     busHigh = false;               // the data line held high: every byte reads 0xFF
+    void powerUp() { out.clear(); at = 0; reporting = false; }
+    void setAttitude(float rollDeg, float pitchDeg, float headingDeg);
+    void write(const uint8_t* d, size_t n) override;
+    size_t read(uint8_t* d, size_t n) override;
+private:
+    void put(uint8_t channel, std::vector<uint8_t> payload);
+};
+
 // The tractor and its steering
 struct Tractor
 {
@@ -207,6 +224,8 @@ struct Receiver
     int      rateHz = 10;
     float    headingNoiseDeg = 0;       // the noise of the dual-antenna heading, either way
     bool     garbage = false;           // sends noise instead of NMEA
+    std::string vtg;                    // this VTG in place of its own (after the talker; "-": none sent)
+    double   lonAdd = 0, latAdd = 0;    // its position this far off, degrees
     std::deque<uint8_t> wire;           // bytes on their way at the baud rate
     double   credit = 0;
     uint64_t lastEpochMs = 0;
@@ -444,6 +463,7 @@ public:
     bool     adsFitted = true;
     Receiver rx;
     ImuDev   imu;
+    Bno085      bno;                    // on Wire at 0x4A when imu.kind is Imu::BnoI2c and imu.on
     Lsm6dsk320x lsm;                    // on Wire at 0x6A when imu.kind is Imu::Lsm and imu.on (its SDA reaches the Teensy)
     Keya     keya;
     WheelImu wimu;                      // on the CAN bus (not fitted unless a scenario says so)
