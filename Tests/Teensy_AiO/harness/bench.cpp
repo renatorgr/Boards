@@ -977,7 +977,9 @@ void World::tickKeya(uint64_t ms)
     if (k.wasOff) { k.wasOff = false; k.motorDeg = 0; }   // power back: its position counts from where the motor is now
     if (k.enabled && ms - k.lastCmdMs > k.cmdTimeoutMs) { k.enabled = false; k.speedCmd = 0; }   // its own safety stop
     const float rpmLike = k.enabled ? k.speedCmd / 10.0f : 0;
-    k.motorDeg += (tractor.moduleDps + tractor.handDps) * 0.001f * 15.0f * (tractor.wheelDeg < 0 ? k.leftRatio : 1);   // the steering wheel turns ~15x the wheels
+    const float turn = tractor.moduleDps + tractor.handDps;
+    const bool  atLock = fabsf(tractor.wheelDeg) >= tractor.lockDeg && turn * tractor.wheelDeg > 0;      // no further
+    if (!atLock) k.motorDeg += turn * 0.001f * 15.0f * (tractor.wheelDeg < 0 ? k.leftRatio : 1);      // the steering wheel turns ~15x the wheels
     if (k.holdsFault && k.enabled) k.faultTries = ms;
     if (k.holdsFault && k.faultTries && ms - k.faultTries > 100) { k.holdsFault = false; k.faults = 0; }
     k.amps = k.enabled ? 0.5f + fabsf(k.speedCmd) / 1000.0f * 3.0f + (tractor.handDps != 0 ? 4.0f : 0) : 0.2f;
@@ -1538,8 +1540,8 @@ void World::tickRules(uint64_t ms)
     {
         // asked: the last steering packet asked to steer, at most 2.5 s ago (+ a steering loop and the packet's way);
         // a packet that says stop is acted on within 60 ms
-        const bool askedNow = lastAskMs && lastAskMs >= lastStopMs && ms - lastAskMs <= 2500 + 80;
-        const bool stopping = lastStopMs > lastAskMs && ms - lastStopMs <= 60 && lastAskMs && lastStopMs - lastAskMs <= 2580;
+        const bool askedNow = lastAskMs && lastAskMs >= lastStopMs && ms - lastAskMs <= 2500 + ruleSlackMs;
+        const bool stopping = lastStopMs > lastAskMs && ms - lastStopMs <= 60 && lastAskMs && lastStopMs - lastAskMs <= 2500 + ruleSlackMs;
         bool switchOpen = false;
         if (aow.sc.steerSwitch && ki.steerMode == 1 && !sw.steerClosed) switchOpen = true;
         if ((!askedNow && !stopping) || (switchOpen && ms - switchOpenedMs > 60))
@@ -1553,7 +1555,7 @@ void World::tickRules(uint64_t ms)
     if (!offWhy_.empty() && active && ms >= offFrom_)
         violate("off-after-fault", "Steering off after a fault or a stop",
                 chk::fmt("outputs still on %llu ms after: %s", (unsigned long long)(ms - offFrom_), offWhy_.c_str()));
-    // the right way: pushing the wheels while they are more than 2 deg from the asked angle, away from it, for 80 ms
+    // the right way: pushing the wheels while they are more than 2 deg from the asked angle, away from it, for 80 ms (ruleSlackMs)
     if (ruleRightWay && tractor.moduleDps != 0 && ms - activeSinceMs_ > 100)
     {
         const float err = tractor.wheelDeg - setAtModule;
@@ -1561,10 +1563,10 @@ void World::tickRules(uint64_t ms)
         if (fabsf(err) > 2.0f && (err > 0) == (dir > 0))
         {
             if (!wrongDir_) { wrongDir_ = dir; wrongSinceMs_ = ms; wrongFrom_ = tractor.wheelDeg; }
-            if (ms - wrongSinceMs_ > 80 && fabsf(tractor.wheelDeg - wrongFrom_) > maxWrongWayDeg) maxWrongWayDeg = fabsf(tractor.wheelDeg - wrongFrom_);
-            if (ms - wrongSinceMs_ == 81)
+            if (ms - wrongSinceMs_ > ruleSlackMs && fabsf(tractor.wheelDeg - wrongFrom_) > maxWrongWayDeg) maxWrongWayDeg = fabsf(tractor.wheelDeg - wrongFrom_);
+            if (ms - wrongSinceMs_ == ruleSlackMs + 1)
                 violate("right-way", "The module steers towards the asked angle, never away from it",
-                        chk::fmt("wheels at %.1f deg, asked %.1f deg, pushed further away for 80 ms", tractor.wheelDeg, setAtModule));
+                        chk::fmt("wheels at %.1f deg, asked %.1f deg, pushed further away for %u ms", tractor.wheelDeg, setAtModule, ruleSlackMs));
         }
         else wrongDir_ = 0;
     }

@@ -288,6 +288,42 @@ SCENARIO(User::WrongSettings, "sprayer-valve-relays-inverted", "has the regulati
     must("valve-still", on == 0, "the valve's two relays stay off as the module starts", fmt("switched on %d times", on));
 }
 
+SCENARIO(User::WrongSettings, "settings-not-kept", "saves settings with the module's memory taking no writes, and nearly full (numbers fit, names and lists do not): on the page and from the program", allBoards())
+{
+    for (const bool nearly : { false, true })
+    {
+        World w;
+        Module& m = readyModule(w, board);
+        w.aow.startup(false, { 1, 2, 3, 4, 5 });
+        w.run(1000);
+        const char* how = nearly ? "nearly full" : "no writes";
+        const Json was = m.http(HTTP_GET, "/api/settings").json;
+        auto refuse = [&](bool on) { if (nearly) m.dev.flashNoRoom = on; else m.dev.flashWritesLeft = on ? 0 : -1; };
+        const uint32_t boots = m.boots;
+
+        refuse(true);
+        const Http wifi = m.http(HTTP_POST, "/api/wifi", { { "pw", "agopengps" }, { "apSsid", "other-ap" }, { "apPass", "" }, { "staOn", "1" },
+                                     { "staSsid", "other-network" }, { "staPass", "other-password" }, { "host", "othername" }, { "subnet", "192.168.5" }, { "ipLast", "140" } });
+        // the program moves the modules to another network (PGN 201), and sends other output functions (PGN 236)
+        w.aow.send(pgn(201, { 201, 201, 192, 168, 7 }));
+        w.run(1500);
+        const Json st = m.http(HTTP_GET, "/api/settings").json;
+        refuse(false);
+        must(fmt("wifi-told-%d", nearly), wifi.code == 500 && contains(pageLog(m), "NOT saved"), fmt("the network settings with the memory %s: the page and the events say they are not kept", how),
+             fmt("answer %d %s", wifi.code, wifi.body.c_str()));
+        must(fmt("no-restart-%d", nearly), m.boots == boots && m.on(), "no restart for what was not kept", fmt("%u starts", m.boots - boots));
+        must(fmt("in-use-%d", nearly), st["staSsid"].str() == was["staSsid"].str() && st["ipLast"].num() == was["ipLast"].num() && st["subnet"].str() == was["subnet"].str(), "the settings of before are in use",
+             fmt("network '%s', IP .%g", st["staSsid"].str().c_str(), st["ipLast"].num()));
+        m.powerOff();
+        w.run(300);
+        m.powerOn();
+        w.run(1500);
+        const Json now = m.http(HTTP_GET, "/api/settings").json;
+        must(fmt("whole-%d", nearly), now["staSsid"].str() == was["staSsid"].str() && now["host"].str() == was["host"].str() && now["ipLast"].num() == was["ipLast"].num() && now["staOn"].b == was["staOn"].b && now["apSsid"].str() == was["apSsid"].str(),
+             "the next start has all of the settings of before, none of the new ones", fmt("network '%s', name %s, IP .%g", now["staSsid"].str().c_str(), now["host"].str().c_str(), now["ipLast"].num()));
+    }
+}
+
 SCENARIO(User::WrongSettings, "sprayer-limits-cut-short", "saves other pressure limits (8 and 10 bar for 1 and 6), and the power is cut at each point of the save in turn; then the litres to 0 with the memory refusing",
          { Board::SprayerX8 })
 {

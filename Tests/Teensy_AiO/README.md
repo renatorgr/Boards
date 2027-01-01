@@ -5,14 +5,15 @@ Runs the real **Teensy firmware** (`Firmware/v4.5_AiO_WEB`) on a PC, with no boa
 - a WAS, a GPS receiver, an IMU, a valve or a Keya motor, the steer switch;
 - and AgOpenWeb on the network following a line.
 
-Six kinds of user play against it:
+Seven kinds of user play against it:
 
 - one who sets everything up right;
 - one who never sets the module up;
 - one who types wrong settings;
 - one who wires things wrong;
 - one who fits a wheel IMU instead of the WAS, carelessly;
-- and the failures of a day in the field: a plug that comes out, the firmware hanging, a power dip, a bad network, a firmware update at the wrong time.
+- the failures of a day in the field: a plug that comes out, the firmware hanging, a power dip, a bad network, a firmware update at the wrong time;
+- and one who makes mistakes drawn at random while things break at random.
 
 For each, it checks what the steering outputs really do and whether the module tells the user about the mistake.
 
@@ -35,7 +36,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | 23 scenarios ([The users](#the-users)): `wheel-imu-was-*yaw*`, `tm171-*`, `*-keya-appears-bus-full`, `bno085-i2c-*`, `imu-back-*`; the receiver (`ublox-*`, `um982-*`, `sentence-end-lost`), `implement-two-computers`, `xiao-update-given-up`. |
+| 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), new ones every night. 25 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-back-*`, the receiver (`ublox-*`, `um982-*`). |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -382,6 +383,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `imu-back-from-another-zero`: one antenna, straight on: the IMU without power for 4 s and for 1 s, back 120° round: the program is never told of a turn. Nor with its direction set on the page and the tractor standing.
   - `gnss-impossible-motion`: the position half round the earth for a moment, over 180° of longitude, a VTG with numbers no tractor drives: no such speed, the positions go on.
   - `gps-tool-while-steering`: AgIO's GPS tool opened over the USB cable with autosteer on: told to wait, the positions and the steering go on; with autosteer off it finds the receiver.
+- `was-converter-late`: the converter on the board does not answer as the module starts: no steering until it answers, AutoSteer off and on, no restart. `was-converter-late-cable-out`: the same with the network cable out meanwhile.
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.
 - The web page: `web-hammer`, `bad-requests`.
 - Updates: `update-while-steering`, `update-bad-files`, `update-and-back` (with the program sending all along: its packets must not pile up at the module while the file comes in).
@@ -390,6 +392,32 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `wifi-bridge-tablet-leaves`: steering packets at 100 Hz, nothing on the cable meanwhile, then the tablet out of range.
   - `wifi-bridge-engage-glued`: steering packets at 100 Hz, each press of the AutoSteer button glued to the next packet (a WiFi hop that held it back): the module follows 10 presses on and 10 off.
   - `page-through-xiao-phone-leaves`.
+
+### Mistakes and failures drawn at random
+
+The other users make the mistakes somebody thought of. This one (`harness/user_random.cpp`) draws them. Each round is half
+a minute of driving with 3 to 9 events out of 38 kinds: the plugs of the WAS, the receiver, the IMU and the Keya, a power dip,
+the network, AutoSteer pressed out of turn, a hand on the wheel, settings sent again, the page used while steering, the
+firmware held up or crashed. Which ones, when and for how long come from the round's number, as does the tractor's set-up (the
+WAS centre, single or differential input, a Keya with no WAS, an encoder or a pressure sensor on the wheel). The same number is always the same round.
+
+What must always hold:
+
+- the bench's own rules ([How it works](#how-it-works));
+- `blind-steering`: with a WAS that does not tell where the wheels are, it stops within 3 s of turning them;
+- `late-start`: started with its WAS converter silent, nothing steers until somebody presses after it answers;
+- `keya-lost`, `kickout`, `kickout-holds`, `loop-held` (0.15 s), `hang`;
+- `steers-again`: with everything put right, autosteer steers on the line again with no restart.
+
+```sh
+Tests/tools/random_rounds.sh Tests/Teensy_AiO 1000 300      # rounds 1000 to 1299, fast (no memory checks)
+Tests/tools/shrink.py Tests/Teensy_AiO 1123 build/random    # a round that broke a rule, cut down to the events it needs
+RANDOM_FIRST=1123 RANDOM_ROUNDS=1 RANDOM_KEEP=2,5 RANDOM_TRACE=30,36 Tests/Teensy_AiO/run.sh --only random-   # looked at closely
+```
+
+`run.sh` and the pull requests play rounds 1 to 24. The "Random careless user" check plays 600 new ones every night. A fault it finds
+becomes a scenario of its own. Its first: the WAS converter silent as the module starts (`was-converter-late`). Another: a message cut short
+on the program's screen (a Keya's wheel zero not known).
 
 ### The wheel IMU as the WAS
 

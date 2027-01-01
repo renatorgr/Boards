@@ -60,31 +60,48 @@ void settingsLoad()
     for (uint8_t i = 0; i < 24; i++) if (cfg.pin[i] > PIN_GEO_STOP) cfg.pin[i] = 0;
 }
 
-void settingsSave()
+// ==== shared "settings-kept": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
+// Did flash keep what is saved? Each value's own answer: one refused (flash full or worn; a name or a list needs more
+// room than a number) and the save was not kept. The page said "saved" and the old settings came back at the next start.
+// A value flash already has is not written again, and counts as kept.
+static bool saveKept;                                       // the save under way: nothing refused so far
+static void keepByte(const char* key, uint8_t v)                     { if (prefs.putUChar(key, v) != 1) saveKept = false; }
+static void keepText(const char* key, const String& v)               { if (prefs.putString(key, v) != v.length()) saveKept = false; }
+static void keepBytes(const char* key, const uint8_t* v, size_t n)   { if (prefs.putBytes(key, v, n) != n) saveKept = false; }
+static bool saveEnd()
 {
+    prefs.end();
+    if (!saveKept) logEvent("settings NOT saved: the module's memory (flash) did not take them all");
+    return saveKept;
+}
+// ==== end shared "settings-kept"
+
+bool settingsSave()
+{
+    saveKept = true;
     prefs.begin("seeder", false);
     // ==== shared "settings-wifi-save": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
-    prefs.putString("apSsid", cfg.apSsid);
-    prefs.putString("apPass", cfg.apPass);
-    prefs.putBool("staOn", cfg.staOn);
-    prefs.putString("staSsid", cfg.staSsid);
-    prefs.putString("staPass", cfg.staPass);
-    prefs.putString("host", cfg.host);
-    prefs.putBytes("subnet", cfg.subnet, 3);
-    prefs.putUChar("ipLast", cfg.ipLast);
+    keepText("apSsid", cfg.apSsid);
+    keepText("apPass", cfg.apPass);
+    keepByte("staOn", cfg.staOn ? 1 : 0);
+    keepText("staSsid", cfg.staSsid);
+    keepText("staPass", cfg.staPass);
+    keepText("host", cfg.host);
+    keepBytes("subnet", cfg.subnet, 3);
+    keepByte("ipLast", cfg.ipLast);
     // ==== end shared "settings-wifi-save"
-    prefs.putUChar("first", cfg.firstSection);
-    prefs.putUChar("secs", cfg.numSections);
-    prefs.putUChar("raise", cfg.raiseTime);
-    prefs.putUChar("lower", cfg.lowerTime);
-    prefs.putUChar("hyd", cfg.hydEnable);
-    prefs.putUChar("invert", cfg.invertOutputs);
-    prefs.putUChar("user1", cfg.user1);
-    prefs.putUChar("user2", cfg.user2);
-    prefs.putUChar("user3", cfg.user3);
-    prefs.putUChar("user4", cfg.user4);
-    prefs.putBytes("pins", cfg.pin, 24);
-    prefs.end();
+    keepByte("first", cfg.firstSection);
+    keepByte("secs", cfg.numSections);
+    keepByte("raise", cfg.raiseTime);
+    keepByte("lower", cfg.lowerTime);
+    keepByte("hyd", cfg.hydEnable);
+    keepByte("invert", cfg.invertOutputs);
+    keepByte("user1", cfg.user1);
+    keepByte("user2", cfg.user2);
+    keepByte("user3", cfg.user3);
+    keepByte("user4", cfg.user4);
+    keepBytes("pins", cfg.pin, 24);
+    return saveEnd();
 }
 
 // Only the Wi-Fi settings and the host name go back to the defaults (a forgotten password); the

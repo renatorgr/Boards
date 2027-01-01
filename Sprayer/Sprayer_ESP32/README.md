@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.45, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.46, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | **0.10.45**: the rate control stands still with the pressure sensor unplugged and after a short close, its relays at the start too ([Rate control](#rate-control)); the lift's times hold with the module busy; an update broken off is let go ([Notes](#notes)). |
+| 1 Jan 2027 | **0.10.46**: the [rate control](#rate-control) stands still with the pressure sensor unplugged and after a short close; the lift's times hold with the module busy; the page says when the memory did not keep the settings ([Notes](#notes)). |
 | 31 Dec 2026 | **0.10.44**: messages that waited while the module was busy open no section, nor does a module left on for 50 days ([Safety](#safety)); the first L/ha after that is the new one. |
 | 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
 | 6 Dec 2026 | **0.10.41**: fixes from Sourcery's reviews of older pull requests: relays at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.10.42**: the sections close after 2 s also with the module busy ([Safety](#safety)). |
@@ -905,6 +905,8 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - The regulating valve's two relays are off from the first moment of a start (0.10.45). With the outputs inverted in the program both were on until the rate control started.
   - The two pressure limits are kept as a pair (0.10.45): the power cut in the middle of a save could leave a new minimum (8 bar) over an old maximum (6 bar), and both alarms on.
   - *Total back to 0* says so when the module's memory does not take it, and it is tried again (0.10.45). The old litres came back at the next start, with nothing said.
+  - The page says so when the memory does not keep what was saved (network, sensors, rate settings, rate control), and the events too (0.10.46). It said *saved*, and the old values came back at the next start. Every value is looked at: a nearly full memory can keep the numbers and refuse a name. Found by the harness's random user.
+  - Network settings not kept whole are put back as they were, and a new subnet from the program that was not kept no longer restarts the module (0.10.46).
 - **Fixed in 0.10.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
   - The calibration save takes only digits for *Sensors fitted* (`abc` used to save "no sensors").

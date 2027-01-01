@@ -66,7 +66,7 @@
 #include "dPage.h"
 
 #define FW_NAME             "Seeder_ESP32"
-#define FW_VERSION          "0.2.30"
+#define FW_VERSION          "0.2.31"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -199,7 +199,7 @@ uint32_t eventMs[EVENT_LINES];          // when each was written
 
 // ---------------------------------------------------------------- prototypes (functions in the z*.ino files)
 void settingsLoad();
-void settingsSave();
+bool settingsSave();
 void settingsResetWifi();
 void wifiStart();
 void wifiWatch();

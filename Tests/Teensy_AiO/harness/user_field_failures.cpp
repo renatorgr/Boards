@@ -217,6 +217,57 @@ SCENARIO(User::FieldFailures, "was-converter-silent",
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "was-converter-late",
+         "The board's converter does not answer as the module starts, AutoSteer is pressed and left on, and the converter answers 20 s later",
+         { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss, Kit::Um982Keya })
+{
+    World w(kit);
+    w.aio.dev.i2c[1].erase(0x48);
+    w.startUp();
+    steerFor(w, 8, 10000);
+    must("off-without", w.engagedMs == 0, "No steering without the converter", fmt("%llu ms of outputs", (unsigned long long)w.engagedMs));
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.aio.dev.i2c[1][0x48] = &w.ads;
+    w.run(10000);
+    must("waits", w.engagedMs == 0, "It answers: nothing steers by itself, with the AutoSteer button left on all that time", fmt("%llu ms of outputs", (unsigned long long)w.engagedMs));
+    must("says", told(w, mark, smark, "AutoSteer off and on"), "Says on the program's screen to turn AutoSteer off and on", lastScreen(w));
+    engage(w, false);
+    w.run(150);                                // (a quick double press)
+    engage(w, true);
+    w.run(8000);
+    must("steers", w.engaged() && fabsf(w.tractor.x - w.aow.lineX) < 0.15f, "AutoSteer off and on: it steers, with no restart",
+         fmt("steering %d, %.2f m off, screen: %s", (int)w.engaged(), w.tractor.x - w.aow.lineX, lastScreen(w).c_str()));
+    must("steer-hello", !w.aow.heardPgn(126).empty(), "Answers AgOpenWeb's hello as a steer module again", fmt("%zu steer hellos", w.aow.heardPgn(126).size()));
+    must("one-start", w.aio.boots == 1, "No restart", fmt("%u starts", w.aio.boots));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "was-converter-late-cable-out",
+         "The same, with the network cable out for 15 s while the converter comes back: AutoSteer is still on in the program when the cable is in again",
+         { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss, Kit::Um982Keya })
+{
+    World w(kit);
+    w.aio.dev.i2c[1].erase(0x48);
+    w.startUp();
+    steerFor(w, 8, 5000);
+    w.cableIn = false;
+    w.run(1000);
+    w.aio.dev.i2c[1][0x48] = &w.ads;
+    w.run(14000);
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.cableIn = true;
+    w.run(8000);
+    must("waits", w.engagedMs == 0, "The cable in again: nothing steers by itself, with the AutoSteer button left on", fmt("%llu ms of outputs", (unsigned long long)w.engagedMs));
+    (void)mark; (void)smark;
+    engage(w, false);
+    w.run(500);
+    engage(w, true);
+    w.run(8000);
+    must("steers", w.engaged() && fabsf(w.tractor.x - w.aow.lineX) < 0.15f, "AutoSteer off and on: it steers, with no restart",
+         fmt("steering %d, %.2f m off, screen: %s", (int)w.engaged(), w.tractor.x - w.aow.lineX, lastScreen(w).c_str()));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "keya-lost", "The Keya's CAN cable comes off while steering", { Kit::Um982Keya })
 {
     World w(kit);
