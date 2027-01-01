@@ -264,6 +264,7 @@ struct Machine
 struct Link
 {
     bool fromAp = true;             // on the XIAO's own network (else: on the other network it joined)
+    bool toApIp = false;            // ... from there, to the XIAO's address on its own network (a route to it)
     uint8_t ipLast = 20;
     uint16_t port = 80;             // the XIAO's port it asks (8080: the module's page through the XIAO)
     bool cutOk = false;             // an answer cut short is no rule break here (the link loses pieces on purpose)

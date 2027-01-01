@@ -440,7 +440,7 @@ void World::bridgeSaved(const std::string& pass)
 bool World::apUsable() const { return apUpSince_ && fake::clockMs - apUpSince_ >= 2000; }
 void World::usb(const std::string& line) { dev.usbIn += line + "\n"; }
 bool World::said(const std::string& part) const { return has(dev.usbOut, part); }
-std::string World::hostFor(const Link& l) const { return std::string((l.fromAp ? dev.apIp : dev.staIp()).toString().c_str()); }
+std::string World::hostFor(const Link& l) const { return std::string((l.fromAp || l.toApIp ? dev.apIp : dev.staIp()).toString().c_str()); }
 
 uint8_t World::noisy(uint8_t b)
 {
@@ -654,6 +654,7 @@ void World::browsers()
             const IPAddress me = e.link.fromAp ? apAt(e.link.ipLast) : IPAddress(dev.router.subnet[0], dev.router.subnet[1], dev.router.subnet[2], e.link.ipLast);
             if (reach) e.conn = dev.connect(e.link.fromAp, me, e.link.port);
             if (!e.conn) { e.nextTryMs = now + 1000; continue; }     // tries again, as a browser does
+            e.conn->toApIp = e.link.toApIp;
         }
         fake::Conn& c = *e.conn;
         c.takePerMs = e.gone ? 0 : e.link.downPerMs;

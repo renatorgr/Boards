@@ -861,9 +861,14 @@ static void tpagePiece(const uint8_t* b, int n)
 static void tpageBegin(uint32_t now)
 {
     NetworkClient& c = tpage.conn[tpage.cur].c;
+    // From our own WiFi only, and both addresses say it. lwIP also takes, on the other network, a connection asked to
+    // the address we have on our own (a device there with a route to it): our address alone let that one in. An answer
+    // to an address of our own network goes out on our own WiFi, so one made up on the other network opens nothing.
+    const IPAddress from = c.remoteIP();
+    const uint8_t fromNet[3] = { from[0], from[1], from[2] };
     const char* why = nullptr;
     int code = 403;
-    if (!(c.localIP() == WiFi.softAPIP())) why = "it opens only from the XIAO's own WiFi, at its address on that network, port 8080";
+    if (!(c.localIP() == WiFi.softAPIP()) || !onApNet(fromNet)) why = "it opens only from the XIAO's own WiFi, at its address on that network, port 8080";
     else if (!strncmp(tpage.line, "POST /api/ota", 13) || !strncmp(tpage.line, "POST /api/revert", 16))
         why = "the module's firmware is installed, or put back, on the XIAO page (Firmware tab, Module (Teensy) firmware), not through here";
     else if ((why = tpageNot(now)) != nullptr) code = cfg.apPass == DEFAULT_AP_PASS ? 403 : 503;
@@ -1543,7 +1548,7 @@ static void modNetWatch(uint32_t now)
     if (sscanf(t, "%u.%u.%u.%u", &a, &b, &c, &d) != 4 || a > 255 || b > 255 || c > 255 || d > 255) { modNetSets = teensy.statusSets; return; }
     const uint8_t n[3] = { (uint8_t)a, (uint8_t)b, (uint8_t)c };
     if (!netNumbersOk(n) || !memcmp(n, cfg.modNet, 3)) { modNetSets = teensy.statusSets; return; }
-    if (cfg.bridge && bridgeSteering(now)) return;              // never under a tablet that steers (checked again next time)
+    if (bridgeSteering(now)) return;                            // never under a tablet that steers (checked again next time)
     modNetSets = teensy.statusSets;
     memcpy(cfg.modNet, n, 3);
     settingsSave();
@@ -2356,9 +2361,10 @@ void loop()
     {
         // Looked at again here: a restart asked for with nobody steering (the module's numbers changed, a setting
         // saved) comes a second or more later, and a tablet may have engaged autosteer meanwhile. The restart takes
-        // the WiFi away from it, so it waits until the steering is over.
+        // the WiFi away from it, so it waits until the steering is over. The bridge that runs is asked, not the setting:
+        // saved as off, it works on until this restart.
         static bool told = false;
-        if (cfg.bridge && bridgeSteering(now))
+        if (bridgeSteering(now))
         {
             if (!told) { told = true; logEvent("Restart put off: a tablet steers through the WiFi bridge - the XIAO restarts when autosteer is off"); }
         }

@@ -112,6 +112,10 @@ SCENARIO(User::WrongConnections, "module-page-other-network", "Opens the module'
     const Reply r = w.http(GET("/", std::string(w.dev.staIp().toString().c_str()) + ":8080"), l);
     must("refused", r.code == 403 && has(r.body, "own WiFi"), "Refused, with the reason: it opens only from the XIAO's own WiFi", fmt("code %d: %s", r.code, r.body.substr(0, 160).c_str()));
     must("nothing", w.teensy.webOpens == 0, "Nothing went to the Teensy", fmt("%u requests opened", w.teensy.webOpens));
+    l.toApIp = true;                            // ... and asked to the XIAO's address on its own WiFi, through a route to it
+    const Reply r2 = w.http(GET("/", std::string(w.dev.apIp.toString().c_str()) + ":8080"), l);
+    must("refused-routed", r2.code == 403 && has(r2.body, "own WiFi") && w.teensy.webOpens == 0, "Refused too when asked, from the farm's WiFi, to the XIAO's address on its own",
+         fmt("code %d, %u requests opened: %s", r2.code, w.teensy.webOpens, r2.body.substr(0, 160).c_str()));
     rules(w);
 }
 

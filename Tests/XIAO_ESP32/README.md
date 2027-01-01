@@ -183,6 +183,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - The clock: `link-sensor-and-clock` (the 49-day wrap), `link-restart-at-clock-wrap`.
 - `link-module-goes-wrong`: packets at 3000 Hz from one module while the tablet steers (they pass at 60 Hz, and all of the other module's).
 - `link-restart-then-steer`: Restart pressed, autosteer engaged before the XIAO restarts; the restart waits.
+- `link-bridge-off-then-steer`: the WiFi bridge saved as off, autosteer engaged through it before the XIAO restarts; the restart waits.
 - `link-search-stops-in-page-wait`: the program starts while the page's web server waits 4 s for a slow phone; the search for the other network stops in that wait.
 - The module's page: `module-page-phone-leaves`, `module-page-noisy-link`, `module-page-low-memory` (never a wrong byte; a cut answer is asked again).
   - `module-page-low-memory-gone`: the memory stays short and the phone left; its request is still given up after 15 s.

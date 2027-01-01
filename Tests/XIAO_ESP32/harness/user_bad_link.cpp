@@ -487,6 +487,33 @@ SCENARIO(User::BadLink, "link-restart-then-steer", "Restart is pressed on the XI
     rules(w);
 }
 
+SCENARIO(User::BadLink, "link-bridge-off-then-steer", "The WiFi bridge is switched off and saved and, before the XIAO restarts a second later, the tablet engages autosteer through it", oneKit())
+{
+    World w(kit);
+    w.bridgeSaved();
+    w.phones = 2;
+    w.start();
+    w.tab.on = true;                        // the program runs, autosteer off
+    const bool has = w.runUntil([&]() { return w.teensy.brState == 2; }, 8000);
+    w.run(3000);
+    Link phone;
+    phone.ipLast = 21;
+    const int boots = w.xiao.boots;
+    const Reply s = w.post("/api/settings", settings("trator-2026", "AiO XIAO", "", false), phone);
+    must("accepted", has && s.code == 200, "With autosteer off, Save is accepted", fmt("code %d '%s'", s.code, s.error().c_str()));
+    if (beginSteer(w))                      // ... and autosteer is engaged right after, through the bridge that still runs
+    {
+        w.run(8000);
+        must("put-off", w.xiao.boots == boots && w.xiao.restarts.empty() && w.said("Restart put off"),
+             "The XIAO does not restart under the steering: the restart is put off, and Messages say so", fmt("%d restart(s)", w.xiao.boots - boots));
+        endSteer(w);
+        w.noteUserRestart();
+        must("then", backAfterRestart(w, boots, 6000), "With autosteer off for 2 s the XIAO restarts, with the bridge off", fmt("%d restart(s)", w.xiao.boots - boots));
+        w.run(3000);
+    }
+    rules(w);
+}
+
 SCENARIO(User::BadLink, "link-search-stops-in-page-wait", "The farm's WiFi is set but out of reach; a phone's request hangs for 4 s (its second piece late) and the tablet's program starts meanwhile", oneKit())
 {
     World w(kit);
