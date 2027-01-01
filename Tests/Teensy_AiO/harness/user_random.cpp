@@ -582,7 +582,8 @@ void runRound(Kit kit, uint32_t seed)
         if (r.wasFaults || r.keyaFaults || r.hungSince || r.still) r.faultAt = now;
         else if (r.faultAt && now - r.faultAt == 3000) w.ruleRightWay = !r.knocked;
         // (a CAN chip with no room: "do not steer" is not on its way, and the tractor lets go by its own timeout)
-        if (r.chipFull) r.chipFullAt = now;
+        // (nor is the Keya's "off" with its CAN cable out: it goes on by its last command until its own timeout)
+        if (r.chipFull || r.canOff) r.chipFullAt = now;
         w.ruleSteerOnlyWhenAsked = (!r.hungAt || now - r.hungAt > 3000) && (!r.chipFullAt || now - r.chipFullAt > 500);
         if (r.rival && now % 100 == 0) rivalCommand(w);
         if (r.busy) for (uint64_t i = 0; i < 1 + now % 2; i++) onBus(w, 0x18FE0000u | (uint32_t)((now * 2 + i) % 40) << 8 | 0x17, { 1, 2, 3, 4, 5, 6, 7, 8 });
@@ -626,7 +627,7 @@ void runRound(Kit kit, uint32_t seed)
             if (r.tcanOnMs > 100 && !told++) toldAt = fmt("at %.1f s, %.1f s after it was last ready", now / 1000.0, (now - r.tcanGoneSince) / 1000.0);
             r.rivalOnMs = r.rival && !r.busOut && says && now - r.rivalSince > 400 ? r.rivalOnMs + 1 : 0;
             if (r.rivalOnMs > 100 && !both++) bothAt = fmt("at %.1f s, %.1f s after the other one began", now / 1000.0, (now - r.rivalSince) / 1000.0);
-            r.stillMs = r.still && says && w.tractor.kmh >= 3 && fabsf(w.ct.cmdDeg - w.tractor.wheelDeg) > 7 ? r.stillMs + 1 : 0;
+            r.stillMs = (r.still || (r.cabOff && w.ct.brand == CanTractor::Fendt)) && says && w.tractor.kmh >= 3 && fabsf(w.ct.cmdDeg - w.tractor.wheelDeg) > 7 ? r.stillMs + 1 : 0;
             if (r.stillMs > 4500 && !still++) stillAt = fmt("at %.1f s: told %.1f, the wheels are at %.1f", now / 1000.0, w.ct.cmdDeg, w.tractor.wheelDeg);
             if (!r.busOut || now - r.wireOutSince <= 2500) r.sentThen = w.canSent;
             else if (w.canSent != r.sentThen && !alone++) aloneAt = fmt("at %.1f s, %.1f s after the plug went", now / 1000.0, (now - r.wireOutSince) / 1000.0);
@@ -686,7 +687,7 @@ void runRound(Kit kit, uint32_t seed)
     if (r.tcan) must("tractor-rival", !both, "Another guidance system steers on the same bus: the module gives way within half a second", bothAt);
     must("keya-lost", !keyaOn, "A Keya that cannot be heard, or has a fault, is not steered with", keyaAt);
     if (r.sensor) must("kickout", !grabbed, "The driver grabs the steering wheel: off within 0.6 s", grabbedAt);
-    if (r.sensor) must("kickout-holds", !again, "... and it stays off until somebody presses again", againAt);
+    if (r.sensor || r.tcan) must("kickout-holds", !again, "... and it stays off until somebody presses again", againAt);
     must("loop-held", !held, "Nothing holds the steering loop up for 0.15 s while it steers", heldAt);
     must("late-start", !late, "Started with its WAS converter silent: no steering until somebody presses after it answers", lateAt);
     must("hang", !hung, "The loop stopped: the outputs are off by the watchdog", hungAt);
