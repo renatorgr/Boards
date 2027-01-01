@@ -790,8 +790,10 @@ void World::tm171Hears(const uint8_t* d, size_t n)
         if (cmd == 12 && cn >= 1 && c[0] == 21)
         {
             m.requests++;
-            tmFrame(m.wire, 21, std::vector<uint8_t>(m.setRam, m.setRam + 20));
+            if (m.dropAnswers) m.dropAnswers--;
+            else tmFrame(m.wire, 21, std::vector<uint8_t>(m.setRam, m.setRam + 20));
         }
+        else if (cmd == 23 && cn == 12 && c[0] == 0x05 && (c[1] == 0x03 || c[1] == 0x04)) m.calibrating = c[1] == 0x03;
         else if (cmd == 21 && cn == 20)
         {
             m.writes++;
@@ -830,7 +832,9 @@ void World::tickImu(uint64_t ms)
             putF(c, roll);
             putF(c, 0.3f);
             putF(c, yaw > 180 ? yaw - 360 : yaw);
-            tmFrame(m.wire, 35, c);
+            if (m.rpy == ImuDev::RpyShort) c.resize(8);
+            if (m.rpy == ImuDev::RpyNoNumber) for (int i = 4; i < 16; i++) c[i] = 0xFF;
+            if (m.rpy != ImuDev::RpyNone) tmFrame(m.wire, 35, c);
         }
         else if (m.kind == Imu::TM171 && ms - m.lastMs >= 40) m.lastMs = ms;     // the one left out (rawHalvesRpy)
         // its raw data output (switch bit 6): object 41, time stamp (us), gyro (rad/s), accelerometer (g), magnetometer

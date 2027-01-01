@@ -251,6 +251,9 @@ struct ImuDev
     bool     rawHalvesRpy = false;      // with the raw data output on it sends the roll-pitch-yaw half as often (not known)
     std::vector<uint8_t> heard;         // what the Teensy sent it, not a whole frame yet
     uint32_t requests = 0, writes = 0, writesSaved = 0, rawFrames = 0;
+    uint32_t dropAnswers = 0;           // this many of its settings answers are lost on the wire
+    bool     calibrating = false;       // its gyro calibration: started and stopped by the module, its reports lost
+    enum Rpy { RpyWhole, RpyNone, RpyShort, RpyNoNumber } rpy = RpyWhole;   // its roll, pitch and yaw: none sent (its status goes on), cut short, NaN
     uint64_t lastRawMs = 0, skipRpy = 0;
 };
 

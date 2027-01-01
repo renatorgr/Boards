@@ -39,7 +39,7 @@ bool    tcanSteerCheck(uint32_t now);      // every steering loop: true: autoste
 float   tcanSteerAngle();                  // the wheel angle, + = to the right, before Ackermann and the map
 float   tcanMap(float angle);              // that angle through the brand's map
 int16_t tcanPid(float error);              // the step of the commanded curve, instead of a PWM
-void    tcanDrive(int16_t step, bool steer);   // the command, sent every steering loop, steering or not
+bool    tcanDrive(int16_t step, bool steer);   // the command, sent every steering loop, steering or not
 bool    tcanFollowBad(bool on, float setPoint, uint32_t now);   // after it: true: the wheels do not follow, off now
 bool    tcanReverse();                     // a Cat MT drives backwards: the set point is turned round
 bool    tcanAtRest();                      // a Fendt: engaged at a standstill too

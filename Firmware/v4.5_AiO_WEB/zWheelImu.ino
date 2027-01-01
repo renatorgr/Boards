@@ -455,7 +455,7 @@ FLASHMEM static void wimuFaultSay()
 FLASHMEM static void wimuUpdate(uint32_t now, float dt)
 {
     wLearnZero = wLearnScale = false;
-    // (its yaw itself fresh: a TM171 sending only its status frames keeps TM171lastData fresh, not the yaw)
+    // (and the sum's own last yaw fresh: with nothing in it yet, or its loop held, TM171lastData alone does not say so)
     const bool tractorOk = cHave && TM171DataSeen && TM171lastData < WIMU_TRACTOR_FRESH_MS && !imuFrozen &&
                            (uint32_t)(micros() - cUs) < (uint32_t)WIMU_TRACTOR_FRESH_MS * 1000u;
     if (!tractorOk)

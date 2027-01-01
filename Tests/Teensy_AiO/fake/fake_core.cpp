@@ -391,7 +391,7 @@ bool fakeCanRead(CAN_message_t& m)
 }
 int fakeCanWrite(const CAN_message_t& m)
 {
-    if (!cur->canBegun) return 0;
+    if (!cur->canBegun || cur->canFull) return 0;
     fake::CanFrame f;
     f.id = m.id;
     f.ext = m.flags.extended;

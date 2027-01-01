@@ -745,6 +745,28 @@ SCENARIO(User::FieldFailures, "imu-frozen", "The IMU keeps sending the same roll
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "tm171-no-angles", "The TM171 goes on sending its status, and no angles, cut short ones or ones that are no number: no old roll goes on as new", { Kit::PumaCytron, Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 3000);
+    const char* what[] = { "", "none", "cut short", "no number" };
+    for (int k = ImuDev::RpyNone; k <= ImuDev::RpyNoNumber; k++)
+    {
+        const size_t mark = w.aio.logMark();
+        w.imu.rpy = (ImuDev::Rpy)k;
+        steerFor(w, 8, 3000);
+        must(fmt("no-data-%d", k), w.aio.logHas("TM171: NO DATA", mark), fmt("Angles %s: the module says it has no roll", what[k]), logSince(w, mark, 300));
+        const uint32_t gga = w.aow.nmeaGga;
+        steerFor(w, 8, 2000);
+        must(fmt("goes-on-%d", k), w.aow.nmeaGga - gga >= 18, "The positions go on", fmt("%u GGA in 2 s", w.aow.nmeaGga - gga));
+        w.imu.rpy = ImuDev::RpyWhole;
+        steerFor(w, 8, 3000);
+        must(fmt("back-%d", k), w.aio.logHas("TM171: data OK", mark), "Whole ones again: the roll is back", logSince(w, mark, 300));
+    }
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "imu-still-parked", "AgOpenWeb is closed while driving, then the tractor is parked: a still IMU is not called frozen", { Kit::PumaCytron, Kit::F9pIbt2 })
 {
     World w(kit);

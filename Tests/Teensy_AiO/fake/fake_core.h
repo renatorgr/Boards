@@ -522,6 +522,7 @@ struct Device
     uint32_t canBaud = 0;
     std::deque<CanFrame> canRx;
     std::vector<CanFrame> canTx;
+    bool canFull = false;              // the CAN chip has no room: no frame is taken
 
     // EEPROM (4284 bytes, the Teensy 4.1's emulation) and the 8 MB flash, kept across restarts
     std::vector<uint8_t> eeprom = std::vector<uint8_t>(4284, 0xFF);

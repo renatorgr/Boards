@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | Keya: with the program's Danfoss still ticked it steers right; [without a WAS](#keya-without-a-was) its zero stays in a long bend with Ackermann. [Wheel IMU](#steering-by-it): a step of the tractor IMU's heading is no turn. [u-blox](#u-blox-settings-gps-tab): the UBX button works. |
+| 1 Jan 2027 | Keya with the program's Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a long bend. [TM171](#imu-tm171-or-bno085): no old roll when its angles stop. [Wheel IMU](#steering-by-it): a heading step is no turn. [u-blox](#u-blox-settings-gps-tab): the UBX button works. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
@@ -653,6 +653,8 @@ a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on eve
 
 **Temperature**: a TM171 sends its temperature in its Status Output, and the IMU card shows it (since 4 Nov 2026). The BNO085 has none to show.
 
+**Its angles stopped**: only a whole roll-pitch-yaw message with real angles counts as the IMU. A TM171 that goes on sending its status and no angles is no IMU any more: no roll and no heading go to the program. Until 1 Jan 2027 the last roll went on as the tractor's.
+
 **Quality (QoS)**: the same Status Output carries the TM171's own quality figure, 0 to 5, higher is better. The IMU card and the IMU tab show it (since 27 Nov 2026): green at 4 or 5, orange at 2 or lower.
 
 - It needs "Status output" on in the TM171 settings, like the temperature (the AgOpenGPS set-up has it on).
@@ -702,6 +704,7 @@ The **IMU tab** of the web page has a **Calibrate gyro** button for it. The IMU 
 - **Wiring**: the board connects TM171 TX to Teensy RX5 (jumper SJ1), but nothing to TM171 RX.
   - The button needs a wire from **Teensy pin 20 (TX5) to the TM171 RX pin**.
   - Without it the page reports "no reply from the TM171" after 3 s.
+  - It then also tells the TM171 to stop: only its answer may have been lost (since 1 Jan 2027).
 - `[status]` lines: started, done, failed, stopped, no reply.
 - Constants in `TM171.ino`: `TM171_CALIB_S` (20 s), `TM171_CALIB_LIMIT` (accepted gyro error, 0.5 °/s), `TM171_CALIB_CONF`.
 
@@ -738,6 +741,7 @@ The buttons:
 
 - **Recommended settings** loads the values recommended on the AgOpenGPS forum, the same for AgOpenWeb and AgOpenGPS: magnetometer off, GyroErrFilter 3.50, Self-Adapt 1.00, RPY + Status, UART 115200, 25 Hz, Auto boot.
 - **Write to TM171** sends the form, saved to flash unless you untick it. It waits for the TM171's acknowledgement and reads the settings back.
+  - Not read back yet, nothing more is written, and it is read again until the TM171 answers (since 1 Jan 2027: the start direction test could write the old baud rate and gains back).
 
 **Deliberately out of reach**:
 

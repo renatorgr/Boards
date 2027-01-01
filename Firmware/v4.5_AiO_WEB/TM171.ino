@@ -142,7 +142,6 @@ bool TM171byte(uint8_t temp)
       {
         good = true;
         TM171goodPackets++;
-        TM171lastData = 0;
         TM171DataSeen = true;
         uint8_t functionCode = ImuData[3]; // Function ID (documented at 4th byte)
         // AiO_WEB: the sender's ID (FROM_ID, bits 10-20 of the information word), to address commands to it
@@ -150,21 +149,19 @@ bool TM171byte(uint8_t temp)
         switch (functionCode)
         {
         case 35: //RPY Output
-          TM171rpyCount++;                                  // AiO_WEB: the output rate, shown by the web page
-          RollV.fBytes[0] = ImuData[11];
-          RollV.fBytes[1] = ImuData[12];
-          RollV.fBytes[2] = ImuData[13];
-          RollV.fBytes[3] = ImuData[14];
-      
-          PitchV.fBytes[0] = ImuData[15];
-          PitchV.fBytes[1] = ImuData[16];
-          PitchV.fBytes[2] = ImuData[17];
-          PitchV.fBytes[3] = ImuData[18];
-
-          YawV.fBytes[0] = ImuData[19];
-          YawV.fBytes[1] = ImuData[20];
-          YawV.fBytes[2] = ImuData[21];
-          YawV.fBytes[3] = ImuData[22];
+        {
+          // AiO_WEB: a whole one with real angles, or none: a short one left the last frame's bytes as new angles, and a
+          // number that is none went into every angle after it. Only it keeps the IMU fresh (TM171lastData): with its status
+          // frames alone the last roll went on as the tractor's
+          float rpy[3];
+          if (packetLength < 4 + 16) break;
+          memcpy(rpy, ImuData + 11, sizeof(rpy));
+          if (!(fabsf(rpy[0]) <= 360.0f && fabsf(rpy[1]) <= 360.0f && fabsf(rpy[2]) <= 360.0f)) break;
+          TM171rpyCount++;                                  // the output rate, shown by the web page
+          RollV.fValue = rpy[0];
+          PitchV.fValue = rpy[1];
+          YawV.fValue = rpy[2];
+          TM171lastData = 0;
           imuYawUs = micros();
       
 #ifdef TM171DEBUG
@@ -175,6 +172,7 @@ bool TM171byte(uint8_t temp)
           Serial.print(",Roll=");
           Serial.println(RollV.fValue);
 #endif
+        }
         break;
         
         case 41: // Raw_GYRO_ACC_MAG (AiO_WEB: sent only while the start direction test switched it on, below)
@@ -187,7 +185,7 @@ bool TM171byte(uint8_t temp)
         break;
 
         case 23: // Calibration status report (AiO_WEB: the gyro calibration from the web page, below)
-          tm171CalibReport(ImuData[7], ImuData[8]);     // content: type, control value
+          if (packetLength >= 4 + 2) tm171CalibReport(ImuData[7], ImuData[8]);     // content: type, control value
         break;
 
         case 21: // Setting object (AiO_WEB: answer to our request, below)
@@ -196,11 +194,12 @@ bool TM171byte(uint8_t temp)
 
         case 13: // Acknowledge (AiO_WEB: byte 0 = the object acknowledged; the whole frame goes to the log,
                  // the TM171 has not sent one yet and its content is not known for sure)
-          if (ImuData[7] == 21) tmSetAckMs = msStamp(millis());
+          if (packetLength >= 4 + 1 && ImuData[7] == 21) tmSetAckMs = msStamp(millis());
           tm171LogFrame("acknowledge", ImuData, ImuData[2] + 5);
         break;
 
         case 22: // Status Output
+          if (packetLength < 4 + 11) break;
           TemperatureV.fBytes[0] = ImuData[11];
           TemperatureV.fBytes[1] = ImuData[12];
           TemperatureV.fBytes[2] = ImuData[13];
@@ -333,6 +332,7 @@ uint32_t tmSetMs     = 0;        // when read (0 = never)
 uint32_t tmSetReqMs  = 0;        // request sent, no answer yet (0 = none pending)
 uint32_t tmSetWriteMs = 0;       // our write, to read the settings back after it
 uint32_t tmSetNoAnswer = 0;      // requests without an answer (the TX5 wire?)
+static bool tmSetStale = false;  // written and not read back yet: what was read before is not the TM171's any more
 uint32_t tmBaudSwitchMs = 0;     // a write changed the TM171's baud rate: Serial5 follows after this time
 uint32_t tmBaudNew = 0;
 uint32_t TM171rpyRate = 0;       // roll-pitch-yaw packets, Hz
@@ -438,6 +438,7 @@ static void tm171SettingGot(const uint8_t* p)
     const bool first = tmSetMs == 0;
     tmSetMs = msStamp(millis());
     tmSetReqMs = 0;
+    tmSetStale = false;
     tmSetValid = layoutOk;
     tmSetOdd   = !layoutOk;
     if (first || !layoutOk)
@@ -486,6 +487,7 @@ bool tm171SettingWrite(const TmSetForm& f, const char** why)
     SerialImu->flush();                              // sent before Serial5 may change its baud rate
     tmSetAckMs = 0;
     tmSetWriteMs = msStamp(millis());
+    tmSetStale = true;
     if (f.baud100 && (uint32_t)f.baud100 * 100UL != tm171Baud) { tmBaudNew = (uint32_t)f.baud100 * 100UL; tmBaudSwitchMs = tmSetWriteMs; }
     StatusLog.line("[status] TM171: settings written to ID %u (switches 0x%08lX, gains %u/%u, %u Hz%s)", (unsigned)tm171Id, (unsigned long)w,
                    (unsigned)f.accGain, (unsigned)f.magGain, (unsigned)f.odr, f.save ? ", saved to flash" : ", this session only");
@@ -532,6 +534,9 @@ void tm171SettingLoop()
     {
         tmSetReqMs = 0;
         if (tmSetNoAnswer++ == 0 && !tmSetMs) { tm171SettingRead(); return; }   // once more before "not wired" is concluded
+        // A write not read back: nothing is written from what was read before it (its old baud rate and gains went back to
+        // the TM171), and it is read again until it answers
+        if (tmSetStale) { tmSetValid = false; tm171SettingRead(); return; }
         if (tmSetNoAnswer == 2 && !tmSetMs)
         {
             StatusLog.println("[status] TM171: no reply - its RX pin is not wired to Teensy TX5 (pin 20). Roll, pitch and yaw work; calibration and settings from the page do not");
@@ -636,6 +641,7 @@ FLASHMEM static void tm171RawWrite(bool on)
     tm171Send(21, s, TM171_SET_LEN);
     tmSetAckMs = 0;
     tmSetWriteMs = msStamp(millis());    // read back 500 ms later (tm171SettingLoop)
+    tmSetStale = true;
     if (on) tmRawOurs = true;            // off: until it is read back off (tm171RawLoop), or a write it did not take was
                                          // never tried again, and saving the settings kept the output on for good
     StatusLog.line(on ? PSTR("[status] TM171: raw data output switched on for this session (start direction test; switches 0x%08lX, not saved)")
@@ -803,6 +809,7 @@ void tm171CalibLoop()
         case TMC_STARTING:
             if (now - tmCalibMs > TM171_ANSWER_MS)
             {
+                tm171CalibCmd(0x04, 0, 0);          // (only its answer may be lost: it does not go on with no way to stop it)
                 tmCalibState = TMC_NO_ANSWER; tmCalibMs = now; tmCalibDoneMs = msStamp(now);
                 StatusLog.line("[status] TM171: no reply to the calibration command - is Teensy TX5 (pin 20) wired to the TM171 RX?");
             }

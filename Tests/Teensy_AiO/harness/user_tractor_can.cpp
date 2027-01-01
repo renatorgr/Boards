@@ -313,6 +313,19 @@ SCENARIO(User::Careless, "tractor-can-wrong-settings", "The program's settings f
     float lo = 90, hi = -90;
     for (int i = 0; i < 100; i++) { w.run(20); lo = fminf(lo, w.tractor.wheelDeg); hi = fmaxf(hi, w.tractor.wheelDeg); }
     must("no-swinging", hi - lo < 0.5f, "The wheels do not swing round the angle asked", fmt("%.2f deg", hi - lo));
+    // one count a degree (a number typed wrong): each step is a degree, and one more than it takes went past and back
+    steersTo(w, 0);
+    engage(w, false);
+    w.aow.ss.counts = 1;
+    w.aow.sendSettings();
+    w.run(500);
+    engage(w, true);
+    w.aow.setDeg = 8.3f;
+    w.run(4000);
+    must("steers-1", w.engaged(), "One count a degree: autosteer stays on");
+    lo = 1e9f; hi = -1e9f;
+    for (int i = 0; i < 200; i++) { w.run(7); lo = fminf(lo, w.ct.cmdDeg * w.ct.perDeg); hi = fmaxf(hi, w.ct.cmdDeg * w.ct.perDeg); }
+    must("no-swinging-1", hi - lo < 0.5f, "One count a degree: the curve asked stays still", fmt("%.0f counts", hi - lo));
     ends(w);
 }
 
@@ -507,6 +520,22 @@ SCENARIO(User::FieldFailures, "tractor-can-keya-appears", "A Keya gets its power
     engage(w, false);
     w.run(2000);
     must("nothing-more", w.ct.steerCmds + w.ct.idleCmds == cmds, "Nothing more is sent to the tractor");
+    must("told", w.aio.logHas("A Keya answers on the CAN bus"), "The Messages say the Keya steers now");
+}
+
+SCENARIO(User::FieldFailures, "tractor-can-keya-appears-bus-full", "The same with the CAN chip full as the Keya appears: the tractor is still told to let go", { Kit::Own })
+{
+    World w(canKit(2));
+    start(w, CT::Valtra);
+    engage(w, true);
+    steersTo(w, 5);
+    const uint32_t idle0 = w.ct.idleCmds;
+    w.keya.fitted = w.aio.dev.canFull = true;
+    for (int i = 0; i < 200 && !w.aio.logHas("A Keya answers on the CAN bus"); i++) w.run(10);
+    w.run(50);
+    w.aio.dev.canFull = false;
+    w.run(300);
+    must("let-go", w.ct.idleCmds == idle0 + 1, "The tractor is told once \"do not steer\", when there is room", fmt("%u times", w.ct.idleCmds - idle0));
     must("told", w.aio.logHas("A Keya answers on the CAN bus"), "The Messages say the Keya steers now");
 }
 

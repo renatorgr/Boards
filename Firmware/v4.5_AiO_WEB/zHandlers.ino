@@ -263,6 +263,7 @@ static void argCopy(uint8_t n, char* dst, size_t dstSize)
 
 static float wrap360(float a)
 {
+    if (!(fabsf(a) < 1e5f)) return 0.0f;          // no number, or no angle: the loop below would not end
     while (a >= 360.0f) a -= 360.0f;
     while (a <    0.0f) a += 360.0f;
     return a;
@@ -270,6 +271,7 @@ static float wrap360(float a)
 
 static float wrap180(float a)
 {
+    if (!(fabsf(a) < 1e5f)) return 0.0f;
     while (a >  180.0f) a -= 360.0f;
     while (a < -180.0f) a += 360.0f;
     return a;
