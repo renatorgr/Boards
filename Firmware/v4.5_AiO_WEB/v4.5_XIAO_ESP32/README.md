@@ -26,6 +26,7 @@ Version 4.5, the same number as the Teensy firmware it goes with (v4.5_AiO_WEB).
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | Code read whole: a restart waits for a tablet that steers also when the [bridge](#wifi-bridge) was just saved as off; the [module's page](#the-modules-page-through-the-xiao) asked from the other network by a route is refused. `.bin` rebuilt. |
 | 25 Dec 2026 | Rates in Hz on the page, in the log and in Status ("PGN 254 100 Hz", not "100/s"). |
 | 6 Dec 2026 | Sourcery, old PRs: the [module's page](#the-modules-page-through-the-xiao) short of memory; a restart waits while a tablet steers, the [bridge](#wifi-bridge) takes only its own WiFi's packets; the official machine module is [heard](#section-modules-on-the-xiaos-wifi). `.bin` rebuilt. |
 | 26 Nov 2026 | A green dot on the Firmware button when a newer XIAO or module firmware is [on GitHub](#update-from-github), as on the sprayer page. `.bin` rebuilt. |
@@ -191,7 +192,7 @@ For a tablet with **no network cable to the module** (no USB-Ethernet adapter).
   - A network already joined stays joined.
   - Looked at at 2 Hz, also while the page waits for a slow browser (since 6 Dec 2026; before, a search went on for as long as that wait, up to seconds, under a program that had just started).
 - **With autosteer on over the bridge, the page refuses a save, an update (the XIAO's or the module's) and a restart.** Each would stop the steering in the middle of the field. Switch autosteer off first.
-  - A restart already on its way waits too (since 6 Dec 2026). It comes a second or so after Restart, Save, an update or the module's new numbers, and autosteer may be engaged in that time: Messages then says "Restart put off", and the XIAO restarts 2 s after autosteer is off.
+  - A restart already on its way waits too (since 6 Dec 2026; since 1 Jan 2027 also the one after the bridge itself was saved as off: it works on until that restart). It comes a second or so after Restart, Save, an update or the module's new numbers, and autosteer may be engaged in that time: Messages then says "Restart put off", and the XIAO restarts 2 s after autosteer is off.
 
 **When the link stops** (the XIAO restarts or loses power, the tablet goes out of range):
 
@@ -249,6 +250,7 @@ It is the module's own page, every tab, as on the cable. The Status tab's module
 Rules:
 
 - **Only from the XIAO's own WiFi**, and only once that network has a **password of one's own** (as the bridge): whoever opens the module's page can change how the tractor steers. Otherwise the browser gets a short page that says why.
+  - Both addresses are looked at (since 1 Jan 2027): a device on the other network with a route to the XIAO's own address there got the page before.
 - **With little free memory** (under 32 kB) the page **waits**: no new request, no answer bytes sent on, until the memory is back (Messages says so, once a minute at most).
   - On a busy WiFi a C3 fell to 2 kB free while this page loaded (bench, 22 Nov 2026).
   - Out of memory the XIAO would restart, and the bridge with it.

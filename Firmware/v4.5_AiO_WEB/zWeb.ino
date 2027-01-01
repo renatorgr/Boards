@@ -79,6 +79,7 @@ static struct
     const char* tx;               // the rest of the answer's body still to send, in pieces from webLoop() (webTxStep)
     size_t   txLeft;              // bytes of it left (0: nothing pending)
     uint32_t txMs;                // when the last piece went out (a browser that takes nothing for WEB_TIMEOUT_MS is given up)
+    int32_t  dumpAt;              // the receiver's settings file (apiRxDump): the next of its lines (-1: another answer, or its end)
     uint32_t drainLeft;           // a refused upload: bytes of its body still to read and drop before the answer (webDrainStep)
     uint32_t drainMs;             // when the last of them came (5 s without any: answered as it is)
     uint32_t drainStartMs;        // when the refusal was decided (WEB_DRAIN_MAX_MS after it: answered as it is)
@@ -159,6 +160,23 @@ static bool webWrite(Client& c, const char* d, size_t n)
     return true;
 }
 
+// More of the receiver's settings file (apiRxDump): as many of its lines as webBuf takes, to go out in pieces.
+// False: no more (or the settings are being read again: the file ends short of its length, and the browser says so)
+FLASHMEM static bool webDumpMore()
+{
+    size_t at = 0;
+    for (;; rq.dumpAt++)
+    {
+        const size_t n = rxCkDumpLine((uint16_t)rq.dumpAt, webBuf + at, sizeof(webBuf) - at);
+        if (!n) break;
+        at += n;
+    }
+    rq.tx     = webBuf;
+    rq.txLeft = at;
+    if (!at) rq.dumpAt = -1;
+    return at > 0;
+}
+
 // One piece of the pending body: as much as the socket buffer takes now, never waiting for it. The
 // browser gone, or taking nothing for WEB_TIMEOUT_MS: the rest is dropped (counted in webDropN).
 static void webTxStep()
@@ -178,6 +196,7 @@ static void webTxStep()
     rq.tx     += w;
     rq.txLeft -= w;
     rq.txMs    = millis();
+    if (!rq.txLeft && rq.dumpAt >= 0) webDumpMore();
 }
 
 static void webTxStart(const char* body, size_t len)
@@ -997,32 +1016,20 @@ FLASHMEM static void apiWimu(Client& c)
 }
 
 // GET /api/rxdump: the settings "Read all settings" found different from the factory defaults, as a u-center
-// configuration file (the form of the AOGConfigOMatic files; zRxCheck.ino). Line by line: it can be longer than webBuf.
-// Through the XIAO it goes from webBuf, in pieces from webLoop(): the link holds 8 kB waiting and is emptied from
-// the main loop, so a longer answer written here held the loop for WEB_TIMEOUT_MS and arrived cut. One that does not
-// fit webBuf is refused there (it is read on the network cable).
+// configuration file (the form of the AOGConfigOMatic files; zRxCheck.ino). It can be longer than webBuf: webLoop()
+// sends it in pieces, webBuf filled again with the lines that follow (webDumpMore). Written here in one go, a browser
+// slow to take it held the loop, and the steering with it, for up to WEB_TIMEOUT_MS at a time.
 FLASHMEM static void apiRxDump(Client& c)
 {
     if (!rxCkDumpReady()) { webSend(c, 404, "text/plain", "No settings read yet", 20); return; }
     size_t total = 0;
     for (uint16_t i = 0;; i++) { const size_t n = rxCkDumpLine(i, webBuf, sizeof(webBuf)); if (!n) break; total += n; }
-    if (rq.viaXiao)
-    {
-        if (total + 64 > sizeof(webBuf))                 // (rxCkDumpLine wants 64 bytes of room for a line)
-        {
-            webSendError(c, 500, "The settings file is too long to pass through the XIAO: read it at the module's own address, on the network cable");
-            return;
-        }
-        size_t at = 0;
-        for (uint16_t i = 0;; i++) { const size_t n = rxCkDumpLine(i, webBuf + at, sizeof(webBuf) - at); if (!n) break; at += n; }
-        webSend(c, 200, "text/plain; charset=utf-8", webBuf, at);
-        return;
-    }
     char h[160];
     const int hn = snprintf(h, sizeof(h), "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %u\r\n"
                             "Cache-Control: no-store\r\nConnection: close\r\n\r\n", (unsigned)total);
     if (!webWrite(c, h, hn)) return;
-    for (uint16_t i = 0;; i++) { const size_t n = rxCkDumpLine(i, webBuf, sizeof(webBuf)); if (!n || !webWrite(c, webBuf, n)) break; }
+    rq.dumpAt = 0;
+    if (webDumpMore()) webTxStart(rq.tx, rq.txLeft);
 }
 
 static void apiGpsPost(Client& c, const char* body)
@@ -1050,7 +1057,11 @@ static void apiGpsPost(Client& c, const char* body)
         StatusLog.println("[web] GPS receiver: asked again what it is");
     }
     else if (!strcmp(act, "read")) err = ubxStartRead();
-    else if (!strcmp(act, "ubxon")) err = ubxOutputOn();
+    else if (!strcmp(act, "ubxon"))
+    {
+        if (autosteerEngaged()) { webSendError(c, 409, "autosteer is engaged - disengage it first"); return; }
+        err = ubxOutputOn();
+    }
     else if (!strcmp(act, "umread")) err = umStartRead();
     else if (!strcmp(act, "umwrite"))
     {
@@ -1069,6 +1080,8 @@ static void apiGpsPost(Client& c, const char* body)
     {
         // changing the receiver while steering could stop its output for a moment
         if (autosteerEngaged()) { webSendError(c, 409, "autosteer is engaged - disengage it first"); return; }
+        // (a write under way reads its list again when the flash refuses it: a second one, refused, put its own in there)
+        if (receiverBusy()) { webSendError(c, 409, "busy"); return; }
         ubxWriteBegin();
         for (uint8_t i = 0; i < ubxItemCount() && !err; i++)
         {
@@ -1682,6 +1695,7 @@ void webLoop()
         rq.method[0] = rq.path[0] = rq.query[0] = '\0';
         rq.contentLength = 0;
         rq.txLeft = 0;
+        rq.dumpAt = -1;
         rq.drainLeft = 0;
     }
     Client& c = *rq.cl;

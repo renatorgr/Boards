@@ -514,8 +514,9 @@ static void apiSprayPost()
 static void apiTotalPost()
 {
     if (!passwordOk()) return;
-    totalReset();
-    logEvent("total set to 0 from the page");
+    const bool kept = totalReset();
+    logEvent(kept ? "total set to 0 from the page" : "total set to 0 from the page, but the module's memory did not take it: a restart brings the old one back");
+    if (!kept) { sendError(500, "set to 0, but the module's memory did not take it: press it again"); return; }
     sendJson("{\"ok\":true}");
 }
 
@@ -658,6 +659,7 @@ static void apiUpdateUpload()
         updOther[0] = '\0';
         updOwn = false;
         if (!updateAuth) return;
+        if (Update.isRunning()) Update.abort();             // one before it that never came to its end
         outputsAllOff();
         logEvent("program update: %s", up.filename.c_str());
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) logEvent("update: no room");
@@ -676,6 +678,11 @@ static void apiUpdateUpload()
         }
         else if (updateAuth && Update.end(true)) logEvent("update: %u bytes written, restarting", (unsigned)up.totalSize);
         else if (updateAuth) logEvent("update: failed");
+    }
+    else if (up.status == UPLOAD_FILE_ABORTED && updateAuth)    // the phone went, or its Wi-Fi: not left half open
+    {
+        Update.abort();
+        logEvent("update broken off after %u bytes, the old program stays", (unsigned)up.totalSize);
     }
 }
 

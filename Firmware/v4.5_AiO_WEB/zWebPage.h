@@ -2001,7 +2001,7 @@ const CR_STEPS=[[10,"wheels straight","Engine running, tractor standing, wheels 
  [15,"tractor's autosteer button, 3 times","Press the tractor's own autosteer button 3 times, 2 seconds apart."],
  [30,"other guidance steering","If another guidance system is on the tractor: drive slowly in an open field and engage it. If not: Stop and save."]];
 const CR_HEAD="Time Stamp,ID,Extended,Dir,Bus,LEN,D1,D2,D3,D4,D5,D6,D7,D8\n";
-let cr=null;
+let cr=null,crShut=false,crSavedAt=-1e9;      /* crShut: the page is about to load again, nothing new is recorded */
 const crWait=ms=>new Promise(r=>setTimeout(r,ms));
 const crFetch=u=>Promise.race([fetch(u,{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.text();}),crWait(5000).then(()=>{throw new Error("no answer");})]);
 function crNextStep(){const c=cr;if(++c.step>=CR_STEPS.length){c.stop="done";return;}
@@ -2033,10 +2033,10 @@ function crSave(c){
   "## Markers",...c.marks.map(m=>"- "+Math.max(0,(m[0]-c.t0)/1000).toFixed(6)+" s: "+m[1])];
  const notes=L.map(x=>x?"# "+x.replace(/%/g,"%25").replace(/,/g,"%2C"):"#").join("\n")+"\n";   /* (its way of writing commas there) */
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([CR_HEAD].concat(c.rows,notes),{type:"text/csv"}));
- a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);crSavedAt=performance.now();
  set("crNote",c.rows.length+" frames of "+c.ids.size+" identifiers saved in Downloads ("+name+")"+(lost?" · "+lost+" or more lost on the way":"")+(c.stop&&c.stop!=="done"?" · cut short: "+c.stop:""),lost||(c.stop&&c.stop!=="done")?"warn":"ok");}
 async function crRun(){
- if(cr||busy)return;
+ if(cr||busy||crShut)return;
  const c=cr={from:0,rows:[],ids:new Map(),t:0,t0:Infinity,us:-1,lost:0,missed0:0,missed:0,marks:[],step:-1,until:0,stop:"",fails:0};
  crShow();set("crNote","asking the module…");
  try{const j=JSON.parse(await crFetch("/api/can"));if(j.row===undefined)throw new Error("this firmware cannot record: install the newest");c.from=j.row;c.missed0=j.missed;}
@@ -2044,7 +2044,7 @@ async function crRun(){
  crNextStep();
  while(!c.stop){
   let more=false;
-  try{more=crRead(c,await crFetch("/api/can?from="+c.from));c.fails=0;}
+  try{const a=await crFetch("/api/can?from="+c.from);if(crShut)break;more=crRead(c,a);c.fails=0;}   /* (after a restart: the new start's frames) */
   catch(e){if(++c.fails>=5)c.stop="the module stopped answering ("+e.message+")";}
   if(busy&&!c.stop)c.stop="a firmware update started";
   if(!c.stop&&Date.now()>=c.until)crNextStep();
@@ -2056,7 +2056,7 @@ async function crRun(){
  if(c.rows.length)crSave(c);else set("crNote",(c.stop==="done"?"nothing heard on the bus":c.stop)+": no file. Check CAN H and CAN L, the CAN chip (U17, with D5), and that the tractor's ignition is on.","bad");
 }
 // the module restarted (pollStatus): the recording is saved before the page is loaded again, and the browser gets time to take the file
-async function crEnd(){if(!cr)return;if(!cr.stop)cr.stop="the module restarted";while(cr)await crWait(100);await crWait(2000);}
+async function crEnd(){crShut=true;if(cr&&!cr.stop)cr.stop="the module restarted";while(cr)await crWait(100);await crWait(Math.max(0,crSavedAt+2000-performance.now()));}
 $("crGo").addEventListener("click",crRun);
 $("crNext").addEventListener("click",()=>{if(cr&&!cr.stop)crNextStep();});
 $("crStop").addEventListener("click",()=>{if(cr)cr.stop="done";});

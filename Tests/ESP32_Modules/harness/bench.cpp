@@ -291,7 +291,14 @@ Http Module::http(HTTPMethod m, const std::string& uri, const std::map<std::stri
     dev.req.args = args;
     dev.req.fromAp = fromAp;
     dev.req.host = fromAp ? dev.apIp.toString().str() : dev.tractorIp().toString().str();
-    if (file) { dev.req.file = *file; dev.req.fileName = fileName; }
+    if (file)
+    {
+        dev.req.file = *file;
+        dev.req.fileName = fileName;
+        dev.req.breaksOff = uploadBreaksOff;
+        if (uploadBreaksOff) dev.req.file.resize(file->size() / 2);
+        uploadBreaksOff = false;
+    }
     dev.reqPending = true;
     step();                                 // loop() -> server.handleClient()
     if (!dev.resp.done) return h;
@@ -497,7 +504,7 @@ void World::run(uint32_t ms)
         {
             aow.last239 = fake::clockMs;
             const uint8_t spd = (uint8_t)std::min(255.0f, aow.kmh * 10.0f + 0.5f);
-            aow.send(pgn(239, { aow.uTurn, spd, aow.hydLift, aow.tram, aow.geo, 0,
+            if (aow.send239) aow.send(pgn(239, { aow.uTurn, spd, aow.hydLift, aow.tram, aow.geo, 0,
                                 (uint8_t)(aow.sections & 0xFF), (uint8_t)((aow.sections >> 8) & 0xFF) }));
             if (aow.toolSections > 16 && aow.send229)
             {

@@ -100,7 +100,7 @@ static void pdValue(uint8_t* msg, size_t& n, uint16_t element, uint16_t ddi, int
     for (uint8_t b = 0; b < 4; b++) msg[n++] = (uint8_t)((uint32_t)value >> (8 * b));
 }
 
-static int32_t barToPd(float bar) { return (int32_t)lroundf(bar * 1000000.0f); }       // 0.1 Pa
+static int32_t barToPd(float bar) { return (int32_t)lroundf(fminf(bar, 2000.0f) * 1000000.0f); }   // 0.1 Pa (32 bits end at 2147 bar)
 static int32_t lhaToPd(float lha) { return (int32_t)lroundf(lha * 10000.0f); }         // 0.01 mm3/m2
 
 // The sections the boom has: those of the program's tool (PGN 235), else the highest section a relay follows
@@ -313,7 +313,7 @@ void sendAlarmMessage()
     static uint32_t lastMs = 0;
     const uint32_t now = millis();
     const uint8_t state = sprayAlarms | (pressureUnplugged ? 0x80 : 0);  // 0x80: no ALARM_* bit, the sensor not there
-    const bool reached = pressureReached > 0 && !(sprayAlarms & ALARM_PRESSURE_HIGH) && linkOk;
+    const bool reached = pressureReached > 0 && !(sprayAlarms & ALARM_PRESSURE_HIGH) && linkOk && staUp();   // (sent nowhere without the network: kept)
     if (state == lastSent && !reached && (!state || now - lastMs < ALARM_REPEAT_S * 1000UL)) return;
     if (reached && (state || state == lastSent))
     {

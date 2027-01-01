@@ -344,22 +344,27 @@ void loop()
             aogSerialCmdBuffer[aogSerialCmdCounter] = incoming_char;
             aogSerialCmdCounter++;
         }
-        else if (aogSerialCmdCounter == 4)
+        else if (aogSerialCmdCounter == 4)          // (the sixth may come in the next USB packet: "!AOGE", then "D")
         {
-            aogSerialCmdBuffer[aogSerialCmdCounter]     = incoming_char;
-            aogSerialCmdBuffer[aogSerialCmdCounter + 1] = SerialAOG.read();
+            aogSerialCmdBuffer[4] = incoming_char;
+            aogSerialCmdCounter   = 5;
+        }
+        else if (aogSerialCmdCounter == 5)
+        {
+            aogSerialCmdBuffer[5] = incoming_char;
 
-            if (aogSerialCmdBuffer[aogSerialCmdCounter] == 'R' &&
-                aogSerialCmdBuffer[aogSerialCmdCounter + 1] == '1' && ckSteerOn())
+            if (aogSerialCmdBuffer[4] == 'R' &&
+                aogSerialCmdBuffer[5] == '1' && ckSteerOn())
             {
                 // The search holds the loop for a second and the tool then has the receiver: the tractor went on
                 // steering with no position.
                 SerialAOG.println(F("Not now: autosteer is on. Turn it off and try again."));
             }
-            else if (aogSerialCmdBuffer[aogSerialCmdCounter] == 'R' &&
-                aogSerialCmdBuffer[aogSerialCmdCounter + 1] == '1')
+            else if (aogSerialCmdBuffer[4] == 'R' &&
+                aogSerialCmdBuffer[5] == '1')
             {
                 // !AOGR1 - verify NMEA GGA at fixed 460800 baud
+                steerSafeOff();          // autosteer may have gone off since the last steering pass: its last push would stay on for the search
                 passThroughGPS  = true;
                 bool found = false;
 
@@ -396,8 +401,8 @@ void loop()
                     SerialAOG.println("GNSS receiver not detected at 460800. Check for faults.");
                 }
             }
-            else if (aogSerialCmdBuffer[aogSerialCmdCounter] == 'E' &&
-                     aogSerialCmdBuffer[aogSerialCmdCounter + 1] == 'D')
+            else if (aogSerialCmdBuffer[4] == 'E' &&
+                     aogSerialCmdBuffer[5] == 'D')
             {
                 passThroughGPS  = false;
             }
@@ -408,12 +413,8 @@ void loop()
             aogSerialCmdCounter = 0;
         }
 
-        // Forward to GPS (RTCM corrections pass through to the receiver; not while the receiver check
-        // searches for its baud rate, zRxCheck.ino)
-        if (!passThroughGPS && !rxCkOwns(RXCK_GPS))
-        {
-            SerialGPS->write(incoming_char);
-        }
+        // Forward to GPS: RTCM corrections, in turn with those from the network and the radio (zUdpNtrip.ino)
+        if (!passThroughGPS) rtcmToReceiver(&incoming_char, 1);
     }
 
     // Read NMEA from the receiver (GGA, VTG, HPR): everything waiting, up to GNSS_READ_MAX bytes and one
@@ -441,6 +442,7 @@ void loop()
 
     loopAt(4);
     udpNtrip();
+    rtcmOutRun();                                 // the corrections to the receiver, as its port takes them (zUdpNtrip.ino)
 
     // Forward RTK radio (XBee LR) corrections to the receiver: everything that has arrived, at once (was
     // one byte per loop), counted for the web page and the [status] messages (zStatus.ino), and shared on the
@@ -455,7 +457,7 @@ void loop()
             uint8_t rb[128];
             if (n > (int)sizeof(rb)) n = sizeof(rb);
             for (int k = 0; k < n; k++) rb[k] = (uint8_t)SerialRTK.read();
-            if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(rb, n);
+            rtcmToReceiver(rb, (uint16_t)n);
             statusNoteRadio(rb, (uint16_t)n);
             rtcmShareRadio(rb, (uint16_t)n);
             wimuPort3Sniff(rb, n);                    // (a TM171 wired there by mistake is told, once)

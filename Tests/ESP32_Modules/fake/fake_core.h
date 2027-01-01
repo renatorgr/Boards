@@ -214,6 +214,7 @@ typedef struct fake_esp_timer* esp_timer_handle_t;
 #define ESP_ERR_INVALID_STATE 0x103
 esp_err_t esp_timer_create(const esp_timer_create_args_t* args, esp_timer_handle_t* out);
 esp_err_t esp_timer_start_once(esp_timer_handle_t timer, uint64_t timeoutUs);
+bool esp_timer_is_active(esp_timer_handle_t timer);
 esp_err_t esp_timer_start_periodic(esp_timer_handle_t timer, uint64_t periodUs);
 esp_err_t esp_timer_stop(esp_timer_handle_t timer);
 // A lock between two tasks, and a moment with the interrupts held: one thread here, so there is nothing to wait for
@@ -223,7 +224,7 @@ typedef void* SemaphoreHandle_t;
 #define pdFALSE 0
 #define pdMS_TO_TICKS(ms) ((uint32_t)(ms))
 #define portMAX_DELAY 0xFFFFFFFFu
-inline SemaphoreHandle_t xSemaphoreCreateMutex() { static int one; return &one; }
+SemaphoreHandle_t xSemaphoreCreateMutex();
 int xSemaphoreTake(SemaphoreHandle_t, uint32_t wait);    // free, unless Device::lockBusy and the take does not wait
 inline int xSemaphoreGive(SemaphoreHandle_t) { return pdTRUE; }
 typedef int portMUX_TYPE;
@@ -489,6 +490,7 @@ struct HttpRequest
     bool fromAp = true;                     // asked on the module's own network (else the tractor network)
     std::vector<uint8_t> file;              // an upload (POST /api/update)
     std::string fileName;
+    bool breaksOff = false;                 // the upload's connection is lost before its end
 };
 struct HttpResponse
 {
@@ -543,6 +545,8 @@ struct Device
     std::vector<std::unique_ptr<Timer>> timers; // the program's timers (esp_timer; cleared before the program goes)
     bool timersFail = false;                // esp_timer_create fails (no memory)
     std::string timerFailName;              // or only for the timer of this name ("pressure peak", "rate valve")
+    uintptr_t locks = 0;                    // locks made; the relays' is the last one both programs make
+    bool timersAtLock = false;              // as the loop takes the relays' lock, every periodic timer runs first (the timers' task came in between)
     bool lockBusy = false;                  // a lock between tasks (xSemaphoreTake) is held by the other task for a moment: a take that does not wait fails, one that waits gets it
     void tickTimers();                      // run those that are due
     struct Crash                            // the crash record in flash (ESP-IDF core dump): kept through every start

@@ -118,7 +118,8 @@ void calcSteeringPID(void)
 
     //Proportional only
     pValue = steerSettings.Kp * steerAngleError;
-    pwmDrive = (int16_t)pValue;
+    // AiO_WEB: within 16 bits, or a high gain with a wild set point (Kp 255, 130 degrees off) drove the wheels the other way
+    pwmDrive = (int16_t)constrain(pValue, -32000.0f, 32000.0f);
 
     errorAbs = abs(steerAngleError);
     int16_t newMax = 0;
@@ -174,7 +175,7 @@ void calcSteeringPID(void)
 
     if (steerConfig.MotorDriveDirection) pwmDrive *= -1;
 
-    if (steerConfig.IsDanfoss)
+    if (steerConfig.IsDanfoss && !isKeya)    // AiO_WEB: a Keya with the program's Danfoss still ticked turned one way at half speed, on the line too
     {
         // Danfoss: PWM 25% On = Left Position max  (below Valve=Center)
         // Danfoss: PWM 50% On = Center Position

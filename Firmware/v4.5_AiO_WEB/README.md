@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | A Keya with the program's Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. An [IMU](#imu-tm171-or-bno085) that fails, or a burst of corrections, no longer holds the steering. [Wheel IMU](#steering-by-it): a heading step is no turn. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
@@ -411,7 +412,7 @@ For a module whose own page cannot be reached, while the XIAO on the GPS2 port s
 - In pieces of 252 bytes, each confirmed by the Teensy before the next one is sent (about a minute for the 2 MB file).
 - The Teensy checks the file exactly as one from its own page: checksums, Teensy 4.1, the family marker unless **Install it anyway** was ticked.
 - It refuses it with autosteer on or the tractor moving, and keeps autosteer off while it receives.
-- The web page and UDP keep being served meanwhile.
+- The module does nothing else meanwhile: its own page waits, and what the program sends is dropped, so none of it steers once an update is given up.
 - **If anything fails, the running firmware stays** and the XIAO page says why.
 - Without an answer from the Teensy for 15 s, both sides give up.
 
@@ -486,6 +487,7 @@ Seen on the bench on 4 Nov 2026:
 
 - Found at another one, **the port stays at that speed**: the receiver is identified and checked there.
 - The AgOpenGPS settings (which include 460800 baud) are loaded in one go. The port switches to 460800 as the baud rate message goes out.
+  - A UM982 has three ports, and the one followed is the Teensy's own. Until 1 Jan 2027 another one that was at 460800 already was taken for it, and the receiver was lost until the next start.
 - Only a receiver with nothing to load (an unknown one) gets just its baud rate changed and saved (u-blox: `CFG-UART1-BAUDRATE` in all layers; UM982: `CONFIG COM1/2/3 460800` and `SAVECONFIG`).
 - The **Set to 460800 and save** button does that by hand at any time.
 
@@ -526,7 +528,7 @@ Seen on the bench on 4 Nov 2026:
 - The ones that differ from the factory defaults are kept (up to 512; `CFG-SEC-*` left out).
 - They are downloaded as a u-center configuration file named after the model (`X20P.txt`): a comment line, then `CFG-VALGET - 06 8B …` lines of up to 64 key + value pairs. That is the form of the AOGConfigOMatic files that `zRxConfig.h` is made from.
 - Reading does not change the receiver, and is allowed with autosteer on.
-- Asked through the XIAO (port 8080), the file goes in pieces like the page, and one over 16 kB is refused there: read it on the network cable. Until 6 Dec 2026 a file over 8 kB that way held the Teensy's loop for 3 s and arrived cut.
+- The file goes in pieces like the page, whatever its length, through the XIAO (port 8080) too. Until 1 Jan 2027 a browser slow to take it held the Teensy's loop, and the steering, for up to 3 s, and the file arrived cut.
 
 One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it. With autosteer on that tool is told to wait: until 31 Dec 2026 it took the receiver from the steering.
 
@@ -546,6 +548,9 @@ One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) sto
 
 - The UART1 baud rate and a factory reset are not on the form: the Teensy would lose the receiver.
 - Other NMEA sentences the receiver sends are named under the card.
+- A receiver that answers nothing in UBX: the tab's button asks it to send UBX on its UART1 (`CFG-UART1OUTPROT-UBX`),
+  again without the flash if the receiver refuses that. Until 1 Jan 2027 it
+  sent an empty message and said it was done.
 
 ### UM982 settings (GPS tab)
 
@@ -625,9 +630,12 @@ At start-up the firmware looks for:
 - RVC or I2C is chosen on the BNO085 module (its PS0 / PS1 pins).
 - The yaw direction is learned in turns (or set on the page); yaw jumps over 25° are compensated.
 
-**A silent BNO085** on I2C (3 s) is started again, only with autosteer off.
+**A silent BNO085** on I2C (3 s) is started again, only with autosteer off. An I2C IMU that does not answer three times in
+a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on every pass, a stuck bus held the loop up while steering.
 
 - Counted from its own start since 3 Nov 2026.
+- While it runs, the steering never waits for it: what does not come at once is left. Until 1 Jan 2027 a BNO085 on I2C that did not answer held the loop for 0.1 s at each try, and for a whole second with its data line stuck high.
+- A report that came without its values is no report, and a BNO085 or LSM6DSK320X being started again gives no roll until its first new one: the old roll counted as new then.
 - Before, it was started again once at every boot for nothing ("silent for 3 s" right after being found), which held the loop for up to 1.5 s.
 
 **LSM6DSK320X on I2C** (since 18 Dec 2026): the small board [`AiO_Micro45_IMU`](../../AiO_Micro45_IMU/README.md) in the AiO v4.5 Micro's BNO085 slot.
@@ -638,6 +646,8 @@ At start-up the firmware looks for:
 - Silent for 3 s (no answer, or zeros after a dip in its power) with autosteer off: set up again, at most every 10 s; the IMU card counts these restarts.
 - The registers and steps follow ST's `lsm6dsk320x-pid` driver. **Not tried with a real chip yet**; the Teensy harness has a pretend one (`careful-lsm6dsk320x`, `lsm6dsk320x-unplugged`, `lsm6dsk320x-lost-steering`, `lsm6dsk320x-sj1-on-rvc`).
 
+**Back from a silence** (since 1 Jan 2027): an IMU that lost its power starts its heading from another zero. Silent for more than 3 s, or back with a heading no turn gives in that time, its alignment is dropped and made again: from the two antennas at once, with one antenna after 5 m straight at 3 km/h or more. Until then `$PANDA` says it has no IMU heading, and `$INHPR` goes on from where it was. Before, the program was told the tractor had turned.
+
 **A frozen IMU** (since 3 Nov 2026): roll and heading stay **exactly the same for 3 s while the tractor drives above 2 km/h**. That is a hung sensor that still sends packets, which the "no data" checks cannot see.
 
 - A message on the program's screen every 8 s, a warning at the top of the Status tab, `FROZEN` on the IMU card and a `[status]` line.
@@ -647,6 +657,8 @@ At start-up the firmware looks for:
 - To test it: on a bench, with the program's simulator driving and the IMU lying still, the warning appears. Move the IMU and it clears.
 
 **Temperature**: a TM171 sends its temperature in its Status Output, and the IMU card shows it (since 4 Nov 2026). The BNO085 has none to show.
+
+**Its angles stopped**: only a whole roll-pitch-yaw message with real angles counts as the IMU. A TM171 that goes on sending its status and no angles is no IMU any more: no roll and no heading go to the program. Until 1 Jan 2027 the last roll went on as the tractor's.
 
 **Quality (QoS)**: the same Status Output carries the TM171's own quality figure, 0 to 5, higher is better. The IMU card and the IMU tab show it (since 27 Nov 2026): green at 4 or 5, orange at 2 or lower.
 
@@ -697,6 +709,7 @@ The **IMU tab** of the web page has a **Calibrate gyro** button for it. The IMU 
 - **Wiring**: the board connects TM171 TX to Teensy RX5 (jumper SJ1), but nothing to TM171 RX.
   - The button needs a wire from **Teensy pin 20 (TX5) to the TM171 RX pin**.
   - Without it the page reports "no reply from the TM171" after 3 s.
+  - It then also tells the TM171 to stop: only its answer may have been lost (since 1 Jan 2027).
 - `[status]` lines: started, done, failed, stopped, no reply.
 - Constants in `TM171.ino`: `TM171_CALIB_S` (20 s), `TM171_CALIB_LIMIT` (accepted gyro error, 0.5 °/s), `TM171_CALIB_CONF`.
 
@@ -733,6 +746,7 @@ The buttons:
 
 - **Recommended settings** loads the values recommended on the AgOpenGPS forum, the same for AgOpenWeb and AgOpenGPS: magnetometer off, GyroErrFilter 3.50, Self-Adapt 1.00, RPY + Status, UART 115200, 25 Hz, Auto boot.
 - **Write to TM171** sends the form, saved to flash unless you untick it. It waits for the TM171's acknowledgement and reads the settings back.
+  - Not read back yet, nothing more is written, and it is read again until the TM171 answers (since 1 Jan 2027: the start direction test could write the old baud rate and gains back).
 
 **Deliberately out of reach**:
 
@@ -1229,7 +1243,8 @@ degrees and the zero from the GPS. So **Zero WAS** and **Smart WAS** in the prog
 **Autosteer goes off** and stays blocked until the zero is learned again (5 m straight) when:
 
 - no frame comes from the node for 0.2 s, its IMU stops, or the tractor's IMU stops or freezes;
-- one of the two yaws jumps;
+- one of the two yaws jumps (the tractor IMU's by more than 2° and 60° a second, in one step or in several small ones: until 1 Jan 2027 a step of up to 45° was taken as a turn, and
+  the wheel angle was that much out until the check against the GPS stopped autosteer);
 - the angle stays more than 8° (in sharp turns 70 %) from the one the GPS heading gives, for 1.5 s above 3 km/h: an IMU loose on
   its bracket;
 - the wheels do not follow at the Max Limit for 0.5 s (as with a WAS, here also with the WAS check off).
@@ -1266,6 +1281,7 @@ Everything here acts only on the module's own outputs (valve, Danfoss, Keya), li
 The WAS voltage (single input) must stay between **0.2 and 4.8 V**. A broken wire, a loose plug or a dead sensor gives a reading at one end, which would drive the valve hard.
 
 - **Out of range for 75 ms** (4 readings in a row at 40 Hz, 8 at 100 Hz): autosteer off at once and blocked (`WAS: 0.05 V, out of the 0.2-4.8 V range ... - autosteer blocked`, and on the program's screen). Shorter glitches are ignored.
+- **The converter on the board (ADS1115) does not answer**: the same, and said so (since 1 Jan 2027). It was read as 0 V. On the differential input that is a wheel angle like any other: steering a tight turn, it could pass for the angle the wheels had, and the steering went on by it.
 - **Back in range for 1 s**: the block ends, and autosteer must be engaged again by hand.
 - Until 17 Nov 2026 both times were skipped when they started on an even millisecond (about every second time): one reading out of range blocked autosteer, and one reading back in range ended the fault.
 
@@ -1483,6 +1499,7 @@ The Firmware tab shows the longest pass. The diagnostic report has the pass rate
 - **Keya**: CAN3.
 - **Correction radio**: Serial3 RX, 115200 (XBee on the Micro, radio header on the Standard), passed to the receiver. Or, chosen in Settings, [the wheel's TM171](#without-a-node-a-tm171-on-the-radio-port).
   - The RTCM messages from the radio and from NTRIP (UDP 2233) are counted: good, bad checksum, types.
+  - They go to the receiver as fast as its port takes them (46 kB/s), and up to 8 KB wait. Until 1 Jan 2027 the steering waited too: up to 0.09 s with a program that sends 4 KB at once.
   - The tractor's module also shares the radio's on the network for an implement's GPS
     ([Radio corrections for an implement's GPS](#radio-corrections-for-an-implements-gps)).
 

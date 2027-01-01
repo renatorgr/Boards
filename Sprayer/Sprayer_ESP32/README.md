@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.44, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.45, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | **0.10.45**: the rate control stands still with the pressure sensor unplugged and after a short close, its relays at the start too ([Rate control](#rate-control)); the lift's times hold with the module busy; an update broken off is let go ([Notes](#notes)). |
 | 31 Dec 2026 | **0.10.44**: messages that waited while the module was busy open no section, nor does a module left on for 50 days ([Safety](#safety)); the first L/ha after that is the new one. |
 | 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
 | 6 Dec 2026 | **0.10.41**: fixes from Sourcery's reviews of older pull requests: relays at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.10.42**: the sections close after 2 s also with the module busy ([Safety](#safety)). |
@@ -643,8 +644,9 @@ At 1 Hz, while spraying:
 
 - the program is silent, the master switch is off, or every section is closed
 - the module is restarting or a program update is running (cut by the chip's timer: an upload holds the module's loop)
-- the sections changed less than 2 s ago or since the pulse began, or the tractor is below 1 km/h
+- the sections changed less than 2 s ago or since the pulse began (closed and open again within a second too, 0.10.45), or the tractor is below 1 km/h
 - there is no target rate, no section widths, or the sensor it follows is missing or unplugged
+- it follows the flow meter, a maximum pressure is set and the pressure sensor is ticked but unplugged (0.10.45): nothing would stop the valve at the maximum. With no pressure sensor on the sprayer, untick it in Settings
 - there is no pressure (under 0.3 bar) or no flow (under 0.5 L/min) with a section open: the pump is off, and winding the valve up would give a burst when it starts
 - the chip gave no timer for the valve's pulses or for the pressure reads (it should never happen): the page says *no timer from the chip (restart the module)*
 
@@ -664,7 +666,7 @@ The Spraying tab says which: *Rate control: waiting, every section is closed*.
 |---|---|---|
 | *at the maximum pressure: slow down* | the rate is low and the pressure is at the maximum | waits; in the events and on the program's screen (*rate low at the maximum pressure, slow down*), once a minute at most |
 | *at the minimum pressure: speed up* | the rate is high and the pressure is at the minimum | the same (*rate high at the minimum pressure, speed up*) |
-| *the valve is at its end* | it pushed one way for one and a half travel times and the rate is still off | stops pushing that way; a message on the program's screen |
+| *the valve is at its end* | its motor ran one way for one and a half travel times (pulses cut short count only what they ran, 0.10.45) and the rate is still off | stops pushing that way; a message on the program's screen |
 | *the flow falls while the valve raises* | raising, and the flow went down 15 % | stops raising until the sections close and open again; a message. Tank empty, pump slower, or the valve wired the other way round |
 | *stopped, the valve moves the wrong way* | lowering, and the flow went **up** 15 %, or the pressure went up twice above the maximum | stops for good, until its settings are saved again, also through a restart (kept in flash); a message. Swap the two choices |
 
@@ -895,6 +897,14 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - The page says why the tractor network was not joined (*the password looks wrong*, *no network of that name in range*, *the signal was lost*), and the log says it once.
   - The module's name takes only letters, digits and `-` (a space made `http://my sprayer.local/` unreachable).
   - A program update that holds the other module's program is refused by the module itself, not only by the page.
+  - A program update that breaks off half way (the phone's Wi-Fi lost) is let go, and the events say so (0.10.45). It was left open: the rate control waited for it until a restart, and the next update failed once.
+  - The hydraulic lift's raise and lower times go by the clock (0.10.45): a page that held the module's loop made them longer by that time (2 s was 2.9 s).
+  - After a silence of the program the lift, the tramline and the geo stop wait for its next whole message (PGN 239). The sections' own message (PGN 229) coming first put the old ones on again.
+  - Rate control stopped for the wrong way and the flash did not take it: the events say that it holds only until a restart (0.10.45).
+  - The lift's relay also opens at its time while a page holds the module's loop: the chip's own timer ends it (0.10.45). It stayed closed until the module was free, or 2 s after the program's last message.
+  - The regulating valve's two relays are off from the first moment of a start (0.10.45). With the outputs inverted in the program both were on until the rate control started.
+  - The two pressure limits are kept as a pair (0.10.45): the power cut in the middle of a save could leave a new minimum (8 bar) over an old maximum (6 bar), and both alarms on.
+  - *Total back to 0* says so when the module's memory does not take it, and it is tried again (0.10.45). The old litres came back at the next start, with nothing said.
 - **Fixed in 0.10.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
   - The calibration save takes only digits for *Sensors fitted* (`abc` used to save "no sensors").

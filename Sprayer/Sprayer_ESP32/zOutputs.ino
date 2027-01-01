@@ -26,7 +26,8 @@ static int relayLevel(bool on)
 // ==== end shared "relay-level"
 
 // The lift's pulses in 200 ms ticks: up to 255 s x 5 = 1275, so 16 bits (8 bits wrapped a time over 51 s round to a short one)
-static uint16_t raiseTimer = 0, lowerTimer = 0;
+static uint32_t hydEndMs = 0;               // when the lift pulse under way ends
+static uint8_t  hydWay = 0;                 // 1 lowering, 2 raising, 0 none under way
 static uint8_t  lastTrigger = 0;
 
 // What relay i (0 = relay 1) does: 0 nothing, 1-64 that section, FN_OTHER + 1-5 lift lower, lift raise,
@@ -55,7 +56,8 @@ void outputsInit()
 {
     for (uint8_t i = 0; i < NUM_RELAYS; i++)
     {
-        digitalWrite(RELAY_PIN[i], relayLevel(false));
+        // (the regulating valve's relays by their own level: with the outputs inverted both were on till rcInit, seconds later)
+        digitalWrite(RELAY_PIN[i], rcRelay(i) ? rcLevel(i + 1, false) : relayLevel(false));
         pinMode(RELAY_PIN[i], OUTPUT);
     }
 #if NUM_VALVE_PINS > 0
@@ -83,6 +85,11 @@ static void cutOffRun(void*);
 static void relaysSet(uint32_t bits, uint64_t open)
 {
     if (relayLock) xSemaphoreTake(relayLock, portMAX_DELAY);
+    for (uint8_t i = 0; i < NUM_RELAYS; i++)                // the timer ended the lift (hydEndNow) since bits were made
+    {
+        const uint8_t f = relayFn(i);
+        if ((f == FN_OTHER + 1 && !isLower) || (f == FN_OTHER + 2 && !isRaise)) bits &= ~((uint32_t)1 << i);
+    }
     cutOffAgain = !relaysWrite(bits, false);                // the loop held again before it could: the timer tries on
     relayBits = bits;
     sectionsOn = open;
@@ -125,6 +132,25 @@ static bool cutOffNow()
     return late;
 }
 
+// The lift's pulse ends at its time with the loop held too: hydTick looks every 200 ms, and when it is late this opens the
+// lift's relays. Not taken (a relay chip that does not answer): again 50 ms later. From the chip's timer task, as cutOffNow.
+static void hydEndNow()
+{
+    if (!(isLower || isRaise) || (int32_t)(millis() - hydEndMs) < 250 || xSemaphoreTake(relayLock, 0) != pdTRUE) return;
+    uint32_t bits = relayBits;
+    for (uint8_t i = 0; i < NUM_RELAYS; i++)
+    {
+        const uint8_t f = relayFn(i);
+        if (f == FN_OTHER + 1 || f == FN_OTHER + 2) bits &= ~((uint32_t)1 << i);
+    }
+    if (bits == relayBits || relaysWrite(bits, true))
+    {
+        relayBits = bits;
+        isLower = isRaise = false;
+    }
+    xSemaphoreGive(relayLock);
+}
+
 // At the end of setup(). Without the lock or the timer (no memory) the loop switches them off alone, as before.
 void cutOffInit()
 {
@@ -142,26 +168,24 @@ void cutOffInit()
 // Every 200 ms: the hydraulic lift pulses, as the official module does them (raise/lower time in s)
 void hydTick()
 {
+    const uint32_t now = millis();
     if (hydLift != lastTrigger && (hydLift == 1 || hydLift == 2))
     {
         lastTrigger = hydLift;
-        lowerTimer = 0;
-        raiseTimer = 0;
-        if (hydLift == 1) lowerTimer = cfg.lowerTime * 5;      // ticks at 5 Hz
-        if (hydLift == 2) raiseTimer = cfg.raiseTime * 5;
+        hydWay = hydLift;
+        hydEndMs = now + (hydLift == 1 ? cfg.lowerTime : cfg.raiseTime) * 1000UL;
     }
-    if (raiseTimer) { raiseTimer--; lowerTimer = 0; }
-    if (lowerTimer) lowerTimer--;
+    // by the clock, not by the calls: counted in calls, a page that held the loop made the pulse longer by that time
+    if ((int32_t)(now - hydEndMs) >= 0) hydWay = 0;
 
     // anything odd, or the program silent: no lift movement
     if ((hydLift != 1 && hydLift != 2) || !linkOk)
     {
-        lowerTimer = 0;
-        raiseTimer = 0;
+        hydWay = 0;
         lastTrigger = 0;
     }
-    isLower = cfg.hydEnable && lowerTimer;
-    isRaise = cfg.hydEnable && raiseTimer;
+    isLower = cfg.hydEnable && hydWay == 1;
+    isRaise = cfg.hydEnable && hydWay == 2;
 }
 
 // Every 50 ms and right after a PGN 239 or 229: the relays follow the program
@@ -180,6 +204,8 @@ void applyOutputs()
     if (now - last239Ms > 0x7FFFFFFF) last239Ms = now - 0x7FFFFFFF;
     if (now - last229Ms > 0x7FFFFFFF) last229Ms = now - 0x7FFFFFFF;
     linkOk = have239 && (now - last239Ms) < NO_DATA_TIMEOUT_MS;
+    // after a silence they wait for the next PGN 239: a PGN 229 (the sections alone) brought the old ones back
+    if (!linkOk) hydLift = tramline = geoStop = 0;
 
     // sections 17-64 come in PGN 229, which the program sends with every 239 when the tool has more than 16
     const bool fresh229 = have229 && (now - last229Ms) < NO_DATA_TIMEOUT_MS;
@@ -227,6 +253,7 @@ void applyOutputs()
 // rate's area and litres of this moment end here (zRate.ino), and so does "what it was doing" (lastRun).
 static void cutOffRun(void*)
 {
+    hydEndNow();
     if (!cutOffNow()) return;
     rateCutOff(cutOffAtMs);
     lastRun.relays = 0;

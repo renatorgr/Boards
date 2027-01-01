@@ -72,6 +72,7 @@ public:
 
     Http http(HTTPMethod m, const std::string& uri, const std::map<std::string, std::string>& args = {},
               bool fromAp = true, const std::vector<uint8_t>* file = nullptr, const std::string& fileName = "");
+    bool uploadBreaksOff = false;   // the next file sent with http() stops half way: the connection is lost
     Json status();              // GET /api/status; a broken JSON answer is counted in badStatus
     int  badStatus = 0;
     std::string lastBadStatus;
@@ -112,6 +113,7 @@ struct Aow
     uint8_t   hydLift = 0, tram = 0, geo = 0, uTurn = 0;
     uint16_t  widthCm[16] = { 300, 300, 300, 300, 300, 300, 300, 300 };
     bool      send229 = true;               // false: an older program that never sends PGN 229
+    bool      send239 = true;               // false: the sections alone (PGN 229) get through
     std::vector<Heard> heard;               // what reached the tablet on UDP 9999
     std::vector<Heard> dayLog;              // ... and on UDP 9991, the modules' events for its day log
 

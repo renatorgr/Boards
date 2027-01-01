@@ -127,6 +127,7 @@ void KeyaBus_Receive()
             {
                 if (implementMode()) StatusLog.line("[status] Keya motor heard on the CAN bus: not used, this module is an implement's GPS (no steering)");
                 else StatusLog.line("[status] Keya motor found on the CAN bus (heartbeat): steering by the Keya");
+                steerPinsOff();          // the board's own output as it was driven until now would stay on: motorDrive() goes to the Keya only
                 isKeya = true;
             }
             // 0-1 - Cumulative value of angle (360 def / circle)
@@ -275,6 +276,8 @@ bool keyaCheck()
                        switchStillOn ? " - turn the steer switch off and on again to engage autosteer" : " - autosteer can be engaged again");
     }
     if (keyaBlock && !keyaLost && (!steerConfig.SteerSwitch || digitalRead(STEERSW_PIN) == HIGH)) keyaBlock = false;
+    // (a fault still there does not block: each press enables the motor until its next heartbeat, 20 ms, which stops it and says
+    // why; that enable may be what clears a fault the Keya holds)
     return keyaBlock;
 }
 

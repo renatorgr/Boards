@@ -191,6 +191,177 @@ SCENARIO(User::WrongSettings, "long-lift-times", "sets the hydraulic lift's lowe
     must("lower-60s", abs(sixty - 60000) <= 250, "with lower time 60 s, the lower relay is on for 60 s", fmt("on %d ms", sixty));
 }
 
+SCENARIO(User::Careful, "lift-with-slow-page", "lowers the implement for 2 s while the module's page holds its loop for a moment, twice; then the tablet goes silent with a tramline and the geo stop on", allBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    if (!m.bi.sprayer) m.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", "0" }, { "secs", "0" } });
+    w.aow.sendPinConfig({ 1, 2, 3, 4, 19, 21, 18, 17 });    // relays 5 tramline right, 6 geo stop, 7 raise, 8 lower
+    w.aow.sendMachineConfig(2, 2, 1, false);
+    w.run(1000);
+    w.aow.hydLift = 1;
+    int onMs = 0;
+    for (int t = 0; t < 6000; t++)
+    {
+        m.loopStuck = (t >= 300 && t < 1000) || (t >= 1100 && t < 1700);    // 1.3 s in all, under the relays' own cut-off
+        w.run(1);
+        if ((m.relays() >> 7) & 1) onMs++;
+    }
+    must("lower-2s-held", abs(onMs - 2000) <= 250, "with the loop held for 1.3 s of it, the lower relay is on for 2 s all the same", fmt("on %d ms", onMs));
+
+    // and held over its end: the chip's timer ends it
+    w.aow.hydLift = 2;
+    w.run(3000);
+    w.aow.hydLift = 1;
+    onMs = 0;
+    for (int t = 0; t < 5000; t++)
+    {
+        m.loopStuck = t >= 1500 && t < 3400;                // 1.9 s, under the relays' own cut-off
+        w.run(1);
+        if ((m.relays() >> 7) & 1) onMs++;
+    }
+    must("lower-ends-held", abs(onMs - 2000) <= 450, "with the loop held over its end, the lower relay still opens after 2 s", fmt("on %d ms", onMs));
+
+    // the timer ends it in the moment the loop is back and writes the relays, with what it read before
+    w.aow.hydLift = 2;
+    w.run(3000);
+    w.aow.hydLift = 1;
+    w.run(1500);
+    m.loopStuck = m.dev.lockBusy = true;                    // (the timer finds the lock taken meanwhile)
+    w.run(1020);                                            // (not at the timer's own 50 ms)
+    const bool still = (m.relays() >> 7) & 1;
+    m.loopStuck = m.dev.lockBusy = false;
+    m.dev.timersAtLock = true;
+    bool off = false, back = false;                         // looked at with each write (not the KC868's, on its I2C bus)
+    const auto was = m.dev.onWrite;
+    m.dev.onWrite = [&](uint8_t pin, uint8_t level) {
+        if (was) was(pin, level);
+        if (!((m.relays() >> 7) & 1)) off = true;
+        else if (off) back = true;
+    };
+    w.run(2);
+    m.dev.onWrite = was;
+    must("ended-between", still && !m.dev.timersAtLock && !back && !((m.relays() >> 7) & 1), "ended by the timer as the loop writes the relays: the loop does not put it back on",
+         fmt("on before %d, back on %d, relays %s", still, back, hex(m.relays()).c_str()));
+
+    // silent, then only the sections' message (PGN 229) gets through: what the last whole one asked is old
+    w.aow.hydLift = 0;
+    w.aow.toolSections = 24;
+    w.aow.sections = 0;
+    w.aow.tram = 1;
+    w.aow.geo = 1;
+    w.run(1500);
+    const uint32_t before = m.relays();
+    w.aow.on = false;
+    w.run(4000);
+    const uint32_t silent = m.relays();
+    w.aow.on = true;
+    w.aow.send239 = false;
+    w.run(3000);
+    const uint32_t after = m.relays();
+    must("old-commands-gone", (before & 0x30) == 0x30 && silent == 0 && after == 0, "the tramline and the geo stop stay off until the program asks for them again",
+         fmt("relays %s, silent %s, the sections' message alone %s", hex(before).c_str(), hex(silent).c_str(), hex(after).c_str()));
+    w.aow.send239 = true;
+    w.run(1000);
+    must("asked-again", (m.relays() & 0x30) == 0x30, "and come on with its next whole message", hex(m.relays()));
+    statusAlwaysJson(m);
+}
+
+SCENARIO(User::WrongSettings, "sprayer-valve-relays-inverted", "has the regulating valve on relays 7 and 8 and the outputs inverted in AgOpenWeb, and switches the module off and on",
+         { Board::SprayerX8 })
+{
+    World w;
+    Module& m = readyModule(w, board);
+    Http r = m.http(HTTP_POST, "/api/rc", { { "pw", "agopengps" }, { "on", "0" }, { "up", "7" }, { "down", "8" }, { "by", "0" }, { "band", "5" }, { "gain", "3" }, { "travel", "10" } });
+    must("valve-saved", r.code == 200, "the valve's relays are saved", fmt("answer %d %s", r.code, r.body.substr(0, 120).c_str()));
+    w.aow.sendMachineConfig(2, 2, 0, true);                 // "relay active high" ticked
+    w.run(1000);
+    m.powerOff();
+    w.run(1000);
+    const std::vector<uint8_t>& pins = Module::relayPins(board);
+    int on = 0;                                             // this board's relays close on HIGH (its start runs in one go here)
+    const auto was = m.dev.onWrite;
+    m.dev.onWrite = [&](uint8_t pin, uint8_t level) { if (level == HIGH && (pin == pins[6] || pin == pins[7])) on++; if (was) was(pin, level); };
+    m.powerOn();
+    w.run(5000);
+    m.dev.onWrite = was;
+    must("valve-still", on == 0, "the valve's two relays stay off as the module starts", fmt("switched on %d times", on));
+}
+
+SCENARIO(User::WrongSettings, "sprayer-limits-cut-short", "saves other pressure limits (8 and 10 bar for 1 and 6), and the power is cut at each point of the save in turn; then the litres to 0 with the memory refusing",
+         { Board::SprayerX8 })
+{
+    World w;
+    Module& m = readyModule(w, board);
+    w.addRig(m);
+    w.aow.toolSections = 8;
+    w.aow.startup(false, { 1, 2, 3, 4, 5, 6, 7, 8 });
+    auto save = [&](const char* low, const char* high) {
+        return m.http(HTTP_POST, "/api/spray", { { "pw", "agopengps" }, { "rate", "200" }, { "nzSp", "0.5" }, { "nzFl", "1.2" }, { "nzBar", "3" }, { "pLow", low }, { "pHigh", high }, { "fTol", "15" } }).code;
+    };
+    int cut = 0, old = 0, fresh = 0;
+    std::string bad;
+    for (int k = 0; k < 45; k++)
+    {
+        save("1", "6");
+        w.run(50);
+        m.dev.flashWritesLeft = k;                          // the power gone after this many of its writes
+        save("8", "10");
+        m.powerOff();
+        m.dev.flashWritesLeft = -1;
+        w.run(200);
+        m.powerOn();
+        w.run(1500);
+        const Json s = m.http(HTTP_GET, "/api/settings").json;
+        const double low = s["pLow"].num(), high = s["pHigh"].num();
+        cut++;
+        if (low == 1 && high == 6) old++;
+        else if (low == 8 && high == 10) fresh++;
+        else if (low >= high) bad += fmt(" after %d writes: %g and %g bar;", k, low, high);
+    }
+    must("always-a-pair", bad.empty() && old > 0 && fresh > 0, "the limits are always a pair after the start", fmt("%d cuts, %d the old pair, %d the new one;%s", cut, old, fresh, bad.c_str()));
+
+    w.aow.sections = first(8);
+    w.run(15000);
+    w.aow.sections = 0;
+    w.run(4000);
+    m.http(HTTP_POST, "/api/restart", { { "pw", "agopengps" } });    // its litres kept
+    w.run(4000);
+    const double litres = m.status()["spr"]["total"].num();
+    m.dev.flashWritesLeft = 0;
+    const int refused = m.http(HTTP_POST, "/api/total", { { "pw", "agopengps" } }).code;
+    m.dev.flashWritesLeft = -1;
+    w.run(12000);                                           // tried again with the next save
+    m.powerOff();
+    w.run(200);
+    m.powerOn();
+    w.run(1500);
+    const double after = m.status()["spr"]["total"].num();
+    must("total-refused", litres > 1 && refused == 500 && after < 0.5, "the litres to 0 with the memory refusing: said, and kept as soon as it takes it",
+         fmt("%.1f L before, answer %d, %.1f L after a power cut", litres, refused, after));
+
+    // the next save half written (the litres in, the pulses not), then the litres to 0
+    const uint32_t wrote = m.dev.flashWrites;
+    m.dev.flashWritesLeft = 1;
+    w.aow.sections = first(8);
+    for (int i = 0; i < 200 && m.dev.flashWritesLeft; i++) w.run(500);
+    w.aow.sections = 0;
+    w.run(2000);
+    uint32_t cl = 0;
+    const std::vector<uint8_t>& kept = m.dev.prefs["total"]["cl"].bytes;
+    if (kept.size() == sizeof(cl)) memcpy(&cl, kept.data(), sizeof(cl));
+    const float half = cl / 100.0f;
+    m.dev.flashWritesLeft = -1;
+    const int reset = m.http(HTTP_POST, "/api/total", { { "pw", "agopengps" } }).code;
+    m.powerOff();
+    w.run(200);
+    m.powerOn();
+    w.run(1500);
+    const double zero = m.status()["spr"]["total"].num();
+    must("total-half-written", m.dev.flashWrites > wrote && half > 1 && reset == 200 && zero < 0.5, "the litres to 0 after a save that was only half taken: kept through a power cut",
+         fmt("%.1f L half written, answer %d, %.1f L after the power cut", half, reset, zero));
+}
+
 SCENARIO(User::WrongSettings, "wrong-wifi-password", "types the tractor Wi-Fi's password (or name) wrong on the page", sprayerBoards())
 {
     World w;
@@ -515,6 +686,20 @@ SCENARIO(User::WrongSettings, "sprayer-rate-valve-swapped", "wires the regulatin
          "wired the wrong way round near the maximum pressure, the control stops within two pulses over it (6 bar: under 6.8)",
          fmt("state %g, %.2f bar at most; events: %s", m.status()["rc"]["state"].num(), top, pageLog(m).c_str()));
     must("never-both-relays", rig.regBothMs == 0, "the valve's two relays are never on together", fmt("%u ms", rig.regBothMs));
+
+    // and with the flash refusing the stop: it holds until a restart, and the events say that it is not kept
+    saveRateControl(m, true);
+    rig.regUpRelay = 6;
+    rig.regDownRelay = 7;
+    rig.regPos = (3.0f - rig.regMinBar) / (rig.regMaxBar - rig.regMinBar);
+    w.aow.kmh = 8.0f;
+    w.run(3000);
+    m.dev.flashWritesLeft = 0;
+    w.aow.kmh = 6.0f;
+    w.run(20000);
+    m.dev.flashWritesLeft = -1;
+    must("wrong-way-not-saved-told", m.status()["rc"]["state"].num() == 10 && contains(pageLog(m), "could NOT be saved"), "a stop the flash does not take is told",
+         fmt("state %g; events: %s", m.status()["rc"]["state"].num(), pageLog(m).c_str()));
     statusAlwaysJson(m);
 }
 

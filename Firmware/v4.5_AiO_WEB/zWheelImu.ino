@@ -58,7 +58,9 @@
 #define WIMU_PORT_START_MS    1000    // the radio port: bytes for this long and never a yaw: not a TM171...
 #define WIMU_PORT_RADIO_MS    1500    // ...and the pause between such bytes (a base's corrections come at 1 Hz)
 #define WIMU_PORT_NOYAW_MS    50      // "no yaw" is handed on this often meanwhile, so that it does not count as lost
-#define WIMU_JUMP_DEG         45.0f   // a tractor IMU yaw step no tractor turns between two samples: a new start
+#define WIMU_JUMP_DEG         2.0f    // the tractor IMU's yaw may change by this...
+#define WIMU_JUMP_DPS         60.0f   // ...plus this much a second (no tractor turns faster), over the samples together (a
+                                      // correction in small steps too): more is no turn: a new start
 #define WIMU_KN_JUMP_DEG      2.0f    // the wheel IMU's yaw may change by this...
 #define WIMU_KN_JUMP_DPS      120.0f  // ...plus this much a second (the tractor's turn and the wheels' together): more
                                       // is no turn (its IMU restarted, a bad frame): a new start
@@ -172,6 +174,7 @@ static bool     cHave = false;
 static float    cYaw = 0;
 static uint32_t cUs = 0, cSeen = 0;       // the tractor IMU's last yaw: when (micros), and imuYawUs then
 static float    cRate = 0;                // the tractor IMU's turn rate as it comes (deg/s), smoothed (x yawSign: + = to the right)
+static float    cRoom = WIMU_JUMP_DEG;    // the change its yaw may still make without being a jump (deg, wimuTractor)
 static uint32_t cGoodMs = 0;              // stamp: its yaw has come without a gap since then (0 = not since the last gap)
 static float    cSign = 0;                // the tractor IMU's direction (yawSign) the learned values go with (0 = none yet)
 static int8_t   knRel = 0;                // +1 the node turns the same way as the tractor IMU, -1 the other way, 0 not known
@@ -314,8 +317,15 @@ FLASHMEM static void wimuTractor(uint32_t now)
     float d = wrap180(y - cYaw);
     cYaw = y;
     cUs = cSeen;
-    if (dt <= 0.0f || dt * 1000.0f > (float)WIMU_TRACTOR_FRESH_MS || fabsf(d) > WIMU_JUMP_DEG)
+    // What the yaw may still change by: it fills at the fastest turn, and every sample takes its change out of it. (At least
+    // 0.04 s of turn: samples can wait while the loop is busy, and then come together.) Standing, a change is none of the
+    // tractor's and takes nothing: one put right there left no room for the first sample on the move
+    const bool still = wimuStill(now);
+    if (still) cRoom = WIMU_JUMP_DEG;
+    else cRoom = fminf(cRoom + WIMU_JUMP_DPS * dt, WIMU_JUMP_DEG + WIMU_JUMP_DPS * fmaxf(dt, 0.04f)) - fabsf(d);
+    if (dt <= 0.0f || dt * 1000.0f > (float)WIMU_TRACTOR_FRESH_MS || cRoom < 0.0f)
     {
+        cRoom = WIMU_JUMP_DEG;
         // a gap (as long as wimuUpdate() calls stale) or a glitch: from here on. The turn in it is not trusted in the
         // sum, and the turn rate is old
         kAcc = 0;
@@ -326,7 +336,7 @@ FLASHMEM static void wimuTractor(uint32_t now)
         return;
     }
     if (cGoodMs == 0) cGoodMs = msStamp(now);
-    if (wimuStill(now)) d = 0.0f;                                                    // standing: drift, not a turn
+    if (still) d = 0.0f;                                                             // standing: drift, not a turn
     cSum += d;
     const float dH = yawSign * d;                                                    // + = to the right
     cRate += (d / dt - cRate) * fminf(1.0f, dt / 0.2f);
@@ -448,7 +458,7 @@ FLASHMEM static void wimuFaultSay()
 FLASHMEM static void wimuUpdate(uint32_t now, float dt)
 {
     wLearnZero = wLearnScale = false;
-    // (its yaw itself fresh: a TM171 sending only its status frames keeps TM171lastData fresh, not the yaw)
+    // (and the sum's own last yaw fresh: with nothing in it yet, or its loop held, TM171lastData alone does not say so)
     const bool tractorOk = cHave && TM171DataSeen && TM171lastData < WIMU_TRACTOR_FRESH_MS && !imuFrozen &&
                            (uint32_t)(micros() - cUs) < (uint32_t)WIMU_TRACTOR_FRESH_MS * 1000u;
     if (!tractorOk)

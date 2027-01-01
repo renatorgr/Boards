@@ -482,6 +482,7 @@ struct Conn
     int       fd = -1;
     bool      accepted = false;             // the program took it from the listening port
     bool      fromAp = true;                // on the XIAO's own network (else the other network it joined)
+    bool      toApIp = false;               // from the other network, asked to the XIAO's address on its own (lwIP takes it)
     uint16_t  port = 80;                    // the XIAO's port it was opened to
     IPAddress peer;
     std::deque<uint8_t> rx;                 // from the browser, readable now

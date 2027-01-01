@@ -387,6 +387,49 @@ size_t Lsm6dsk320x::read(uint8_t* d, size_t n)
     return n;
 }
 
+void Bno085::put(uint8_t channel, std::vector<uint8_t> payload)
+{
+    const size_t n = payload.size() + 4;
+    std::vector<uint8_t> p = { (uint8_t)n, (uint8_t)(n >> 8), channel, 0 };
+    p.insert(p.end(), payload.begin(), payload.end());
+    out.push_back(p);
+    while (out.size() > 4) { out.pop_front(); at = 0; }
+}
+
+void Bno085::write(const uint8_t* d, size_t n)
+{
+    if (n < 5) return;
+    if (d[2] == 1 && d[4] == 1) powerUp();                          // the executable channel: reset
+    if (d[2] == 2 && d[4] == 0xF9) { std::vector<uint8_t> id(16); id[0] = 0xF8; put(2, id); }   // its product ID asked for
+    if (d[2] == 2 && d[4] == 0xFD && n > 5 && d[5] == 0x08) reporting = true;                   // set feature: game rotation vector
+}
+
+size_t Bno085::read(uint8_t* d, size_t n)
+{
+    if (busHigh) { memset(d, 0xFF, n); return n; }
+    memset(d, 0, n);
+    if (out.empty()) return n;
+    const std::vector<uint8_t>& p = out.front();
+    memcpy(d, p.data(), 4);
+    if (n <= 4) { at = 0; return n; }
+    if (noPayload) { out.pop_front(); at = 0; return 0; }
+    for (size_t k = 4; k < n && 4 + at < p.size(); k++) d[k] = p[4 + at++];
+    if (4 + at >= p.size()) { out.pop_front(); at = 0; }
+    return n;
+}
+
+void Bno085::setAttitude(float rollDeg, float pitchDeg, float headingDeg)
+{
+    if (!reporting) return;
+    const float d = (float)M_PI / 360.0f;   // half angles in radians
+    const float cr = cosf(rollDeg * d), sr = sinf(rollDeg * d), cp = cosf(pitchDeg * d), sp = sinf(pitchDeg * d);
+    const float cy = cosf(-headingDeg * d), sy = sinf(-headingDeg * d);    // its yaw turns anticlockwise
+    const float q[4] = { sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy };
+    std::vector<uint8_t> r = { 0xFB, 0, 0, 0, 0, 0x08, 0, 3, 0 };   // the time base, then the report: ID, sequence, status, delay
+    for (float v : q) { const int16_t i = (int16_t)lroundf(v * 16384.0f); r.push_back((uint8_t)i); r.push_back((uint8_t)((uint16_t)i >> 8)); }
+    put(3, r);
+}
+
 float Was::volts(float wheelDeg, uint32_t& seed) const
 {
     if (shortToGround) return 0.0f;
@@ -654,7 +697,7 @@ void World::tickGnss(uint64_t ms)
         r.lastEpochMs = ms;
         r.epochs++;
         const double lat0 = 39.5, lon0 = -8.0;
-        const double lat = lat0 + tractor.y / 111320.0, lon = lon0 + tractor.x / (111320.0 * cos(lat0 * M_PI / 180.0));
+        const double lat = lat0 + tractor.y / 111320.0 + r.latAdd, lon = lon0 + tractor.x / (111320.0 * cos(lat0 * M_PI / 180.0)) + r.lonAdd;
         const uint64_t tod = 36000000ull + ms;                    // 10:00:00 + the bench's time
         char t[16];
         snprintf(t, sizeof(t), "%02u%02u%02u.%02u", (unsigned)(tod / 3600000 % 24), (unsigned)(tod / 60000 % 60), (unsigned)(tod / 1000 % 60),
@@ -666,18 +709,19 @@ void World::tickGnss(uint64_t ms)
             for (int i = 0; i < 180; i++) s += (char)(seed_ = seed_ * 1103515245u + 12345u, (seed_ >> 16) & 0xFF);
         else
         {
-            snprintf(b, sizeof(b), "%sGGA,%s,%s,N,%s,W,%c,%02d,0.6,120.000,M,50.000,M,%s,0000", talker, t, latLon(lat, true).c_str(),
-                     latLon(lon, false).c_str(), r.fix, r.fix == '0' ? 0 : r.sats, r.fix >= '2' ? "1.0" : "");
+            snprintf(b, sizeof(b), "%sGGA,%s,%s,N,%s,%c,%c,%02d,0.6,120.000,M,50.000,M,%s,0000", talker, t, latLon(lat, true).c_str(),
+                     latLon(lon < -180 ? lon + 360 : lon > 180 ? lon - 360 : lon, false).c_str(), lon < -180 || (lon > 0 && lon < 180) ? 'E' : 'W', r.fix, r.fix == '0' ? 0 : r.sats, r.fix >= '2' ? "1.0" : "");
             s += nmeaSum(b);
             const double kmh = fabs(tractor.kmh), kn = kmh / 1.852;   // (reversing: the course is where it goes, behind it)
             const double course = tractor.kmh < 0 ? fmod(tractor.headingDeg + 180.0, 360.0) : tractor.headingDeg;
             if (r.fix == '0') snprintf(b, sizeof(b), "%sVTG,,T,,M,,N,,K,N", talker);      // (no fix: no course, no speed)
+            else if (!r.vtg.empty()) snprintf(b, sizeof(b), "%sVTG%s", talker, r.vtg.c_str());
             else snprintf(b, sizeof(b), "%sVTG,%.2f,T,,M,%.3f,N,%.3f,K,D", talker, course, kn, kmh);
-            s += nmeaSum(b);
+            if (r.vtg != "-") s += nmeaSum(b);
             if (r.kind == Gnss::UM982 && r.hpr)
             {
                 snprintf(b, sizeof(b), "GNHPR,%s,%.2f,%.2f,%.2f,%d,%d,1.0,0000", t,
-                         r.antennasSwapped ? fmodf(tractor.headingDeg + 180.0f, 360.0f) : tractor.headingDeg,
+                         fmodf(tractor.headingDeg + (r.antennasSwapped ? 180.0f : 0.0f) + (r.headingNoiseDeg ? r.headingNoiseDeg * frand(seed_) : 0.0f) + 360.0f, 360.0f),
                          r.antennasLengthwise ? 0.3f : tractor.rollDeg, 0.0, r.fix == '4' ? 4 : 5, r.sats);
                 s += nmeaSum(b);
             }
@@ -790,8 +834,10 @@ void World::tm171Hears(const uint8_t* d, size_t n)
         if (cmd == 12 && cn >= 1 && c[0] == 21)
         {
             m.requests++;
-            tmFrame(m.wire, 21, std::vector<uint8_t>(m.setRam, m.setRam + 20));
+            if (m.dropAnswers) m.dropAnswers--;
+            else tmFrame(m.wire, 21, std::vector<uint8_t>(m.setRam, m.setRam + 20));
         }
+        else if (cmd == 23 && cn == 12 && c[0] == 0x05 && (c[1] == 0x03 || c[1] == 0x04)) m.calibrating = c[1] == 0x03;
         else if (cmd == 21 && cn == 20)
         {
             m.writes++;
@@ -830,7 +876,9 @@ void World::tickImu(uint64_t ms)
             putF(c, roll);
             putF(c, 0.3f);
             putF(c, yaw > 180 ? yaw - 360 : yaw);
-            tmFrame(m.wire, 35, c);
+            if (m.rpy == ImuDev::RpyShort) c.resize(8);
+            if (m.rpy == ImuDev::RpyNoNumber) for (int i = 4; i < 16; i++) c[i] = 0xFF;
+            if (m.rpy != ImuDev::RpyNone) tmFrame(m.wire, 35, c);
         }
         else if (m.kind == Imu::TM171 && ms - m.lastMs >= 40) m.lastMs = ms;     // the one left out (rawHalvesRpy)
         // its raw data output (switch bit 6): object 41, time stamp (us), gyro (rad/s), accelerometer (g), magnetometer
@@ -874,6 +922,11 @@ void World::tickImu(uint64_t ms)
             m.lastMs = ms;
             lsm.setAttitude(roll, 0.3f, yaw);
         }
+        if (m.kind == Imu::BnoI2c && ms - m.lastMs >= 20)
+        {
+            m.lastMs = ms;
+            bno.setAttitude(roll, 0.3f, yaw);
+        }
         if (m.kind == Imu::Lsm && ms % 4 == 0)                  // its output registers (240 Hz): 500 dps, 8 g
         {
             float raw[6];
@@ -887,6 +940,10 @@ void World::tickImu(uint64_t ms)
     if (lsmOn && !lsm.powered) lsm.powerUp();
     lsm.powered = lsmOn;
     aio.dev.i2c[0][0x6A] = lsmOn ? &lsm : nullptr;
+    const bool bnoOn = m.kind == Imu::BnoI2c && m.on && aio.on();
+    if (bnoOn && !bno.powered) bno.powerUp();
+    bno.powered = bnoOn;
+    aio.dev.i2c[0][0x4A] = bnoOn ? &bno : nullptr;
     m.credit += m.baud / 10000.0;
     auto& port = aio.dev.serial[5];
     while (m.credit >= 1 && !m.wire.empty())
@@ -920,7 +977,9 @@ void World::tickKeya(uint64_t ms)
     if (k.wasOff) { k.wasOff = false; k.motorDeg = 0; }   // power back: its position counts from where the motor is now
     if (k.enabled && ms - k.lastCmdMs > k.cmdTimeoutMs) { k.enabled = false; k.speedCmd = 0; }   // its own safety stop
     const float rpmLike = k.enabled ? k.speedCmd / 10.0f : 0;
-    k.motorDeg += tractor.moduleDps * 0.001f * 15.0f + tractor.handDps * 0.001f * 15.0f;   // the steering wheel turns ~15x the wheels
+    k.motorDeg += (tractor.moduleDps + tractor.handDps) * 0.001f * 15.0f * (tractor.wheelDeg < 0 ? k.leftRatio : 1);   // the steering wheel turns ~15x the wheels
+    if (k.holdsFault && k.enabled) k.faultTries = ms;
+    if (k.holdsFault && k.faultTries && ms - k.faultTries > 100) { k.holdsFault = false; k.faults = 0; }
     k.amps = k.enabled ? 0.5f + fabsf(k.speedCmd) / 1000.0f * 3.0f + (tractor.handDps != 0 ? 4.0f : 0) : 0.2f;
     if (ms - k.lastBeatMs >= 20)
     {
@@ -1284,7 +1343,7 @@ void World::tickNetwork(uint64_t ms)
             rx.fromModule.append(s.tx.begin(), s.tx.begin() + n);
             // a command that sets its port to 460800: "CONFIG COM1 460800" (UM982), UBX-CFG-VALSET with 460800 (u-blox)
             static const char ubx460800[4] = { 0x00, 0x08, 0x07, 0x00 };
-            if (rx.baud != 460800 && (rx.fromModule.find("460800") != std::string::npos ||
+            if (!rx.answers && rx.baud != 460800 && (rx.fromModule.find("460800") != std::string::npos ||
                                       rx.fromModule.find(std::string(ubx460800, 4)) != std::string::npos))
             {
                 rx.baud = 460800;

@@ -125,7 +125,8 @@ SCENARIO(User::FieldFailures, "was-unplugged-reengage", "The WAS plug comes out,
         w.expectOff("the WAS plug still out: only the test push", 3000);
         w.run(500);
         w.tractor.kmh = 0.12f;                 // sent as 0.1 km/h: steering on, below the module's 0.2: no push
-        w.run(1500);
+        // the open input drifts 1.8 deg the pushed way meanwhile: no answer to the push
+        for (int i = 0; i < 30; i++) { w.was.floatV += 0.0027f; w.run(50); }
         const bool failedInPause = w.aio.logHas("did not follow", m3);
         w.tractor.kmh = 8;
         after = true;
@@ -137,6 +138,7 @@ SCENARIO(User::FieldFailures, "was-unplugged-reengage", "The WAS plug comes out,
         note("test-pause", fmt("speed below the minimum in the middle: pushed %u ms in all (%u ms after the pause), wheels moved %s deg",
                                pushing, pushAfter, fmt1(far).c_str()));
         must("pause-no-fail", !failedInPause, "A pause below the minimum speed does not end the test as failed", logSince(w, m3));
+        must("pause-drift", !w.aio.logHas("followed the test push", m3), "The input drifting during the pause does not pass for wheels that followed", logSince(w, m3, 300));
         must("pause-total", pushing <= 800 && pushAfter >= 100 && w.aio.logHas("did not follow", m3),
              "With a pause, the test pushes again once the tractor drives, 0.7 s in all, then turns autosteer off",
              fmt("%u ms of push, %u ms of it after the pause", pushing, pushAfter));
@@ -181,6 +183,36 @@ SCENARIO(User::FieldFailures, "was-wire-cut", "The WAS signal wire breaks while 
     w.was.shortToGround = false;
     w.expectOffEnd();
     w.run(3000);
+    w.ruleRightWay = false;
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "was-converter-silent",
+         "The WAS on the differential input, its zero at 1.2 V, steering a tight turn to the left: the board's converter stops answering (0 V would be one degree from where the wheels are)",
+         { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.was.centreV = 1.2f;
+    w.aow.ss.wasOffset = (int16_t)lroundf(6805.0f - w.was.centreV / (6.144f / 16384.0f));
+    w.aow.sc.singleWas = false;
+    w.startUp();
+    w.aow.guide = false;
+    w.aow.setDeg = 0;
+    steerFor(w, 6, 2000);
+    w.aow.setDeg = -25.5f;
+    w.run(6000);
+    must("turning", w.engaged() && fabsf(w.tractor.wheelDeg + 25.5f) < 2, "Steering the turn", fmt("engaged %d, %.1f deg", (int)w.engaged(), w.tractor.wheelDeg));
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.aio.dev.i2c[1].erase(0x48);
+    w.expectOff("the WAS converter stopped answering", 200);
+    const uint64_t off = msUntilOff(w, 3000);
+    must("off-fast", off <= 200, "Steering off within 0.2 s", fmt("%llu ms", (unsigned long long)off));
+    w.run(2000);
+    must("says", w.aio.logHas("does not answer - autosteer blocked", mark) && told(w, mark, smark, "WAS converter"), "Says so in Messages and on the program's screen", lastScreen(w));
+    w.aio.dev.i2c[1][0x48] = &w.ads;
+    w.expectOffEnd();
+    w.run(3000);
+    must("back", w.status()["steer"]["wasOut"].num() == 0 && fabs(w.status()["steer"]["wasV"].num() - (w.was.centreV + w.was.vPerDeg * w.tractor.wheelDeg)) < 0.1, "It answers again: the voltage is back", fmt("%.2f V", w.status()["steer"]["wasV"].num()));
     w.ruleRightWay = false;
     reportRules(w);
 }
@@ -362,6 +394,26 @@ SCENARIO(User::FieldFailures, "firmware-hangs", "The firmware stops (a hang) whi
     reportRules(w);
 }
 
+// The loop held up for 1.7 s goes on; the next hold must be warned of too
+SCENARIO(User::FieldFailures, "firmware-stalls-then-hangs", "The firmware is held up for 1.7 s while steering and goes on, then it stops for good", { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 4000);
+    w.expectWatchdog = true;
+    w.ruleRightWay = false;
+    w.ruleSteerOnlyWhenAsked = false;
+    w.aio.hung = true;
+    w.run(1700);
+    w.aio.hung = false;
+    w.run(3000);
+    must("goes-on", w.engaged() && w.aio.boots == 1, "After the first it steers on, with no restart", fmt("engaged %d, %u starts", (int)w.engaged(), w.aio.boots));
+    w.aio.hung = true;
+    const uint64_t off = msUntilOff(w, 6000);
+    must("off-by-warning", off <= 1600, "The second time too, the outputs go off by the warning (1.5 s), before the restart", fmt("%llu ms", (unsigned long long)off));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "firmware-crash", "The firmware crashes (a fault) while steering", allKits())
 {
     World w(kit);
@@ -523,6 +575,55 @@ SCENARIO(User::FieldFailures, "keya-fault-switch", "The Keya reports a fault wit
     reportRules(w);
 }
 
+// A press with the fault still there enables the motor for a moment: its own controller holds it, and the enable may be what
+// clears a fault it keeps. Each press says why it does not steer.
+SCENARIO(User::FieldFailures, "keya-fault-at-rest", "The steer switch is closed on a Keya that reports a fault, one that stays and one it keeps until it is enabled", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    w.tractor.kmh = 8;
+    w.keya.faults = 1 << 6;
+    w.run(1000);
+    w.ruleSteerOnlyWhenAsked = false;
+    for (int press = 1; press <= 2; press++)
+    {
+        const size_t said = w.aow.screen.size();
+        engage(w, true);
+        uint32_t driven = 0;
+        for (int i = 0; i < 4000; i++) { w.run(1); driven += w.keya.enabled; }
+        must("a-moment", driven <= 100, "The motor is on for a moment only", fmt("press %d: %u ms of 4000", press, driven));
+        bool why = false;
+        for (size_t i = said; i < w.aow.screen.size(); i++) why |= w.aow.screen[i].find("Keya motor fault") != std::string::npos;
+        must("told", why, "The program's screen says the Keya has a fault", fmt("press %d", press));
+        engage(w, false);
+        w.run(1000);
+    }
+    w.keya.holdsFault = true;
+    steerFor(w, 8, 3000);
+    engage(w, false);
+    w.run(1000);
+    steerFor(w, 8, 3000);
+    must("steers-after", w.engaged(), "The fault it kept until it was enabled is gone: it steers as before");
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "keya-heard-while-steering", "The Keya gets its power with autosteer already on: until then the board's own output was driven", { Kit::Um982Keya })
+{
+    World w(kit);
+    w.keya.powered = false;
+    w.aow.guide = false;
+    w.aow.setDeg = 5;
+    w.startUp();
+    w.tractor.kmh = 8;
+    engage(w, true);
+    w.runUntil([&] { return w.aio.dev.pwm[2] > 0; }, 3000);
+    must("driven-before", w.aio.dev.pwm[2] > 0, "No Keya heard: the board's own output is driven", fmt("pin 2: %d", (int)w.aio.dev.pwm[2]));
+    w.keya.powered = true;
+    w.run(300);
+    must("off-after", w.status()["steer"]["keya"]["found"].b && w.aio.dev.pwm[2] <= 0, "The Keya heard, the output is off", fmt("pin 2: %d", (int)w.aio.dev.pwm[2]));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "too-fast", "Drives above 25 km/h (road) with autosteer on", { Kit::PumaCytron, Kit::Um982Keya })
 {
     World w(kit);
@@ -561,7 +662,9 @@ SCENARIO(User::FieldFailures, "gps-tool-while-steering", "AgIO's GPS tool is ope
     type("!AOGR1");
     w.run(3000);
     must("tool-works", w.aio.logHas("!AOGOK", mark2), "With autosteer off the tool finds the receiver", logSince(w, mark2, 300));
-    type("!AOGED");
+    type("!AOGE");                             // the last letter in the next USB packet
+    w.run(20);
+    type("D");
     w.run(1000);
     const uint32_t gga2 = w.aow.nmeaGga;
     w.run(2000);
@@ -669,6 +772,28 @@ SCENARIO(User::FieldFailures, "imu-frozen", "The IMU keeps sending the same roll
     w.imu.frozen = true;
     w.run(6000);
     tell("says-frozen", w.aow.screenHas("IMU frozen", smark), "Says 'IMU frozen' on AgOpenWeb's screen", lastScreen(w));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "tm171-no-angles", "The TM171 goes on sending its status, and no angles, cut short ones or ones that are no number: no old roll goes on as new", { Kit::PumaCytron, Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 3000);
+    const char* what[] = { "", "none", "cut short", "no number" };
+    for (int k = ImuDev::RpyNone; k <= ImuDev::RpyNoNumber; k++)
+    {
+        const size_t mark = w.aio.logMark();
+        w.imu.rpy = (ImuDev::Rpy)k;
+        steerFor(w, 8, 3000);
+        must(fmt("no-data-%d", k), w.aio.logHas("TM171: NO DATA", mark), fmt("Angles %s: the module says it has no roll", what[k]), logSince(w, mark, 300));
+        const uint32_t gga = w.aow.nmeaGga;
+        steerFor(w, 8, 2000);
+        must(fmt("goes-on-%d", k), w.aow.nmeaGga - gga >= 18, "The positions go on", fmt("%u GGA in 2 s", w.aow.nmeaGga - gga));
+        w.imu.rpy = ImuDev::RpyWhole;
+        steerFor(w, 8, 3000);
+        must(fmt("back-%d", k), w.aio.logHas("TM171: data OK", mark), "Whole ones again: the roll is back", logSince(w, mark, 300));
+    }
     reportRules(w);
 }
 
@@ -1290,6 +1415,22 @@ SCENARIO(User::FieldFailures, "wheel-imu-other-imu",
     reportRules(w);
 }
 
+// The GPS tab's "UBX output" button (act=ubxon) with a u-blox receiver: the command must hold the one setting it is for
+SCENARIO(User::FieldFailures, "ubx-output-on", "A u-blox receiver without UBX output: the GPS tab's button asks it to switch the output on", { Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.startUp();
+    w.run(3000);
+    w.rx.fromModule.clear();
+    const Http h = w.http("POST", "/api/gps", "act=ubxon");
+    w.run(1500);
+    // UBX-CFG-VALSET, 9 bytes: version 0, the layers, CFG-UART1OUTPROT-UBX (0x10740001) = 1
+    static const char want[] = { (char)0xB5, 0x62, 0x06, (char)0x8A, 9, 0, 0, 7, 0, 0, 0x01, 0x00, 0x74, 0x10, 0x01 };
+    must("asked", h.code == 200 && w.rx.fromModule.find(std::string(want, sizeof(want))) != std::string::npos,
+         "The receiver is sent CFG-UART1OUTPROT-UBX = 1", fmt("HTTP %d, %zu bytes to the receiver", h.code, w.rx.fromModule.size()));
+    reportRules(w);
+}
+
 // Steering by the wheel IMU (chosen on the Settings page), no WAS on the board, on AgOpenWeb's line
 static void wheelImuSteering(World& w)
 {
@@ -1301,6 +1442,77 @@ static void wheelImuSteering(World& w)
     w.aow.lineX = w.tractor.x + 0.3f;
     steerFor(w, 8, 8000);
     must("steering", w.engaged() && w.status()["steer"]["imuWas"].num() == 1, "Steering by the wheel IMU, no WAS on the board", w.status()["steer"]["imuWhy"].str());
+}
+
+// slewMs: the 10 deg come in small steps over this long (0: at once)
+static void tractorYawStep(World& w, int slewMs)
+{
+    if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;
+    wheelImuSteering(w);
+    w.aow.guide = false;
+    w.aow.setDeg = 0;
+    w.run(2000);
+    const float before = w.tractor.wheelDeg;
+    w.expectOff("the tractor IMU's heading stepped", 350);
+    for (int t = 0; t < slewMs; t++) { w.imu.yaw0 += 10.0f / slewMs; w.run(1); }
+    if (!slewMs) w.imu.yaw0 += 10;
+    float most = 0;
+    for (int k = 0; k < 30; k++) { w.run(100); most = std::max(most, fabsf(w.tractor.wheelDeg - before)); }
+    must("wheels-stay", most < 2.0f, "The wheels do not follow the step", fmt("%.1f deg", most));
+    must("off", !w.engaged() && w.status()["steer"]["off"].str() == "wheelimu", "Autosteer is off, and the page says why",
+         fmt("engaged %d, off '%s'", (int)w.engaged(), w.status()["steer"]["off"].str().c_str()));
+    w.expectOffEnd();
+    driveWheels(w, 0, 12000);
+    engage(w, false);
+    w.run(500);
+    engage(w, true);
+    w.aow.setDeg = 8;
+    w.run(4000);
+    must("then-steers", w.engaged() && fabsf(w.tractor.wheelDeg - 8) < 1.5f, "After a straight stretch it steers again, the wheels where they are asked",
+         fmt("engaged %d, %.1f deg", (int)w.engaged(), w.tractor.wheelDeg));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-step",
+         "Steering by the wheel IMU, the tractor IMU's heading steps 10 deg at once (a knock, its compass): it is no turn, so the wheel angle is not steered by it",
+         { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
+{
+    World w(kit);
+    tractorYawStep(w, 0);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-slew",
+         "The same 10 deg put right by the tractor IMU in small steps over 0.1 s: faster than any tractor turns, so no turn either",
+         { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
+{
+    World w(kit);
+    tractorYawStep(w, 100);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-yaw-put-right-standing",
+         "Two antennas, steering by the wheel IMU: the tractor stops and its IMU puts its heading 20 deg right just before it drives off: no turn of the tractor's, so the wheel angle stays known",
+         { Kit::PumaCytron, Kit::Um982Keya })
+{
+    World w(kit);
+    if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;
+    wheelImuSteering(w);
+    engage(w, false);
+    w.tractor.kmh = 0;
+    w.run(3000);
+    const bool before = w.status()["steer"]["imuBlock"].num() == 0;
+    w.tractor.kmh = 5;
+    for (int i = 0; i < 4; i++) { w.imu.yaw0 += 5; w.run(10); }
+    w.run(20);
+    const bool still = w.status()["gnss"]["kmh"].num() < 0.5;    // the GPS has not seen it move yet
+    bool lost = false;
+    for (int i = 0; i < 20; i++) { w.run(50); if (w.status()["steer"]["imuBlock"].num() != 0) lost = true; }
+    must("stays-known", before && still && !lost, "The wheel angle is known as it drives off", fmt("known before %d, standing %d, lost %d: %s", before, still, lost, w.status()["steer"]["imuWhy"].str().c_str()));
+    const size_t mark = w.aio.logMark();
+    w.aow.lineX = w.tractor.x;
+    steerFor(w, 8, 6000);
+    const Json st = w.status();
+    must("steers", w.engaged(), "Autosteer goes on at once", fmt("off '%s', block %g '%s'", st["steer"]["off"].str().c_str(), st["steer"]["imuBlock"].num(), st["steer"]["imuWhy"].str().c_str()) + logSince(w, mark, 1500));
+    reportRules(w);
 }
 
 SCENARIO(User::FieldFailures, "wheel-imu-was-unplugged",
@@ -1505,6 +1717,184 @@ SCENARIO(User::FieldFailures, "lsm6dsk320x-unplugged",
     st = w.status();
     must("after-dip", w.aio.logHas("started again: it answers", mark) && fabsf((float)st["tm"]["roll"].num() + 1.0f) < 0.15f,
          "Zeros for 3 s count as silent: set up again, the roll right", fmt("roll %.2f, %s", st["tm"]["roll"].num(), logSince(w, mark, 300).c_str()));
+    reportRules(w);
+}
+
+// The heading of the last sentence of this kind the program got, as it stands there (its field of that number); -1 none
+static float sentHeading(World& w, const char* head, int field)
+{
+    for (size_t i = w.aow.nmea.size(); i-- > 0;)
+    {
+        const std::string& l = w.aow.nmea[i];
+        if (l.compare(0, strlen(head), head) != 0) continue;
+        size_t at = 0;
+        for (int k = 0; k < field && at != std::string::npos; k++) at = l.find(',', at + (k > 0));
+        return at == std::string::npos || at + 1 >= l.size() || l[at + 1] == ',' ? -1 : (float)atof(l.c_str() + at + 1);
+    }
+    return -1;
+}
+
+SCENARIO(User::FieldFailures, "bno085-i2c-lost-steering",
+         "A BNO085 on I2C while autosteer steers: its payload does not come, its data line stands high, its plug comes out. The steering does not wait for it, and no old roll goes on as new",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.imu.kind = Imu::BnoI2c;
+    w.imu.yaw0 += 90;                                   // (a rotation with no real part is none at 0 deg)
+    w.startUp();
+    w.tractor.rollDeg = 2.0f;
+    steerFor(w, 8, 3000);
+    Json st = w.status();
+    must("found", w.aio.logHas("BNO085 on I2C 0x4A") && st["tm"]["ok"].num() == 1 && fabsf((float)st["tm"]["roll"].num() - 2.0f) < 0.2f, "Found on I2C, its roll right",
+         fmt("roll %.2f, %s", st["tm"]["roll"].num(), w.aio.logLine("[boot] IMU").c_str()));
+    float worst = 0;
+    const float yaw = (float)st["tm"]["yaw"].num();
+    for (int i = 0; i < 100; i++)                       // a base timestamp with no report behind it, between its reports
+    {
+        w.bno.out.push_back({ 9, 0, 3, 0, 0xFB, 2, 0, 0, 0 });
+        for (int k = 0; k < 2; k++) { w.run(5); worst = fmaxf(worst, fabsf(remainderf((float)w.status()["tm"]["yaw"].num() - yaw, 360.0f))); }
+    }
+    must("short-report", worst < 3, "A report with no values in it changes nothing", fmt("its heading %.1f deg off at most", worst));
+    const char* what[] = { "Its payload does not come", "Its data line stands high", "Its plug out" };
+    for (int k = 0; k < 3; k++)
+    {
+        w.aio.resetLoopMax();
+        (k == 0 ? w.bno.noPayload : w.bno.busHigh) = k < 2;
+        w.imu.on = k < 2;
+        steerFor(w, 8, 2000);
+        must(fmt("loop-%d", k), w.aio.loopMaxUs < 50000, fmt("%s: no loop() pass longer than 50 ms", what[k]), fmt("%.1f ms", w.aio.loopMaxUs / 1000.0));
+        st = w.status();
+        must(fmt("no-data-%d", k), st["tm"]["ok"].num() == 0, fmt("%s: no roll from it", what[k]));
+        must(fmt("steers-%d", k), w.engaged(), "AutoSteer goes on");
+        w.bno.noPayload = w.bno.busHigh = false;
+        if (!w.imu.on) break;
+        steerFor(w, 8, 1000);
+        st = w.status();
+        must(fmt("back-%d", k), st["tm"]["ok"].num() == 1, "It comes again: the roll is back");
+    }
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "bno085-i2c-back-from-silence",
+         "A BNO085 on I2C silent, autosteer off: started again while it answers and reports nothing yet, the roll of before is not new",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.imu.kind = Imu::BnoI2c;
+    w.startUp();
+    w.run(2000);
+    const size_t mark = w.aio.logMark();
+    w.bno.noPayload = true;
+    bool old = false;
+    for (int i = 0; i < 500 && !w.aio.logHas("started again: it answers", mark); i++) { w.run(10); if (i > 100) { w.bno.noPayload = false; w.bno.reporting = false; } }
+    must("restarted", w.aio.logHas("started again: it answers", mark), "Silent for 3 s: started again", logSince(w, mark, 300));
+    w.bno.reporting = false;
+    w.bno.out.clear();
+    w.bno.noPayload = true;
+    for (int i = 0; i < 30; i++) { w.run(10); if (w.status()["tm"]["ok"].num() == 1) old = true; }
+    must("no-old-roll", !old, "Its old roll is not taken for a new one as it is started");
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "imu-back-from-another-zero",
+         "One antenna, driving straight: the IMU loses its power for 4 s (and for 1 s), and its heading comes back 120 deg round: the program is never told the tractor turned",
+         { Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.startUp();
+    w.tractor.kmh = 8;
+    driveWheels(w, 20, 15000);                         // it learns which way the IMU turns, and its zero
+    driveWheels(w, 0, 8000);
+    for (int mode = 0; mode < 2; mode++)               // the standard sentences ($INHPR), then the classic one ($PANDA, tenths of a degree)
+    {
+        if (mode) { w.http("POST", "/api/settings", "outputMode=1"); w.run(2000); }
+        auto sent = [&] { const float h = mode ? sentHeading(w, "$PANDA,", 12) / 10.0f : sentHeading(w, "$INHPR,", 2); return h < 0 || h > 6000 ? -1 : h; };
+        w.aow.nmea.clear();
+        w.run(300);
+        const float before = sent();
+        must(fmt("before-%d", mode), before >= 0, "Its heading goes out before");
+        for (int gap : { 4000, 1000 })
+        {
+            w.imu.on = false;
+            w.run(gap);
+            w.imu.yaw0 += 120;
+            w.imu.on = true;
+            float worst = 0;
+            for (int i = 0; i < 100; i++)
+            {
+                w.aow.nmea.clear();
+                w.run(100);
+                const float h = sent();
+                if (h >= 0) worst = fmaxf(worst, fabsf(remainderf(h - before, 360.0f)));
+            }
+            must(fmt("no-turn-%d-%d", mode, gap), worst < 10, fmt("%s, silent %d ms: no turn told", mode ? "$PANDA" : "$INHPR", gap), fmt("%.1f deg at most", worst));
+            must(fmt("again-%d-%d", mode, gap), sent() >= 0, "Its heading goes out again within 10 s of straight driving");
+        }
+    }
+    // The direction its heading turns set on the page, the tractor standing: nothing to align it to until it drives
+    w.http("POST", "/api/settings", fmt("tm171YawSign=%d", (int)w.status()["tm"]["sign"].num()));
+    driveWheels(w, 0, 10000);
+    w.tractor.kmh = 0;
+    w.run(2000);
+    w.aow.nmea.clear();
+    w.run(300);
+    const float stood = sentHeading(w, "$PANDA,", 12) / 10.0f;
+    w.imu.on = false;
+    w.run(4000);
+    w.imu.on = true;
+    float worst = 0;
+    for (int i = 0; i < 50; i++)
+    {
+        w.aow.nmea.clear();
+        w.run(100);
+        const float h = sentHeading(w, "$PANDA,", 12);
+        if (h >= 0 && h < 3600) worst = fmaxf(worst, fabsf(remainderf(h / 10.0f - stood, 360.0f)));
+    }
+    must("standing", stood >= 0 && stood < 360 && worst < 10, "Direction set, standing, silent 4 s: no turn told ($PANDA)", fmt("%.1f deg before, %.1f deg off at most", stood, worst));
+    w.tractor.kmh = 8;
+    driveWheels(w, 0, 10000);
+    w.aow.nmea.clear();
+    w.run(300);
+    const float drives = sentHeading(w, "$PANDA,", 12) / 10.0f;
+    must("standing-again", drives < 360 && fabsf(remainderf(drives - w.tractor.headingDeg, 360.0f)) < 10, "It goes out again once the tractor has driven", fmt("%.1f deg, the tractor %.1f", drives, w.tractor.headingDeg));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "gnss-impossible-motion",
+         "The receiver's position jumps half round the earth for a moment, crosses 180 deg of longitude, and its VTG has numbers no tractor drives",
+         { Kit::F9pIbt2, Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 3000);
+    w.rx.vtg = "-";                                    // the speed from the positions
+    w.run(2500);
+    must("from-positions", fabsf((float)w.status()["gnss"]["kmh"].num() - 8) < 1, "No VTG: the speed from the positions", fmt("%.1f km/h", w.status()["gnss"]["kmh"].num()));
+    float most = 0;
+    auto watch = [&](int ms) { for (int i = 0; i < ms / 50; i++) { w.run(50); most = fmaxf(most, (float)w.status()["gnss"]["kmh"].num()); } };
+    w.rx.latAdd = -39.5; w.rx.lonAdd = 150;
+    watch(300);
+    w.rx.latAdd = w.rx.lonAdd = 0;
+    watch(3000);
+    must("jump-no-speed", most < 20, "A jump of the position is no speed", fmt("%.0f km/h", most));
+    most = 0;
+    w.rx.lonAdd = -180.0 - (-8.0) - w.tractor.x / (111320.0 * cos(39.5 * M_PI / 180.0)) + 0.00001;   // just before it, then over it
+    w.run(3500);
+    w.tractor.headingDeg = 270;
+    watch(4000);
+    must("date-line", most < 20 && fabsf((float)w.status()["gnss"]["kmh"].num() - 8) < 1.5f, "Over 180 deg of longitude the speed stays right", fmt("%.0f at most, %.1f km/h now", most, w.status()["gnss"]["kmh"].num()));
+    w.rx.lonAdd = 0;
+    for (const char* v : { ",99999999999,T,,M,4.3,N,8.0,K,D", ",12.0,T,,M,99999999999,N,,K,D", ",,T,,M,-99999999,N,,K,D", ",nan,T,,M,nan,N,nan,K,D", ",1e38,T,,M,1e38,N,1e38,K,D" })
+    {
+        const uint32_t was = w.aow.nmeaGga;
+        w.rx.vtg = v;
+        w.run(1000);
+        must(fmt("goes-on-%s", v), w.aow.nmeaGga - was >= 8, "The positions go on while it comes", fmt("%u GGA in 1 s", w.aow.nmeaGga - was));
+    }
+    w.rx.vtg = "";
+    const uint32_t gga = w.aow.nmeaGga;
+    w.run(2000);
+    must("goes-on", w.aow.nmeaGga - gga >= 18, "After VTGs with such numbers: the positions go on", fmt("%u GGA in 2 s", w.aow.nmeaGga - gga));
     reportRules(w);
 }
 

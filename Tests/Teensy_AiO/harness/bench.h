@@ -23,7 +23,7 @@
 namespace bench
 {
 enum class Gnss { None, UM982, F9P };
-enum class Imu { None, TM171, BnoRvc, Lsm };   // Lsm: ST LSM6DSK320X on I2C (board AiO_Micro45_IMU in the BNO085 slot)
+enum class Imu { None, TM171, BnoRvc, Lsm, BnoI2c };   // Lsm: ST LSM6DSK320X on I2C (board AiO_Micro45_IMU in the BNO085 slot)
 enum class Act { Cytron, IBT2, Danfoss, Keya, Can };           // Can: the tractor's own steering, on its CAN bus (CanTractor)
 
 // An installation: what is fitted to the AiO board and how AgOpenWeb is set up for it when all is right
@@ -156,6 +156,23 @@ private:
     void put(uint8_t r, uint8_t v);
 };
 
+// BNO085 on Wire (0x4A), as far as the firmware uses it: its product ID, the game rotation vector switched on, a report each
+// 20 ms in one packet (SHTP: a header of 4 bytes, then the payload read in a transfer of its own with the header again).
+struct Bno085 : fake::I2cChip
+{
+    std::deque<std::vector<uint8_t>> out;   // its packets not read yet
+    size_t   at = 0;                        // payload bytes of the first one already read
+    bool     reporting = false, powered = false;
+    bool     noPayload = false;             // the payload's transfer fails, the header's does not
+    bool     busHigh = false;               // the data line held high: every byte reads 0xFF
+    void powerUp() { out.clear(); at = 0; reporting = false; }
+    void setAttitude(float rollDeg, float pitchDeg, float headingDeg);
+    void write(const uint8_t* d, size_t n) override;
+    size_t read(uint8_t* d, size_t n) override;
+private:
+    void put(uint8_t channel, std::vector<uint8_t> payload);
+};
+
 // The tractor and its steering
 struct Tractor
 {
@@ -205,13 +222,17 @@ struct Receiver
                                           // pitch (here 0.3 deg), not its roll
     bool     antennasSwapped = false;   // the two antenna cables the wrong way round: HPR's heading points backwards
     int      rateHz = 10;
+    float    headingNoiseDeg = 0;       // the noise of the dual-antenna heading, either way
     bool     garbage = false;           // sends noise instead of NMEA
+    std::string vtg;                    // this VTG in place of its own (after the talker; "-": none sent)
+    double   lonAdd = 0, latAdd = 0;    // its position this far off, degrees
     std::deque<uint8_t> wire;           // bytes on their way at the baud rate
     double   credit = 0;
     uint64_t lastEpochMs = 0;
     uint32_t epochs = 0;
     std::string fromModule;             // what the module sent it (commands, RTCM), the last bytes
     uint32_t bytesFromModule = 0;
+    bool     answers = false;           // it answers the module itself (user_receiver.cpp): its speed changes with its own port's command only
     uint32_t baudChanges = 0;           // the module set it to 460800 (CONFIG COM1 460800 / UBX-CFG-VALSET)
 };
 
@@ -250,6 +271,9 @@ struct ImuDev
     bool     rawHalvesRpy = false;      // with the raw data output on it sends the roll-pitch-yaw half as often (not known)
     std::vector<uint8_t> heard;         // what the Teensy sent it, not a whole frame yet
     uint32_t requests = 0, writes = 0, writesSaved = 0, rawFrames = 0;
+    uint32_t dropAnswers = 0;           // this many of its settings answers are lost on the wire
+    bool     calibrating = false;       // its gyro calibration: started and stopped by the module, its reports lost
+    enum Rpy { RpyWhole, RpyNone, RpyShort, RpyNoNumber } rpy = RpyWhole;   // its roll, pitch and yaw: none sent (its status goes on), cut short, NaN
     uint64_t lastRawMs = 0, skipRpy = 0;
 };
 
@@ -263,8 +287,11 @@ struct Keya
     uint64_t lastCmdMs = 0;             // its own safety: no command for cmdTimeoutMs = it stops
     uint32_t cmdTimeoutMs = 500;        // (assumed; the Keya's own value is not documented)
     uint16_t faults = 0;                // byte 6 << 8 | byte 7 of its heartbeat
+    bool     holdsFault = false;        // it keeps its fault until it is enabled on it (a stall)
+    uint64_t faultTries = 0;            // when that was
     float    motorDeg = 0;              // its position (degrees of the steering wheel), counted from where it got its power
     bool     wasOff = false;            // its power was off: it counts from 0 again when it comes back
+    float    leftRatio = 1;             // the steering geometry: how much more it turns for a degree of the wheels to the left
     float    amps = 0;
     uint64_t lastBeatMs = 0;
     uint32_t enables = 0, speedCmds = 0;
@@ -437,6 +464,7 @@ public:
     bool     adsFitted = true;
     Receiver rx;
     ImuDev   imu;
+    Bno085      bno;                    // on Wire at 0x4A when imu.kind is Imu::BnoI2c and imu.on
     Lsm6dsk320x lsm;                    // on Wire at 0x6A when imu.kind is Imu::Lsm and imu.on (its SDA reaches the Teensy)
     Keya     keya;
     WheelImu wimu;                      // on the CAN bus (not fitted unless a scenario says so)

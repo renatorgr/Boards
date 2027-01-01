@@ -757,7 +757,7 @@ unsigned long NetworkClient::getTimeout() const { fake::Conn* c = conn(); return
 void NetworkClient::clear() { fake::Conn* c = conn(); if (c) c->rx.clear(); }
 void NetworkClient::stop() { h_.reset(); }
 int NetworkClient::fd() const { fake::Conn* c = conn(); return c ? c->fd : -1; }
-IPAddress NetworkClient::localIP() { fake::Conn* c = conn(); return !c ? IPAddress() : c->fromAp ? cur->apIp : cur->staIp(); }
+IPAddress NetworkClient::localIP() { fake::Conn* c = conn(); return !c ? IPAddress() : c->fromAp || c->toApIp ? cur->apIp : cur->staIp(); }
 IPAddress NetworkClient::remoteIP() { fake::Conn* c = conn(); return c ? c->peer : IPAddress(); }
 
 void NetworkServer::begin()

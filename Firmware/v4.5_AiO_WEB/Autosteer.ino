@@ -657,7 +657,7 @@ void autosteerLoop()
 		// range), and, with a steer switch left on, after the wheels did not follow (steerStuckCheck below) or
 		// did not answer the test push after a jump (wasTestFailed below).
 		const bool wasUsed = !keyaWas && !imuWas && !canSteer;
-		const bool wasBad  = wasUsed && wasCheck(steeringPosition);
+		const bool wasBad  = wasUsed && wasCheck(steeringPosition, adc.answered);
 		const bool wasJump = wasUsed && wasJumpCheck(steeringPosition);
 		if (imuWas) wimuWasNote(steeringPosition);
 		if (wasBad || wasJump || steerStuckBlocked())
@@ -718,9 +718,10 @@ void autosteerLoop()
 		{
 			// AiO firmware: the Keya position / counts per degree, plus its zero: found driving straight, then
 			// following the wheel angle the GPS heading gives (zHandlers.ino), each GPS epoch (zKeyaZero.ino)
-			steeringPosition = keyaSteeringPosition + steerSettings.wasOffset;
+			const int32_t keyaPos = (int32_t)keyaSteeringPosition + steerSettings.wasOffset;   // (more than 16 bits when the motor is far from where it began)
+			steeringPosition = (int16_t)constrain(keyaPos, -32000, 32000);
 			helloSteerPosition = steeringPosition;
-			steerAngleActual = keyaZeroAngle((float)(steeringPosition) / steerSettings.steerSensorCounts);
+			steerAngleActual = keyaZeroAngle((float)keyaPos / steerSettings.steerSensorCounts);
 		}
 		else if (steerConfig.InvertWAS)
 		{

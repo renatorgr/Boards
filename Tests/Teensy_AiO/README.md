@@ -35,6 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 1 Jan 2027 | 19 scenarios ([The users](#the-users)): `wheel-imu-was-*yaw*`, `tm171-*`, `*-keya-appears-bus-full`, `bno085-i2c-*`, `imu-back-*`; a receiver that answers (`ublox-*`, `um982-*`), `corrections-in-one-go`, `xiao-update-given-up`. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -324,7 +325,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 
 **Failures in the field**
 
-- The WAS: `was-unplugged-steering`, `was-wire-cut`.
+- The WAS: `was-unplugged-steering`, `was-wire-cut`. `was-converter-silent`: the board's converter stops answering in a tight turn, on the differential input: off within 0.2 s (the version before steered on, 3 s and more, by an angle that never changed).
   - `was-unplugged-spike`: the plug passes 4.95 V for 50 ms before the open input settles at 3.93 V: the jump is still seen, autosteer off within 0.3 s (0.6 s before, by *wheels that do not follow*).
   - `was-unplugged-reengage`: the driver engages twice with the plug still out after the 3 s block (each time only a test push of 0.7 s, a few degrees), then once more with the speed below the module's minimum in the middle (the test pauses, 0.7 s of push in all), then puts the plug back: standing still no push, driving the wheels follow the test push and autosteer steers on.
 - The Keya: `keya-lost`, `keya-fault`, `keya-lost-was-back` (the Keya still silent when the WAS is back: the screen says the Keya).
@@ -338,6 +339,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - The wheel IMU as the WAS: `wheel-imu-was-unplugged` (off within 0.35 s; known again after a straight stretch, it waits for the steer switch), `wheel-imu-was-tractor-imu-dies` (0.45 s),
   `wheel-imu-was-frozen` (the tractor's IMU repeats itself in a curve: off after 3 s), `wheel-imu-was-loose` (off its bracket: off after 0.9 s, the wheels at 14 deg),
   `wheel-imu-was-no-fix` (no position for 6 s in a curve, the speed empty: the angle stays right; it was 20 deg out before the firmware asked for a position).
+  - `wheel-imu-was-tractor-yaw-step`: the tractor IMU's heading steps while AgOpenWeb steers by the wheel IMU: autosteer off at once,
+    the wheels stay where they were, and the zero is learned again. `wheel-imu-was-tractor-yaw-slew`: the same in small steps over 0.1 s (with only each step looked at, the wheels went 10 deg off with autosteer on). `wheel-imu-was-yaw-put-right-standing`: the heading put right with the tractor standing, until it drives off: the wheel angle stays known.
   - `wimu-tractor-imu-froze`: the tractor's IMU stands still for 5 s in a gentle turn and goes on 20 deg out: the wheels' zero is learned again.
   - `wimu-backs-up-far`: one antenna, 160 m backed up with autosteer off: the direction is not taken for forwards. `imu-gap-then-backs-up-far`: the same
     after the tractor's IMU was silent for 0.6 s.
@@ -363,6 +366,18 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `encoder-kickout`: a steering wheel encoder turned by hand, a pulse every 10 ms: one pulse counts every 25 ms whatever the steering loop does, and autosteer is off within 185 ms at a count of 5.
   - `encoder-kickout-switch`, `keya-fault-switch`: the same turn of the wheel, and a fault of the Keya, with a steer switch left on: autosteer stays off until the switch has been opened and closed, and the log and the program's screen say so.
   - `switch-on-turning-the-wheel`: the switch closed while the pressure is still over its limit (nothing was steering): autosteer comes on when the pressure drops.
+  - `ubx-output-on`: a u-blox receiver that sends no UBX: the GPS tab's button sends it the one setting that switches it on.
+  - `ublox-settings-file`, `ublox-write-twice`: a u-blox that answers (`harness/user_receiver.cpp`): its settings file taken slowly while the module steers, and a second write refused while the first is under way.
+  - `um982-other-port-fast`: a UM982 that answers, its port to the module at 115200 and another one at 460800.
+  - `corrections-in-one-go`: 4 KB of corrections at once, more than the receiver's port takes: they wait, the steering does not.
+  - `xiao-update-given-up`: AutoSteer pressed in the program while the XIAO's page sends a firmware, then the update cancelled.
+  - `kept-firmware-size-damaged`: the kept firmware's header damaged in the flash, its size near 4 GB: the module starts.
+  - `tm171-no-angles`: a TM171 that goes on with its status frames and sends no whole roll-pitch-yaw any more, or angles that are no numbers: no roll to the program.
+  - `tm171-settings-not-read-back`: its answer after a settings write lost: nothing is written from the settings read before it.
+  - `tm171-calibration-start-lost`: its answer to the calibration's start lost: it is told to stop all the same.
+  - `bno085-i2c-lost-steering`, `bno085-i2c-back-from-silence`: a BNO085 on I2C with its values missing, its data line high, its plug out: no loop pass over 50 ms, no old roll; a report with no values in it does not turn its heading; started again, its old roll is not new.
+  - `imu-back-from-another-zero`: one antenna, straight on: the IMU without power for 4 s and for 1 s, back 120° round: the program is never told of a turn. Nor with its direction set on the page and the tractor standing.
+  - `gnss-impossible-motion`: the position half round the earth for a moment, over 180° of longitude, a VTG with numbers no tractor drives: no such speed, the positions go on.
   - `gps-tool-while-steering`: AgIO's GPS tool opened over the USB cable with autosteer on: told to wait, the positions and the steering go on; with autosteer off it finds the receiver.
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.
 - The web page: `web-hammer`, `bad-requests`.
@@ -438,7 +453,7 @@ Also `tractor-can-cat-reverse` and `tractor-can-fendt-standing`.
 **The careless user** and **the field** (`tractor-can-*`): another brand chosen, the wires swapped, the tractor's switch off, a motor's settings
 left in the program, the button with the Steer Switch on None, a Keya on the same bus, a tractor with a valve, the brand changed while it steers,
 the wheel IMU chosen too, an implement's module, a second guidance system on the bus; wheels that stand still, the tablet silent, a Keya that gets its
-power later, a bus full of other messages, a Claas that sends its button's message all the time. The module must not steer by any of them, and must say why.
+power later (with the CAN chip full too: the tractor is still told to let go), a bus full of other messages, a Claas that sends its button's message all the time. The module must not steer by any of them, and must say why.
 
 ### The start direction test
 

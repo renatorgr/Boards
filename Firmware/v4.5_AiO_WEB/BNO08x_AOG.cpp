@@ -278,6 +278,12 @@ uint16_t BNO080::parseInputReport(void)
 
 	timeStamp = ((uint32_t)shtpData[4] << (8 * 3)) | ((uint32_t)shtpData[3] << (8 * 2)) | ((uint32_t)shtpData[2] << (8 * 1)) | ((uint32_t)shtpData[1] << (8 * 0));
 
+	//AiO_WEB: a report cut short is no report: the bytes after it are the last packet's, read as new values (a base
+	//timestamp alone gave the last rotation with its real part 0: a roll some degrees off)
+	const bool quat = shtpData[5] == SENSOR_REPORTID_ROTATION_VECTOR || shtpData[5] == SENSOR_REPORTID_GAME_ROTATION_VECTOR ||
+		shtpData[5] == SENSOR_REPORTID_AR_VR_STABILIZED_ROTATION_VECTOR || shtpData[5] == SENSOR_REPORTID_AR_VR_STABILIZED_GAME_ROTATION_VECTOR;
+	if (dataLength < (shtpHeader[2] == CHANNEL_GYRO ? 14 : quat ? 5 + 12 : 5 + 10)) return 0;
+
 	// The gyro-integrated input reports are sent via the special gyro channel and do no include the usual ID, sequence, and status fields
 	if(shtpHeader[2] == CHANNEL_GYRO) {
 		rawQuatI = (uint16_t)shtpData[1] << 8 | shtpData[0];
@@ -1372,11 +1378,13 @@ void BNO080::saveCalibration()
 //Returns false if failed
 boolean BNO080::waitForI2C()
 {
-	for (uint8_t counter = 0; counter < 100; counter++) //Don't got more than 255
+	if (_i2cPort->available() > 0) //AiO_WEB: the wait is i2cWaitMs (a Teensy's requestFrom ends with the bytes in, or none)
+		return (true);
+	for (uint8_t counter = 0; counter < i2cWaitMs; counter++) //Don't got more than 255
 	{
+		delay(1);
 		if (_i2cPort->available() > 0)
 			return (true);
-		delay(1);
 	}
 
 	if (_printDebug == true)
@@ -1460,7 +1468,7 @@ boolean BNO080::receivePacket(void)
 	else //Do I2C
 	{
 		_i2cPort->requestFrom((uint8_t)_deviceAddress, (size_t)4); //Ask for four bytes to find out how much data we need to read
-		if (waitForI2C() == false)
+		if (waitForI2C() == false || _i2cPort->available() < 4)
 			return (false); //Error
 
 		//Get the first four bytes, aka the packet header
@@ -1492,9 +1500,12 @@ boolean BNO080::receivePacket(void)
 			//Packet is empty
 			return (false); //All done
 		}
+		if (dataLength < 4 || dataLength > 1024) //AiO_WEB: no packet of its (a bus held high reads 32767: a second and more of reading)
+			return (false);
 		dataLength -= 4; //Remove the header bytes from the data count
 
-		getData(dataLength);
+		if (getData(dataLength) == false) //AiO_WEB: not all of it came: the last packet's values are not new ones
+			return (false);
 	}
 
 	// Quickly check for reset complete packet. No need for a seperate parser.
@@ -1524,7 +1535,7 @@ boolean BNO080::getData(uint16_t bytesRemaining)
 			numberOfBytesToRead = (I2C_BUFFER_LENGTH - 4);
 
 		_i2cPort->requestFrom((uint8_t)_deviceAddress, (size_t)(numberOfBytesToRead + 4));
-		if (waitForI2C() == false)
+		if (waitForI2C() == false || _i2cPort->available() < (int)numberOfBytesToRead + 4)
 			return (0); //Error
 
 		//The first four bytes are header bytes and are throw away

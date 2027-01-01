@@ -445,6 +445,7 @@ function Module(key) {
  function canLogTo(t) {
   if (t < canLog.t) { canLog.t = 0; canLog.n = 0; canLog.rows = []; }   // the module restarted
   const from = Math.max(canLog.t, t - 4), L = [];
+  if (from > canLog.t) canLog.rows = [];   // frames left out after them: the ones before would get their numbers
   for (const f of canFrames(t)) {
    canLog.n += Math.ceil(from * f.hz) - Math.ceil(canLog.t * f.hz);   // not asked for longer than that: counted, so the page tells them lost
    for (let k = Math.ceil(from * f.hz); k < t * f.hz; k++) {

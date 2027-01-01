@@ -442,6 +442,24 @@ SCENARIO(User::WrongSlots, "sensors-swapped", "plugs the flow meter into the pre
     tell("swap-gives-alarm", !screen.empty(), "an alarm reaches AgOpenWeb's screen", screen.empty() ? "(nothing)" : screen);
 }
 
+SCENARIO(User::WrongSlots, "program-upload-broken-off", "loses the Wi-Fi half way through a program update, then sends the program again", allBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    const std::vector<uint8_t> own = ownProgram(m);
+    if (own.empty()) { must("bin-found", false, "the module's .bin file is in the repository"); return; }
+    const uint32_t boots = m.boots;
+    m.uploadBreaksOff = true;
+    m.http(HTTP_POST, "/api/update", { { "pw", "agopengps" } }, true, &own, "own.bin");
+    w.run(1000);
+    must("broken-off-let-go", !m.dev.updBegun && !m.dev.updDone && m.boots == boots, "a program that came half way is let go: no update is left running (the rate control would wait for it)",
+         fmt("an update is %s", m.dev.updBegun ? "still running" : "not running"));
+    must("broken-off-said", contains(pageLog(m), "update broken off"), "the events say so", pageLog(m));
+    const Http r = m.http(HTTP_POST, "/api/update", { { "pw", "agopengps" } }, true, &own, "own.bin");
+    must("sent-again-taken", r.code == 200 && m.dev.updDone && m.dev.updImage.size() == own.size(), "sent again, the whole program is taken",
+         fmt("answer %d %s, %zu of %zu bytes", r.code, r.body.c_str(), m.dev.updImage.size(), own.size()));
+}
+
 SCENARIO(User::WrongSlots, "other-modules-program", "sends the other module's program (.bin) to a module's update", allBoards())
 {
     World w;

@@ -96,7 +96,7 @@ static bool rxTxQueue(const uint8_t* d, uint16_t n)
 static void rxTxFlush(uint32_t now)
 {
     if (!rxTxLen || rxCkOwns(RXCK_GPS)) return;           // (the receiver check is searching for its baud rate)
-    if (!(rtcmBetween(ntripRtcm, now) && rtcmBetween(radioRtcm, now)) && now - rxTxSince < 300) return;
+    if ((rtcmOutWaits() || !rtcmBetween(ntripRtcm, now) || !rtcmBetween(radioRtcm, now)) && now - rxTxSince < 300) return;
     SerialGPS->write(rxTxBuf, rxTxLen);
     rxTxLen    = 0;
     rxTxSentMs = now;
@@ -445,7 +445,7 @@ static void ubxGetNext()
 
 static void ubxSetSend()
 {
-    uint8_t q[4 + UBX_N * 8];
+    uint8_t q[4 + UBX_N * 8 + 5];
     uint16_t n = 0;
     q[n++] = 0; q[n++] = ubxLayers; q[n++] = 0; q[n++] = 0;     // version 0, layers, reserved
     for (uint8_t i = 0; i < UBX_N; i++)
@@ -455,6 +455,11 @@ static void ubxSetSend()
         for (uint8_t k = 0; k < 4; k++) q[n++] = (uint8_t)(key >> (8 * k));
         const uint8_t sz = ubxKeySize(key);
         for (uint8_t k = 0; k < sz; k++) q[n++] = (uint8_t)((uint32_t)ubxNew[i] >> (8 * k));
+    }
+    if (ubxOp == UBXOP_UBXON)                                   // not in the table: the page never reads or changes it
+    {
+        for (uint8_t k = 0; k < 4; k++) q[n++] = (uint8_t)(KEY_UART1OUTPROT_UBX >> (8 * k));
+        q[n++] = 1;
     }
     if (ubxSend(0x06, 0x8A, q, n)) { ubxWait = 2; ubxGot = 0; }
 }
@@ -531,6 +536,7 @@ static void ubxOpLoop(uint32_t now)
     {
         if (ubxWait == 0) { ubxSetSend(); return; }
         if (ubxGot == 0 && now - rxTxSentMs < UBX_SET_MS) return;
+        if (ubxGot == 2 && ubxLayers == 7) { ubxLayers = 3; ubxWait = 0; return; }   // again without the flash
         ubxRes = UBXRES_UBXON;
         StatusLog.line("[status] GPS receiver: UBX output on UART1 %s", ubxGot == 1 ? "switched on" : ubxGot == 2 ? "refused" : "requested (no answer)");
         ubxOpEnd();
@@ -587,9 +593,7 @@ const char* ubxOutputOn()
 {
     if (rxKind == RX_UM982)     return "not a u-blox receiver";
     if (ubxOp != UBXOP_NONE || rxCkBusy(RXCK_GPS)) return "busy";
-    ubxWriteBegin();
-    for (uint8_t i = 0; i < UBX_N; i++)
-        if (UBX_ITEMS[i].key == KEY_UART1OUTPROT_UBX) { ubxNew[i] = 1; ubxNewOn[i] = true; }
+    ubxWriteBegin();                                       // (ubxSetSend adds the one setting)
     StatusLog.println("[web] GPS receiver: switching the UBX output of UART1 on");
     ubxOp = UBXOP_UBXON;
     ubxLayers = 7;
@@ -854,9 +858,11 @@ static void umReadDone()
 {
     uint8_t fast = 0;
     int8_t  p = -1;
-    for (uint8_t k = 0; k < 3; k++) if (umBaud[k] == UM_TEENSY_BAUD) { fast++; p = k; }
+    // (at the speed it answers at: 460800, or its own while it is set up. Looked for at 460800 then too, another
+    // port at 460800 was taken for it, and Serial7 changed its speed with that port's command: the receiver lost)
+    for (uint8_t k = 0; k < 3; k++) if (umBaud[k] == (long)rxGpsBaud) { fast++; p = k; }
     umPort = fast == 1 ? p : -1;
-    if (umPort < 0)                                        // more than one (or none) at 460800: the one sending GGA
+    if (umPort < 0)                                        // more than one (or none) at that speed: the one sending GGA
     {
         int8_t gga = -1, ggaFast = -1;
         for (uint8_t e = 0; e < umLogN; e++)
@@ -865,7 +871,7 @@ static void umReadDone()
                 const int8_t q = umLogs[e].port;
                 if (q < 0) continue;
                 if (gga < 0) gga = q;
-                if (ggaFast < 0 && umBaud[q] == UM_TEENSY_BAUD) ggaFast = q;
+                if (ggaFast < 0 && umBaud[q] == (long)rxGpsBaud) ggaFast = q;
             }
         umPort = ggaFast >= 0 ? ggaFast : gga;
     }

@@ -68,7 +68,7 @@
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.44"
+#define FW_VERSION          "0.10.45"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -371,8 +371,8 @@ float pressurePeakTake();
 void pressurePeakForget();
 uint64_t noRelaySections();
 void totalLoad();
-void totalSave();
-void totalReset();
+bool totalSave();
+bool totalReset();
 void totalTick();
 uint32_t flowPulsesSoFar();
 void flowTestLoad();
@@ -402,6 +402,7 @@ void cutOffInit();
 void rateCutOff(uint32_t ms);
 uint8_t relayFn(uint8_t i);
 bool rcRelay(uint8_t i);
+int  rcLevel(uint8_t n, bool on);       // the pin level of a valve output that is on or off (zRateControl.ino)
 bool rcOutputsOk(uint8_t up, uint8_t down);
 void rcInit();
 void rcStop();
@@ -409,7 +410,7 @@ void rcGuard();
 void rcPressureNow();
 uint32_t rcRelayBits();
 bool pressureTimed();
-void settingsSaveRc();
+bool settingsSaveRc();
 void rcTick();
 int8_t rcMoving();
 const char* rcJog(int8_t dir);
@@ -524,7 +525,7 @@ static void serialCommands()
         if      (!strcmp(line, "status"))      printStatus();
         else if (!strcmp(line, "restart"))     { logEvent("restart (serial)"); restartAtMs = millis() + 200; }
         else if (!strcmp(line, "wifi-reset"))  { settingsResetWifi(); logEvent("Wi-Fi settings back to the defaults (serial)"); restartAtMs = millis() + 200; }
-        else if (!strcmp(line, "total-reset")) { totalReset(); logEvent("total set to 0 (serial)"); }
+        else if (!strcmp(line, "total-reset")) { logEvent(totalReset() ? "total set to 0 (serial)" : "total set to 0 (serial), but the module's memory did not take it"); }
         else if (line[0]) Serial.println("commands: status, wifi-reset, total-reset, restart");
     }
 }

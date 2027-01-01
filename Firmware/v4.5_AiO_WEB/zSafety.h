@@ -68,7 +68,7 @@ void  faultHookInstall();
 void  wdtLongTimeout();
 void  bootCapture();
 void  bootReport();
-bool  wasCheck(int16_t raw);
+bool  wasCheck(int16_t raw, bool read);
 bool  wasBenchZero();
 bool  wasVoltsOk();
 bool  wasJumpCheck(int16_t raw);      // after wasCheck(): an angle change faster than wheels turn blocks autosteer

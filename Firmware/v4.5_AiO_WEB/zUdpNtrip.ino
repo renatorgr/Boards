@@ -17,6 +17,54 @@ static bool ntripFromAModule(const uint8_t* ip, uint16_t port)
     return port == AOGNtripPort && ip[0] == Eth_myip[0] && ip[1] == Eth_myip[1] && ip[2] == Eth_myip[2] && (ip[3] == 126 || ip[3] == 120);
 }
 
+// ---------------------------------------------------------------- the corrections' way to the receiver
+// The receiver's port takes 46 bytes a ms and keeps about 550 waiting; write() with more waits, and the loop, with the
+// steering, waits with it: 77 ms for the 4 KB some NTRIP programs send at once. So the corrections, from the
+// network, the XIAO's WiFi and the radio, wait here in the order they came, and each pass of loop() gives the port what it
+// has room for. More than fits here (0.2 s of the port): that piece is left out, and said (rtcmOutRun).
+#define RTCM_OUT_MAX 8192
+DMAMEM static uint8_t rtcmOut[RTCM_OUT_MAX];       // (in RAM2: CLAUDE.md, gotcha 13)
+static uint16_t rtcmOutAt = 0, rtcmOutN = 0;       // the next byte to go, and how many wait
+static uint32_t rtcmOutMs = 0;                     // the last pass: those of before the receiver bridge are too old to send
+static uint32_t rtcmOutLost = 0, rtcmOutSaidMs = 0;
+
+bool rtcmOutWaits() { return rtcmOutN != 0; }
+
+void rtcmOutRun()                                  // every pass of loop(), and as they come
+{
+    const uint32_t now = millis();
+    if (rxCkOwns(RXCK_GPS) || now - rtcmOutMs > 1000) rtcmOutN = 0;     // (the receiver check searches its baud rate)
+    rtcmOutMs = now;
+    int room = rtcmOutN ? SerialGPS->availableForWrite() : 0;
+    while (rtcmOutN && room > 0)
+    {
+        uint16_t k = min(rtcmOutN, (uint16_t)(RTCM_OUT_MAX - rtcmOutAt));
+        if (k > room) k = (uint16_t)room;
+        SerialGPS->write(rtcmOut + rtcmOutAt, k);
+        rtcmOutAt = (uint16_t)((rtcmOutAt + k) % RTCM_OUT_MAX);
+        rtcmOutN -= k;
+        room -= k;
+    }
+    if (rtcmOutLost && (!rtcmOutSaidMs || now - rtcmOutSaidMs > 60000))
+    {
+        StatusLog.line(PSTR("[status] RTCM corrections: %lu bytes left out, more came at once than the receiver's port takes"), (unsigned long)rtcmOutLost);
+        rtcmOutLost = 0;
+        rtcmOutSaidMs = msStamp(now);
+    }
+}
+
+void rtcmToReceiver(const uint8_t* d, uint16_t n)
+{
+    if (rxCkOwns(RXCK_GPS)) return;
+    rtcmOutRun();
+    if (n > RTCM_OUT_MAX - rtcmOutN) { rtcmOutLost += n; return; }
+    const uint16_t at = (uint16_t)((rtcmOutAt + rtcmOutN) % RTCM_OUT_MAX), first = min(n, (uint16_t)(RTCM_OUT_MAX - at));
+    memcpy(rtcmOut + at, d, first);
+    memcpy(rtcmOut, d + first, n - first);
+    rtcmOutN += n;
+    rtcmOutRun();
+}
+
 // One datagram from UDP 2233, if one is there (true then): from loop(), and before each radio message is shared (below)
 bool udpNtrip()
 {
@@ -53,7 +101,7 @@ bool udpNtrip()
       if (n <= 0) break;
       total += n;
       if (own) continue;
-      if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(Eth_NTRIP_packetBuffer, n);   // (not while the receiver check searches its baud rate)
+      rtcmToReceiver((const uint8_t*)Eth_NTRIP_packetBuffer, (uint16_t)n);
       statusNoteRtcm((const uint8_t*)Eth_NTRIP_packetBuffer, (uint16_t)n);   // [status] messages, web page (zStatus.ino)
     }
     // the sender is named only for a datagram that held a whole good RTCM message: junk sent to 2233 does not take the name

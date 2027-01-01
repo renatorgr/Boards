@@ -49,6 +49,8 @@ static uint32_t rvcGood = 0, rvcBad = 0;
 static uint8_t  rvcBuf[19];
 static uint8_t  rvcPos = 0;
 static BNO080   bno08x;
+uint32_t imuSilentMs = 0;              // its longest silence since gnssProcess() last took it: it may have restarted (zHandlers.ino)
+static uint32_t imuStartMs = 0;        // an IMU on I2C set up: its silence counts from here, and its old values stay old
 static uint32_t bnoReadMs = 0, bnoRestartMs = 0, bnoRestarts = 0;
 static uint8_t  bnoProbeAddr = 0, bnoRetries = 0;      // I2C address that answered at boot but not as a BNO085; tries from the loop
 static uint32_t bnoRetryMs = 0;
@@ -151,6 +153,7 @@ static bool bnoStart(uint8_t addr)
     // Teensy restarted (a software restart or an update, no power cut) can answer that first query
     // late or with another packet: up to 3 tries, 200 ms apart.
     bool ok = false;
+    bno08x.i2cWaitMs = 100;         // it may be coming out of its reset
     for (uint8_t t = 0; t < 3 && !ok; t++)
     {
         if (t) { wdtFeed(); delay(200); wdtFeed(); }
@@ -170,7 +173,7 @@ static bool bnoStart(uint8_t addr)
     delay(300);
     wdtFeed();
     bno08x.enableGameRotationVector(BNO_REPORT_MS);
-    TM171lastData = 0;              // "silent for 3 s" counts from now, not from the Teensy's start (bnoWatch)
+    imuStartMs = msStamp(millis()); // "silent for 3 s" counts from now, not from the Teensy's start (bnoWatch)
     return true;
 }
 
@@ -235,6 +238,7 @@ static void quatToImu(float qw, float qx, float qy, float qz, float norm)
 
 static void bnoRead()
 {
+    bno08x.i2cWaitMs = 0;                                    // what does not come at once does not come: the steering waits behind this
     if (!bno08x.dataAvailable()) return;
     float qx, qy, qz, qw, acr;
     uint8_t ac;
@@ -250,7 +254,7 @@ static void bnoRead()
 static void bnoWatch()
 {
     const uint32_t now = millis();
-    if (TM171lastData < BNO_RESTART_MS || watchdogTimer < WATCHDOG_THRESHOLD) return;
+    if (TM171lastData < BNO_RESTART_MS || now - imuStartMs < BNO_RESTART_MS || watchdogTimer < WATCHDOG_THRESHOLD) return;
     if (bnoRestartMs && now - bnoRestartMs < BNO_RESTART_EVERY) return;
     bnoRestartMs = msStamp(now);
     bnoRestarts++;
@@ -323,7 +327,7 @@ static bool lsmStart(uint8_t addr)
     if (!ok) return false;
     Wire.setClock(400000);
     lsmReadMs = millis();
-    TM171lastData = 0;                                      // "silent for 3 s" counts from now (lsmWatch)
+    imuStartMs = msStamp(millis());                         // "silent for 3 s" counts from now (lsmWatch)
     return true;
 }
 
@@ -342,11 +346,17 @@ static bool lsmProbe()
     return false;
 }
 
+// How often an IMU on I2C is asked. Three tries in a row with no answer, or silent for a second (its wires, a bus held low): only now
+// and then, as each try can wait for the bus, and the steering waits with it
+static uint8_t imuI2cFails = 0;
+static uint32_t imuI2cEvery(uint32_t ms) { return TM171lastData > 1000 || imuI2cFails >= 3 ? 250 : ms; }
+
 static void lsmRead()
 {
     uint8_t b[8];
     const bool ok = lsmWrite(LSM_FUNC_CFG, 0x80) && lsmRegs(LSM_QUAT, b, sizeof(b));
-    lsmWrite(LSM_FUNC_CFG, 0x00);                           // always back to the main bank
+    if (ok || imuI2cFails == 0) lsmWrite(LSM_FUNC_CFG, 0x00);   // back to the main bank (not again on a bus that does not answer)
+    imuI2cFails = ok ? 0 : imuI2cFails < 255 ? imuI2cFails + 1 : 255;
     if (!ok) return;                                        // no answer: lsmWatch starts it again after 3 s
     float q[4];
     for (uint8_t k = 0; k < 4; k++) q[k] = lsmHalf((uint16_t)(b[2 * k] | (b[2 * k + 1] << 8)));
@@ -359,7 +369,7 @@ static void lsmRead()
 // bytes on I2C every LSM_RAW_MS, in the main bank (lsmRead leaves it there)
 FLASHMEM void lsmRawRead()
 {
-    if (!startDirWantsLsmRaw()) return;
+    if (!startDirWantsLsmRaw() || imuI2cFails) return;      // (nor on a bus that does not answer)
     const uint32_t now = millis();
     if (now - lsmRawMs < LSM_RAW_MS) return;
     lsmRawMs = now;
@@ -378,7 +388,7 @@ FLASHMEM void lsmRawRead()
 static void lsmWatch()
 {
     const uint32_t now = millis();
-    if (TM171lastData < BNO_RESTART_MS || watchdogTimer < WATCHDOG_THRESHOLD) return;
+    if (TM171lastData < BNO_RESTART_MS || now - imuStartMs < BNO_RESTART_MS || watchdogTimer < WATCHDOG_THRESHOLD) return;
     if (lsmRestartMs && now - lsmRestartMs < BNO_RESTART_EVERY) return;
     lsmRestartMs = msStamp(now);
     lsmRestarts++;
@@ -501,11 +511,11 @@ void imuProcess()
             while (SerialImu->available()) rvcByte(SerialImu->read(), true);
             break;
         case IMU_BNO_I2C:
-            if (millis() - bnoReadMs >= BNO_READ_MS) { bnoReadMs = millis(); bnoRead(); }
+            if (millis() - bnoReadMs >= imuI2cEvery(BNO_READ_MS)) { bnoReadMs = millis(); bnoRead(); }
             bnoWatch();
             break;
         case IMU_LSM_I2C:
-            if (millis() - lsmReadMs >= LSM_READ_MS) { lsmReadMs = millis(); lsmRead(); }
+            if (millis() - lsmReadMs >= imuI2cEvery(LSM_READ_MS)) { lsmReadMs = millis(); lsmRead(); }
             lsmRawRead();                                   // the start direction test only (zStartDir.ino)
             lsmWatch();
             break;
@@ -516,5 +526,6 @@ void imuProcess()
             else bnoRetry();
             break;
     }
+    if (TM171DataSeen && TM171lastData > imuSilentMs) imuSilentMs = TM171lastData;
     imuFreezeCheck();
 }

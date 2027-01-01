@@ -405,6 +405,7 @@ struct fake::Regs
 enum IRQ_NUMBER_t { IRQ_LPUART1 = 20, IRQ_LPUART2, IRQ_LPUART3, IRQ_LPUART4, IRQ_LPUART5, IRQ_LPUART6, IRQ_LPUART7, IRQ_LPUART8,
                     IRQ_CAN1 = 36, IRQ_CAN2 = 37, IRQ_CAN3 = 154, IRQ_WDOG1 = 92, IRQ_PIT = 122, IRQ_ENET = 114, IRQ_USB1 = 113, IRQ_GPT1 = 100 };
 void NVIC_ENABLE_IRQ(int irq);
+inline void NVIC_CLEAR_PENDING(int) {}
 void NVIC_DISABLE_IRQ(int irq);
 #define NVIC_SET_PRIORITY(irq, prio) ((void)(irq), (void)(prio))
 #define NVIC_IS_ENABLED(irq) (0)
@@ -521,6 +522,7 @@ struct Device
     uint32_t canBaud = 0;
     std::deque<CanFrame> canRx;
     std::vector<CanFrame> canTx;
+    bool canFull = false;              // the CAN chip has no room: no frame is taken
 
     // EEPROM (4284 bytes, the Teensy 4.1's emulation) and the 8 MB flash, kept across restarts
     std::vector<uint8_t> eeprom = std::vector<uint8_t>(4284, 0xFF);
@@ -538,6 +540,7 @@ struct Device
     uint64_t wdtFedUs = 0;
     bool     wdtWarned = false;
     void   (*wdtIsr)() = nullptr;
+    bool     wdtIrqOn = false;          // its warning interrupt enabled (NVIC_ENABLE_IRQ)
     uint32_t wdtResets = 0;
 
     // Ethernet

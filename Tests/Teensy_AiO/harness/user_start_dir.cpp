@@ -351,6 +351,43 @@ SCENARIO(User::FieldFailures, "startdir-raw-off-not-taken",
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "tm171-settings-not-read-back",
+         "The TM171's settings are written, its answer to the read-back is lost, and the start direction test writes to it next: not the old settings",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    tm171Answers(w);
+    w.imu.setFlash[10] = 100;       // accelerometer gain 1.00, before
+    w.imu.setFlash[11] = 0;
+    w.startUp();
+    w.run(4000);
+    w.imu.dropAnswers = 1;
+    w.http("POST", "/api/imu", "act=setwrite&mag=0&gyroErr=1&selfAdapt=1&status=1&save=0&boot=0&accGain=350&magGain=100&odr=25");
+    w.run(300);
+    switchOn(w);
+    w.run(6000);
+    const int gain = w.imu.setRam[10] | w.imu.setRam[11] << 8;
+    must("new-kept", gain == 350 && rawOn(w), "The raw output goes on with the settings just written", fmt("gain %d, raw %d, writes %u", gain, (int)rawOn(w), w.imu.writes));
+    reportRules(w);
+}
+
+SCENARIO(User::FieldFailures, "tm171-calibration-start-lost",
+         "The TM171's gyro calibration is started from the page and its answer is lost: it is not left running with no way to stop it",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    tm171Answers(w);
+    w.startUp();
+    w.run(4000);
+    w.http("POST", "/api/imu", "act=calib");
+    w.run(1000);
+    const bool started = w.imu.calibrating;
+    w.run(4000);
+    must("stopped", started && !w.imu.calibrating, "No answer: the calibration is ended", fmt("started %d, running %d", (int)started, (int)w.imu.calibrating));
+    must("told", w.aio.logHas("no reply to the calibration command"), "The Messages say there was no answer", w.aio.logLine("calibration"));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "startdir-tm171-power-cut",
          "The TM171 loses its power with the test on (a loose wire): it comes back with its own settings, and the raw output is switched on again",
          { Kit::PumaCytron })
