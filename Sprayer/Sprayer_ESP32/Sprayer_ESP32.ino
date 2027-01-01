@@ -68,7 +68,7 @@
 #include "sPage.h"
 
 #define FW_NAME             "Sprayer_ESP32"
-#define FW_VERSION          "0.10.45"
+#define FW_VERSION          "0.10.46"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -346,7 +346,7 @@ uint32_t eventMs[EVENT_LINES];          // when each was written
 
 // ---------------------------------------------------------------- prototypes (functions in the z*.ino files)
 void settingsLoad();
-void settingsSave();
+bool settingsSave();
 bool settingsSavePpl(float pulsesPerLitre);
 void settingsResetWifi();
 void wifiStart();

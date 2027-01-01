@@ -348,8 +348,9 @@ static void apiWifiPost()
     // .126 is the AiO steer module and .130 an AiO board on an implement: two devices at one address lose each other
     if (ipLast == 126 || ipLast == 130) { sendError(400, "module IP last number: 126 and 130 are the AiO boards' own"); return; }
     s.ipLast = ipLast;
+    const Settings was = cfg;
     cfg = s;
-    settingsSave();
+    if (!settingsSave()) { cfg = was; sendError(500, "not saved: the module's memory did not take it. Save again"); return; }
     logEvent("network settings saved from the page, restarting");
     sendJson("{\"ok\":true,\"restart\":true}");
     restartAtMs = millis() + 500;
@@ -409,12 +410,13 @@ static void apiRelaysPost()
     }
     cfg.firstSection = first;
     cfg.numSections = secs;
-    settingsSave();
+    const bool kept = settingsSave();
     const long top = secs ? secs : MAX_SECTIONS;
     if (first) logEvent("relays 1-%u follow sections %ld-%ld", (unsigned)NUM_RELAYS, first, min(top, first + NUM_RELAYS - 1));
     else logEvent("relays follow the program's pin config");
     if (secs) logEvent("the seed drill has %ld sections", secs);
     applyOutputs();
+    if (!kept) { sendError(500, "in use, but the module's memory did not keep it: save it again"); return; }
     sendJson("{\"ok\":true}");
 }
 

@@ -60,7 +60,19 @@ void settingsLoad()
     for (uint8_t i = 0; i < 24; i++) if (cfg.pin[i] > PIN_GEO_STOP) cfg.pin[i] = 0;
 }
 
-void settingsSave()
+// ==== shared "settings-kept": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
+// The end of a save: did flash take it? One more value, another one at each save: flash that takes no more writes (full,
+// or worn) refuses it too. The page said "saved" and the old settings came back at the next start.
+static bool settingsKept()
+{
+    const bool kept = prefs.putUChar("saves", prefs.getUChar("saves", 0) + 1) == 1;
+    prefs.end();
+    if (!kept) logEvent("settings NOT saved: the module's memory (flash) took no writes");
+    return kept;
+}
+// ==== end shared "settings-kept"
+
+bool settingsSave()
 {
     prefs.begin("seeder", false);
     // ==== shared "settings-wifi-save": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
@@ -84,7 +96,7 @@ void settingsSave()
     prefs.putUChar("user3", cfg.user3);
     prefs.putUChar("user4", cfg.user4);
     prefs.putBytes("pins", cfg.pin, 24);
-    prefs.end();
+    return settingsKept();
 }
 
 // Only the Wi-Fi settings and the host name go back to the defaults (a forgotten password); the

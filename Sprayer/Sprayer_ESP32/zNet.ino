@@ -411,8 +411,9 @@ static void apiWifiPost()
     // .126 is the AiO steer module and .130 an AiO board on an implement: two devices at one address lose each other
     if (ipLast == 126 || ipLast == 130) { sendError(400, "module IP last number: 126 and 130 are the AiO boards' own"); return; }
     s.ipLast = ipLast;
+    const Settings was = cfg;
     cfg = s;
-    settingsSave();
+    if (!settingsSave()) { cfg = was; sendError(500, "not saved: the module's memory did not take it. Save again"); return; }
     logEvent("network settings saved from the page, restarting");
     sendJson("{\"ok\":true,\"restart\":true}");
     restartAtMs = millis() + 500;
@@ -479,9 +480,10 @@ static void apiCalibPost()
     cfg.pressureMaxBar = pmax;
     cfg.pressureDivider = pdiv;
     if (pressureChanged) pressureCalibChanged();            // no pressure of the old calibration is kept beside the new
-    settingsSave();
+    const bool kept = settingsSave();
     static const char* const FITTED[] = { "no sensors", "pressure sensor", "flow meter", "pressure sensor + flow meter" };
-    logEvent("saved: %s, %.1f pulses/L, %.1f bar sensor, divider %.3f", FITTED[cfg.sensors], ppl, pmax, pdiv);
+    logEvent("%s: %s, %.1f pulses/L, %.1f bar sensor, divider %.3f", kept ? "saved" : "in use", FITTED[cfg.sensors], ppl, pmax, pdiv);
+    if (!kept) { sendError(500, "in use, but the module's memory did not keep it: save it again"); return; }
     sendJson("{\"ok\":true}");
 }
 
@@ -505,9 +507,10 @@ static void apiSprayPost()
     cfg.minBar = pLow;
     cfg.maxBar = pHigh;
     cfg.flowTolerance = (uint8_t)lroundf(fTol);
-    settingsSave();
-    logEvent("saved: target %.0f L/ha, nozzles every %.2f m, %.2f L/min at %.1f bar, %.1f-%.1f bar, flow +-%u %%",
-             rate, nzSp, nzFl, nzBar, pLow, pHigh, cfg.flowTolerance);
+    const bool kept = settingsSave();
+    logEvent("%s: target %.0f L/ha, nozzles every %.2f m, %.2f L/min at %.1f bar, %.1f-%.1f bar, flow +-%u %%",
+             kept ? "saved" : "in use", rate, nzSp, nzFl, nzBar, pLow, pHigh, cfg.flowTolerance);
+    if (!kept) { sendError(500, "in use, but the module's memory did not keep it: save it again"); return; }
     sendJson("{\"ok\":true}");
 }
 
@@ -551,11 +554,12 @@ static void apiRcPost()
     cfg.rcBand = (uint8_t)band;
     cfg.rcGain = (uint8_t)gain;
     cfg.rcTravel = travel;
-    settingsSave();
+    const bool kept = settingsSave();
     rcSaved();
-    if (!up) logEvent("saved: rate control, no valve");
-    else logEvent("saved: rate control %s, valve on %s %ld (raise) and %ld (lower), by %s, within %ld %%, %.0f s, response %ld",
-                  on ? "on" : "off", up > NUM_RELAYS ? "outputs" : "relays", up, down, by == RC_BY_FLOW ? "flow" : "pressure", band, travel, gain);
+    if (!up) logEvent("%s: rate control, no valve", kept ? "saved" : "in use");
+    else logEvent("%s: rate control %s, valve on %s %ld (raise) and %ld (lower), by %s, within %ld %%, %.0f s, response %ld",
+                  kept ? "saved" : "in use", on ? "on" : "off", up > NUM_RELAYS ? "outputs" : "relays", up, down, by == RC_BY_FLOW ? "flow" : "pressure", band, travel, gain);
+    if (!kept) { sendError(500, "in use, but the module's memory did not keep it: save it again"); return; }
     sendJson("{\"ok\":true}");
 }
 
