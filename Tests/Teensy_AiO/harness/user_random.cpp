@@ -527,6 +527,9 @@ void runRound(Kit kit, uint32_t seed)
     Round r(w, seed);
     r.tcan = kit == Kit::Own && ownSteering(seed);
     r.wimu = kit == Kit::Own && !r.tcan;
+    // (the curve sent to a tractor runs ahead of its wheels, as in the AgOpenGPS CANBUS firmware: with another angle asked for
+    // they go on for as long as that curve takes to come back past them, a quarter of a second)
+    if (r.tcan) w.ruleSlackMs = 400;
     r.drawSetUp();
     w.startUp();
     if (r.wimu)
