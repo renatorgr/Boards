@@ -87,13 +87,14 @@ uint32_t msStamp(uint32_t now)
 }
 
 // Called with every WAS reading (40 or 100 Hz, Autosteer.ino). True: autosteer must stay off.
-bool wasCheck(int16_t raw)
+// read: false when the converter (ADS1115) did not answer: raw is the reading before, and no voltage.
+bool wasCheck(int16_t raw, bool read)
 {
-    wasRaw   = raw;
-    wasVolts = raw * WAS_V_PER_COUNT;
+    wasRaw   = read ? raw : 0;
+    wasVolts = wasRaw * WAS_V_PER_COUNT;
     const bool single = steerConfig.SingleInputWAS;
-    const bool bad = single ? (wasVolts < WAS_LOW_V || wasVolts > WAS_HIGH_V)
-                            : (wasVolts < WAS_DIFF_LOW_V || wasVolts > WAS_HIGH_V);
+    const bool bad = !read || (single ? (wasVolts < WAS_LOW_V || wasVolts > WAS_HIGH_V)
+                                      : (wasVolts < WAS_DIFF_LOW_V || wasVolts > WAS_HIGH_V));
     // Differential input and WAS_H well under WAS_L: nothing on WAS_L (AmpSeal pin 3), it floats near 5 V.
     // That is a 3-wire sensor (signal on pin 2, ground on pin 4) with the program's A/D converter set to
     // Differential: the hint names the setting to change (Single), or the other wiring (ground to pin 3 too).
@@ -110,7 +111,12 @@ bool wasCheck(int16_t raw)
         {
             wasBlock = true;
             char m[64];
-            if (noLow)
+            if (!read)
+            {
+                StatusLog.line(PSTR("[status] WAS: its converter on the board (ADS1115, I2C) does not answer - autosteer blocked"));
+                strcpy_P(m, PSTR("WAS converter does not answer: autosteer blocked"));
+            }
+            else if (noLow)
             {
                 StatusLog.line("[status] WAS: %.2f V, negative on the differential input: nothing on WAS_L (AmpSeal pin 3)? Choose Single in the program (A/D converter) or wire the sensor's ground to pin 3 - autosteer blocked",
                                wasVolts);

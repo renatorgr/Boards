@@ -1281,6 +1281,7 @@ Everything here acts only on the module's own outputs (valve, Danfoss, Keya), li
 The WAS voltage (single input) must stay between **0.2 and 4.8 V**. A broken wire, a loose plug or a dead sensor gives a reading at one end, which would drive the valve hard.
 
 - **Out of range for 75 ms** (4 readings in a row at 40 Hz, 8 at 100 Hz): autosteer off at once and blocked (`WAS: 0.05 V, out of the 0.2-4.8 V range ... - autosteer blocked`, and on the program's screen). Shorter glitches are ignored.
+- **The converter on the board (ADS1115) does not answer**: the same, and said so (since 1 Jan 2027). It was read as 0 V. On the differential input that is a wheel angle like any other: steering a tight turn, it could pass for the angle the wheels had, and the steering went on by it.
 - **Back in range for 1 s**: the block ends, and autosteer must be engaged again by hand.
 - Until 17 Nov 2026 both times were skipped when they started on an even millisecond (about every second time): one reading out of range blocked autosteer, and one reading back in range ended the fault.
 

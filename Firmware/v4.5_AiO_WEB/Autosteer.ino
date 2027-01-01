@@ -657,7 +657,7 @@ void autosteerLoop()
 		// range), and, with a steer switch left on, after the wheels did not follow (steerStuckCheck below) or
 		// did not answer the test push after a jump (wasTestFailed below).
 		const bool wasUsed = !keyaWas && !imuWas && !canSteer;
-		const bool wasBad  = wasUsed && wasCheck(steeringPosition);
+		const bool wasBad  = wasUsed && wasCheck(steeringPosition, adc.answered);
 		const bool wasJump = wasUsed && wasJumpCheck(steeringPosition);
 		if (imuWas) wimuWasNote(steeringPosition);
 		if (wasBad || wasJump || steerStuckBlocked())

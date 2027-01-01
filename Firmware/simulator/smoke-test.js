@@ -168,6 +168,7 @@ async function canRecording(pg, what) {
  try {
   await Promise.all([pg.waitForEvent("download", {timeout: 8000}), pg.evaluate(() => { window.__low = 1; })]);
   await pg.waitForTimeout(1500);
+  if (await pg.evaluate(() => !!cr)) fail.push(what + ": the recording had not ended 1.5 s after its file");
   if (!(await pg.evaluate(() => window.__old))) fail.push(what + ": the page is loaded again before the file is taken");
   await pg.waitForFunction(() => !window.__old, null, {timeout: 8000});
  } catch (e) { fail.push(what + ": " + e.message); }

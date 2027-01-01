@@ -187,6 +187,36 @@ SCENARIO(User::FieldFailures, "was-wire-cut", "The WAS signal wire breaks while 
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "was-converter-silent",
+         "The WAS on the differential input, its zero at 1.2 V, steering a tight turn to the left: the board's converter stops answering (0 V would be one degree from where the wheels are)",
+         { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.was.centreV = 1.2f;
+    w.aow.ss.wasOffset = (int16_t)lroundf(6805.0f - w.was.centreV / (6.144f / 16384.0f));
+    w.aow.sc.singleWas = false;
+    w.startUp();
+    w.aow.guide = false;
+    w.aow.setDeg = 0;
+    steerFor(w, 6, 2000);
+    w.aow.setDeg = -25.5f;
+    w.run(6000);
+    must("turning", w.engaged() && fabsf(w.tractor.wheelDeg + 25.5f) < 2, "Steering the turn", fmt("engaged %d, %.1f deg", (int)w.engaged(), w.tractor.wheelDeg));
+    const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
+    w.aio.dev.i2c[1].erase(0x48);
+    w.expectOff("the WAS converter stopped answering", 200);
+    const uint64_t off = msUntilOff(w, 3000);
+    must("off-fast", off <= 200, "Steering off within 0.2 s", fmt("%llu ms", (unsigned long long)off));
+    w.run(2000);
+    must("says", w.aio.logHas("does not answer - autosteer blocked", mark) && told(w, mark, smark, "WAS converter"), "Says so in Messages and on the program's screen", lastScreen(w));
+    w.aio.dev.i2c[1][0x48] = &w.ads;
+    w.expectOffEnd();
+    w.run(3000);
+    must("back", w.status()["steer"]["wasOut"].num() == 0 && fabs(w.status()["steer"]["wasV"].num() - (w.was.centreV + w.was.vPerDeg * w.tractor.wheelDeg)) < 0.1, "It answers again: the voltage is back", fmt("%.2f V", w.status()["steer"]["wasV"].num()));
+    w.ruleRightWay = false;
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "keya-lost", "The Keya's CAN cable comes off while steering", { Kit::Um982Keya })
 {
     World w(kit);
@@ -1710,12 +1740,21 @@ SCENARIO(User::FieldFailures, "bno085-i2c-lost-steering",
 {
     World w(kit);
     w.imu.kind = Imu::BnoI2c;
+    w.imu.yaw0 += 90;                                   // (a rotation with no real part is none at 0 deg)
     w.startUp();
     w.tractor.rollDeg = 2.0f;
     steerFor(w, 8, 3000);
     Json st = w.status();
     must("found", w.aio.logHas("BNO085 on I2C 0x4A") && st["tm"]["ok"].num() == 1 && fabsf((float)st["tm"]["roll"].num() - 2.0f) < 0.2f, "Found on I2C, its roll right",
          fmt("roll %.2f, %s", st["tm"]["roll"].num(), w.aio.logLine("[boot] IMU").c_str()));
+    float worst = 0;
+    const float yaw = (float)st["tm"]["yaw"].num();
+    for (int i = 0; i < 100; i++)                       // a base timestamp with no report behind it, between its reports
+    {
+        w.bno.out.push_back({ 9, 0, 3, 0, 0xFB, 2, 0, 0, 0 });
+        for (int k = 0; k < 2; k++) { w.run(5); worst = fmaxf(worst, fabsf(remainderf((float)w.status()["tm"]["yaw"].num() - yaw, 360.0f))); }
+    }
+    must("short-report", worst < 3, "A report with no values in it changes nothing", fmt("its heading %.1f deg off at most", worst));
     const char* what[] = { "Its payload does not come", "Its data line stands high", "Its plug out" };
     for (int k = 0; k < 3; k++)
     {

@@ -278,6 +278,12 @@ uint16_t BNO080::parseInputReport(void)
 
 	timeStamp = ((uint32_t)shtpData[4] << (8 * 3)) | ((uint32_t)shtpData[3] << (8 * 2)) | ((uint32_t)shtpData[2] << (8 * 1)) | ((uint32_t)shtpData[1] << (8 * 0));
 
+	//AiO_WEB: a report cut short is no report: the bytes after it are the last packet's, read as new values (a base
+	//timestamp alone gave the last rotation with its real part 0: a roll some degrees off)
+	const bool quat = shtpData[5] == SENSOR_REPORTID_ROTATION_VECTOR || shtpData[5] == SENSOR_REPORTID_GAME_ROTATION_VECTOR ||
+		shtpData[5] == SENSOR_REPORTID_AR_VR_STABILIZED_ROTATION_VECTOR || shtpData[5] == SENSOR_REPORTID_AR_VR_STABILIZED_GAME_ROTATION_VECTOR;
+	if (dataLength < (shtpHeader[2] == CHANNEL_GYRO ? 14 : quat ? 5 + 12 : 5 + 10)) return 0;
+
 	// The gyro-integrated input reports are sent via the special gyro channel and do no include the usual ID, sequence, and status fields
 	if(shtpHeader[2] == CHANNEL_GYRO) {
 		rawQuatI = (uint16_t)shtpData[1] << 8 | shtpData[0];

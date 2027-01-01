@@ -95,6 +95,7 @@ class ADS1115_lite
     uint16_t	_gain;
     uint16_t	_mux;
     uint8_t		_rate;
+    int16_t		_last = 0;
 
   public:
     ADS1115_lite(uint8_t i2cAddress = ADS1115_DEFAULT_ADDRESS);
@@ -107,6 +108,7 @@ class ADS1115_lite
     void	triggerConversion(void); //Triggers a single conversion with currently configured settings in protected variables.  Immediately returns
     bool	isConversionDone(); //Polls ADS1115 for the conversion done register.  Returns 1 if conversion is finished, 0 if in the middle of conversion.
     int16_t	getConversion(); //Polls ADS1115 for the conversion done register.  Waits until it is finished and returns value.
+    bool	answered = true; //AiO_WEB: the last getConversion() had both its bytes; if not, it gave the value before
 
 };
 

@@ -145,10 +145,12 @@ int16_t ADS1115_lite::getConversion() {  // Wait for the conversion to complete
   // Read the conversion results
   Wire1.beginTransmission(_i2cAddress); //Sets the Address of the ADS1115.
   Wire1.write(ADS1115_REG_POINTER_CONVERT); //queue the data to be sent, in this case modify the pointer register so that the following RequestFrom reads the conversion register
-  Wire1.endTransmission(); //Send the data
-
-  Wire1.requestFrom(_i2cAddress, (uint8_t)2); //Request the 2 byte conversion register
-  return ((Wire1.read() << 8) | Wire1.read()); //Read each byte.  Shift the first byte read 8 bits to the left and OR it with the second byte.
+  // AiO_WEB: no answer (the chip lost its power, its bus is held) is no reading. Read all the same it was 0 V (-1), and with
+  // the WAS on the differential input 0 V is a wheel angle like any other.
+  answered = Wire1.endTransmission() == 0 && Wire1.requestFrom(_i2cAddress, (uint8_t)2) == 2; //Send the data, then request the 2 byte conversion register
+  if (!answered) return _last;
+  const uint8_t hi = Wire1.read(); //Read each byte.  Shift the first byte read 8 bits to the left and OR it with the second byte.
+  return _last = (int16_t)((hi << 8) | (uint8_t)Wire1.read());
 
 }
 /**************************************************************************/
