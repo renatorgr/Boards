@@ -235,5 +235,7 @@ To change the board: edit `tools/design.py`, then run (with KiCad 7's `python3` 
 The IMU part of the circuit follows chriskinal's LSM6DSK320X breakout
 ([AgOpenWeb-HAT, `hardware/imu-breakout`](https://github.com/chriskinal/AgOpenWeb-HAT/blob/main/hardware/imu-breakout/HARDWARE_IMU_BREAKOUT.md),
 CERN-OHL-P) and ST's adapter boards. The ESP32-C3's parts follow Espressif's datasheet and schematic checklist, the
-buck's Diodes' AP63205 datasheet. Symbols and footprints: KiCad's standard libraries.
+buck's Diodes' AP63205 datasheet. Symbols and footprints: KiCad's standard libraries ([licence](https://www.kicad.org/libraries/license/): CC BY-SA 4.0, free to use in a design),
+but for three symbols they lack: the ESP32-C3's is drawn here from Espressif's datasheet, the LSM6DSK320X's is KiCad's
+LSM6DSL with ST's pin names, and the LM66100's is the one drawn for the [XIAO adapter](../AiO_Micro45_XIAO_C3/README.md).
 Written by Claude (Anthropic) for renatorgr, GPL v3 or later.

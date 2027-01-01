@@ -161,4 +161,4 @@ Things that were assumed and should be checked on the real parts:
 ## Credits
 
 - Design: renatorgr, with Claude (Anthropic), 2026. The scripts are GPL v3 or later.
-- Symbols and footprints: KiCad's standard libraries.
+- Symbols and footprints: KiCad's standard libraries ([licence](https://www.kicad.org/libraries/license/): CC BY-SA 4.0, free to use in a design); the RTL8201F's symbol, which they lack, is drawn here.

@@ -140,4 +140,4 @@ The 2.00 mm headers have 4 mm mating pins and a 2 mm insulator.
 
 - Design: renatorgr, with Claude (Anthropic), 2026.
 - Pin positions: official AiO v4.5 Micro board files (EasyEDA PCB 2024-02-05 and schematic), AgOpenGPS-Official/Boards.
-- XIAO pin positions: Seeed Studio OPL KiCad library (XIAO-ESP32-C3-DIP-SMD). 0805 and SOT-363 (SC-70-6) footprints: KiCad standard library.
+- XIAO pin positions: Seeed Studio OPL KiCad library (XIAO-ESP32-C3-DIP-SMD). 0805 and SOT-363 (SC-70-6) footprints: KiCad standard library ([licence](https://www.kicad.org/libraries/license/): CC BY-SA 4.0, which the copies in `AiO_XIAO_Adapter.pretty` keep).
