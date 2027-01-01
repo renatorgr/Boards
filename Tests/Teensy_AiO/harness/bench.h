@@ -225,6 +225,7 @@ struct Receiver
     float    headingNoiseDeg = 0;       // the noise of the dual-antenna heading, either way
     bool     garbage = false;           // sends noise instead of NMEA
     std::string vtg;                    // this VTG in place of its own (after the talker; "-": none sent)
+    std::string cut;                    // the start of a sentence before each of its fixes, its end lost on the serial line
     double   lonAdd = 0, latAdd = 0;    // its position this far off, degrees
     std::deque<uint8_t> wire;           // bytes on their way at the baud rate
     double   credit = 0;

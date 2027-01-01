@@ -283,6 +283,42 @@ SCENARIO(User::Careful, "corrections-in-one-go", "An NTRIP program that sends it
     reportRules(w);
 }
 
+// Bytes lost on the receiver's serial line: a sentence whose end is lost does not take the next one with it; and a
+// sentence with fewer fields than the one before does not read that one's text in their place
+SCENARIO(User::FieldFailures, "sentence-end-lost", "Before each of the receiver's fixes the end of another sentence is lost on the serial line; then its VTG has no km/h field",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.startUp();
+    w.tractor.kmh = 8;
+    w.run(3000);
+    const uint32_t gga0 = w.aow.nmeaGga;
+    const double bad0 = w.status()["gnss"]["crcErr"].num();
+    w.rx.cut = "$GNRMC,100000.00,A,3930.0";
+    w.run(5000);
+    const uint32_t gga = w.aow.nmeaGga - gga0;
+    const double bad = w.status()["gnss"]["crcErr"].num() - bad0;
+    w.rx.cut.clear();
+    must("fixes-kept", gga >= 45 && gga <= 55, "Every fix still reaches the program, 10 Hz: only the cut sentence is lost", fmt("%u GGA in 5 s", gga));
+    must("still-counted", bad >= 45, "... and the cut ones are counted as bytes lost on the line", fmt("%g", bad));
+    // the speed in knots only, six fields: the GGA before it had text where the km/h would be
+    w.rx.vtg = fmt(",%.2f,T,,M,%.3f,N", w.tractor.headingDeg, 8 / 1.852);
+    w.run(1000);
+    double lo = 1e9, hi = -1e9;
+    bool vtg = true;
+    for (int k = 0; k < 20; k++)
+    {
+        w.run(100);
+        const Json g = w.status()["gnss"];
+        lo = std::min(lo, g["kmh"].num());
+        hi = std::max(hi, g["kmh"].num());
+        vtg = vtg && g["speedSrc"].str() == "VTG";
+    }
+    must("no-old-field", vtg && lo > 7.7 && hi < 8.3, "A VTG with no km/h field: the speed comes from its knots, never from the text of the sentence before",
+         fmt("%.2f to %.2f km/h, the tractor at 8%s", lo, hi, vtg ? "" : "; not from the VTG"));
+    reportRules(w);
+}
+
 // An update from the XIAO's page holds the loop for a minute: what the program sends meanwhile is dropped, as in one from
 // the module's own page, and none of it steers once the update is given up
 SCENARIO(User::FieldFailures, "xiao-update-given-up", "AutoSteer tried in the program while the XIAO page sends the module a firmware, then the update is cancelled", { Kit::PumaCytron, Kit::Um982Keya })

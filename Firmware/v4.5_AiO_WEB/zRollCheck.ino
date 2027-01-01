@@ -147,7 +147,8 @@ FLASHMEM void rollCheckLoad()
     EEPROM.get(ROLLCHK_EEPROM_ADDR, r);
     if (r.magic != ROLLCHK_MAGIC || r.version != ROLLCHK_VERSION || r.check != rckSum((const uint8_t*)&r)) return;   // none (yet)
     if ((r.sign != 1 && r.sign != -1) || isnan(r.ref) || fabsf(r.ref) > 45.0f) return;
-    if (imuType != IMU_NONE && (r.imu != imuType || r.swap != (rckSwapNow() ? 1 : 0)))
+    // (the axis is a setting, known with no IMU heard yet; another IMU is looked for again in rollCheckEpoch)
+    if ((imuType != IMU_NONE && r.imu != imuType) || r.swap != (rckSwapNow() ? 1 : 0))
     {
         StatusLog.line(PSTR("[boot] Roll check: the saved difference was for another IMU or another way of reading it: learning again"));
         return;
@@ -320,7 +321,8 @@ FLASHMEM void rollCheckEpoch(uint32_t now, float imuRoll)
     // the second ends: it counts with enough good epochs
     if (rckBinMs == 0 || now - rckBinMs >= 1000)
     {
-        if (rckBinMs != 0 && rckBinOk >= 3 && rckBinOk >= ROLLCHK_MIN_SHARE * rckBinAll)
+        // (one that the receiver's silence ended is old: not counted as now)
+        if (rckBinMs != 0 && now - rckBinMs < 2000 && rckBinOk >= 3 && rckBinOk >= ROLLCHK_MIN_SHARE * rckBinAll)
             rckSecond(rckBinImu / rckBinOk, rckBinAnt / rckBinOk, now);
         rckBinMs  = msStamp(now);
         rckBinAll = rckBinOk = 0;

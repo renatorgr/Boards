@@ -202,7 +202,7 @@ static void sdirIntegrate(const SdirSample& s)
 
 // The zero over the samples from SDIR_ZERO_FROM_MS to SDIR_ZERO_TO_MS before the start, and the time base; then the
 // samples from SDIR_PRE_MS before the start into the sums. False (with sdirAbortWhy) when it can't be done.
-static bool sdirStartSums(uint32_t trigMs)
+FLASHMEM static bool sdirStartSums(uint32_t trigMs)
 {
     float u[3] = { 0, 0, 0 }, w[3] = { 0, 0, 0 };
     uint16_t n = 0;
@@ -337,7 +337,7 @@ void startDirLsmRaw(const float* gyro, const float* acc)
     sdirSample(millis(), micros(), gyro, acc);
 }
 
-static void sdirResult(int8_t dir, uint8_t why, uint32_t now)
+FLASHMEM static void sdirResult(int8_t dir, uint8_t why, uint32_t now)
 {
     sdirLast.dir = dir;
     sdirLast.why = why;
@@ -373,7 +373,7 @@ static const char* sdirWhyText(uint8_t why)
 }
 
 // The start's line in the log, once the truth is known or given up
-static void sdirLog()
+FLASHMEM static void sdirLog()
 {
     const StartDirResult& r = sdirLast;
     char t[200];
@@ -386,7 +386,7 @@ static void sdirLog()
                    (r.dir != 0 && r.truth != 0) ? (r.dir == r.truth ? PSTR(" (same way)") : PSTR(" (the other way round)")) : "");
 }
 
-static void sdirTruthDone(int8_t truth)
+FLASHMEM static void sdirTruthDone(int8_t truth)
 {
     sdirLast.truth = truth;
     if (sdirLast.dir != 0)
@@ -455,6 +455,9 @@ FLASHMEM void startDirEpoch(uint32_t now)
             sdirSss  += s * s;
             if (sdirEpochs < 255) sdirEpochs++;
         }
+        // too long (the GPS may have been silent meanwhile), or the last sample too old: nothing is decided from them
+        if (now - sdirTrigMs > SDIR_MAX_MS) { sdirResult(0, SDW_SLOW, now); sdirClearStart(); startDirState = SDS_TRUTH; return; }
+        if (now - sdirLastSampleMs > SDIR_GAP_MS) { sdirResult(0, SDW_GAP, now); sdirClearStart(); startDirState = SDS_TRUTH; return; }
         if (sdirTiltMax > SDIR_MAX_TILT_RAD) { sdirResult(0, SDW_TILT, now); sdirClearStart(); startDirState = SDS_TRUTH; return; }
         if (s >= SDIR_DECIDE_MPS && sdirEpochs >= 2)
         {
@@ -464,9 +467,7 @@ FLASHMEM void startDirEpoch(uint32_t now)
             else                                      sdirResult(0, SDW_MISMATCH, now);
             sdirClearStart();
             startDirState = SDS_TRUTH;
-            return;
         }
-        if (now - sdirTrigMs > SDIR_MAX_MS) { sdirResult(0, SDW_SLOW, now); sdirClearStart(); startDirState = SDS_TRUTH; }
         return;
     }
 

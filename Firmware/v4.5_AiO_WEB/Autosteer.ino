@@ -941,7 +941,7 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				{
 					// the program the module follows only (a second program's hellos don't move the positions), and on
 					// the cable only: the positions go out on the cable (zImplement.ino)
-					if (statusNoteHello(udpPacket, (uint16_t)got, from) && !viaXiao)
+					if (statusNoteHello(udpPacket, (uint16_t)got, from, viaXiao) && !viaXiao)
 					{
 						const uint8_t ip[4] = { from[0], from[1], from[2], from[3] };
 						implementNoteProgram(ip, true);
@@ -1188,7 +1188,7 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 			else if (autoSteerUdpData[3] == 200) // Hello from AgIO
 			{
 				// AgOpenWeb or AgOpenGPS? (automatic output mode, zStatus.ino)
-				statusNoteHello(udpPacket, (uint16_t)got, from);
+				statusNoteHello(udpPacket, (uint16_t)got, from, viaXiao);
 				safetyNoteHello();             // restart / WAS check off on the program's screen (zSafety.ino)
 
 				if (Autosteer_running)

@@ -444,7 +444,7 @@ FLASHMEM static bool rxPassAccept(fnet_socket_t ls, bool telnet)
 }
 
 // The bytes both ways, as much as the PC and the UART take in one pass
-static void rxPassPump()
+FLASHMEM static void rxPassPump()
 {
     if (rxp.trOn) rxPassTraceTick();
     // the receiver's bytes to the PC (with no PC they are dropped: the UART's buffer must not fill). A write never asks
@@ -476,7 +476,9 @@ static void rxPassPump()
         rxpRfc.replyTaken((uint16_t)w);
         room -= (int)w;
     }
-    if (avail > 0 && room > 0 && !rxp.pcOutLen)
+    // (not while an answer waits for room: the receiver's bytes took all of it at every pass, and the answer, asked for
+    // whole, never went)
+    if (avail > 0 && room > 0 && !rxp.pcOutLen && !(rxp.connected && rxpRfc.replyLen))
     {
         uint8_t raw[256], esc[512];
         int n = avail < (int)sizeof(raw) ? avail : (int)sizeof(raw);

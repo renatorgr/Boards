@@ -408,3 +408,30 @@ SCENARIO(User::FieldFailures, "startdir-tm171-power-cut",
     must("measures", d["n"].num() == 1 && d["rev"].num() == 0 && d["opp"].num() == 0, "It measures again, never the wrong way", counts(d));
     reportRules(w);
 }
+
+SCENARIO(User::FieldFailures, "startdir-samples-stop", "Starts, and the IMU's samples stop a third of a second before the answer: none is given from what was measured until then",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    tm171Answers(w);
+    w.startUp();
+    w.run(4000);
+    switchOn(w);
+    w.tractor.kmh = 0;
+    w.run(6000);
+    const Json before = sdir(w);
+    for (int t = 1; t <= 30; t++) { w.tractor.kmh = 0.036f * t; w.run(20); }          // 0.5 m/s2: 1.08 km/h after 0.6 s, not decided yet
+    const std::string state = sdir(w)["st"].str();
+    w.imu.on = false;
+    for (int t = 31; t <= 60; t++) { w.tractor.kmh = 0.036f * t; w.run(20); }         // past 1.5 km/h, where it decides
+    w.run(200);
+    w.imu.on = true;
+    w.run(2000);
+    const Json d = sdir(w);
+    must("measured", state == "measuring", "The start was being measured as the samples stopped", state);
+    must("no-answer", d["fwd"].num() == before["fwd"].num() && d["rev"].num() == before["rev"].num() && d["unk"].num() == before["unk"].num() + 1 &&
+                      d["last"]["why"].str() == "IMU samples missing",
+         "The start is told \"can't tell\", with the reason", counts(d) + "; last: " + show(d["last"]));
+    w.tractor.kmh = 0;
+    w.run(3000);
+}

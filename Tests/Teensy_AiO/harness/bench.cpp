@@ -711,7 +711,7 @@ void World::tickGnss(uint64_t ms)
         {
             snprintf(b, sizeof(b), "%sGGA,%s,%s,N,%s,%c,%c,%02d,0.6,120.000,M,50.000,M,%s,0000", talker, t, latLon(lat, true).c_str(),
                      latLon(lon < -180 ? lon + 360 : lon > 180 ? lon - 360 : lon, false).c_str(), lon < -180 || (lon > 0 && lon < 180) ? 'E' : 'W', r.fix, r.fix == '0' ? 0 : r.sats, r.fix >= '2' ? "1.0" : "");
-            s += nmeaSum(b);
+            s += r.cut + nmeaSum(b);
             const double kmh = fabs(tractor.kmh), kn = kmh / 1.852;   // (reversing: the course is where it goes, behind it)
             const double course = tractor.kmh < 0 ? fmod(tractor.headingDeg + 180.0, 360.0) : tractor.headingDeg;
             if (r.fix == '0') snprintf(b, sizeof(b), "%sVTG,,T,,M,,N,,K,N", talker);      // (no fix: no course, no speed)

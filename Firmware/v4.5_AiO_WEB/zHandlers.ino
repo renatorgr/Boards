@@ -925,7 +925,7 @@ static void sendClassic(const char* kmh, float r, float p)
                  altitude, ageDGPS, knots, heading, roll, pitch);
         lastSentKind = 3;
     }
-    if (implementMode())                                   // an implement's GPS: its WORK input as one more field at the
+    if (implementMode() && implementWorkKnown())           // an implement's GPS: its WORK input as one more field at the
     {                                                      //   end, W1 closed to ground / W0 open (zImplement.ino)
         const size_t n = strlen(body);
         snprintf(body + n, sizeof(body) - n, ",W%c", implementWorkClosed() ? '1' : '0');

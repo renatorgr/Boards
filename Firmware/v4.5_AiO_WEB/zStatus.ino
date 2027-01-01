@@ -101,7 +101,13 @@ void statusNoteRtcm(const uint8_t* d, uint16_t len)
 // For the LEDs (zLeds.ino, which comes before this file in the sketch): a program is talking to the
 // module; when the last RTCM byte arrived (NTRIP or radio; 0 = never)
 bool statusProgramTalking(uint32_t now) { return aogLastMs != 0 && now - aogLastMs < STATUS_SILENCE_MS; }
-uint32_t statusRtcmLastMs() { return ntripRtcm.lastMs > radioRtcm.lastMs ? ntripRtcm.lastMs : radioRtcm.lastMs; }
+uint32_t statusRtcmLastMs()                 // (the later of the two, also when millis() starts again after 49 days)
+{
+    if (ntripRtcm.lastMs == 0) return radioRtcm.lastMs;
+    if (radioRtcm.lastMs == 0) return ntripRtcm.lastMs;
+    const uint32_t now = millis();
+    return now - ntripRtcm.lastMs < now - radioRtcm.lastMs ? ntripRtcm.lastMs : radioRtcm.lastMs;
+}
 
 void statusNoteRadio(const uint8_t* d, uint16_t len)
 {
@@ -109,7 +115,7 @@ void statusNoteRadio(const uint8_t* d, uint16_t len)
 }
 
 // every 5 s, for one source of corrections: bad checksums, bytes with no RTCM message in them
-static void statusRtcmWindow(RtcmCounter& r, const char* who, bool& badShown, bool& junkShown)
+FLASHMEM static void statusRtcmWindow(RtcmCounter& r, const char* who, bool& badShown, bool& junkShown)
 {
     r.window(STATUS_SILENCE_MS / 1000);
     if (r.newBad > 0)
@@ -146,7 +152,9 @@ static uint8_t  hostCand      = HOST_NONE;      // another program saying hello.
 static uint8_t  hostCandN     = 0;              // ...this many times in a row
 static uint32_t hostLastMs[4] = {0, 0, 0, 0};   // last hello of each kind (HostProgram)
 static uint32_t hostHellos    = 0;
-static uint8_t  hostIp[4]     = {0, 0, 0, 0};   // where the followed program's hello came from
+static uint8_t  hostIp[4]     = {0, 0, 0, 0};   // the followed program's computer: where its hello came from...
+static uint32_t hostIpMs      = 0;              // ...and when it last came from there (msStamp)
+static bool     hostIpNear    = false;          // ...on the cable and on the module's own subnet
 
 static const char* hostName(uint8_t h)
 {
@@ -186,16 +194,38 @@ static uint8_t helloKind(const uint8_t* d, uint16_t len)
     return d[8] == ck ? HOST_AGOPENWEB : HOST_OTHER;
 }
 
-// Called from ReceiveUdp() for every hello (PGN 200): d = the packet, len = its length
-// True when the hello is from the program the module follows now (hostNow): an implement's positions go to it only
-bool statusNoteHello(const uint8_t* d, uint16_t len, IPAddress ip)
+static bool hostNear(IPAddress ip, bool viaXiao)
+{
+    return !viaXiao && ip[0] == Eth_myip[0] && ip[1] == Eth_myip[1] && ip[2] == Eth_myip[2];
+}
+FLASHMEM static void hostAt(IPAddress ip, bool viaXiao, uint32_t now)
+{
+    hostIp[0] = ip[0]; hostIp[1] = ip[1]; hostIp[2] = ip[2]; hostIp[3] = ip[3];
+    hostIpMs   = msStamp(now);
+    hostIpNear = hostNear(ip, viaXiao);
+}
+
+// Called from ReceiveUdp() for every hello (PGN 200): d = the packet, len = its length, viaXiao = it came through the XIAO
+// True when the hello is from the program the module follows now (hostNow), from the computer it is followed on: an
+// implement's positions go to it only
+FLASHMEM bool statusNoteHello(const uint8_t* d, uint16_t len, IPAddress ip, bool viaXiao)
 {
     const uint32_t now = millis();
     const uint8_t  k   = helloKind(d, len);
     const bool     goneBefore = hostNow == HOST_NONE || now - hostLastMs[hostNow] >= HOST_GONE_MS;
     hostLastMs[k] = now;
     hostHellos++;
-    if (k == hostNow) { hostCandN = 0; hostIp[0] = ip[0]; hostIp[1] = ip[1]; hostIp[2] = ip[2]; hostIp[3] = ip[3]; return true; }
+    if (k == hostNow)
+    {
+        hostCandN = 0;
+        // the same program on a second computer (a tablet and a PC): the one followed keeps its place until it is silent,
+        // or the Messages and an implement's positions went to each in turn. One on the cable and on the module's own
+        // subnet goes before any other (the XIAO's WiFi, another subnet: an implement's positions don't go there).
+        const bool same = hostIp[0] == ip[0] && hostIp[1] == ip[1] && hostIp[2] == ip[2] && hostIp[3] == ip[3];
+        if (!same && hostIpMs != 0 && now - hostIpMs < HOST_GONE_MS && (hostIpNear || !hostNear(ip, viaXiao))) return false;
+        hostAt(ip, viaXiao, now);
+        return true;
+    }
     if (k == HOST_OTHER && hostNow != HOST_NONE && !goneBefore) return false;   // keep following the known program
     if (k != hostCand) { hostCand = k; hostCandN = 0; }
     if (++hostCandN < (goneBefore ? 1 : HOST_SWITCH_HELLOS)) return false;
@@ -203,7 +233,7 @@ bool statusNoteHello(const uint8_t* d, uint16_t len, IPAddress ip)
     const bool wasClassic = outClassicNow();
     hostNow   = k;
     hostCandN = 0;
-    hostIp[0] = ip[0]; hostIp[1] = ip[1]; hostIp[2] = ip[2]; hostIp[3] = ip[3];
+    hostAt(ip, viaXiao, now);
     char ipText[20];
     snprintf(ipText, sizeof(ipText), "%u.%u.%u.%u", (unsigned)ip[0], (unsigned)ip[1], (unsigned)ip[2], (unsigned)ip[3]);
     const char* how = k == HOST_AGOPENGPS ? "AgIO hello" : k == HOST_AGOPENWEB ? "hello" : "hello not from AgIO nor AgOpenWeb";
@@ -239,8 +269,9 @@ FLASHMEM static void logShareTick(uint32_t now)
 {
     static uint32_t next = 1, sentMs = 0;
     static bool heard = false;
-    const bool here = Ethernet_running && !xiaoBridgeWifi() && hostNow == HOST_AGOPENWEB && now - hostLastMs[HOST_AGOPENWEB] < HOST_GONE_MS;
-    if (here && !heard) next = 1;
+    static uint8_t to[4] = {0, 0, 0, 0};
+    const bool here = Ethernet_running && !xiaoBridgeWifi() && hostNow == HOST_AGOPENWEB && hostIpMs != 0 && now - hostIpMs < HOST_GONE_MS;
+    if (here && (!heard || memcmp(to, hostIp, 4) != 0)) { next = 1; memcpy(to, hostIp, 4); }     // (another computer now: from the oldest)
     heard = here;
     if (!here || now - sentMs < LOGSHARE_EVERY_MS) return;
     if (next + LOG_LINES < StatusLog.nextSeq) next = StatusLog.nextSeq - LOG_LINES;     // written over since
@@ -308,7 +339,7 @@ static void csToText(int32_t cs, char* out, size_t n)
 // comparison). Counted before the parser (zHandlers.ino).
 char rxTypesLast[300] = "";        // the last 5 s summary (web page)
 
-static void statusRxTypes()
+FLASHMEM static void statusRxTypes()
 {
     static char reportedSet[160] = "";
     // sort by name (tiny table)
