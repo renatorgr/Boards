@@ -504,7 +504,7 @@ void World::run(uint32_t ms)
         {
             aow.last239 = fake::clockMs;
             const uint8_t spd = (uint8_t)std::min(255.0f, aow.kmh * 10.0f + 0.5f);
-            aow.send(pgn(239, { aow.uTurn, spd, aow.hydLift, aow.tram, aow.geo, 0,
+            if (aow.send239) aow.send(pgn(239, { aow.uTurn, spd, aow.hydLift, aow.tram, aow.geo, 0,
                                 (uint8_t)(aow.sections & 0xFF), (uint8_t)((aow.sections >> 8) & 0xFF) }));
             if (aow.toolSections > 16 && aow.send229)
             {

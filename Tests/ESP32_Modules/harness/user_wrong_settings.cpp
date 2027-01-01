@@ -191,6 +191,47 @@ SCENARIO(User::WrongSettings, "long-lift-times", "sets the hydraulic lift's lowe
     must("lower-60s", abs(sixty - 60000) <= 250, "with lower time 60 s, the lower relay is on for 60 s", fmt("on %d ms", sixty));
 }
 
+SCENARIO(User::Careful, "lift-with-slow-page", "lowers the implement for 2 s while the module's page holds its loop for a moment, twice; then the tablet goes silent with a tramline and the geo stop on", allBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    if (!m.bi.sprayer) m.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", "0" }, { "secs", "0" } });
+    w.aow.sendPinConfig({ 1, 2, 3, 4, 19, 21, 18, 17 });    // relays 5 tramline right, 6 geo stop, 7 raise, 8 lower
+    w.aow.sendMachineConfig(2, 2, 1, false);
+    w.run(1000);
+    w.aow.hydLift = 1;
+    int onMs = 0;
+    for (int t = 0; t < 6000; t++)
+    {
+        m.loopStuck = (t >= 300 && t < 1000) || (t >= 1100 && t < 1700);    // 1.3 s in all, under the relays' own cut-off
+        w.run(1);
+        if ((m.relays() >> 7) & 1) onMs++;
+    }
+    must("lower-2s-held", abs(onMs - 2000) <= 250, "with the loop held for 1.3 s of it, the lower relay is on for 2 s all the same", fmt("on %d ms", onMs));
+
+    // silent, then only the sections' message (PGN 229) gets through: what the last whole one asked is old
+    w.aow.hydLift = 0;
+    w.aow.toolSections = 24;
+    w.aow.sections = 0;
+    w.aow.tram = 1;
+    w.aow.geo = 1;
+    w.run(1500);
+    const uint32_t before = m.relays();
+    w.aow.on = false;
+    w.run(4000);
+    const uint32_t silent = m.relays();
+    w.aow.on = true;
+    w.aow.send239 = false;
+    w.run(3000);
+    const uint32_t after = m.relays();
+    must("old-commands-gone", (before & 0x30) == 0x30 && silent == 0 && after == 0, "the tramline and the geo stop stay off until the program asks for them again",
+         fmt("relays %s, silent %s, the sections' message alone %s", hex(before).c_str(), hex(silent).c_str(), hex(after).c_str()));
+    w.aow.send239 = true;
+    w.run(1000);
+    must("asked-again", (m.relays() & 0x30) == 0x30, "and come on with its next whole message", hex(m.relays()));
+    statusAlwaysJson(m);
+}
+
 SCENARIO(User::WrongSettings, "wrong-wifi-password", "types the tractor Wi-Fi's password (or name) wrong on the page", sprayerBoards())
 {
     World w;
@@ -515,6 +556,20 @@ SCENARIO(User::WrongSettings, "sprayer-rate-valve-swapped", "wires the regulatin
          "wired the wrong way round near the maximum pressure, the control stops within two pulses over it (6 bar: under 6.8)",
          fmt("state %g, %.2f bar at most; events: %s", m.status()["rc"]["state"].num(), top, pageLog(m).c_str()));
     must("never-both-relays", rig.regBothMs == 0, "the valve's two relays are never on together", fmt("%u ms", rig.regBothMs));
+
+    // and with the flash refusing the stop: it holds until a restart, and the events say that it is not kept
+    saveRateControl(m, true);
+    rig.regUpRelay = 6;
+    rig.regDownRelay = 7;
+    rig.regPos = (3.0f - rig.regMinBar) / (rig.regMaxBar - rig.regMinBar);
+    w.aow.kmh = 8.0f;
+    w.run(3000);
+    m.dev.flashWritesLeft = 0;
+    w.aow.kmh = 6.0f;
+    w.run(20000);
+    m.dev.flashWritesLeft = -1;
+    must("wrong-way-not-saved-told", m.status()["rc"]["state"].num() == 10 && contains(pageLog(m), "could NOT be saved"), "a stop the flash does not take is told",
+         fmt("state %g; events: %s", m.status()["rc"]["state"].num(), pageLog(m).c_str()));
     statusAlwaysJson(m);
 }
 

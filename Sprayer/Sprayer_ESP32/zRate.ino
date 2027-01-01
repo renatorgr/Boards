@@ -36,6 +36,7 @@
 static uint8_t  alarmHeld[5];       // seconds in a row per alarm bit
 static uint64_t lastOpen = ~(uint64_t)0;
 static uint8_t  sinceChange = 0;
+static bool     sectionsMoved = false;      // rcGuard saw them change since the last rateTick: closed and open again between two of them
 static float    areaNow = 0;        // m2 the open sections covered since the last rateTick (rateArea)
 static float    litresNow = 0;      // the litres that came through the meter in those same moments
 static uint32_t openMsNow = 0;      // and for how long a section was open while moving, ms
@@ -170,9 +171,10 @@ void rateTick()
     }
 
     // alarms
-    if (sectionsOn != lastOpen) sinceChange = 0;
+    if (sectionsOn != lastOpen || sectionsMoved) sinceChange = 0;
     else if (sinceChange < 255) sinceChange++;
     lastOpen = sectionsOn;
+    sectionsMoved = false;
     const bool settled = sinceChange >= ALARM_CONFIRM_S;
     const bool spraying = sectionsOn != 0;
     const float tol = (cfg.flowTolerance < 1 ? 1 : cfg.flowTolerance) / 100.0f;

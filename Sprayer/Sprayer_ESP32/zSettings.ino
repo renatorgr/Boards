@@ -103,12 +103,13 @@ static uint32_t rcPacked()
     return (cfg.rcOn ? 1u : 0u) | (cfg.rcWrong ? 2u : 0u) | (cfg.rcBy ? 4u : 0u) | ((uint32_t)cfg.rcUp << 8) | ((uint32_t)cfg.rcDown << 16);
 }
 
-// Only that value (the control stopped itself: the valve moved the wrong way)
-void settingsSaveRc()
+// Only that value (the control stopped itself: the valve moved the wrong way), and whether flash took it
+bool settingsSaveRc()
 {
     prefs.begin("sprayer", false);
-    prefs.putUInt("rc", rcPacked());
+    const bool ok = prefs.putUInt("rc", rcPacked()) == sizeof(uint32_t);
     prefs.end();
+    return ok;
 }
 
 void settingsSave()

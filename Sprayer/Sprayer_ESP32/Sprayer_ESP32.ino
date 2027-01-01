@@ -409,7 +409,7 @@ void rcGuard();
 void rcPressureNow();
 uint32_t rcRelayBits();
 bool pressureTimed();
-void settingsSaveRc();
+bool settingsSaveRc();
 void rcTick();
 int8_t rcMoving();
 const char* rcJog(int8_t dir);

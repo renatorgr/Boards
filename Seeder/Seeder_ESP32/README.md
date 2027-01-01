@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | **0.2.30**: a program update broken off half way is let go, and the next one goes in at the first try ([Notes](#notes)). |
+| 1 Jan 2027 | **0.2.30**: a program update broken off half way is let go, and the next one goes in at the first try; the lift's times hold with the module busy ([Notes](#notes)). |
 | 31 Dec 2026 | **0.2.29**: messages that waited while the module was busy open no row, nor does a module left on for 50 days; a KC868 relay chip that misses the switch-off is tried again ([Safety](#safety)). |
 | 25 Dec 2026 | **0.2.28**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
 | 6 Dec 2026 | **0.2.26**: fixes from Sourcery's reviews of older pull requests: outputs at power on and before a restart, subnets, network names, long [no relay](#sections-with-no-relay) lists ([Notes](#notes)). **0.2.27**: the rows close after 2 s also with the module busy ([Safety](#safety)). |
@@ -518,6 +518,8 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
   - The module's name takes only letters, digits and `-`.
   - A program update that holds the other module's program is refused by the module itself, not only by the page.
   - A program update that breaks off half way (the phone's Wi-Fi lost) is let go, and the events say so (0.2.30). It was left open, and the next update failed once.
+  - The hydraulic lift's raise and lower times go by the clock (0.2.30): a page that held the module's loop made them longer by that time (2 s was 2.9 s).
+  - After a silence of the program the lift, the tramline and the geo stop wait for its next whole message (PGN 239). The sections' own message (PGN 229) coming first put the old ones on again.
 - **Fixed in 0.2.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
   - An "outputs inverted" byte in flash other than 0 or 1 reads as normal (7 used to close every relay).

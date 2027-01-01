@@ -557,6 +557,7 @@ static esp_err_t timerStart(esp_timer_handle_t timer, uint64_t us, bool periodic
     t->on = true;
     return ESP_OK;
 }
+bool esp_timer_is_active(esp_timer_handle_t timer) { return timer && reinterpret_cast<fake::Device::Timer*>(timer)->on; }
 esp_err_t esp_timer_start_once(esp_timer_handle_t timer, uint64_t timeoutUs) { return timerStart(timer, timeoutUs, false); }
 esp_err_t esp_timer_start_periodic(esp_timer_handle_t timer, uint64_t periodUs) { return timerStart(timer, periodUs, true); }
 esp_err_t esp_timer_stop(esp_timer_handle_t timer)

@@ -1033,6 +1033,57 @@ SCENARIO(User::Careful, "sprayer-rate-control-limits", "sprays with the rate con
     statusAlwaysJson(m);
 }
 
+// 0.10.45: the sections closed and open again within a second, and pulses the tractor's speed cuts short one after another
+SCENARIO(User::Careful, "sprayer-rate-control-cut-short", "sprays with the rate control on; the master goes off and on again in half a second, then the speed drops out for a moment again and again",
+         sprayerBoards())
+{
+    World w;
+    Module& m = valveSprayer(w, board, 3.0f, 8.0f);
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 6);
+    const Http r = saveRateControl(m, true);
+    must("control-saved", r.code == 200, "the page switches automatic on", fmt("answer %d %s", r.code, r.body.c_str()));
+    driveAndCompare(w, m, first(6), rs, 15000);
+
+    // Off and on again in 0.5 s, at every place in the module's second, with the rate off the target: no pulse until the flow has
+    // had 2 s to settle. (Counted from when they opened; the module looks once a second.)
+    auto moving = [&]() { return ((m.relays() >> 6) & 3) != 0; };
+    uint32_t soonest = 99999;
+    for (int k = 0; k < 10; k++)
+    {
+        w.aow.kmh = k & 1 ? 6.0f : 10.0f;
+        w.aow.sections = 0;
+        w.run(500);
+        w.aow.sections = 0x3F;
+        uint32_t ms = 0;
+        while (ms < 4000 && !moving()) { w.run(1); ms++; }
+        soonest = std::min(soonest, ms);
+        w.run(4000 + 100 * k);
+    }
+    must("settled-after-a-short-close", soonest >= 1900, "after the sections were closed for half a second it waits 2 s before it moves the valve", fmt("%u ms after they opened", soonest));
+
+    // The speed gone 50 ms into each pulse up: the motor has run for a second in all, not to the valve's end (7 s)
+    rig.regPos = 0;
+    w.aow.kmh = 12.0f;
+    uint32_t cuts = 0;
+    bool atEnd = false;
+    for (int i = 0; i < 90000 && cuts < 20 && !atEnd; i++)
+    {
+        w.run(1);
+        if (!((m.relays() >> 6) & 1)) continue;
+        w.run(50);
+        w.aow.kmh = 0;
+        w.run(250);
+        w.aow.kmh = 12.0f;
+        w.run(150);
+        cuts++;
+        rig.regPos = 0;                         // (the pressure as it was: it goes on raising)
+        atEnd = m.status()["rc"]["state"].num() == 8;
+    }
+    must("cut-pulses-not-its-end", cuts >= 20 && !atEnd, "twenty pulses cut short are not the valve at its end", fmt("%u pulses, said to be at its end: %s", cuts, atEnd ? "yes" : "no"));
+    statusAlwaysJson(m);
+}
+
 // The rate followed by the flow meter, and the pressure sensor's plug comes off: nothing would stop the valve at the
 // maximum pressure, so it stands still until the sensor is back.
 SCENARIO(User::Careful, "sprayer-rate-control-pressure-sensor-off", "sprays with the rate control on by the flow meter when the pressure sensor's plug comes off, and speeds up",

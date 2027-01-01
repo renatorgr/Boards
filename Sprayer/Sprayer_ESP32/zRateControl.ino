@@ -178,6 +178,7 @@ static bool rcPulse(int8_t dir, uint32_t ms, bool jog)
     rcSections = sectionsOn;
     rcJogging = jog;
     rcPins(dir);
+    if (!esp_timer_is_active(rcTimer)) rcPins(0);   // held up since it was started: its end came before the motor was on
     rcPulses++;
     if (dir > 0) rcUpMs += ms; else rcDownMs += ms;
     return true;
@@ -249,6 +250,8 @@ void rcPressureNow()
 void rcGuard()
 {
     static bool told = false;
+    static uint64_t open = 0;
+    if (sectionsOn != open) { open = sectionsOn; sectionsMoved = true; }
     if (!rcDir) return;
     rcPressureNow();
     if (!rcDir) return;
@@ -260,7 +263,11 @@ void rcGuard()
         return;
     }
     if (rcJogging) return;
-    if (!cfg.rcOn || rcWait() || sectionsOn != rcSections || (rcPressureOk() && pressureFastBar < RC_PUMP_BAR)) rcStop();
+    if (cfg.rcOn && !rcWait() && sectionsOn == rcSections && !(rcPressureOk() && pressureFastBar < RC_PUMP_BAR)) return;
+    rcStop();
+    // only what the motor ran counts towards the valve's end: pulses cut short one after another made it "at its end"
+    const int32_t left = (int32_t)(rcEndMs - millis());
+    if (left > 0) rcPushMs -= rcPushMs < (uint32_t)left ? rcPushMs : (uint32_t)left;
 }
 
 // The new state. The events keep a pressure limit reached (once a minute at most); working, waiting and on target
@@ -303,7 +310,7 @@ static void rcWrongWay()
     rcStop();
     rcSet(RC_WRONG_WAY);
     cfg.rcWrong = 1;
-    settingsSaveRc();
+    if (!settingsSaveRc()) logEvent("rate control: the stop could NOT be saved (flash): after a restart it would start again; switch it off (Settings)");
     sendHardwareMessage("Sprayer: rate control stopped, valve moves the wrong way", 10, true);
 }
 
