@@ -489,7 +489,11 @@ void loop()
 
     loopAt(11);
     if (Autosteer_running) autosteerLoop();
-    else ReceiveUdp();
+    else
+    {
+        ReceiveUdp();
+        steerLateStart();                         // no ADS1115 at the start: looked for again (Autosteer.ino)
+    }
     implementWorkPoll();                          // an implement's GPS: its WORK input, taken when steady (zImplement.ino)
 
     // the machine module's PGNs on UDP 9999, for the web page's Machine tab (zMachine.ino)

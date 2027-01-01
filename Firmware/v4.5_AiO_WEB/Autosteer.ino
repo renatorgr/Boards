@@ -410,6 +410,40 @@ void steerLoopApply()
 	if (Autosteer_running) adc.setSampleRate(cfg.steerLoop100 ? ADS1115_REG_CONFIG_DR_250SPS : ADS1115_REG_CONFIG_DR_128SPS);
 }
 
+// AiO_WEB: a start at the moment the ADS1115 did not answer (its contact, a dip of its supply) left the module without
+// autosteer until the next start (found by the Teensy harness's random user, 1 Jan 2027). It is looked for at 1 Hz from
+// then on, from loop() while there is no autosteer: three answers in a row, and autosteer starts, off as after any start.
+// Not while the program asks to steer: its AutoSteer button, left on all that time, would turn the wheels at that
+// moment. A steer switch left closed has to be opened and closed (swWaitOpen), for the same reason.
+static uint32_t lateAskMs = 0;      // the program asks to steer and there is no autosteer: its last packet (PGN 254)
+FLASHMEM void steerLateStart()
+{
+	static uint32_t lookMs = 0;
+	static uint8_t  answers = 0;
+	const uint32_t now = millis();
+	if (implementMode() || (now - lookMs < 1000 && !(answers == 4 && !lateAskMs))) return;   // (found, and the button just went off: now)
+	lookMs = now;
+	if (!adc.testConnection()) { answers = 0; return; }
+	if (answers < 4) answers++;
+	if (answers < 3) return;
+	if (lateAskMs && now - lateAskMs < WATCHDOG_THRESHOLD)
+	{
+		if (answers == 3)
+		{
+			StatusLog.line(PSTR("[status] ADS1115 (WAS) found now, it did not answer at the start: turn AutoSteer off in the program and on again"));
+			hwMessage(PSTR("WAS converter found: AutoSteer off and on"), 8, true);
+		}
+		return;
+	}
+	Autosteer_running = true;
+	adc.setGain(ADS1115_REG_CONFIG_PGA_6_144V);
+	steerLoopApply();
+	autsteerLastTime = systick_millis_count;
+	swWaitOpen = steerConfig.SteerSwitch == 1;
+	StatusLog.line(PSTR("[status] ADS1115 (WAS) found now, it did not answer at the start: autosteer can be used"));
+	if (answers == 3) hwMessage(PSTR("WAS converter found: autosteer can be used"), 5, false);
+}
+
 void autosteerLoop()
 {
 #ifdef ARDUINO_TEENSY41
@@ -1069,8 +1103,10 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				//--------------------------------------------------------------------------
 			}
 
+			else if (autoSteerUdpData[3] == 0xFE) lateAskMs = bitRead(autoSteerUdpData[7], 0) ? msStamp(millis()) : 0;   // (steerLateStart)
+
 			//steer settings
-			else if (autoSteerUdpData[3] == 0xFC && Autosteer_running)  //252
+			else if (autoSteerUdpData[3] == 0xFC && !implementMode())  //252 (kept without autosteer too: it may start later, steerLateStart)
 			{
 				//PID values
 				steerSettings.Kp = ((float)autoSteerUdpData[5]);   // read Kp from AgOpenGPS
