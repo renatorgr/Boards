@@ -482,9 +482,10 @@ void runRound(Kit kit, uint32_t seed)
         }
         if (r.lateStart && on && !late++) lateAt = fmt("at %.1f s", now / 1000.0);
         // (pressed again, or the module started again, with the wheel still held: on for a moment)
-        r.heldOnMs = r.grabs && on ? r.heldOnMs + 1 : 0;
+        // (a Keya with its CAN cable off goes on by its last command until its own timeout: nobody can stop it sooner)
+        r.heldOnMs = r.grabs && on && !r.canOff ? r.heldOnMs + 1 : 0;
         if (r.heldOnMs > 600 && !grabbed++) grabbedAt = fmt("at %.1f s, steering for 0.6 s with the wheel held", now / 1000.0);
-        if (r.grabs && wasOn && !on) r.kicked = true;
+        if (r.grabs && wasOn && !on && w.cableIn && w.aow.on) r.kicked = true;     // (with the link down it went off by that)
         if (r.kicked && on && !r.grabs && !again++) againAt = fmt("at %.1f s, nobody pressed since", now / 1000.0);
         if (on && wasOn && now - upSince > 8000 && w.aio.loopMaxUs > 150000 && !held++) heldAt = fmt("at %.1f s, a loop of %.0f ms", now / 1000.0, w.aio.loopMaxUs / 1000.0);
         if (!on) w.aio.resetLoopMax();

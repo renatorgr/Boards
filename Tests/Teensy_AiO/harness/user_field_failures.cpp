@@ -1885,6 +1885,42 @@ SCENARIO(User::FieldFailures, "bno085-i2c-back-from-silence",
     reportRules(w);
 }
 
+// Found by Fable: after the three tries nothing was asked any more until the next start
+SCENARIO(User::FieldFailures, "bno085-i2c-slow-to-start",
+         "A BNO085 on I2C that answers at the start but does not work for a minute (a weak supply): found in the end with no restart, and another chip at the LSM6DSK320X's address is asked once",
+         { Kit::PumaCytron })
+{
+    {
+        World w(kit);
+        w.imu.kind = Imu::BnoI2c;
+        w.imu.yaw0 += 90;
+        w.bno.noPayload = true;
+        w.startUp();
+        w.run(60000);
+        must("said", w.aio.logHas("still does not answer as a BNO085"), "Its tries used up: the Messages say so", w.aio.logLine("[status] IMU"));
+        w.bno.noPayload = false;
+        w.run(70000);
+        must("found", w.status()["tm"]["ok"].num() == 1, "Works again: found within a minute or so", w.aio.logLine("[status] IMU"));
+        reportRules(w);
+    }
+    World w(kit);
+    w.imu.kind = Imu::Lsm;
+    w.imu.on = false;
+    w.startUp();
+    w.imu.on = true;
+    w.run(50);
+    w.lsm.main[0x0F] = 0x70;                            // an LSM6 of another kind
+    w.lsm.main[0x01] = 0x12;
+    const size_t mark = w.aio.logMark();
+    w.run(20000);
+    const std::string said = logSince(w, mark, 4000);
+    size_t n = 0;
+    for (size_t at = 0; (at = said.find("but not as an LSM6DSK320X", at)) != std::string::npos; at++) n++;
+    w.lsm.main[0x01] = 0x12;
+    w.run(20000);
+    must("another-chip", n == 1 && w.lsm.main[0x01] == 0x12, "Another chip there: said once, then left alone", fmt("said %zu times, its register 1 is %02X", n, w.lsm.main[0x01]));
+}
+
 // The steering outputs go off at the steering loop's next pass; a BNO085 silent for more than 3 s was set up again before it,
 // the loop standing still for up to 1.5 s with the valve open
 SCENARIO(User::FieldFailures, "bno085-i2c-lost-then-steering-off",

@@ -1487,7 +1487,7 @@ The Firmware tab shows the longest pass. The diagnostic report has the pass rate
 - In that millisecond a 1 Hz job could run twice, a message be said twice, "heard lately" read no, or a time on the page read 49 days.
 - The steering's own timers had it fixed on 17 Nov 2026 (see WAS check).
 
-**BNO085 on I2C**: found at start-up (up to 1.5 s of waiting, before the loop starts); with no IMU found, its address and the LSM6DSK320X's are asked again every 5 s with autosteer off (since 1 Jan 2027). From then on it is started again only after 3 s of silence, with autosteer off (see IMU). The LSM6DSK320X the same way (its start takes about 35 ms; each read about 0.4 ms).
+**BNO085 on I2C**: found at start-up (up to 1.5 s of waiting, before the loop starts); with no IMU found, its address and the LSM6DSK320X's are asked again every 5 s with autosteer off (since 1 Jan 2027). An IMU on I2C is set up only after the steering outputs have been off for a second: it holds the loop up. From then on it is started again only after 3 s of silence, with autosteer off (see IMU). The LSM6DSK320X the same way (its start takes about 35 ms; each read about 0.4 ms).
 
 ## Inputs
 
