@@ -26,7 +26,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | A sixth user: mistakes and failures drawn at random, new ones every night ([The users](#the-users)). Six scenarios: `sprayer-rate-control-*`, `sprayer-valve-relays-inverted`, `sprayer-limits-cut-short`, `lift-with-slow-page`, `program-upload-broken-off`. |
+| 1 Jan 2027 | A sixth user: mistakes and failures drawn at random, new ones every night ([The users](#the-users)). Seven scenarios: `settings-not-kept`, `sprayer-rate-control-*`, `sprayer-valve-*`, `sprayer-limits-*`, `lift-with-slow-page`, `program-upload-broken-off`. |
 | 31 Dec 2026 | Three scenarios: `loop-held-tablet-off`, `left-on-for-50-days`, `kc868-chip-misses-the-cut-off`; each socket keeps 6 packets, as the chip ([The users](#the-users)). |
 | 25 Dec 2026 | Two scenarios: each module's events reach AgOpenWeb's day log (UDP 9991), once each, and again when AgOpenWeb comes back. Rates written in Hz. |
 | 6 Dec 2026 | New ([users](#the-users)): relays at power on with *active high*, none closing before a restart, the restart record, the total reset, a silent relay chip, subnets, Wi-Fi password, long *no relay* lists; 4 with the loop held and sections open. 78 in all. |
@@ -204,8 +204,8 @@ On GitHub the **Module harness** check runs it on every pull request that change
 
 **Mistakes and failures drawn at random** (`random-<n>-`, `harness/user_random.cpp`)
 
-Half a minute of work with 3 to 9 events out of 34 kinds: the network, the power, a held loop, a restart, sections and master, nonsense
-and wrong files on the page, a sensor's plug, a relay chip, flash that takes no writes. Which ones, when and for how long come from
+Half a minute of work with 3 to 9 events out of 35 kinds: the network, the power, a held loop, a restart, sections and master, nonsense
+and wrong files on the page, a sensor's plug, a relay chip, flash that takes no writes or is nearly full. Which ones, when and for how long come from
 the round's number: the same number is always the same round. One sprayer in three has the rate control on.
 
 - Always: a relay is closed only for a section asked for in the last 2.3 s; with nothing wrong the relays follow whatever is done on
@@ -214,7 +214,7 @@ the round's number: the same number is always the same round. One sprayer in thr
 
 `run.sh` and the pull requests play rounds 1 to 24, the "Random careless user" check 20000 new ones every night. Many at once, and one
 looked at closely: `Tests/tools/random_rounds.sh Tests/ESP32_Modules 1 20000`, `Tests/tools/shrink.py Tests/ESP32_Modules <n> build/random`,
-`RANDOM_FIRST=<n> RANDOM_ROUNDS=1 RANDOM_KEEP=2,5 RANDOM_TRACE=30,36`. Its first find: the page said "saved" for settings flash had not taken.
+`RANDOM_FIRST=<n> RANDOM_ROUNDS=1 RANDOM_KEEP=2,5 RANDOM_TRACE=30,36`. Its first find: the page said "saved" for settings flash had not taken (`settings-not-kept`).
 
 ## The checks
 

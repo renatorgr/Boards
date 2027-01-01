@@ -46,8 +46,12 @@ struct Round
     std::vector<Event> ev;
     struct Asked { int id; std::function<void(const Reply&)> then; };
     std::vector<Asked> asked;
-    bool         wiresCut = false;          // what the Teensy said in that moment (who has the module) did not arrive: it says it again at 1 Hz
-    bool         noisy = false;             // a frame whose errors cancel out in its 8-bit sum passes as good: one in 256
+    // what broke a rule of the bench's own (helpers.h), but for what a fault of the link explains, in that moment and 3 s on:
+    // with a wire cut what the Teensy said (who has the module) did not arrive, it says it again at 1 Hz; with noise a
+    // frame whose errors cancel out in its 8-bit sum passes as good, one in 256
+    std::vector<std::string> passed, dest;
+    size_t       passedSeen = 0, destSeen = 0;
+    uint64_t     noiseUntil = 0, cutUntil = 0;
     int          broken = 0;                // what breaks the link, still going on
     uint64_t     brokenUntil = 0;
     int          allowed = 0;               // restarts the page said it would do
@@ -100,6 +104,12 @@ struct Round
 void Round::tick()
 {
     const uint64_t now = fake::clockMs;
+    if (w.noise > 0) noiseUntil = now + 3000;
+    if (w.wireCut || w.cutToXiao) cutUntil = now + 3000;
+    for (; passedSeen < w.rules.passed.size(); passedSeen++)
+        if (now > noiseUntil && !(now <= cutUntil && has(w.rules.passed[passedSeen], "while a program on the cable"))) passed.push_back(w.rules.passed[passedSeen]);
+    for (; destSeen < w.rules.dest.size(); destSeen++)
+        if (now > noiseUntil) dest.push_back(w.rules.dest[destSeen]);
     for (size_t i = 0; i < asked.size();)
     {
         const Reply& r = w.reply(asked[i].id);
@@ -130,7 +140,7 @@ void Round::tick()
     }
     // the gaps in the steering data, while nothing is wrong with the link and the tablet steers
     const bool good = !broken && now >= brokenUntil && w.tab.on && w.tab.engaged && w.xiao.on && w.teensy.on;
-    if (good && !w.steerWatch_ && steering) { w.steerWatch_ = true; w.steerLastMs_ = now; w.rules.worstSteerGapMs = 0; offs = w.teensy.steerOffs; }
+    if (good && !w.steerWatch_) { w.steerWatch_ = true; w.steerLastMs_ = now; w.rules.worstSteerGapMs = 0; offs = w.teensy.steerOffs; }
     if (!good) w.steerWatch_ = false;
     if (w.steerWatch_ && w.rules.worstSteerGapMs > gapMs) { gapMs = w.rules.worstSteerGapMs; if (gapMs >= 1000 && gapAt.empty()) gapAt = fmt("at %.1f s", now / 1000.0); }
 }
@@ -142,10 +152,10 @@ void Round::drawOne()
     {
         switch (draw(0, 30))
         {
-        case 0: add(lasts, "the link's wires off", [this] { w.wireCut = wiresCut = true; }, [this] { w.wireCut = false; }).breaksLink = true; return;
-        case 1: add(lasts, "the wire from the Teensy to the XIAO off", [this] { w.cutToXiao = wiresCut = true; }, [this] { w.cutToXiao = false; }).breaksLink = true; return;
+        case 0: add(lasts, "the link's wires off", [this] { w.wireCut = true; }, [this] { w.wireCut = false; }).breaksLink = true; return;
+        case 1: add(lasts, "the wire from the Teensy to the XIAO off", [this] { w.cutToXiao = true; }, [this] { w.cutToXiao = false; }).breaksLink = true; return;
         case 2: add(lasts, "the wire from the XIAO to the Teensy off", [this] { w.cutToTeensy = true; }, [this] { w.cutToTeensy = false; }).breaksLink = true; return;
-        case 3: add(lasts, "noise on the link, one byte in 300", [this] { w.noise = 1 / 300.0; noisy = true; }, [this] { w.noise = 0; }).breaksLink = true; return;
+        case 3: add(lasts, "noise on the link, one byte in 300", [this] { w.noise = 1 / 300.0; }, [this] { w.noise = 0; }).breaksLink = true; return;
         case 4: add(0, "the Teensy restarts", [this] { w.teensy.restart(draw(1500, 4000)); }).breaksLink = true; return;
         case 5: add(std::max(lasts, 100u), "the XIAO without power", [this] { w.xiao.powerOff(); }, [this] { w.xiao.powerOn(); }).breaksLink = true; return;
         case 6: add(lasts, "the tablet away", [this] { w.tab.on = false; }, [this] { w.tab.on = true; }).breaksLink = true; return;
@@ -263,46 +273,52 @@ void runRound(Kit kit, uint32_t seed)
             const Ending e = open[next];
             open.erase(open.begin() + (long)next);
             if (e.at > now()) r.run((uint32_t)(e.at - now()));
+            r.rnd.seed(seed * 64 + (uint32_t)e.i * 2 + 1);
             r.ev[e.i].end();
             over(r.ev[e.i]);
         }
         if (until > now()) r.run((uint32_t)(until - now()));
     };
+    // (what an event draws as it starts or ends is its own: the same with other events of the round left out, shrink.py)
     for (size_t i : kept(r.ev.size()))
     {
         doUntil(t0 + r.ev[i].at);
         Event& e = r.ev[i];
         if (e.breaksLink) r.broken++;
+        r.rnd.seed(seed * 64 + (uint32_t)i * 2);
         e.start();
         if (e.end) open.push_back({ now() + e.lasts, i });
         else over(e);
     }
     doUntil(std::max<uint64_t>(now(), t0 + 30000) + 15000);
 
-    auto& passed = w.rules.passed;
-    if (r.wiresCut) passed.erase(std::remove_if(passed.begin(), passed.end(), [](const std::string& x) { return has(x, "while a program on the cable"); }), passed.end());
-    must("rule-pass", r.noisy || passed.empty(), "Nothing reached the Teensy through the WiFi bridge that should not", firstOf(w.rules.passed));
-    must("rule-dest", r.noisy || w.rules.dest.empty(), "The Teensy's data for the program went to that program only, as the Teensy sent it", firstOf(w.rules.dest));
+    // Everything put right: autosteer off, a while later on again
+    w.tab.engaged = false;
+    r.run(30000);                               // (phones still waiting give up)
+    w.tab.engaged = true;
+    r.brokenUntil = now() + 8000;               // (the gap is looked at from the first steering on)
+    while (now() < r.brokenUntil && !w.teensy.steering()) r.run(1);
+    const bool ok = w.teensy.steering();
+    const uint32_t gapBefore = r.gapMs;
+    r.gapMs = 0;
+    r.brokenUntil = now();
+    r.run(5000);
+    must("steers-again", ok && r.gapMs < 1000, "Everything put right, the tablet steers through the bridge again",
+         fmt("steering %d, bridge state %u, %u ms without steering data, XIAO %s", (int)ok, w.teensy.brState, r.gapMs, w.xiao.on ? "on" : "off"));
+    r.gapMs = gapBefore;
+    w.tab.engaged = false;
+    r.run(3000);
+    const JsonDoc s = w.state();
+    must("page", !s["ver"].str().empty(), "... and its page answers", "no answer");
+    r.tick();
+
+    must("rule-pass", r.passed.empty(), "Nothing reached the Teensy through the WiFi bridge that should not", firstOf(r.passed));
+    must("rule-dest", r.dest.empty(), "The Teensy's data for the program went to that program only, as the Teensy sent it", firstOf(r.dest));
     must("rule-answers", w.rules.answers.empty(), "Every answer to a browser was well formed (HTTP, its length, valid JSON)", firstOf(w.rules.answers));
     must("rule-lock", w.dev.lockErrors == 0, "The loop and the link task never gave back a lock they did not hold", fmt("%u time(s)", w.dev.lockErrors));
     must("steer-gap", r.gapMs < 1000, "With nothing wrong on the link, steering data keeps reaching the Teensy, whatever is done on the page", fmt("%u ms without it, %s", r.gapMs, r.gapAt.c_str()));
     must("no-restart", !r.unasked, "The XIAO restarts only when the page said it would", r.unaskedAt);
     must("no-restart-steering", !r.under, "... and never while the tablet steers through it", r.underAt);
-
-    // Everything put right: autosteer off, a while later on again
-    w.tab.engaged = false;
-    w.steerWatch_ = false;
-    r.run(30000);                               // (phones still waiting give up)
-    w.rules.worstSteerGapMs = 0;
-    w.tab.engaged = true;
-    const bool ok = w.runUntil([&]() { return w.teensy.steering(); }, 8000);
-    if (ok) { w.steerLastMs_ = now(); w.steerWatch_ = true; w.run(5000); w.steerWatch_ = false; }
-    must("steers-again", ok && w.rules.worstSteerGapMs < 1000, "Everything put right, the tablet steers through the bridge again",
-         fmt("steering %d, bridge state %u, %u ms without steering data, XIAO %s", (int)ok, w.teensy.brState, w.rules.worstSteerGapMs, w.xiao.on ? "on" : "off"));
-    w.tab.engaged = false;
-    w.run(3000);
-    const JsonDoc s = w.state();
-    must("page", !s["ver"].str().empty(), "... and its page answers", "no answer");
 }
 
 // The rounds as scenarios of their own: one in four on the other XIAO

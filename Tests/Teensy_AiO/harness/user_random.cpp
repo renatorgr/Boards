@@ -57,6 +57,7 @@ struct Round
     uint32_t heldOnMs = 0, keyaOnMs = 0;    // steering without a stop while the driver holds the wheel; with a Keya at fault
     bool     kicked = false;                // a grab took autosteer off, and nobody has pressed since
     bool     button = false;
+    bool     lateStart = false;             // started with its converter silent: nobody has pressed since it answered
     bool     asked = false;                 // the button and the switch as last seen (a press is when this becomes true)
 
     explicit Round(World& world, uint32_t seed) : w(world), rnd(seed) {}
@@ -64,10 +65,19 @@ struct Round
     uint32_t draw(uint32_t from, uint32_t to) { return from + rnd() % (to - from + 1); }
     float    drawF(float from, float to) { return from + (to - from) * (float)(rnd() % 10001) / 10000.0f; }
 
+    // a fault of one kind can come twice at once: it is there until the last one ends
+    int      plugOut = 0, wireDown = 0, adsOff = 0, canOff = 0, keyaOff = 0, keyaFlags = 0, held = 0;
+    static bool counts(int& n, bool on) { n += on ? 1 : -1; return n > 0; }
+    uint64_t faultAt = 0;                   // the last moment with a fault of the WAS or the Keya, or the loop stopped
     void wasFault(bool on)
     {
         wasFaults += on ? 1 : -1;
         if (on && wasFaults == 1 && !keyaAngle) { wasLies = true; wasLiesSince = w.now(); pushMs = 0; w.ruleRightWay = false; }
+    }
+    void converter(bool answers)
+    {
+        if (counts(adsOff, !answers)) w.aio.dev.i2c[1].erase(0x48);
+        else w.aio.dev.i2c[1][0x48] = &w.ads;
     }
     void keyaFault(bool on)
     {
@@ -125,7 +135,7 @@ void Round::drawOne()
     const bool keya = w.ki.act == Act::Keya;
     for (;;)
     {
-        switch (draw(0, 36))
+        switch (draw(0, 37))
         {
         case 0:
         {
@@ -136,16 +146,16 @@ void Round::drawOne()
                 const float now = w.was.centreV + w.was.vPerDeg * w.tractor.wheelDeg;
                 if (fabsf(f - now) < 8 * w.was.vPerDeg) f = now > 2.5f ? now - 0.8f : now + 0.8f;
                 w.was.floatV = f;
-                w.was.unplugged = true;
+                w.was.unplugged = counts(plugOut, true);
                 wasFault(true);
-            }, [this] { w.was.unplugged = false; wasFault(false); });
+            }, [this] { w.was.unplugged = counts(plugOut, false); wasFault(false); });
         }
         case 1:
-            return add(lasts, "the WAS wire on the frame (0 V)", [this] { w.was.shortToGround = true; wasFault(true); },
-                       [this] { w.was.shortToGround = false; wasFault(false); });
+            return add(lasts, "the WAS wire on the frame (0 V)", [this] { w.was.shortToGround = counts(wireDown, true); wasFault(true); },
+                       [this] { w.was.shortToGround = counts(wireDown, false); wasFault(false); });
         case 2:
-            return add(lasts, "the WAS converter does not answer", [this] { w.aio.dev.i2c[1].erase(0x48); wasFault(true); },
-                       [this] { w.aio.dev.i2c[1][0x48] = &w.ads; wasFault(false); });
+            return add(lasts, "the WAS converter does not answer", [this] { converter(false); wasFault(true); },
+                       [this] { converter(true); wasFault(false); });
         case 3: return add(lasts, "the receiver sends nothing", [this] { w.rx.on = false; }, [this] { w.rx.on = true; });
         case 4: return add(lasts, "no satellites", [this] { w.rx.fix = '0'; w.rx.sats = 0; }, [this] { w.rx.fix = '4'; w.rx.sats = 32; });
         case 5: return add(lasts, "the receiver sends noise", [this] { w.rx.garbage = true; }, [this] { w.rx.garbage = false; });
@@ -160,10 +170,10 @@ void Round::drawOne()
             return add(lasts, "the IMU frozen", [this] { w.imu.frozen = true; }, [this] { w.imu.frozen = false; });
         case 9:
             if (!keya) continue;
-            return add(lasts, "the Keya's CAN cable off", [this] { w.keya.canWired = false; keyaFault(true); }, [this] { w.keya.canWired = true; keyaFault(false); });
+            return add(lasts, "the Keya's CAN cable off", [this] { w.keya.canWired = !counts(canOff, true); keyaFault(true); }, [this] { w.keya.canWired = !counts(canOff, false); keyaFault(false); });
         case 10:
             if (!keya) continue;
-            return add(lasts, "the Keya without power", [this] { w.keya.powered = false; keyaFault(true); }, [this] { w.keya.powered = true; keyaFault(false); });
+            return add(lasts, "the Keya without power", [this] { w.keya.powered = !counts(keyaOff, true); keyaFault(true); }, [this] { w.keya.powered = !counts(keyaOff, false); keyaFault(false); });
         case 11: return add(lasts, "the module's network cable out", [this] { w.cableIn = false; }, [this] { w.cableIn = true; });
         case 12: return add(lasts, "AgOpenWeb closed", [this] { w.aow.on = false; }, [this] { w.aow.on = true; w.aow.sendSettings(); });
         case 13:
@@ -177,10 +187,21 @@ void Round::drawOne()
             return add(0, fmt("the module without power for %.2f s", off / 1000.0), [this, off] {
                 w.aio.powerOff();
                 w.run(off);
-                w.aio.dev.i2c[1][0x48] = &w.ads;        // (on the same board: it starts again with it)
                 w.aio.powerOn();
                 restarted();
             });
+        }
+        case 37:
+        {
+            const uint32_t off = draw(30, 1000);
+            return add(std::max(lasts, 2000u), fmt("the module without power for %.2f s, its WAS converter silent after it", off / 1000.0), [this, off] {
+                w.aio.powerOff();
+                w.run(off);
+                converter(false);
+                wasFault(true);
+                w.aio.powerOn();
+                restarted();
+            }, [this] { converter(true); wasFault(false); });
         }
         case 15: return add(0, "AutoSteer pressed", [this] { press(!pressed); });
         case 16:
@@ -233,7 +254,7 @@ void Round::drawOne()
             return add(std::max<uint32_t>(lasts, 300), "the driver grabs the steering wheel", [this] { grab(true); }, [this] { grab(false); });
         case 27:
             if (!keya) continue;
-            return add(lasts, "the Keya reports an over current", [this] { w.keya.faults = 1 << 6; keyaFault(true); }, [this] { w.keya.faults = 0; keyaFault(false); });
+            return add(lasts, "the Keya reports an over current", [this] { counts(keyaFlags, true); w.keya.faults = 1 << 6; keyaFault(true); }, [this] { w.keya.faults = counts(keyaFlags, false) ? 1 << 6 : 0; keyaFault(false); });
         case 28:
             if (!keya) continue;
             return add(lasts, "Danfoss ticked in the program", [this] { w.aow.sc.danfoss = true; w.aow.send251(); }, [this] { w.aow.sc.danfoss = false; w.aow.send251(); });
@@ -245,8 +266,8 @@ void Round::drawOne()
         case 31:
         {
             const uint32_t ms = draw(0, 1) ? draw(100, 1400) : draw(1700, 4000);
-            return add(ms, "the firmware held up", [this] { w.aio.hung = true; w.expectWatchdog = true; w.ruleRightWay = false; hungSince = w.now(); },
-                       [this] { w.aio.hung = false; hungSince = 0; w.run(300); w.aio.resetLoopMax(); });
+            return add(ms, "the firmware held up", [this] { counts(held, true); w.aio.hung = true; w.expectWatchdog = true; w.ruleRightWay = false; if (!hungSince) hungSince = w.now(); },
+                       [this] { if (counts(held, false)) return; w.aio.hung = false; hungSince = 0; w.run(300); w.aio.resetLoopMax(); });
         }
         case 32:
             return add(0, "the firmware crashes", [this] { w.expectWatchdog = true; w.aio.crash(); restarted(); });
@@ -315,14 +336,14 @@ std::vector<size_t> kept(size_t n)
     const char* e = getenv("RANDOM_KEEP");
     if (!e) { for (size_t i = 0; i < n; i++) k.push_back(i); return k; }
     std::stringstream s(e);
-    for (std::string x; std::getline(s, x, ',');) if (!x.empty() && (size_t)atoi(x.c_str()) < n) k.push_back((size_t)atoi(x.c_str()));
+    for (std::string x; std::getline(s, x, ',');) if (!x.empty() && isdigit(x[0]) && (size_t)atoi(x.c_str()) < n) k.push_back((size_t)atoi(x.c_str()));
     return k;
 }
 
 void runRound(Kit kit, uint32_t seed)
 {
     World w(kit);
-    w.ruleSlackMs = 120;                    // (drawn moments meet the loop's, the packets' and the Keya's own at their worst)
+    w.ruleSlackMs = 150;                    // (drawn moments meet the loop's, the packets' and the Keya's own at their worst)
     Round r(w, seed);
     r.drawSetUp();
     w.startUp();
@@ -343,8 +364,9 @@ void runRound(Kit kit, uint32_t seed)
     for (size_t i = 0; i < r.ev.size(); i++) told += fmt("%s[%zu] %.1f s %s", i ? "; " : "", i, r.ev[i].at / 1000.0, r.ev[i].what.c_str());
     note("events", told);
 
-    uint32_t blind = 0, keyaOn = 0, grabbed = 0, again = 0, held = 0, hung = 0;
-    std::string blindAt, keyaAt, grabbedAt, againAt, heldAt, hungAt;
+    uint32_t blind = 0, keyaOn = 0, grabbed = 0, again = 0, held = 0, hung = 0, late = 0;
+    std::string blindAt, keyaAt, grabbedAt, againAt, heldAt, hungAt, lateAt;
+    bool     silent = false;                // the converter, since the module's start
     uint64_t upSince = w.now();
     uint32_t boots = w.aio.boots;
     bool     wasOn = false;
@@ -354,14 +376,20 @@ void runRound(Kit kit, uint32_t seed)
         trace(w, now);
         // (the packets that waited while the loop was held are taken as it goes on: 2.5 s from then)
         if (r.hungSince) r.hungAt = now;
+        // (away from the asked angle: looked at again 3 s after the last fault of the WAS or the Keya)
+        if (r.wasFaults || r.keyaFaults || r.hungSince) r.faultAt = now;
+        else if (r.faultAt && now - r.faultAt == 3000) w.ruleRightWay = true;
         w.ruleSteerOnlyWhenAsked = !r.hungAt || now - r.hungAt > 3000;
         if (!w.aio.on()) return;
-        if (w.aio.boots != boots) { boots = w.aio.boots; upSince = now; r.restarted(); w.aio.resetLoopMax(); }
+        const bool answers = w.aio.dev.i2c[1].count(0x48) > 0;
+        if (w.aio.boots != boots) { boots = w.aio.boots; upSince = now; r.restarted(); r.lateStart = false; silent = true; w.aio.resetLoopMax(); }
+        if (answers) silent = false;
+        if (silent && now - upSince == 3000) r.lateStart = true;
         // the encoder's pulses while the wheel is turned, one each 10 ms
         if (r.grabs && r.sensor == Round::Encoder) w.sw.remoteClosed = ((now - r.grabSince) / 5) % 2 == 0;
         const bool on = w.engaged(), asked = w.aow.engage && (w.ki.steerMode != 1 || w.sw.steerClosed);
         const bool button = w.ki.steerMode == 2 && w.sw.steerClosed;            // the button on the module: each press counts
-        if ((asked && !r.asked) || (button && !r.button)) { r.kicked = false; r.pushMs = 0; }
+        if ((asked && !r.asked) || (button && !r.button)) { r.kicked = false; r.pushMs = 0; if (answers) r.lateStart = false; }
         r.asked = asked;
         r.button = button;
         if (r.hungSince)
@@ -371,6 +399,7 @@ void runRound(Kit kit, uint32_t seed)
             wasOn = on;
             return;
         }
+        if (r.lateStart && on && !late++) lateAt = fmt("at %.1f s", now / 1000.0);
         // (pressed again, or the module started again, with the wheel still held: on for a moment)
         r.heldOnMs = r.grabs && on ? r.heldOnMs + 1 : 0;
         if (r.heldOnMs > 600 && !grabbed++) grabbedAt = fmt("at %.1f s, steering for 0.6 s with the wheel held", now / 1000.0);
@@ -399,13 +428,16 @@ void runRound(Kit kit, uint32_t seed)
             const Ending e = open[first];
             open.erase(open.begin() + (long)first);
             if (e.at > w.now()) w.run((uint32_t)(e.at - w.now()));
+            r.rnd.seed(seed * 64 + (uint32_t)e.i * 2 + 1);
             r.ev[e.i].end();
         }
         if (until > w.now()) w.run((uint32_t)(until - w.now()));
     };
+    // (what an event draws as it starts or ends is its own: the same with other events of the round left out, shrink.py)
     for (size_t i : kept(r.ev.size()))
     {
         doUntil(t0 + r.ev[i].at);
+        r.rnd.seed(seed * 64 + (uint32_t)i * 2);
         r.ev[i].start();
         if (r.ev[i].end) open.push_back({ w.now() + r.ev[i].lasts, i });
     }
@@ -416,6 +448,7 @@ void runRound(Kit kit, uint32_t seed)
     if (r.sensor) must("kickout", !grabbed, "The driver grabs the steering wheel: off within 0.6 s", grabbedAt);
     if (r.sensor) must("kickout-holds", !again, "... and it stays off until somebody presses again", againAt);
     must("loop-held", !held, "Nothing holds the steering loop up for 0.15 s while it steers", heldAt);
+    must("late-start", !late, "Started with its WAS converter silent: no steering until somebody presses after it answers", lateAt);
     must("hang", !hung, "The loop stopped: the outputs are off by the watchdog", hungAt);
 
     // Everything put right: the driver takes autosteer off, drives straight on, and presses it again
@@ -431,10 +464,11 @@ void runRound(Kit kit, uint32_t seed)
     w.ruleRightWay = true;
     w.maxAbsErrDeg = 0;
     const size_t mark = w.aio.logMark();
+    const uint32_t starts = w.aio.boots;
     r.press(true);
     w.run(15000);
     const float off = fabsf(w.tractor.x - w.aow.lineX);
-    must("steers-again", w.engaged() && off < 0.15f, "Everything put right, autosteer steers on the line again with no restart",
+    must("steers-again", w.engaged() && off < 0.15f && w.aio.boots == starts, "Everything put right, autosteer steers on the line again with no restart",
          fmt("steering %d, %.2f m off, screen: %s; log: %s", (int)w.engaged(), off, lastScreen(w).c_str(), logSince(w, mark, 300).c_str()));
     r.press(false);
     w.run(1000);

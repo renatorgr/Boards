@@ -58,11 +58,14 @@ struct Round
     int          disturbing = 0;
     uint64_t     sectionsWere = 0;
     uint32_t     boots = 0, wrongMs = 0;
-    int          nUnasked = 0, nFollow = 0, nRestart = 0, nLied = 0;
-    std::string  unaskedAt, followAt, restartAt, liedAt;
+    int          nUnasked = 0, nFollow = 0, nRestart = 0, nLied = 0, nSpare = 0;
+    std::string  unaskedAt, followAt, restartAt, liedAt, spareAt;
     // the litres
     double       litres = 0, mayLose = 0;
-    bool         flashRefused = false, flooding = false;
+    bool         flooding = false;
+    uint64_t     flashTakesAt = 0;
+    double       zeroNotKept = 0, mayReturn = 0;    // litres that come back at a restart: the 0 was not kept yet
+    double       keptLitres = -1;           // flash refuses: the litres as it began (none kept since); -1 = it takes them
 
     Round(World& world, Module& module, uint32_t seed) : w(world), m(module), rnd(seed) {}
     // (not std::uniform_int_distribution: another library may draw other numbers from the same seed)
@@ -109,12 +112,15 @@ void Round::watch()
     // (the right password not taken: typed while the loop was held, or flash took no writes)
     if (m.bi.sprayer && m.dev.staPass != fake::net.pass) disturbedUntil = std::max(disturbedUntil, now + 6000);
     if (w.rig && m.on()) litres += w.rig->lpm / 60000.0;
+    if (keptLitres >= 0 && flashTakesAt != ~0ull && now > flashTakesAt + 12000) { keptLitres = -1; zeroNotKept = 0; }  // (the next save, 10 s, has them)
     if (m.boots != boots)
     {
         if (now > mayRestartUntil && !nRestart++) restartAt = fmt("at %.1f s", now / 1000.0);
         boots = m.boots;
         disturbedUntil = std::max(disturbedUntil, now + 6000);
+        mayReturn += zeroNotKept;
         mayLose += 16;                      // what was sprayed since the last save (10 s)
+        if (keptLitres >= 0) { mayLose += std::max(0.0, litres - keptLitres); keptLitres = litres; }   // and while flash refused
     }
     static const char* trace = getenv("RANDOM_TRACE");
     double from = 0, to = 0;
@@ -129,6 +135,9 @@ void Round::watch()
     uint32_t boom = 0;
     for (size_t i = 0; i < rs.size(); i++) if (rs[i]) boom |= 1u << i;
     const uint32_t closed = m.relays() & boom;
+    // the relays of no section (the regulating valve's two are the rate control's)
+    const uint32_t spare = m.relays() & ~boom & ~(rateControl ? 0xC0u : 0u);
+    if (spare && now > chipSilentUntil && !nSpare++) spareAt = fmt("at %.1f s: relays %s, the sections are on %s", now / 1000.0, hex(m.relays()).c_str(), hex(boom).c_str());
     if (now > chipSilentUntil)
         for (size_t i = 0; i < rs.size(); i++)
             // (a loop held until just now: the 2 s count from when it handled the last message, of any kind)
@@ -148,7 +157,7 @@ void Round::drawOne()
     const bool sprayer = m.bi.sprayer;
     for (;;)
     {
-        switch (draw(0, 33))
+        switch (draw(0, 34))
         {
         case 0:
             add(lasts, sprayer ? "the tractor's Wi-Fi gone" : "the network cable out",
@@ -293,8 +302,14 @@ void Round::drawOne()
         }
         case 26:
             if (!sprayer) continue;
-            add(0, "Total back to 0 pressed", [this] { if (post("/api/total", {}).code == 200) { litres = 0; mayLose = 0; } }).harmless = true;
-            return;
+            add(0, "Total back to 0 pressed", [this] {
+                const double before = litres;
+                const int code = post("/api/total", {}).code;
+                if (code != 200 && code != 500) return;
+                litres = mayLose = 0;
+                if (keptLitres >= 0) keptLitres = 0;
+                if (code == 500) zeroNotKept = before;      // (0 on the page, and kept with the next save flash takes)
+            }).harmless = true; return;
         case 27:
             if (!sprayer) continue;
             add(lasts, "the flow meter test", [this] { post("/api/flowtest", { { "do", "start" } }); }, [this] { post("/api/flowtest", { { "do", draw(0, 1) ? "stop" : "cancel" } }); }).harmless = true;
@@ -309,7 +324,8 @@ void Round::drawOne()
                     [this, c] { m.dev.i2cPresent[c] = true; chipSilentUntil = w.now() + 1500; });
             }
             return;
-        case 29: add(lasts, "flash takes no writes", [this] { m.dev.flashWritesLeft = 0; flashRefused = true; }, [this] { m.dev.flashWritesLeft = -1; }).harmless = true; return;
+        case 29: add(lasts, "flash takes no writes", [this] { m.dev.flashWritesLeft = 0; if (keptLitres < 0) keptLitres = litres; flashTakesAt = ~0ull; }, [this] { m.dev.flashWritesLeft = -1; flashTakesAt = w.now(); }).harmless = true; return;
+        case 34: add(lasts, "flash nearly full: numbers fit, names and lists do not", [this] { m.dev.flashNoRoom = true; }, [this] { m.dev.flashNoRoom = false; }).harmless = true; return;
         case 30:
             add(0, "the program's messages 5 times a millisecond for 0.4 s", [this] {
                 flooding = true;
@@ -407,22 +423,26 @@ void runRound(Board board, uint32_t seed)
             const Ending e = open[next];
             open.erase(open.begin() + (long)next);
             if (e.at > w.now()) w.run((uint32_t)(e.at - w.now()));
+            r.rnd.seed(seed * 64 + (uint32_t)e.i * 2 + 1);
             r.ev[e.i].end();
             if (!r.ev[e.i].harmless) { r.disturbing--; r.disturbedUntil = std::max(r.disturbedUntil, w.now() + 6000); }
         }
         if (until > w.now()) w.run((uint32_t)(until - w.now()));
     };
+    // (what an event draws as it starts or ends is its own: the same with other events of the round left out, shrink.py)
     for (size_t i : kept(r.ev.size()))
     {
         doUntil(t0 + r.ev[i].at);
         Event& e = r.ev[i];
         if (!e.harmless) r.disturbing++;
+        r.rnd.seed(seed * 64 + (uint32_t)i * 2);
         e.start();
         if (e.end) open.push_back({ w.now() + e.lasts, i });
         else if (!e.harmless) { r.disturbing--; r.disturbedUntil = std::max(r.disturbedUntil, w.now() + 6000); }
     }
     doUntil(std::max(w.now(), t0 + 30000) + 8000);
 
+    must("spare", !r.nSpare, "a relay that follows no section never closes", r.spareAt);
     must("unasked", !r.nUnasked, "a relay is closed only for a section the program asked for in the last 2.3 s", r.unaskedAt);
     must("follows", !r.nFollow, "with nothing wrong the relays are what the program asks for, whatever is done on the page", r.followAt);
     must("no-restart", !r.nRestart, "the module starts again only when something made it", r.restartAt);
@@ -451,7 +471,7 @@ void runRound(Board board, uint32_t seed)
     {
         // the flow meter's pulses while the module was off are nobody's; a restart loses what was not saved yet
         const double total = m.status()["spr"]["total"].num();
-        must("litres", total <= r.litres + 3 && (r.flashRefused || total >= r.litres - r.mayLose - 3), "the litres applied are those that went through the meter (10 s of them lost at each restart, at most)",
+        must("litres", total <= r.litres + r.mayReturn + 3 && total >= r.litres - r.mayLose - 3, "the litres applied are those that went through the meter (10 s of them lost at each restart, at most)",
              fmt("%.1f L on the page, %.1f L sprayed, at most %.0f lost", total, r.litres, r.mayLose));
     }
     w.aow.sections = 0;

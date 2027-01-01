@@ -33,6 +33,8 @@ text to paste into GitHub as a raw markdown code block.
 - Keep each file's header short: purpose, credits (where the code comes from, the original notices kept whole), one line
   pointing to the README changelog and the git log for the history, and the GPL v3 / SPDX line. No dated change lines in
   headers (they grew to 30 lines): the day's README changelog row and the commit message say what changed.
+- What comes from others (code, a library, a picture, an idea) is credited in the README of its program in the same
+  pull request: who, link, licence (Renato, 1 January 2027). `.github/scripts/check_credits.py` checks it.
 - The Teensy firmware **cannot be compiled in Claude's cloud sessions** (pjrc.com, arduino.cc and the PlatformIO
   registry are blocked). GitHub compiles it on every pull request (the "build" check, Teensyduino 1.58, the IDE's
   settings): wait for it green. After the merge GitHub puts the `.hex` on `main` itself (the "publish" job of

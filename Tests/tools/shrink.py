@@ -21,7 +21,7 @@ def run(here, build, number, keep):
     env = dict(os.environ, TEENSY_LIB_DIR=build, MODULE_LIB_DIR=build, XIAO_LIB_DIR=build, RANDOM_ROUNDS="1", RANDOM_FIRST=str(number),
                ASAN_OPTIONS="detect_leaks=0", BOARDS_REPO=repo, TEENSY_HEX=os.path.join(sketch, "v4.5_AiO_WEB.ino.hex"))
     if keep is not None:
-        env["RANDOM_KEEP"] = ",".join(map(str, keep)) or "none"
+        env["RANDOM_KEEP"] = ",".join(map(str, keep)) or "none"     # (none: no number in it, so no event)
     report = os.path.join(build, "shrink.md")
     out = subprocess.run([os.path.join(build, "harness"), "--known", "known-bugs.txt", "--only", f"random-{number}-", "--report", report],
                          cwd=here, env=env, capture_output=True, text=True).stdout
