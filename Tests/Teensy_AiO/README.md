@@ -36,7 +36,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), new ones every night. 25 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-back-*`, the receiver (`ublox-*`, `um982-*`). |
+| 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), new ones every night, a third with a wheel IMU. 26 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-*`, the receiver. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -401,10 +401,15 @@ the network, AutoSteer pressed out of turn, a hand on the wheel, settings sent a
 firmware held up or crashed. Which ones, when and for how long come from the round's number, as does the tractor's set-up (the
 WAS centre, single or differential input, a Keya with no WAS, an encoder or a pressure sensor on the wheel). The same number is always the same round.
 
+In a third of the rounds the wheel angle comes from a [wheel IMU](#the-wheel-imu-as-the-was): the node with its own chip, a TM171 or a BNO085, or a
+TM171 on the radio port, upright or upside down, beside any of the four tractor IMUs. It first drives the turn and the straight stretch the page asks for.
+Eight more events: its plug out, its power gone, its IMU silent, the node loose from its bracket or knocked round.
+
 What must always hold:
 
 - the bench's own rules ([How it works](#how-it-works));
-- `blind-steering`: with a WAS that does not tell where the wheels are, it stops within 3 s of turning them;
+- `blind-steering`: with a WAS or a wheel IMU that does not tell where the wheels are, it stops within 3 s of turning them;
+- `wheel-imu-lost`: the wheel IMU or the tractor's not heard, off within half a second and not on again until it is; `wheel-imu-far`: driving, never more than 6 s by an angle 12° or more from the wheels';
 - `late-start`: started with its WAS converter silent, nothing steers until somebody presses after it answers;
 - `keya-lost`, `kickout`, `kickout-holds`, `loop-held` (0.15 s), `hang`;
 - `steers-again`: with everything put right, autosteer steers on the line again with no restart.
@@ -417,7 +422,8 @@ RANDOM_FIRST=1123 RANDOM_ROUNDS=1 RANDOM_KEEP=2,5 RANDOM_TRACE=30,36 Tests/Teens
 
 `run.sh` and the pull requests play rounds 1 to 24. The "Random careless user" check plays 600 new ones every night. A fault it finds
 becomes a scenario of its own. Its first: the WAS converter silent as the module starts (`was-converter-late`). Another: a message cut short
-on the program's screen (a Keya's wheel zero not known).
+on the program's screen (a Keya's wheel zero not known). Another: an IMU on I2C that was not there as the module started, never looked for again
+(`imu-i2c-later-than-the-module`).
 
 ### The wheel IMU as the WAS
 

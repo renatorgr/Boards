@@ -24,7 +24,7 @@
 //   4. If none: an ST LSM6DSK320X on I2C (the AiO_Micro45_IMU board in the BNO085 slot), 0x6A then 0x6B.
 // Whatever it finds fills the same values (roll, pitch, yaw), so the heading alignment, the yaw
 // direction learning and the output (zHandlers.ino) work the same with any of them.
-// With none found, the firmware keeps listening on Serial5: a TM171 / BNO085 that starts later
+// With none found, the firmware keeps listening on Serial5 and asking on I2C: a TM171 / BNO085 that starts later
 // is picked up then.
 // BNO085 conventions (as in the AiO firmware): RVC: roll = its pitch, pitch = its roll; I2C (game
 // rotation vector): roll about X, pitch about Y; the yaw turns clockwise, like a heading. The LSM6DSK320X's
@@ -146,6 +146,11 @@ static bool rvcByte(uint8_t b, bool use)
     return true;
 }
 
+// Setting an IMU up on I2C holds the loop up (the BNO085 half a second, up to a second and a half): only with the steering
+// outputs off already. "The program asked for no steering" alone is not that: they go off at the next pass of the steering
+// loop, and an IMU silent for 3 s was set up first, the valve or the motor turning on meanwhile as it was (1 Jan 2027).
+static bool imuOutputsOff() { return watchdogTimer >= WATCHDOG_THRESHOLD && !keyaIntendToSteer; }
+
 // ---------------------------------------------------------------- BNO085 on I2C
 static bool bnoStart(uint8_t addr)
 {
@@ -199,7 +204,7 @@ static bool bnoProbe()
 // from loop() a few times, with autosteer off (bnoStart holds the loop up to about 1.5 s).
 static void bnoRetry()
 {
-    if (!bnoProbeAddr || bnoRetries >= BNO_RETRIES || watchdogTimer < WATCHDOG_THRESHOLD) return;
+    if (!bnoProbeAddr || bnoRetries >= BNO_RETRIES || !imuOutputsOff()) return;
     const uint32_t now = millis();
     if (now - bnoRetryMs < BNO_RESTART_EVERY) return;
     bnoRetryMs = msStamp(now);
@@ -254,7 +259,7 @@ static void bnoRead()
 static void bnoWatch()
 {
     const uint32_t now = millis();
-    if (TM171lastData < BNO_RESTART_MS || now - imuStartMs < BNO_RESTART_MS || watchdogTimer < WATCHDOG_THRESHOLD) return;
+    if (TM171lastData < BNO_RESTART_MS || now - imuStartMs < BNO_RESTART_MS || !imuOutputsOff()) return;
     if (bnoRestartMs && now - bnoRestartMs < BNO_RESTART_EVERY) return;
     bnoRestartMs = msStamp(now);
     bnoRestarts++;
@@ -346,6 +351,35 @@ static bool lsmProbe()
     return false;
 }
 
+// No IMU found at the start, and nothing answered on I2C then (its plug out, or its power later than the Teensy's): its
+// addresses are asked again every IMU_LOOK_MS with autosteer off, as Serial5 is listened to. Only the address, which takes
+// a few tenths of a ms; an IMU that answers is set up, which holds the loop up for half a second (bnoStart).
+#define IMU_LOOK_MS        5000
+FLASHMEM static void imuLook()
+{
+    static uint32_t lookMs = 0;
+    const uint32_t now = millis();
+    if (bnoProbeAddr || !imuOutputsOff() || now - lookMs < IMU_LOOK_MS) return;
+    lookMs = now;
+    static const uint8_t ADDR[] = {0x4A, 0x4B, 0x6A, 0x6B};     // the BNO085's two, the LSM6DSK320X's two
+    for (uint8_t a : ADDR)
+    {
+        Wire.beginTransmission(a);
+        const uint8_t r = Wire.endTransmission();
+        if (r == 4) return;                                     // the bus does not work (held low): not once for each
+        if (r != 0) continue;                                   // nobody there
+        const bool bno = a < 0x50;
+        if (bno ? bnoStart(a) : lsmStart(a))
+        {
+            imuType = bno ? IMU_BNO_I2C : IMU_LSM_I2C;
+            imuBnoAddr = a;
+            bnoReadMs = millis();
+            return;
+        }
+        if (bno) { bnoProbeAddr = a; bnoRetryMs = msStamp(millis()); return; }   // tried again a few times (bnoRetry)
+    }
+}
+
 // How often an IMU on I2C is asked. Three tries in a row with no answer, or silent for a second (its wires, a bus held low): only now
 // and then, as each try can wait for the bus, and the steering waits with it
 static uint8_t imuI2cFails = 0;
@@ -388,7 +422,7 @@ FLASHMEM void lsmRawRead()
 static void lsmWatch()
 {
     const uint32_t now = millis();
-    if (TM171lastData < BNO_RESTART_MS || now - imuStartMs < BNO_RESTART_MS || watchdogTimer < WATCHDOG_THRESHOLD) return;
+    if (TM171lastData < BNO_RESTART_MS || now - imuStartMs < BNO_RESTART_MS || !imuOutputsOff()) return;
     if (lsmRestartMs && now - lsmRestartMs < BNO_RESTART_EVERY) return;
     lsmRestartMs = msStamp(now);
     lsmRestarts++;
@@ -492,7 +526,7 @@ void imuSetup()
         case IMU_BNO_I2C: StatusLog.line("[boot] IMU: BNO085 on I2C 0x%02X (pins 18 / 19)", imuBnoAddr); bnoReadMs = millis(); break;
         case IMU_LSM_I2C: StatusLog.line("[boot] IMU: LSM6DSK320X on I2C 0x%02X (pins 18 / 19)", imuBnoAddr); break;
         default:
-            StatusLog.println("[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 or LSM6DSK320X on I2C - no roll, no IMU heading (still listening on Serial5)");
+            StatusLog.println("[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 or LSM6DSK320X on I2C - no roll, no IMU heading (still looking for one)");
             StatusLog.println("[boot] IMU: an I2C IMU in the BNO085 slot needs, on the AiO, SJ1 on I2C-SDA0 (not RVC-RX5) and SLC bridged");
     }
 }
@@ -521,6 +555,7 @@ void imuProcess()
             break;
         default:                                            // none yet: one may start later on Serial5, or answer on I2C
             imuListen();
+            if (imuType == IMU_NONE) imuLook();
             if (imuType != IMU_NONE)
                 StatusLog.line("[status] IMU: %s found on %s (it started after the Teensy)", imuName(), imuWhere());
             else bnoRetry();

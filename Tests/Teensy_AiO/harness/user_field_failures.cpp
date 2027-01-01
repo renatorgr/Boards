@@ -1885,6 +1885,72 @@ SCENARIO(User::FieldFailures, "bno085-i2c-back-from-silence",
     reportRules(w);
 }
 
+// The steering outputs go off at the steering loop's next pass; a BNO085 silent for more than 3 s was set up again before it,
+// the loop standing still for up to 1.5 s with the valve open
+SCENARIO(User::FieldFailures, "bno085-i2c-lost-then-steering-off",
+         "A BNO085 on I2C goes silent while autosteer steers, and 4 s later the driver takes autosteer off: the outputs go off at once, not after the IMU is set up again",
+         { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    uint64_t worst = 0;
+    for (int i = 0; i < 12; i++)                        // (at another moment of the loop each time)
+    {
+        World w(kit);
+        w.imu.kind = Imu::BnoI2c;
+        w.imu.yaw0 += 90;
+        w.startUp();
+        w.aow.guide = false;
+        w.tractor.kmh = 8;
+        engage(w, true);
+        w.aow.setDeg = 3;
+        w.run(1500);
+        w.bno.noPayload = true;
+        w.run(4000 + i);
+        w.aow.setDeg = -25;                             // (the outputs at work as it is taken off)
+        w.run(150);
+        const bool on = w.outputActive();
+        engage(w, false);
+        worst = std::max(worst, on ? msUntilOff(w, 3000) : 9999);
+        w.bno.noPayload = false;
+        if (i == 11) reportRules(w);
+    }
+    must("off-at-once", worst <= 150, "AutoSteer off: the outputs off within 0.15 s", fmt("%llu ms at the worst", (unsigned long long)worst));
+}
+
+// Found by the random user (round 5086): with nothing on I2C at the start it was never asked again, and a wheel IMU had no
+// tractor IMU to go with it until the next start
+SCENARIO(User::FieldFailures, "imu-i2c-later-than-the-module",
+         "An IMU on I2C (the BNO085, the LSM6DSK320X) whose plug is out as the module starts, and goes in later: found with no restart, not while autosteer is on",
+         { Kit::PumaCytron, Kit::Um982Keya })
+{
+    for (const Imu kind : { Imu::BnoI2c, Imu::Lsm })
+    {
+        const char* name = kind == Imu::Lsm ? "the LSM6DSK320X" : "the BNO085";
+        const std::string k = kind == Imu::Lsm ? "lsm" : "bno";
+        World w(kit);
+        w.imu.kind = kind;
+        w.imu.yaw0 += 90;                               // (a rotation with no real part is none at 0 deg)
+        w.imu.on = false;
+        w.startUp();
+        w.tractor.rollDeg = 2.0f;
+        must(k + "-none", w.aio.logHas("IMU NOT detected"), std::string("Without ") + name + ": the Messages say there is none", w.aio.logLine("IMU"));
+        w.aio.resetLoopMax();
+        w.run(12000);
+        must(k + "-loop", w.aio.loopMaxUs < 20000, "Looking for it holds no loop() pass up for 20 ms", fmt("%.1f ms", w.aio.loopMaxUs / 1000.0));
+        steerFor(w, 8, 3000);
+        w.imu.on = true;
+        w.aio.resetLoopMax();
+        steerFor(w, 8, 12000);
+        must(k + "-not-steering", w.engaged() && w.aio.loopMaxUs < 50000 && w.status()["tm"]["ok"].num() == 0, "Plugged in while it steers: left alone until autosteer is off (setting it up stops the loop)",
+             fmt("engaged %d, loop %.1f ms", (int)w.engaged(), w.aio.loopMaxUs / 1000.0));
+        engage(w, false);
+        w.run(12000);
+        const Json st = w.status();
+        must(k + "-found", st["tm"]["ok"].num() == 1 && fabsf((float)st["tm"]["roll"].num() - 2.0f) < 0.2f, "Autosteer off: found, and its roll is right",
+             fmt("roll %.2f, %s", st["tm"]["roll"].num(), w.aio.logLine("[status] IMU").c_str()));
+        reportRules(w);
+    }
+}
+
 SCENARIO(User::FieldFailures, "imu-back-from-another-zero",
          "One antenna, driving straight: the IMU loses its power for 4 s (and for 1 s), and its heading comes back 120 deg round: the program is never told the tractor turned",
          { Kit::F9pIbt2, Kit::F9pDanfoss })

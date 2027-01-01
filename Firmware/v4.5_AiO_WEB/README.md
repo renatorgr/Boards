@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) or many corrections no longer hold the steering. [WAS converter](#was-check) silent at the start: autosteer starts once it answers. |
+| 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) no longer holds the steering; one on I2C that starts late is found. [WAS converter](#was-check) late: autosteer waits for it. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
@@ -1487,7 +1487,7 @@ The Firmware tab shows the longest pass. The diagnostic report has the pass rate
 - In that millisecond a 1 Hz job could run twice, a message be said twice, "heard lately" read no, or a time on the page read 49 days.
 - The steering's own timers had it fixed on 17 Nov 2026 (see WAS check).
 
-**BNO085 on I2C**: found at start-up (up to 1.5 s of waiting, before the loop starts). From then on it is started again only after 3 s of silence, with autosteer off (see IMU). The LSM6DSK320X the same way (its start takes about 35 ms; each read about 0.4 ms).
+**BNO085 on I2C**: found at start-up (up to 1.5 s of waiting, before the loop starts); with no IMU found, its address and the LSM6DSK320X's are asked again every 5 s with autosteer off (since 1 Jan 2027). From then on it is started again only after 3 s of silence, with autosteer off (see IMU). The LSM6DSK320X the same way (its start takes about 35 ms; each read about 0.4 ms).
 
 ## Inputs
 

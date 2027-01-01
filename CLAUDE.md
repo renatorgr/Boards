@@ -25,6 +25,7 @@ text to paste into GitHub as a raw markdown code block.
 | `Tests/Teensy_AiO/` | harness: the real Teensy firmware on a pretend Teensy and tractor, seven kinds of user, four kits | its `README.md` |
 | `Tests/XIAO_ESP32/` | harness: the real XIAO program on a pretend XIAO, with a pretend Teensy, phones on its page, a tablet on its WiFi bridge and section modules on its WiFi, six kinds of user | its `README.md` |
 | `Tests/tools/` | the random careless user's tools: `random_rounds.sh` (many rounds at once), `shrink.py` (a broken round cut down to the events it needs); new rounds every night on GitHub (`random-user.yml`) | each harness's `README.md` |
+| `Tests/WheelImu_Node/` | harness: the real WheelImu_Node program on a pretend ESP32-C3, its IMUs and its CAN bus failing at random | its `README.md` |
 | `Tests/HandTests/` | Renato's hand tests, the computer's part: PowerShell 5.1 scripts for the tablet or a PC on the tractor network (7, 17, 42, 44, 46, 48), with a self-test on a pretend board | its `README.md` |
 
 ## Rules for every change
@@ -54,6 +55,7 @@ text to paste into GitHub as a raw markdown code block.
 - A change to `Firmware/v4.5_AiO_WEB/v4.5_XIAO_ESP32` runs `Tests/XIAO_ESP32/run.sh` (the "XIAO harness" check; about
   two minutes, needs `g++-multilib`). Run it before the pull request. A change to the link between the two (`xLink.h`,
   `zXiao.ino`) may need its pretend Teensy to follow; a fixed bug comes out of `Tests/XIAO_ESP32/known-bugs.txt`.
+- A change to `Firmware/WheelImu_Node` runs `Tests/WheelImu_Node/run.sh` (the "Wheel IMU node harness" check; seconds).
 - A change to `Sprayer/Sprayer_ESP32` or `Seeder/Seeder_ESP32` runs `Tests/ESP32_Modules/run.sh` (the "Module harness"
   check; about a minute, needs `g++-multilib`). Run it before the pull request. A change to what a program sends or saves
   may need the harness's bench to follow; a fixed bug comes out of `Tests/ESP32_Modules/known-bugs.txt`.

@@ -26,6 +26,7 @@ Hardware and firmware for the AgOpenGPS **AiO v4.5** autosteer boards (Micro and
 | [`Tests/ESP32_Modules`](Tests/ESP32_Modules) | Test harness: runs the real sprayer and seed drill programs on a PC with a pretend board, and plays five kinds of user against them (careful, never set up, wrong settings, modules or sensors in the wrong place, a bad network). Runs on every change to either program. |
 | [`Tests/Teensy_AiO`](Tests/Teensy_AiO) | Test harness: runs the real Teensy firmware on a PC with a pretend Teensy and tractor, and plays six kinds of user against it on four kits (careful, never set up, wrong settings, wrong wiring, failures in the field, careless with a wheel IMU). Runs on every change to the firmware. |
 | [`Tests/XIAO_ESP32`](Tests/XIAO_ESP32) | Test harness: runs the real XIAO program on a PC with a pretend XIAO, a pretend Teensy on its link, phones on its page and a tablet on its WiFi bridge, and plays five kinds of user against it (careful, never set up, wrong settings, wrong connections, a bad link). Runs on every change to the XIAO program. |
+| [`Tests/WheelImu_Node`](Tests/WheelImu_Node) | Test harness: runs the real program of the wheel IMU board on a PC, with its own IMU, a TM171 or a BNO085 and a CAN bus that fail at random. Runs on every change to that program. |
 
 Each folder has its own README with the details.
 

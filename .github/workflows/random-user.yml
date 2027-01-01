@@ -1,5 +1,5 @@
 # Random careless user, every night.
-# The three harnesses (Tests/Teensy_AiO, Tests/ESP32_Modules, Tests/XIAO_ESP32) have a user who makes mistakes drawn at
+# The four harnesses (Tests/Teensy_AiO, ESP32_Modules, XIAO_ESP32, WheelImu_Node) have a user who makes mistakes drawn at
 # random while things break at random. On a pull request it plays the same 24 rounds each time; here it plays new ones
 # every night, from a number that grows with the date, so a night that broke a rule can be played again exactly.
 # A round that broke a rule is cut down to the events needed for it, in the run's summary. Plain g++ with 32-bit support.
@@ -36,6 +36,7 @@ jobs:
           - { harness: Teensy_AiO, rounds: 600 }
           - { harness: ESP32_Modules, rounds: 20000 }
           - { harness: XIAO_ESP32, rounds: 2000 }
+          - { harness: WheelImu_Node, rounds: 20000 }
     steps:
       - uses: actions/checkout@v7
 
