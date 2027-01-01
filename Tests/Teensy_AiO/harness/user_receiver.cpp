@@ -127,6 +127,7 @@ struct Um982 : Hears
 {
     uint32_t com[3];
     int wired;                          // the module's port, 0..2
+    int speedLost = 0;                  // so many commands with another speed for that port do not reach it whole
     Um982(World& w_, std::array<uint32_t, 3> c, int wired_) : Hears(w_), com{ c[0], c[1], c[2] }, wired(wired_) { w.rx.baud = com[wired]; }
     static std::string line(const std::string& s)
     {
@@ -154,6 +155,7 @@ struct Um982 : Hears
         if (c.empty()) return;
         if (sscanf(c.c_str(), "CONFIG COM%d %lu", &k, &b) == 2 && k >= 1 && k <= 3)
         {
+            if (k - 1 == wired && b != com[wired] && speedLost > 0) { speedLost--; return; }
             com[k - 1] = (uint32_t)b;
             if (k - 1 == wired) w.rx.baud = (uint32_t)b;               // (its answer comes at the new speed)
         }
@@ -168,6 +170,7 @@ struct Um982 : Hears
     }
 };
 
+void type(World& w, const char* t) { for (; *t; t++) w.aio.dev.serial[0].put((uint8_t)*t); }      // on the USB port, as AgIO's tool
 template <class T> void answers(World& w, T& r) { w.watchers.push_back([&r] { r.step(); }); }
 }
 
@@ -263,6 +266,8 @@ SCENARIO(User::WrongWiring, "ublox-other-speed", "A new ZED-F9P still at its fac
             w.rx.baud = speed;
             w.rx.rateHz = speed == 9600 ? 1 : 10;       // (no more fits through at 9600)
             answers(w, r);
+            uint32_t k = 0;                             // the corrections go on coming, and fill what 9600 baud takes (960 bytes a second)
+            if (speed == 9600) w.watchers.push_back([&w, &k] { if (++k % 100 == 0) w.aow.send(rtcmMsg(1077, 90, k), 2233); });
             w.startUp(5000);
             w.runUntil([&] { return w.aio.logHas("receiver check: ") && w.aio.logHas("AgOpenGPS settings (Single.txt)"); }, 120000);
             w.run(25000);
@@ -298,7 +303,7 @@ SCENARIO(User::Careless, "engage-during-search", "Looks for the receiver's speed
     w.runUntil([&] { return w.aio.logHas("at any baud rate", mark); }, 30000);
     const uint32_t during = onMs;
     must("no-steering", h.code == 200 && during == 0, "AutoSteer stays off while no position can come", fmt("HTTP %d, steering for %u ms", h.code, during));
-    must("says-why", w.aio.logHas("while a GPS receiver is being set up", mark) && page == 1, "... and it says why, on the page too",
+    must("says-why", w.aio.logHas("while the GPS receiver is being set up", mark) && page == 1, "... and it says why, on the page too",
          fmt("%s; the page's %g", w.aio.logLine("being set up", mark).c_str(), page));
     w.rx.on = true;
     onMs = 0;
@@ -324,6 +329,67 @@ SCENARIO(User::WrongWiring, "um982-other-port-fast", "A UM982 whose port to the 
     w.run(3000);
     must("gps", w.aow.nmeaGga - before >= 25, "GPS reaches AgOpenWeb", fmt("%u GGA in 3 s", w.aow.nmeaGga - before));
     reportRules(w);
+}
+
+// The command that sets the UM982's port to 460800 does not arrive whole: the receiver stays where it was
+SCENARIO(User::FieldFailures, "um982-speed-command-lost", "A UM982 at 115200: the command with the new speed is lost on the way, once or every time", { Kit::PumaCytron })
+{
+    for (const int lost : { 1, 9 })
+    {
+        World w(kit);
+        Um982 r(w, { 115200, 115200, 115200 }, 1);
+        r.speedLost = lost;
+        answers(w, r);
+        w.startUp(60000);
+        const uint32_t mine = w.aio.dev.serial[7].baud;
+        const std::string n = lost == 1 ? "once" : "always";
+        must("same-speed-" + n, mine == r.com[1] && mine == (lost == 1 ? 460800u : 115200u),
+             lost == 1 ? "It goes back, sends the command again, and both end at 460800" : "It stays at the receiver's own speed",
+             fmt("port at %u, module at %u; %s", r.com[1], mine, w.aio.logLine("no answer at 460800").c_str()));
+        const uint32_t before = w.aow.nmeaGga;
+        w.run(3000);
+        must("gps-" + n, w.aow.nmeaGga - before >= 25, "... and GPS reaches AgOpenWeb", fmt("%u GGA in 3 s", w.aow.nmeaGga - before));
+    }
+}
+
+// AgIO's GPS tool (the program's, over USB) has the receiver: no position comes, and nothing but the tool ends it
+SCENARIO(User::Careless, "engage-with-gps-tool", "Opens AgIO's GPS tool, leaves it open and switches AutoSteer on", { Kit::F9pIbt2 })
+{
+    World w(kit);
+    Ublox r(w);
+    answers(w, r);
+    w.startUp();
+    w.run(20000);
+    const size_t mark = w.aio.logMark();
+    type(w, "!AOGR1");
+    w.run(2000);
+    w.tractor.kmh = 6;
+    engage(w, true);
+    uint32_t onMs = 0;
+    w.watchers.push_back([&] { if (w.outputActive() || w.engaged()) onMs++; });
+    w.run(4000);
+    must("no-steering", onMs == 0, "AutoSteer stays off while the tool has the receiver", fmt("steering for %u ms", onMs));
+    must("says-why", w.aio.logHas("AgIO's GPS tool has the receiver", mark) && w.status()["steer"]["rxBlock"].num() == 3, "... and it says to close the tool",
+         w.aio.logLine("GPS tool", mark));
+    engage(w, false);
+    type(w, "!AOGED");
+    w.run(5000);
+    steerFor(w, 6, 3000);
+    must("steers-again", w.engaged(), "The tool closed and AutoSteer asked again: it steers");
+}
+
+// The second receiver's port looked at by itself after the start: the position is the first one's, so the steering goes on
+SCENARIO(User::Careful, "steer-while-gps2-searched", "Switches AutoSteer on while the module looks for a second receiver's speed", { Kit::F9pIbt2, Kit::PumaCytron })
+{
+    World w(kit);
+    uint32_t k = 0;
+    w.watchers.push_back([&w, &k] { k = k * 1103515245u + 12345u; w.aio.dev.serial[2].put((uint8_t)(k >> 16)); });     // bytes at some other speed
+    w.startUp(0);
+    w.runUntil([&] { return w.aio.logHas("searching for a receiver"); }, 60000);
+    steerFor(w, 6, 2000);
+    const bool over = w.aio.logHas("no u-blox receiver found at any baud rate");
+    must("steers", w.engaged() && !over, "AutoSteer comes on meanwhile: the position does not stop",
+         fmt("engaged %d, the search %s; %s", w.engaged(), over ? "over" : "going on", w.aio.logLine("being set up").c_str()));
 }
 
 // Corrections that come faster than the receiver's port takes them (46 bytes a ms at 460800 baud): they wait, the steering does not

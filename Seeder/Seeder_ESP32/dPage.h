@@ -423,7 +423,7 @@ async function post(url,fields,msgId,pass){
     if(r.status===403)pwForget(p);   // the module refused the password: the boxes ask for it again
     // saved: the fields show what the module kept, before "done" (a restart: once it is back)
     if(d.ok&&d.restart)settingsLoaded=false;
-    else if(d.ok)try{await loadSettings()}catch(e){}
+    else if(d.ok)try{await loadSettings()}catch(e){settingsLoaded=false}   // not read: asked again at the next status answer
     if(d.ok)say(m,'ok','done'+(d.restart?', restarting: reconnect in 10 s':''));else say(m,'bad',d.error);
     return d;
   }catch(e){m.innerHTML='<span class="bad">no answer</span>'}

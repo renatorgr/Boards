@@ -753,8 +753,9 @@ async function teensyPages(browser, port) {
   await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(500);
   await pg.click("#fs button[type=submit]");
   await expectSoon(pg, what, "#setMsg", /^Nothing was changed on this page/);
-  await pg.selectOption('#fs select[name="steerMaxKmh"]', {index: 1});
   await pg.click('nav button[data-t="status"]'); await goesPale(pg, what, "#t-status", 8000); await pg.click('nav button[data-t="settings"]');
+  await pg.waitForTimeout(1000);                       // (the tab reads the settings as it opens)
+  await pg.selectOption('#fs select[name="steerMaxKmh"]', {index: 1});
   await saveSends(pg, what, "/api/settings", 'document.getElementById("fs").requestSubmit()', "steerMaxKmh=" + await pg.inputValue('#fs select[name="steerMaxKmh"]'));
   await expectSoon(pg, what, "#setMsg", /^Saved/);
   await answerAsk(pg);

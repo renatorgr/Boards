@@ -75,6 +75,9 @@ static bool     rxTempReal  = false;     // a value other than 0 came (0 every t
 static uint8_t  rxTxBuf[RX_TX_MAX];
 uint32_t        rxGpsBaud  = 460800;     // Serial7's baud rate now (zRxCheck.ino sets it while it sets the receiver up)
 static bool     umBaudSwitch = false;    // the CONFIG COMx 460800 for the Teensy's port went out: Serial7 follows (no answer awaited)
+static uint32_t umBaudWas  = 0;          // Serial7's speed before it followed, until the receiver answers at the new one (umBaudBack)
+static uint8_t  umBaudCmd  = 0;          // which command that was
+static bool     umBaudAgain = false;     // sent a second time
 static uint16_t rxTxLen    = 0;
 static uint32_t rxTxSince  = 0;
 static uint32_t rxTxSentMs = 0;
@@ -97,14 +100,15 @@ static void rxTxFlush(uint32_t now)
 {
     if (!rxTxLen || rxCkOwns(RXCK_GPS)) return;           // (the receiver check is searching for its baud rate)
     if ((rtcmOutWaits() || !rtcmBetween(ntripRtcm, now) || !rtcmBetween(radioRtcm, now)) && now - rxTxSince < 300) return;
-    SerialGPS->write(rxTxBuf, rxTxLen);
+    SerialGPS->write(rxTxBuf, rxTxLen);                   // (waits for room: half a second at 9600 baud behind corrections)
     rxTxLen    = 0;
-    rxTxSentMs = now;
+    rxTxSentMs = millis();
 }
 
 // How long after a message was written to the port it is surely out, and the receiver has acted on it: the port's
-// speed changes only then. The bytes before it in the transmit buffer (600 at most) go first, and begin() throws
-// away what is not out yet: at 9600 baud the message with the new speed (518 bytes) takes 540 ms, and was cut at 400.
+// speed changes only then. What is in the transmit buffer once write() is back (600 bytes at most, that message the
+// last of them) goes first, and begin() throws away what is not out yet: at 9600 baud the message with the new speed
+// (518 bytes) takes 540 ms, and was cut at 400.
 uint32_t rxBaudOutMs(uint32_t baud) { return 400 + 6000000UL / (baud ? baud : 9600); }
 
 static bool ubxSend(uint8_t cls, uint8_t id, const uint8_t* p, uint16_t len)
@@ -914,11 +918,32 @@ static void umForget()
 
 static void umEnd(uint8_t res)
 {
+    umBaudSwitch = false;
+    umBaudWas = 0;
     umOp = UMOP_NONE;
     umRes = res;
     umWaitWord[0] = '\0';
     umEndMs = msStamp(millis());
     umSeq++;
+}
+
+// No answer to the first command after Serial7 followed a CONFIG COMx 460800: the receiver did not take it (the command
+// was lost on the way) and still listens at the speed it was found at. Back there; the command goes once more, then the
+// rest at that speed.
+static bool umBaudBack()
+{
+    if (umGot) umBaudWas = 0;
+    if (!umBaudWas) return false;
+    StatusLog.line(PSTR("[status] GPS receiver: no answer at 460800 baud after %s: back at %lu"), umCmd[umBaudCmd], (unsigned long)umBaudWas);
+    SerialGPS->begin(umBaudWas);
+    rxGpsBaud = umBaudWas;
+    umBaudWas = 0;
+    umOkN--;
+    umAsked = false;
+    if (!umBaudAgain) { umBaudAgain = true; umCmdI = umBaudCmd; umSt = UMS_CMD; return true; }
+    umNoAnsN++;
+    if (umFailN < UM_FAILS) snprintf(umFail[umFailN++], sizeof(umFail[0]), "%s: no answer", umCmd[umBaudCmd]);
+    return true;
 }
 
 static void umOpLoop(uint32_t now)
@@ -959,6 +984,8 @@ static void umOpLoop(uint32_t now)
             // Teensy's port to 460800 just went out; its answer comes at the new speed, so Serial7 follows
             if (rxTxLen || now - rxTxSentMs < rxBaudOutMs(rxGpsBaud)) return;
             SerialGPS->begin(UM_TEENSY_BAUD);
+            umBaudWas = rxGpsBaud;
+            umBaudCmd = umCmdI;
             rxGpsBaud = UM_TEENSY_BAUD;
             umBaudSwitch = false;
             umOkN++;
@@ -969,6 +996,7 @@ static void umOpLoop(uint32_t now)
         if (umAsked)
         {
             if (!umGot && now - rxTxSentMs < UM_ANSWER_MS) return;
+            if (umBaudBack()) return;
             if (umGot == 1) umOkN++;
             else
             {
@@ -1003,7 +1031,9 @@ static void umOpLoop(uint32_t now)
     }
     if (umSt == UMS_SAVE)
     {
+        if (!umAsked) { umSend("SAVECONFIG"); return; }    // (again, after umBaudBack)
         if (!umGot && now - rxTxSentMs < UM_SAVE_MS) return;
+        if (umBaudBack()) return;
         const uint8_t res = umGot != 1 ? UMRES_WRITE_NOSAVE : umFailN ? UMRES_WRITE_PART : UMRES_WRITE;
         if (umGot == 1) StatusLog.line("[status] GPS receiver: UM982 settings written (%u of %u commands) and saved (SAVECONFIG)", umOkN, umCmdN);
         else            StatusLog.line("[status] GPS receiver: UM982 settings written (%u of %u commands) but SAVECONFIG %s: lost at the next power-off",
@@ -1130,6 +1160,7 @@ const char* umWriteGo()
     if (!umCmdN) return "nothing to change";
     for (uint8_t k = 0; k < umCmdN; k++) StatusLog.line("[web] UM982 <- %s", umCmd[k]);
     umCmdI = umOkN = umFailN = umNoAnsN = 0;
+    umBaudAgain = false;
     umRes = umWriteRes = UMRES_NONE;
     umOp = UMOP_WRITE;
     umSt = UMS_CMD;
@@ -1149,6 +1180,7 @@ const char* umWriteRaw(const char* const* cmds, uint8_t n, const char* what)
     if (!umCmdN) return "nothing to change";
     StatusLog.line("[web] UM982: loading the AgOpenGPS settings (AOGConfigOMatic %s: %u commands, then SAVECONFIG)", what, umCmdN);
     umCmdI = umOkN = umFailN = umNoAnsN = 0;
+    umBaudAgain = false;
     umRes = umWriteRes = UMRES_NONE;
     umOp = UMOP_WRITE;
     umSt = UMS_CMD;
@@ -1218,14 +1250,16 @@ FLASHMEM void rxTempZeroLog(const char* who, const uint8_t* p, uint16_t len)
 // ---------------------------------------------------------------- loop
 void receiverLoop()
 {
-    const uint32_t now = millis();
+    uint32_t now = millis();
     if (passThroughGPS)                                   // AgIO's GPS tool has the receiver
     {
         if (umOp != UMOP_NONE) umEnd(UMRES_NONE);
+        if (ubxOp != UBXOP_NONE) ubxOpEnd();              // (it went on once the tool was done, to what may be another receiver)
         rxTxLen = 0;                                      // what had not gone out yet would change the receiver after the tool is done
         return;
     }
     rxTxFlush(now);
+    now = millis();                                       // (rxTxSentMs is later than the one before)
     const bool talks = rxByteMs && now - rxByteMs < RX_TALKS_MS;
     if (rxByteMs && now - rxByteMs > RXID_SILENT_MS) rxSilentSeen = true;
 

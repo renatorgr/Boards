@@ -246,7 +246,7 @@ An implement's GPS shows less: [Implement mode](#implement-mode).
 ### While autosteer is on
 
 - The buttons that change the receiver or the TM171, and the firmware install, are greyed out.
-- The other way round, autosteer stays off while a GPS receiver is being set up (its baud rate looked for or changed, settings written or loaded) or AgIO's GPS tool has it: no position comes then, or it can jump. The program's screen says `GPS receiver being set up: autosteer waits`. With a steer switch, turn it off and on when it is done. Until 2 Jan 2027 autosteer switched on meanwhile steered with no position for as long as it took.
+- The other way round, autosteer stays off while a GPS receiver is being set up (its baud rate looked for or changed, settings written or loaded) or AgIO's GPS tool has it: no position comes then, or it can jump. The program's screen says `GPS receiver being set up: autosteer waits`. With a steer switch, turn it off and on when it is done. With the GPS tool it says to close it; if the tool was cut off (the cable pulled, the program closed), restart the module. The second F9P set up after the start holds nothing up: the position is the first one's. Until 2 Jan 2027 autosteer switched on meanwhile steered with no position for as long as it took.
 - The TM171 calibrations and the firmware install are also greyed out while the tractor is moving (not on a bench: simulator mode on, or no WAS).
 - "Moving" is the receiver's speed, or the program's while its steering packets still arrive: a program closed while driving left its last speed in the module, and a parked tractor stayed "moving" (and its still IMU "frozen") until a restart.
 
@@ -493,6 +493,7 @@ Seen on the bench on 4 Nov 2026:
 - Found at another one, **the port stays at that speed**: the receiver is identified and checked there.
 - The AgOpenGPS settings (which include 460800 baud) are loaded in one go. The port switches to 460800 once the baud rate message is out.
   - Since 2 Jan 2027 the Teensy waits as long as that message takes at the receiver's speed (0.5 s at 9600 baud, where it was cut before and the receiver lost), and then for valid data at 460800. A receiver that refuses the change, or is not there, is listened to at its own speed.
+  - A UM982 shows it followed by answering the next command. No answer, and the Teensy goes back to its speed and sends the command once more (since 2 Jan 2027: a command lost on the way lost the receiver until the next start).
   - A UM982 has three ports, and the one followed is the Teensy's own. Until 1 Jan 2027 another one that was at 460800 already was taken for it, and the receiver was lost until the next start.
 - Only a receiver with nothing to load (an unknown one) gets just its baud rate changed and saved (u-blox: `CFG-UART1-BAUDRATE` in all layers; UM982: `CONFIG COM1/2/3 460800` and `SAVECONFIG`).
 - The **Set to 460800 and save** button does that by hand at any time.

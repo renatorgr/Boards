@@ -508,18 +508,20 @@ bool rxCkOwns(uint8_t port)
 // No position comes while a receiver's speed is searched for or changed, or while the program's GPS tool has the
 // receiver, and it can stop or jump while the receiver takes new settings. All of these start with autosteer off only;
 // engaged meanwhile, the tractor steered on with no position. So autosteer stays off until they are done, and with a
-// steer switch until it is off and on again.
+// steer switch until it is off and on again. The position is the first receiver's: the second F9P set up by itself
+// after the start holds nothing up.
 uint8_t rxBlock = 0;
 
 static bool rxBeingSet()
 {
-    return passThroughGPS || ckOp == CKOP_SCAN || ckOp == CKOP_BAUD || ckOp == CKOP_LOAD || umOp == UMOP_WRITE || ubxOp == UBXOP_WRITE ||
+    return (ckPort == RXCK_GPS && (ckOp == CKOP_SCAN || ckOp == CKOP_BAUD || ckOp == CKOP_LOAD)) || umOp == UMOP_WRITE || ubxOp == UBXOP_WRITE ||
            ubxOp == UBXOP_UBXON;
 }
 
 bool rxSteerCheck()
 {
-    if (rxBeingSet()) rxBlock = 1;
+    if (passThroughGPS) rxBlock = 3;
+    else if (rxBeingSet()) rxBlock = 1;
     else if (rxBlock) rxBlock = steerConfig.SteerSwitch && digitalRead(STEERSW_PIN) == LOW ? 2 : 0;
     return rxBlock != 0;
 }

@@ -27,7 +27,7 @@ extern uint32_t rxCkGood[2];         // whole sentences / UBX frames with a vali
 
 bool rxCkOwns(uint8_t port);         // a baud rate search or change has the port: nobody else reads or writes it
 bool ckSteerOn();                    // autosteer is engaged
-extern uint8_t rxBlock;              // autosteer blocked by it: 1 the receiver is being set up, 2 done, the steer switch still on
+extern uint8_t rxBlock;              // autosteer blocked by it: 1 the receiver is being set up, 2 done, the steer switch still on, 3 the program's GPS tool has it
 bool rxSteerCheck();                 // every steering loop: true: autosteer must stay off
 uint32_t rxBaudOutMs(uint32_t baud); // ms until what was written to a port at that speed is out (zReceiver.ino)
 bool rxCkBusy(uint8_t port);         // a check, search or load is running on the port (the GPS tab's reads and writes wait)

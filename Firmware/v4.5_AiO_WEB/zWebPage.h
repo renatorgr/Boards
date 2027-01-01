@@ -863,7 +863,7 @@ function render(s){
  if(!impl&&st.keyaBlock)al.push(st.keyaLost?"Autosteer blocked: the Keya motor does not answer on the CAN bus. Check the CAN cable, its plug and the motor's power.":"Keya answers again: turn the steer switch off and on to engage autosteer.");
  if(!impl&&st.kzBlock&&!st.keyaBlock)al.push(st.kzKnown?"Keya wheel zero found: turn the steer switch off and on to engage autosteer.":"Autosteer blocked: the Keya's wheel zero is not known yet (a Keya without a WAS: the program's WAS on Differential). Drive straight, forward, above 2.5 km/h for 5 m, or stop with the wheels straight and press \"The wheels are straight now\" (Status, Steering card).");
  if(!impl&&tu&&tc.block)al.push(tc.why?"Autosteer blocked: "+tc.why+" ("+tc.name+"). The steering wheel works as usual. The CAN tab shows what is heard.":"The tractor's steering is ready: turn the steer switch off and on, or press the tractor's steer button, to engage autosteer.");
- if(!impl&&st.rxBlock)al.push(st.rxBlock===1?"Autosteer waits: a GPS receiver is being set up (GPS tab), so its position can stop.":"The GPS receiver is ready: turn the steer switch off and on to engage autosteer.");
+ if(!impl&&st.rxBlock)al.push(st.rxBlock===1?"Autosteer waits: the GPS receiver is being set up (GPS tab), so its position can stop.":st.rxBlock===3?"Autosteer waits: AgIO's GPS tool has the receiver, so no position comes. Close the tool; if it was cut off, restart the module.":"The GPS receiver is ready: turn the steer switch off and on to engage autosteer.");
  if(!impl&&st.imuBlock)al.push(st.imuWhy?"Autosteer blocked, the wheel angle is not known: "+st.imuWhy+". The steering wheel works as usual.":"The wheel IMU's angle is known: turn the steer switch off and on to engage autosteer.");
  if(!impl&&s.dual&&s.dual.rck&&s.dual.rck.warn)al.push("Roll check: the IMU's roll is "+fmt(Math.abs(s.dual.rck.dev),1,"°")+" away from the antennas' roll. The AiO box (the IMU) or an antenna has moved: the roll sent to the program is off by about that much, so on side slopes the tractor runs to one side. Put it back; after a planned move, zero the roll in the program again and press Learn the roll check again (Dual-antenna heading).");
  if(!impl&&st.kickRest)al.push("Autosteer cannot come on: the "+(st.sensor==="pressure"?"pressure":"current")+" sensor reads "+pct255(st.sensorV)+" with autosteer off, above its limit ("+pct255(st.kick)+"). No sensor fitted? Untick it in the program's steer settings. With one fitted, its limit is too low.");
@@ -1665,9 +1665,10 @@ $("fs").ledMode.addEventListener("change",ledHelp);ledHelp();
 /* the role saved and the one running (zSettings.h): a change takes effect at the next start */
 function roleShow(j){const d=j.roleNow!==undefined&&j.settings.role!=j.roleNow;$("roleRow").classList.toggle("hidden",!d);
  if(d)$("roleMsg").textContent=(j.settings.role==1?"Implement":"Tractor")+" saved: it takes effect when the module restarts.";}
-async function loadSettings(){try{const j=await getJ("/api/settings");if(j.ok){fillSettings(j.settings);roleShow(j);const m=$("setMsg");m.className="note";m.textContent=j.saved?"":"(defaults: nothing saved yet)";}}catch(e){}}
+let setSeq=0;   // the saves sent: a read asked before one, its answer late, does not put the older values (nor an empty message) over it
+async function loadSettings(){const q=setSeq;try{const j=await getJ("/api/settings");if(j.ok&&q===setSeq){fillSettings(j.settings);roleShow(j);const m=$("setMsg");m.className="note";m.textContent=j.saved?"":"(defaults: nothing saved yet)";}}catch(e){}}
 async function postSettings(body){
- const m=$("setMsg");
+ const m=$("setMsg");setSeq++;
  try{const j=await getJ("/api/settings",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:body});
   if(j.ok){fillSettings(j.settings);roleShow(j);m.textContent="Saved.";m.className="note ok";}else{m.textContent="Error"+": "+ptErr(j.error);m.className="note bad";}
  }catch(e){m.textContent="No connection to the module.";m.className="note bad";}

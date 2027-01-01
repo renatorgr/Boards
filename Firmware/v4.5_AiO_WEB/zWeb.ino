@@ -546,7 +546,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.bo(PSTR("kzKnown"), kzKnown);     // AiO_WEB: a Keya without a WAS, its wheel zero (zKeyaZero.ino)
     j.bo(PSTR("kzBlock"), kzBlock);
     j.bo(PSTR("imuWas"), wasIsImu());   // AiO_WEB: the wheel angle from the wheel IMU (zWheelImu.ino), and why it blocks autosteer
-    j.i(PSTR("rxBlock"), rxBlock);      // AiO_WEB: a GPS receiver is being set up (1), or done and the steer switch still on (2)
+    j.i(PSTR("rxBlock"), rxBlock);      // AiO_WEB: the GPS receiver is being set up (1), done and the steer switch still on (2), with the GPS tool (3)
     if (wasIsImu())
     {
         j.bo(PSTR("imuBlock"), wimuBlock);
