@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) no longer holds the steering; one on I2C that starts late is found. [WAS converter](#was-check) late: autosteer waits for it. |
+| 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) no longer holds the steering; one that starts late is found, one that froze is aligned again. [WAS converter](#was-check) late: autosteer waits for it. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
@@ -651,7 +651,7 @@ a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on eve
 **A frozen IMU** (since 3 Nov 2026): roll and heading stay **exactly the same for 3 s while the tractor drives above 2 km/h**. That is a hung sensor that still sends packets, which the "no data" checks cannot see.
 
 - A message on the program's screen every 8 s, a warning at the top of the Status tab, `FROZEN` on the IMU card and a `[status]` line.
-- "IMU OK again" when the values move.
+- "IMU OK again" when the values move. Its heading is then aligned again, as after a silence (since 1 Jan 2027). The turns it missed came as one step, which was taken for a glitch and left out: with one antenna, frozen for a U-turn, the module took forward for reverse from then on, and a wheel IMU's zero was never learned again.
 - A speed counts only while it still arrives (a steering packet from the program, or a position from the receiver, in the last second): a parked tractor's IMU is not frozen.
 - Nothing is cut: the program decides what it does with the roll.
 - To test it: on a bench, with the program's simulator driving and the IMU lying still, the warning appears. Move the IMU and it clears.

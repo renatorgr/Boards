@@ -1098,8 +1098,13 @@ void gnssProcess()
     epochTmOk = TM171DataSeen && (TM171lastData < TM171_FRESH_MS);
     if (epochTmOk)
     {
+        // It stood still while the tractor drove on (zImu.ino imuFreezeCheck), and changes again: the turns made meanwhile are
+        // in its yaw as one step, or not at all. Neither is a glitch to be taken out: as after a silence, below.
+        static bool stood = false;
+        const bool woke = stood && tmRaw != tmPrevRaw;
+        stood = imuFrozen && !(tmPrevOk && tmRaw != tmPrevRaw);
         // Yaw glitch (a step no tractor turns in 100 ms): shift the offset by the same amount
-        if (tmPrevOk && (now - tmPrevMs) < 300)
+        if (!woke && tmPrevOk && (now - tmPrevMs) < 300)
         {
             const float step = wrap180(tmRaw - tmPrevRaw);
             if (fabsf(step) > TM171_JUMP_DEG)
@@ -1113,14 +1118,16 @@ void gnssProcess()
         // else from the GPS course; the standard $INHPR goes on from where it was.
         const uint32_t silent = imuSilentMs;
         imuSilentMs = 0;
-        if (offsetSeeded && tmPrevMs != 0 && silent >= 300 &&
-            (silent > IMU_ZERO_KEPT_MS || fabsf(wrap180(tmRaw - tmPrevRaw)) > TM171_JUMP_DEG + 0.06f * (now - tmPrevMs)))
+        if (woke) dirFwdM = dirBackM = 0;                   // (and which way is forward starts again: dirCheck)
+        if (offsetSeeded && tmPrevMs != 0 && (woke || silent >= 300) &&
+            (woke || silent > IMU_ZERO_KEPT_MS || fabsf(wrap180(tmRaw - tmPrevRaw)) > TM171_JUMP_DEG + 0.06f * (now - tmPrevMs)))
         {
             offsetSeeded = false;
             offsetLost   = true;
             stdShift     = wrap180(stdPrev - wrap360(yawSign * tmRaw));
             tmJumpCount++;
-            StatusLog.println(PSTR("[status] IMU: silent and back with its heading from another zero: aligned again"));
+            StatusLog.println(woke ? PSTR("[status] IMU: its heading stood still and changes again: aligned again")
+                                   : PSTR("[status] IMU: silent and back with its heading from another zero: aligned again"));
         }
         tmPrevOk  = true;
         tmPrevRaw = tmRaw;
