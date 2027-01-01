@@ -35,7 +35,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | 19 scenarios ([The users](#the-users)): `wheel-imu-was-*yaw*`, `tm171-*`, `*-keya-appears-bus-full`, `bno085-i2c-*`, `imu-back-*`; a receiver that answers (`ublox-*`, `um982-*`), `corrections-in-one-go`, `xiao-update-given-up`. |
+| 1 Jan 2027 | 23 scenarios ([The users](#the-users)): `wheel-imu-was-*yaw*`, `tm171-*`, `*-keya-appears-bus-full`, `bno085-i2c-*`, `imu-back-*`; the receiver (`ublox-*`, `um982-*`, `sentence-end-lost`), `implement-two-computers`, `xiao-update-given-up`. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
 | 25 Dec 2026 | Two scenarios: the module's Messages reach AgOpenWeb's day log (UDP 9991), as Tractor and as Implement, once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -204,6 +204,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - `careful-page-through-xiao`: the page through the XIAO while the tablet steers.
 - `careful-machine-on-xiao-wifi`: a sprayer on the XIAO's WiFi in the Machine tab, PGN 152.
 - `careful-implement-gps`: a spare module set as the seed drill's GPS (Module role: Implement) and restarted.
+- `implement-two-computers`: AgOpenWeb open on a PC too: the implement's positions and Messages stay with the tablet, and go to the PC once the tablet is off.
   - AgOpenWeb asks it to steer: it never does, and sends nothing to UDP 9999 (no GPS, no hello reply, no scan reply).
   - Its sentences go to UDP 9990 at 10 Hz, to the tablet; to x.x.x.255 while the tablet is off. IP .130, `aio-implement`.
   - Its Messages since that restart say nothing about steering, a Keya search or sending to the program: the ports line and the link line name UDP 9990, and a Keya on its CAN bus is "heard, not used".
@@ -362,6 +363,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `imu-still-parked`: the program closed at 8 km/h, the tractor parked, the IMU still: not "frozen"; frozen again once it drives.
   - `roll-check-box-tipped`: the AiO box tips 4 deg after the roll check learned: the warning on AgOpenWeb's screen (90 s), the page and the Messages;
     the roll sent is not changed; put back, "Roll check OK again" (130 s).
+  - `roll-check-axis-changed-imu-late`: the IMU's axis changed in the program, then a start with the IMU heard late: the difference saved for the other axis is not used. The receiver silent for 20 s: the second it stopped in is not a new one.
   - `closed-while-driving`: the same, on the page: not "moving", no old speed or line, a TM171 calibration is taken.
   - `encoder-kickout`: a steering wheel encoder turned by hand, a pulse every 10 ms: one pulse counts every 25 ms whatever the steering loop does, and autosteer is off within 185 ms at a count of 5.
   - `encoder-kickout-switch`, `keya-fault-switch`: the same turn of the wheel, and a fault of the Keya, with a steer switch left on: autosteer stays off until the switch has been opened and closed, and the log and the program's screen say so.
@@ -370,6 +372,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `ublox-settings-file`, `ublox-write-twice`: a u-blox that answers (`harness/user_receiver.cpp`): its settings file taken slowly while the module steers, and a second write refused while the first is under way.
   - `um982-other-port-fast`: a UM982 that answers, its port to the module at 115200 and another one at 460800.
   - `corrections-in-one-go`: 4 KB of corrections at once, more than the receiver's port takes: they wait, the steering does not.
+  - `sentence-end-lost`: the end of a sentence lost on the receiver's line before each fix: every fix still goes out, the cut ones are counted; a VTG with no km/h field gives the speed of its knots, not the text of the sentence before.
   - `xiao-update-given-up`: AutoSteer pressed in the program while the XIAO's page sends a firmware, then the update cancelled.
   - `kept-firmware-size-damaged`: the kept firmware's header damaged in the flash, its size near 4 GB: the module starts.
   - `tm171-no-angles`: a TM171 that goes on with its status frames and sends no whole roll-pitch-yaw any more, or angles that are no numbers: no roll to the program.
@@ -463,7 +466,8 @@ the wrong way** (a start counted the other way round from the rest); "can't tell
 one antenna), with the LSM6DSK320X, the box turned round, the accelerometer's other sign, a tractor that squats a lot, the engine
 revved standing, the TM171's RX not wired, switched on while autosteer steers (nothing written until it is off), a TM171 that slows its
 roll-pitch-yaw with the raw output on (let go), its power cut (on again, never in its flash), and a TM171 that does not take the write
-that switches the raw output off (`startdir-raw-off-not-taken`: tried again, said when it never does, never saved).
+that switches the raw output off (`startdir-raw-off-not-taken`: tried again, said when it never does, never saved), and samples that stop just before the
+answer (`startdir-samples-stop`: none is given).
 
 ## The checks
 

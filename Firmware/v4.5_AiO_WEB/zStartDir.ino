@@ -455,6 +455,9 @@ FLASHMEM void startDirEpoch(uint32_t now)
             sdirSss  += s * s;
             if (sdirEpochs < 255) sdirEpochs++;
         }
+        // too long (the GPS may have been silent meanwhile), or the last sample too old: nothing is decided from them
+        if (now - sdirTrigMs > SDIR_MAX_MS) { sdirResult(0, SDW_SLOW, now); sdirClearStart(); startDirState = SDS_TRUTH; return; }
+        if (now - sdirLastSampleMs > SDIR_GAP_MS) { sdirResult(0, SDW_GAP, now); sdirClearStart(); startDirState = SDS_TRUTH; return; }
         if (sdirTiltMax > SDIR_MAX_TILT_RAD) { sdirResult(0, SDW_TILT, now); sdirClearStart(); startDirState = SDS_TRUTH; return; }
         if (s >= SDIR_DECIDE_MPS && sdirEpochs >= 2)
         {
@@ -464,9 +467,7 @@ FLASHMEM void startDirEpoch(uint32_t now)
             else                                      sdirResult(0, SDW_MISMATCH, now);
             sdirClearStart();
             startDirState = SDS_TRUTH;
-            return;
         }
-        if (now - sdirTrigMs > SDIR_MAX_MS) { sdirResult(0, SDW_SLOW, now); sdirClearStart(); startDirState = SDS_TRUTH; }
         return;
     }
 

@@ -1525,6 +1525,21 @@ SCENARIO(User::Careful, "careful-receiver-bridge", "Installs new receiver firmwa
     for (size_t at = cp->fromModule.find(sigAns, cpAt4); at != std::string::npos; at = cp->fromModule.find(sigAns, at + 1)) answers++;
     must("rfc-answers-wait", answers == 40, "A PC that sends 40 questions and reads nothing for a while gets all 40 answers once it reads",
          fmt("%zu answers", answers));
+    // a slow link, 10 bytes a ms, while the receiver sends more than it takes: the answers still go
+    cp->pcReads = false;
+    cp->window = 0;
+    const size_t cpAt5 = cp->fromModule.size();
+    w.watchers.push_back([&] { cp->window += 10; if (w.rx.wire.size() < 500) w.rx.wire.insert(w.rx.wire.end(), 500, 0x41); });
+    for (int k = 0; k < 5; k++) pcSend(cp, sig);
+    w.run(600);
+    w.watchers.pop_back();
+    answers = 0;
+    for (size_t at = cp->fromModule.find(sigAns, cpAt5); at != std::string::npos; at = cp->fromModule.find(sigAns, at + 1)) answers++;
+    const size_t back5 = cp->fromModule.size() - cpAt5;
+    cp->pcReads = true;
+    w.run(500);
+    must("rfc-answers-slow-link", answers == 5 && back5 > 3000, "On a slow link, with the receiver sending more than it takes, the PC still gets its answers, and the receiver's bytes",
+         fmt("%zu of 5 answers, %zu bytes back in 0.6 s", answers, back5));
     // a transmit purge: what came before it in the same packet does not reach the receiver; what follows does
     const uint32_t rxP = w.rx.bytesFromModule;
     const size_t purgeMark = w.aio.logMark();
@@ -2334,4 +2349,48 @@ SCENARIO(User::Careful, "careful-day-log-implement", "The seed drill's GPS (Modu
     for (const auto& p : w.to9991) if (dayLine(p.line).good && dayLine(p.line).name == "AiO implement") mine++;
     must("named", mine > 0 && mine == w.to9991.size(), "Its lines carry the name of its role: AiO implement", fmt("%zu of %zu", mine, w.to9991.size()));
     must("nothing-to-9999", w.netTo9999 == to9999, "Nothing goes to AgOpenWeb's UDP 9999", fmt("%u", w.netTo9999 - to9999));
+}
+
+SCENARIO(User::Careless, "implement-two-computers", "AgOpenWeb open on a PC too, beside the tablet's: the seed drill's GPS keeps to the tablet, and goes to the PC once the tablet is off",
+         { Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    w.http("POST", "/api/settings", "role=1");
+    w.http("POST", "/api/reboot", "");
+    w.runUntil([&] { return w.aio.boots == 2; }, 6000);
+    w.run(6000);
+    const IPAddress pc(192, 168, 5, 20);
+    uint64_t next = w.now() + 400;
+    w.watchers.push_back([&] {                         // the PC's hello, at 1 Hz
+        if (w.now() < next) return;
+        next += 1000;
+        fake::UdpPacket p;
+        p.us = fake::clockUs;
+        p.src = pc;
+        p.srcPort = 9999;
+        p.dst = IPAddress(192, 168, 5, 255);
+        p.dstPort = 8888;
+        p.data = pgn(200, { 56, 0, 0 });
+        w.aow.out.push_back(p);
+    });
+    const auto count = [&](const auto& list, uint64_t since, IPAddress to) {
+        size_t n = 0, other = 0;
+        for (const auto& p : list) if (p.ms >= since) (p.dst == to ? n : other)++;
+        return std::make_pair(n, other);
+    };
+    const uint64_t t0 = w.now();
+    w.run(8000);
+    const auto pos = count(w.to9990, t0, w.aow.ip), day = count(w.to9991, t0, w.aow.ip);
+    must("keeps-to-the-tablet", pos.first >= 75 && pos.second == 0, "Its positions all go to the tablet, the computer it followed first", fmt("%zu to the tablet, %zu elsewhere", pos.first, pos.second));
+    must("day-log-too", day.second == 0, "... and its Messages for the day log", fmt("%zu to the tablet, %zu elsewhere", day.first, day.second));
+    w.aow.on = false;                                  // the tablet goes off
+    w.run(8000);
+    const uint64_t t1 = w.now();
+    w.run(3000);
+    const auto pos1 = count(w.to9990, t1, pc);
+    must("then-the-pc", pos1.first >= 25 && pos1.second == 0, "With the tablet off its positions go to the PC", fmt("%zu to the PC, %zu elsewhere", pos1.first, pos1.second));
+    bool first = false;
+    for (const auto& p : w.to9991) if (p.dst == pc) { first = dayLine(p.line).n == 1; break; }
+    must("day-log-from-the-start", first, "... and the Messages it still has, from the oldest");
 }

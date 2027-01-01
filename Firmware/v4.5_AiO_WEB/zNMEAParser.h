@@ -293,10 +293,12 @@ template <size_t S> class NMEAParser {
 
     /*
        Return true if inArgNum corresponds to an actual argument
+       (AiO_WEB: below argCount(). It took argCount() itself too: in a sentence shorter than the one before, that field
+       read the old sentence's text as new, for example the speed of a VTG with 6 fields)
     */
     bool validArgNum(uint8_t inArgNum)
     {
-      return inArgNum < (kSentenceMaxSize - mArgIndex);
+      return inArgNum + 1 < kSentenceMaxSize - mArgIndex;
     }
 
     /*
@@ -405,6 +407,11 @@ template <size_t S> class NMEAParser {
     void operator<<(char inChar)
     {
       int8_t tmp;
+
+      // AiO_WEB: a '$' only ever starts a sentence. Inside one, the rest of that one was lost on the serial line: it is
+      // dropped (counted as a bad checksum, sign of lost bytes) and the new one is read. Read on as part of the cut one,
+      // the good sentence behind it was lost too.
+      if (inChar == '$' && mState != INIT) crcError();
 
       switch (mState) {
 

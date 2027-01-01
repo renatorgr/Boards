@@ -104,10 +104,12 @@ struct RtcmCounter
     void noteType(uint16_t t, uint32_t now)
     {
         int slot = -1, oldest = 0;
+        uint32_t oldestAge = 0;                       // by its age, not its time: millis() starts again after 49 days
         for (int k = 0; k < RTCM_TYPES; k++)
         {
             if (types[k] == t && typeMs[k]) { slot = k; break; }
-            if (typeMs[k] < typeMs[oldest]) oldest = k;
+            const uint32_t age = typeMs[k] ? now - typeMs[k] : 0xFFFFFFFFUL;      // never used: taken first
+            if (age > oldestAge) { oldest = k; oldestAge = age; }
         }
         if (slot < 0) slot = oldest;
         types[slot]  = t;

@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 1 Jan 2027 | A Keya with the program's Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. An [IMU](#imu-tm171-or-bno085) that fails, or a burst of corrections, no longer holds the steering. [Wheel IMU](#steering-by-it): a heading step is no turn. |
+| 1 Jan 2027 | A Keya with the program's Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. An [IMU](#imu-tm171-or-bno085) that fails or a burst of corrections no longer holds the steering. A GPS sentence cut short no longer loses the next one. [Wheel IMU](#steering-by-it): a heading step is no turn. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
 | 25 Dec 2026 | The Messages go to [AgOpenWeb's day log](#the-messages-in-agopenwebs-day-log) as they are written (UDP 9991): a whole day is kept there, not the last 60 lines. Both roles. Rates in Hz on the page and in the log (CAN, IMU, start direction test). |
@@ -1555,8 +1555,8 @@ As an implement's GPS the module:
   UM982 or a dual F9P (heading and roll in it);
 - sends them to the computer the program runs on (the address its hello comes from, or with no hello its corrections,
   heard in the last 5 s), or to everyone on the subnet (x.x.x.255) while no program is heard. Only the hello of the
-  program the module follows counts (a second program's hello does not move them), and only an address on the module's
-  own subnet;
+  program the module follows counts (a second program's hello does not move them, nor the same program's on a second
+  computer while the first is heard, since 1 Jan 2027), and only an address on the module's own subnet;
 - keeps sending them with the **Simulator** setting on (that setting holds a tractor's GPS back from the program; an
   implement's positions never go to it);
 - sends **nothing** to the program's UDP 9999: no GPS, no hello reply, no scan reply, no PGN 253. The program sees only the
@@ -1613,7 +1613,8 @@ LED and button are on the same input):
 
 The module adds one field at the end of each sentence, after the yaw rate: `W1` closed to ground, `W0` open
 (`$PAOGI,...,0,W1*hh`). A program that does not know the field never reads that far. A new level is taken only when the
-input has read the same for 30 ms, so a switch's bounce or a spike on the cable never goes out as a change. The note at the top
+input has read the same for 30 ms, so a switch's bounce or a spike on the cable never goes out as a change (at the start too: a
+position in the first 30 ms has no such field). The note at the top
 of the Status tab shows the input and how many times it changed since start-up, with or without an antenna: hold a piece of
 metal in front of the sensor on the bench and watch it. The first change also goes to the Messages. What the input means
 (closed = in work, or the other way round) is the program's setting, not the module's. In the Tractor role nothing

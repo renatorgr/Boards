@@ -476,7 +476,9 @@ static void rxPassPump()
         rxpRfc.replyTaken((uint16_t)w);
         room -= (int)w;
     }
-    if (avail > 0 && room > 0 && !rxp.pcOutLen)
+    // (not while an answer waits for room: the receiver's bytes took all of it at every pass, and the answer, asked for
+    // whole, never went)
+    if (avail > 0 && room > 0 && !rxp.pcOutLen && !(rxp.connected && rxpRfc.replyLen))
     {
         uint8_t raw[256], esc[512];
         int n = avail < (int)sizeof(raw) ? avail : (int)sizeof(raw);

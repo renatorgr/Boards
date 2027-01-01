@@ -850,6 +850,44 @@ SCENARIO(User::FieldFailures, "roll-check-box-tipped", "The AiO box (the IMU) ti
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "roll-check-axis-changed-imu-late", "The IMU's axis is changed in the program just before the key goes off, and at the next start the IMU is heard late; then the GPS stops for a while",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp();
+    sideSlopes(w, 260000);                         // learned (careful-roll-check)
+    must("learned", w.status()["dual"]["rck"]["phase"].num() == 2, "The roll check has learned", logSince(w, 0, 600));
+    // the receiver silent for 20 s, then back with one antenna: the seconds before it are not the last second's
+    const double secs0 = w.status()["dual"]["rck"]["secs"].num();
+    for (int k = 0; k < 200 && w.status()["dual"]["rck"]["secs"].num() == secs0; k++) w.run(10);
+    w.run(600);                                    // well into a second with good fixes
+    w.rx.on = false;
+    w.run(20000);
+    w.rx.hpr = false;
+    w.rx.on = true;
+    w.run(3000);
+    const double ago = w.status()["dual"]["rck"]["ago"].num();
+    must("old-second-not-new", ago >= 20, "After 20 s without the receiver, the second it stopped in is not counted as a new one", fmt("last one %g s ago", ago));
+    w.rx.hpr = true;
+    w.run(2000);
+    w.aow.sc.yAxis = !w.aow.sc.yAxis;
+    w.aow.send251();
+    w.run(1500);
+    must("forgets", w.status()["dual"]["rck"]["phase"].num() == 0, "The axis changed in the program: it learns again", fmt("phase %g", w.status()["dual"]["rck"]["phase"].num()));
+    w.aio.powerOff();
+    w.run(500);
+    w.imu.on = false;                              // not powered yet when the module looks for it
+    w.aio.powerOn();
+    w.run(8000);
+    w.imu.on = true;
+    w.run(8000);
+    const Json st = w.status();
+    must("still-learning", st["dual"]["rck"]["phase"].num() == 0 && st["dual"]["rck"]["saved"].num() == 0,
+         "... also after the restart with the IMU heard late: the difference saved for the other axis is not used",
+         fmt("phase %g, saved %g, IMU %s", st["dual"]["rck"]["phase"].num(), st["dual"]["rck"]["saved"].num(), st["tm"]["roll"].type == Json::Number ? "heard" : "not heard"));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "closed-while-driving", "AgOpenWeb is closed while driving (tablet off), then the tractor is parked: the page does not go on saying it moves", { Kit::PumaCytron, Kit::F9pIbt2 })
 {
     World w(kit);

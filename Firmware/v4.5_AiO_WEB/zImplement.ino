@@ -88,9 +88,9 @@ void implementSend(const char* line, size_t n)
 // sections by this input, so a switch's bounce or a spike on the cable must never go out as "lifted" and "in work" again.
 #define IMPL_WORK_STEADY_MS 30
 
-static bool     implWorkRead    = false;    // read at least once
+static bool     implWorkRead    = false;    // a steady level read since the start-up
 static bool     implWorkPin     = false;    // the pin as last read: closed to ground
-static uint32_t implWorkPinMs   = 0;        // millis() when the pin last read differently from the read before
+static uint32_t implWorkPinMs   = 0;        // millis() when the pin last read differently from the read before (0: never read)
 static bool     implWorkLast    = false;    // the level taken (steady): closed to ground
 static uint32_t implWorkChanges = 0;        // times the level taken changed since start-up
 
@@ -100,15 +100,10 @@ void implementWorkPoll()
     if (!implementMode()) return;
     const bool     pin = digitalRead(WORKSW_PIN) == LOW;     // pulled up (autosteerSetup): low = closed to ground
     const uint32_t now = millis();
-    if (!implWorkRead)                                       // the first read is the level at start-up, not a change
-    {
-        implWorkRead  = true;
-        implWorkPin   = implWorkLast = pin;
-        implWorkPinMs = now;
-        return;
-    }
-    if (pin != implWorkPin) { implWorkPin = pin; implWorkPinMs = now; return; }     // it moved: steady is counted from here
-    if (pin == implWorkLast || now - implWorkPinMs < IMPL_WORK_STEADY_MS) return;
+    if (implWorkPinMs == 0 || pin != implWorkPin) { implWorkPin = pin; implWorkPinMs = msStamp(now); return; }   // it moved: steady is counted from here
+    if (now - implWorkPinMs < IMPL_WORK_STEADY_MS) return;
+    if (!implWorkRead) { implWorkRead = true; implWorkLast = pin; return; }          // the level at start-up, not a change
+    if (pin == implWorkLast) return;
     implWorkLast = pin;
     implWorkChanges++;
     if (implWorkChanges == 1)                                // one line only: a day's work lifts it hundreds of times
@@ -120,6 +115,12 @@ bool implementWorkClosed()
 {
     implementWorkPoll();
     return implWorkLast;
+}
+// False only in the first IMPL_WORK_STEADY_MS after the start: a position sent then has no WORK field (zHandlers.ino)
+bool implementWorkKnown()
+{
+    implementWorkPoll();
+    return implWorkRead;
 }
 
 // For /api/status (zWeb.ino) and the XIAO page (PGN 141)
