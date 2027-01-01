@@ -56,7 +56,8 @@ void outputsInit()
 {
     for (uint8_t i = 0; i < NUM_RELAYS; i++)
     {
-        digitalWrite(RELAY_PIN[i], relayLevel(false));
+        // (the regulating valve's relays by their own level: with the outputs inverted both were on till rcInit, seconds later)
+        digitalWrite(RELAY_PIN[i], rcRelay(i) ? rcLevel(i + 1, false) : relayLevel(false));
         pinMode(RELAY_PIN[i], OUTPUT);
     }
 #if NUM_VALVE_PINS > 0
@@ -124,6 +125,25 @@ static bool cutOffNow()
     }
     xSemaphoreGive(relayLock);
     return late;
+}
+
+// The lift's pulse ends at its time with the loop held too: hydTick looks every 200 ms, and when it is late this opens the
+// lift's relays. Not taken (a relay chip that does not answer): again 50 ms later. From the chip's timer task, as cutOffNow.
+static void hydEndNow()
+{
+    if (!(isLower || isRaise) || (int32_t)(millis() - hydEndMs) < 250 || xSemaphoreTake(relayLock, 0) != pdTRUE) return;
+    uint32_t bits = relayBits;
+    for (uint8_t i = 0; i < NUM_RELAYS; i++)
+    {
+        const uint8_t f = relayFn(i);
+        if (f == FN_OTHER + 1 || f == FN_OTHER + 2) bits &= ~((uint32_t)1 << i);
+    }
+    if (bits == relayBits || relaysWrite(bits, true))
+    {
+        relayBits = bits;
+        isLower = isRaise = false;
+    }
+    xSemaphoreGive(relayLock);
 }
 
 // At the end of setup(). Without the lock or the timer (no memory) the loop switches them off alone, as before.
@@ -228,6 +248,7 @@ void applyOutputs()
 // rate's area and litres of this moment end here (zRate.ino), and so does "what it was doing" (lastRun).
 static void cutOffRun(void*)
 {
+    hydEndNow();
     if (!cutOffNow()) return;
     rateCutOff(cutOffAtMs);
     lastRun.relays = 0;

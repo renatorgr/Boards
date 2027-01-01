@@ -55,6 +55,7 @@ void settingsLoad()
     cfg.nozzleBar       = prefs.getFloat("nzBar", d.nozzleBar);
     cfg.minBar          = prefs.getFloat("pLow", d.minBar);
     cfg.maxBar          = prefs.getFloat("pHigh", d.maxBar);
+    const uint32_t lim  = prefs.getUInt("pLim", 0);         // the last whole pair
     cfg.flowTolerance   = prefs.getUChar("fTol", d.flowTolerance);
     // the valve's outputs, automatic on or off, what it follows and a stop for the wrong way: one value, so a power
     // cut in the middle of a save cannot leave a new output with an old one, or automatic on with them
@@ -86,6 +87,13 @@ void settingsLoad()
     if (!(cfg.nozzleBar > 0 && cfg.nozzleBar <= 50))       cfg.nozzleBar = d.nozzleBar;
     if (!(cfg.minBar >= 0 && cfg.minBar <= 50))            cfg.minBar = d.minBar;
     if (!(cfg.maxBar >= 0 && cfg.maxBar <= 50))            cfg.maxBar = d.maxBar;
+    if (cfg.maxBar > 0 && cfg.minBar >= cfg.maxBar)         // a save cut short: the new minimum with the old maximum
+    {
+        const float low = (lim & 0xFFFF) / 100.0f, high = (lim >> 16) / 100.0f;
+        const bool pair = lim && high <= 50 && (high == 0 || low < high);
+        cfg.minBar = pair ? low : d.minBar;
+        cfg.maxBar = pair ? high : d.maxBar;
+    }
     if (cfg.flowTolerance < 1 || cfg.flowTolerance > 100)  cfg.flowTolerance = d.flowTolerance;
     cfg.sensors &= SENSOR_PRESSURE | SENSOR_FLOW;
     // rate control: two different relays of this board or no valve at all, and never on without a valve
@@ -102,6 +110,10 @@ static uint32_t rcPacked()
 {
     return (cfg.rcOn ? 1u : 0u) | (cfg.rcWrong ? 2u : 0u) | (cfg.rcBy ? 4u : 0u) | ((uint32_t)cfg.rcUp << 8) | ((uint32_t)cfg.rcDown << 16);
 }
+
+// The two pressure limits as one value, in hundredths of a bar, for settingsLoad: a power cut in the middle of a save left
+// a new minimum with an old maximum under it, and both alarms on at once
+static uint32_t limitsPacked() { return (uint32_t)lroundf(cfg.minBar * 100) | (uint32_t)lroundf(cfg.maxBar * 100) << 16; }
 
 // Only that value (the control stopped itself: the valve moved the wrong way), and whether flash took it
 bool settingsSaveRc()
@@ -144,6 +156,7 @@ void settingsSave()
     prefs.putFloat("nzBar", cfg.nozzleBar);
     prefs.putFloat("pLow", cfg.minBar);
     prefs.putFloat("pHigh", cfg.maxBar);
+    prefs.putUInt("pLim", limitsPacked());                  // after them: until it is written, the pair of before
     prefs.putUChar("fTol", cfg.flowTolerance);
     prefs.putUInt("rc", rcPacked());
     prefs.putUChar("rcBand", cfg.rcBand);

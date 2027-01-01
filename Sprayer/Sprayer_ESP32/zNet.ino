@@ -514,8 +514,9 @@ static void apiSprayPost()
 static void apiTotalPost()
 {
     if (!passwordOk()) return;
-    totalReset();
-    logEvent("total set to 0 from the page");
+    const bool kept = totalReset();
+    logEvent(kept ? "total set to 0 from the page" : "total set to 0 from the page, but the module's memory did not take it: a restart brings the old one back");
+    if (!kept) { sendError(500, "set to 0, but the module's memory did not take it: press it again"); return; }
     sendJson("{\"ok\":true}");
 }
 

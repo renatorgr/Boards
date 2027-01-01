@@ -366,27 +366,30 @@ void totalLoad()
     savedAtMs = millis();
 }
 
-void totalSave()
+// Returns false when flash did not take it: tried again TOTAL_SAVE_S later, and before a restart
+bool totalSave()
 {
-    if (totalLitres == savedLitres && totalPulses == savedPulses) return;   // nothing new: the flash is left alone
+    if (totalLitres == savedLitres && totalPulses == savedPulses) return true;  // nothing new: the flash is left alone
     const float cl = totalLitres * 100.0f;
     prefs.begin("total", false);
-    prefs.putUInt("cl", cl > 0 && cl < 4.0e9f ? (uint32_t)(cl + 0.5f) : 0);   // lroundf() gives a long: half that range
-    prefs.putUInt("pulses", totalPulses);
+    const bool ok = prefs.putUInt("cl", cl > 0 && cl < 4.0e9f ? (uint32_t)(cl + 0.5f) : 0) == sizeof(uint32_t)   // lroundf() gives a long: half that range
+                 && prefs.putUInt("pulses", totalPulses) == sizeof(uint32_t);
     prefs.end();
+    savedAtMs = millis();
+    if (!ok) return false;
     savedLitres = totalLitres;
     savedPulses = totalPulses;
-    savedAtMs = millis();
+    return true;
 }
 
 // The total back to 0 (the page's button, the serial command). The pulses that came since the last second are counted
 // first, with the flow: left where they were, they went into the new total a second later ("0.0 L" read "0.2 L").
-void totalReset()
+bool totalReset()
 {
     updateFlow();
     totalLitres = 0;
     totalPulses = 0;
-    totalSave();                                            // or a restart would bring the old litres back
+    return totalSave();                                     // or a restart would bring the old litres back
 }
 
 // At 1 Hz

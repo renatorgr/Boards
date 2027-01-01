@@ -213,6 +213,25 @@ static bool cutOffNow()
     return late;
 }
 
+// The lift's pulse ends at its time with the loop held too: hydTick looks every 200 ms, and when it is late this opens the
+// lift's relays. Not taken (a relay chip that does not answer): again 50 ms later. From the chip's timer task, as cutOffNow.
+static void hydEndNow()
+{
+    if (!(isLower || isRaise) || (int32_t)(millis() - hydEndMs) < 250 || xSemaphoreTake(relayLock, 0) != pdTRUE) return;
+    uint32_t bits = relayBits;
+    for (uint8_t i = 0; i < NUM_RELAYS; i++)
+    {
+        const uint8_t f = relayFn(i);
+        if (f == FN_OTHER + 1 || f == FN_OTHER + 2) bits &= ~((uint32_t)1 << i);
+    }
+    if (bits == relayBits || relaysWrite(bits, true))
+    {
+        relayBits = bits;
+        isLower = isRaise = false;
+    }
+    xSemaphoreGive(relayLock);
+}
+
 // At the end of setup(). Without the lock or the timer (no memory) the loop switches them off alone, as before.
 void cutOffInit()
 {
@@ -304,4 +323,4 @@ void applyOutputs()
 }
 
 // The chip's timer task, every CUT_OFF_EVERY_MS, whatever the loop is doing
-static void cutOffRun(void*) { cutOffNow(); }
+static void cutOffRun(void*) { hydEndNow(); cutOffNow(); }

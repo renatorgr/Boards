@@ -108,7 +108,7 @@ static uint8_t rcGpio(uint8_t n)
 #endif
     return RELAY_PIN[n - 1];
 }
-static int rcLevel(uint8_t n, bool on) { return (on == (n > NUM_RELAYS || RELAY_ON_HIGH != 0)) ? HIGH : LOW; }
+int rcLevel(uint8_t n, bool on) { return (on == (n > NUM_RELAYS || RELAY_ON_HIGH != 0)) ? HIGH : LOW; }
 static void rcOut(uint8_t n, bool on) { digitalWrite(rcGpio(n), rcLevel(n, on)); }
 
 // The valve's two outputs: one on for a direction, both off for still. The one to release goes first.

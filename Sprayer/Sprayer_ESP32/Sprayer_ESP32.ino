@@ -371,8 +371,8 @@ float pressurePeakTake();
 void pressurePeakForget();
 uint64_t noRelaySections();
 void totalLoad();
-void totalSave();
-void totalReset();
+bool totalSave();
+bool totalReset();
 void totalTick();
 uint32_t flowPulsesSoFar();
 void flowTestLoad();
@@ -402,6 +402,7 @@ void cutOffInit();
 void rateCutOff(uint32_t ms);
 uint8_t relayFn(uint8_t i);
 bool rcRelay(uint8_t i);
+int  rcLevel(uint8_t n, bool on);       // the pin level of a valve output that is on or off (zRateControl.ino)
 bool rcOutputsOk(uint8_t up, uint8_t down);
 void rcInit();
 void rcStop();
@@ -524,7 +525,7 @@ static void serialCommands()
         if      (!strcmp(line, "status"))      printStatus();
         else if (!strcmp(line, "restart"))     { logEvent("restart (serial)"); restartAtMs = millis() + 200; }
         else if (!strcmp(line, "wifi-reset"))  { settingsResetWifi(); logEvent("Wi-Fi settings back to the defaults (serial)"); restartAtMs = millis() + 200; }
-        else if (!strcmp(line, "total-reset")) { totalReset(); logEvent("total set to 0 (serial)"); }
+        else if (!strcmp(line, "total-reset")) { logEvent(totalReset() ? "total set to 0 (serial)" : "total set to 0 (serial), but the module's memory did not take it"); }
         else if (line[0]) Serial.println("commands: status, wifi-reset, total-reset, restart");
     }
 }

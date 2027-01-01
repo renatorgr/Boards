@@ -519,6 +519,7 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
   - A program update that holds the other module's program is refused by the module itself, not only by the page.
   - A program update that breaks off half way (the phone's Wi-Fi lost) is let go, and the events say so (0.2.30). It was left open, and the next update failed once.
   - The hydraulic lift's raise and lower times go by the clock (0.2.30): a page that held the module's loop made them longer by that time (2 s was 2.9 s).
+  - The lift's relay also opens at its time while a page holds the module's loop: the chip's own timer ends it (0.2.30).
   - After a silence of the program the lift, the tramline and the geo stop wait for its next whole message (PGN 239). The sections' own message (PGN 229) coming first put the old ones on again.
 - **Fixed in 0.2.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
