@@ -202,11 +202,11 @@ function scan() {
 }
 function relaysPost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
- if (!number(b.first, 0, 64)) return S.err(400, "first section: 0 to 64");
+ if (b.first !== undefined && !number(b.first, 0, 64)) return S.err(400, "first section: 0 to 64");
  if (b.secs !== undefined && !number(b.secs, 0, 64)) return S.err(400, "sections: 0 to 64");
- const secs = b.secs !== undefined ? +b.secs : X.secs;
- if (+b.first && secs && +b.first > secs) return S.err(400, "relay 1 cannot follow section " + +b.first + ": the seed drill has " + secs + " sections");
- X.first = +b.first;
+ const secs = b.secs !== undefined ? +b.secs : X.secs, first = b.first !== undefined ? +b.first : X.first;
+ if (first && secs && first > secs) return S.err(400, "relay 1 cannot follow section " + first + ": the seed drill has " + secs + " sections");
+ X.first = first;
  if (b.secs !== undefined) X.secs = +b.secs;
  event(X.first ? "relays 1-" + RELAYS + " follow sections " + X.first + "-" + Math.min(top(), X.first + RELAYS - 1) : "relays follow the program's pin config");
  if (X.secs) event("the seed drill has " + X.secs + " sections");

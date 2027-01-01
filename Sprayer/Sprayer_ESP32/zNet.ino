@@ -462,16 +462,21 @@ static void apiScan()
 }
 // ==== end shared "network-settings-post"
 
-// The Sensors card. The pulses per litre comes only when the page changed that field: a page left open with an older
-// value must not put it back over the one a flow meter test saved meanwhile; without it the value in use stays.
+// The cards below: a page sends only what was changed on it, so one left open with older values does not put them back
+// over those saved meanwhile (the maximum pressure, the automatic control, a flow meter test's pulses per litre). What
+// does not come stays as it is.
+static bool optNumber(const char* name, long lo, long hi, long& out) { return !server.hasArg(name) || argNumber(name, lo, hi, out); }
+static bool optFloat(const char* name, float lo, float hi, float& out) { return !server.hasArg(name) || argFloat(name, lo, hi, out); }
+
+// The Sensors card
 static void apiCalibPost()
 {
     if (!passwordOk()) return;
     const float ppl = server.hasArg("ppl") ? server.arg("ppl").toFloat() : cfg.pulsesPerLitre;
-    const float pmax = server.arg("pmax").toFloat();
-    const float pdiv = server.arg("pdiv").toFloat();
-    long sensors = cfg.sensors;                             // an older page sends none
-    if (server.hasArg("sensors") && !argNumber("sensors", 0, SENSOR_PRESSURE | SENSOR_FLOW, sensors)) { sendError(400, "sensors: 0 to 3"); return; }
+    const float pmax = server.hasArg("pmax") ? server.arg("pmax").toFloat() : cfg.pressureMaxBar;
+    const float pdiv = server.hasArg("pdiv") ? server.arg("pdiv").toFloat() : cfg.pressureDivider;
+    long sensors = cfg.sensors;
+    if (!optNumber("sensors", 0, SENSOR_PRESSURE | SENSOR_FLOW, sensors)) { sendError(400, "sensors: 0 to 3"); return; }
     if (!(ppl > 1 && ppl < 100000)) { sendError(400, "pulses per litre: 1 to 100000"); return; }
     if (!(pmax > 0.5f && pmax < 100)) { sendError(400, "sensor range: 0.5 to 100 bar"); return; }
     if (!(pdiv > 0.1f && pdiv <= 1)) { sendError(400, "divider: 0.1 to 1"); return; }
@@ -497,15 +502,16 @@ static void apiCalibPost()
 static void apiSprayPost()
 {
     if (!passwordOk()) return;
-    float rate, nzSp, nzFl, nzBar, pLow, pHigh, fTol;
-    if (!argFloat("rate", 0, 2000, rate))     { sendError(400, "target rate: 0 to 2000 L/ha"); return; }
-    if (!argFloat("nzSp", 0, 5, nzSp))        { sendError(400, "nozzle spacing: 0 to 5 m"); return; }
-    if (!argFloat("nzFl", 0, 50, nzFl))       { sendError(400, "nozzle flow: 0 to 50 L/min"); return; }
-    if (!argFloat("nzBar", 0.1f, 50, nzBar))  { sendError(400, "chart pressure: 0.1 to 50 bar"); return; }
-    if (!argFloat("pLow", 0, 50, pLow))       { sendError(400, "minimum pressure: 0 to 50 bar"); return; }
-    if (!argFloat("pHigh", 0, 50, pHigh))     { sendError(400, "maximum pressure: 0 to 50 bar"); return; }
+    float rate = cfg.targetRate, nzSp = cfg.nozzleSpacing, nzFl = cfg.nozzleFlow, nzBar = cfg.nozzleBar, pLow = cfg.minBar, pHigh = cfg.maxBar,
+          fTol = cfg.flowTolerance;
+    if (!optFloat("rate", 0, 2000, rate))     { sendError(400, "target rate: 0 to 2000 L/ha"); return; }
+    if (!optFloat("nzSp", 0, 5, nzSp))        { sendError(400, "nozzle spacing: 0 to 5 m"); return; }
+    if (!optFloat("nzFl", 0, 50, nzFl))       { sendError(400, "nozzle flow: 0 to 50 L/min"); return; }
+    if (!optFloat("nzBar", 0.1f, 50, nzBar))  { sendError(400, "chart pressure: 0.1 to 50 bar"); return; }
+    if (!optFloat("pLow", 0, 50, pLow))       { sendError(400, "minimum pressure: 0 to 50 bar"); return; }
+    if (!optFloat("pHigh", 0, 50, pHigh))     { sendError(400, "maximum pressure: 0 to 50 bar"); return; }
     if (pHigh > 0 && pLow >= pHigh)           { sendError(400, "the minimum pressure must be below the maximum"); return; }
-    if (!argFloat("fTol", 1, 100, fTol))      { sendError(400, "flow tolerance: 1 to 100 %"); return; }
+    if (!optFloat("fTol", 1, 100, fTol))      { sendError(400, "flow tolerance: 1 to 100 %"); return; }
     cfg.targetRate = rate;
     cfg.nozzleSpacing = nzSp;
     cfg.nozzleFlow = nzFl;
@@ -534,17 +540,17 @@ static void apiTotalPost()
 static void apiRcPost()
 {
     if (!passwordOk()) return;
-    long on, up, down, by, band, gain;
-    float travel;
-    if (!argNumber("on", 0, 1, on))            { sendError(400, "automatic: 0 or 1"); return; }
-    if (!argNumber("up", 0, RC_OUTPUTS, up) || !argNumber("down", 0, RC_OUTPUTS, down))
+    long on = cfg.rcOn, up = cfg.rcUp, down = cfg.rcDown, by = cfg.rcBy, band = cfg.rcBand, gain = cfg.rcGain;
+    float travel = cfg.rcTravel;
+    if (!optNumber("on", 0, 1, on))            { sendError(400, "automatic: 0 or 1"); return; }
+    if (!optNumber("up", 0, RC_OUTPUTS, up) || !optNumber("down", 0, RC_OUTPUTS, down))
                                                { sendError(400, "the valve: two outputs of this board, or none and none for no valve"); return; }
     if (!up != !down || (up && up == down))    { sendError(400, "the valve needs two different outputs (none and none: no valve)"); return; }
     if (!rcOutputsOk((uint8_t)up, (uint8_t)down)) { sendError(400, "the valve goes on two relays or on the two valve pins, not one of each"); return; }
-    if (!argNumber("by", 0, RC_BY_PRESSURE, by)) { sendError(400, "follows: 0 the flow meter, 1 the pressure"); return; }
-    if (!argNumber("band", 1, 20, band))       { sendError(400, "hold within: 1 to 20 %"); return; }
-    if (!argNumber("gain", 1, 10, gain))       { sendError(400, "response: 1 to 10"); return; }
-    if (!argFloat("travel", 2, 60, travel))    { sendError(400, "valve travel: 2 to 60 s"); return; }
+    if (!optNumber("by", 0, RC_BY_PRESSURE, by)) { sendError(400, "follows: 0 the flow meter, 1 the pressure"); return; }
+    if (!optNumber("band", 1, 20, band))       { sendError(400, "hold within: 1 to 20 %"); return; }
+    if (!optNumber("gain", 1, 10, gain))       { sendError(400, "response: 1 to 10"); return; }
+    if (!optFloat("travel", 2, 60, travel))    { sendError(400, "valve travel: 2 to 60 s"); return; }
     if (on && !up)                             { sendError(400, "automatic needs the valve's two outputs"); return; }
     if (on && cfg.targetRate <= 0)             { sendError(400, "automatic needs a target rate (Spraying card)"); return; }
     if (on && by == RC_BY_FLOW && !(cfg.sensors & SENSOR_FLOW))

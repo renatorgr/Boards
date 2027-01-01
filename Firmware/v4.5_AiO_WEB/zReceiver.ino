@@ -102,6 +102,11 @@ static void rxTxFlush(uint32_t now)
     rxTxSentMs = now;
 }
 
+// How long after a message was written to the port it is surely out, and the receiver has acted on it: the port's
+// speed changes only then. The bytes before it in the transmit buffer (600 at most) go first, and begin() throws
+// away what is not out yet: at 9600 baud the message with the new speed (518 bytes) takes 540 ms, and was cut at 400.
+uint32_t rxBaudOutMs(uint32_t baud) { return 400 + 6000000UL / (baud ? baud : 9600); }
+
 static bool ubxSend(uint8_t cls, uint8_t id, const uint8_t* p, uint16_t len)
 {
     uint8_t f[sizeof(rxTxBuf)];
@@ -952,7 +957,7 @@ static void umOpLoop(uint32_t now)
         {
             // the receiver is being set up at its own baud rate (zRxCheck.ino): the command that sets the
             // Teensy's port to 460800 just went out; its answer comes at the new speed, so Serial7 follows
-            if (rxTxLen || now - rxTxSentMs < 400) return;
+            if (rxTxLen || now - rxTxSentMs < rxBaudOutMs(rxGpsBaud)) return;
             SerialGPS->begin(UM_TEENSY_BAUD);
             rxGpsBaud = UM_TEENSY_BAUD;
             umBaudSwitch = false;
@@ -1217,6 +1222,7 @@ void receiverLoop()
     if (passThroughGPS)                                   // AgIO's GPS tool has the receiver
     {
         if (umOp != UMOP_NONE) umEnd(UMRES_NONE);
+        rxTxLen = 0;                                      // what had not gone out yet would change the receiver after the tool is done
         return;
     }
     rxTxFlush(now);

@@ -717,7 +717,9 @@ void autosteerLoop()
 		const bool imuOut = wimuSteerCheck(imuWas);
 		// The tractor's own steering not heard, not ready, or not alone on the bus: the same (zTractorCan.ino).
 		const bool canOut = tcanSteerCheck(currentTime);
-		if (keyaZeroCheck(keyaWas) || keyaOut || imuOut || canOut)
+		// No position while a GPS receiver is being set up, or the program's GPS tool has it: the same (zRxCheck.ino).
+		const bool rxOut = rxSteerCheck();
+		if (keyaZeroCheck(keyaWas) || keyaOut || imuOut || canOut || rxOut)
 		{
 			steerSwitch = 1;
 			currentState = 1;

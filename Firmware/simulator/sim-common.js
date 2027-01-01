@@ -779,7 +779,7 @@ function Module(key) {
    sensor: sc.pressure ? "pressure" : sc.current ? "current" : "",
    // a Keya is its own current sensor: its smoothed current x 32 on the 0-255 scale (KEYA_AMPS_X, Autosteer.ino)
    sensorV: !kick ? 0 : keya ? Math.round(keyaAmps * 32) : Math.round(engaged ? 14 + 6 * Math.abs(Math.sin(t / 3)) : 2),
-   sensorMax: !kick ? 0 : keya ? 83 : 31, kick: kick, enc: -1, off: "", offAgo: -1, offVal: 0, wasless: noWas && !imuWas(), keyaLost: false, keyaBlock: false,
+   sensorMax: !kick ? 0 : keya ? 83 : 31, kick: kick, enc: -1, off: "", offAgo: -1, offVal: 0, wasless: noWas && !imuWas(), keyaLost: false, keyaBlock: false, rxBlock: 0,
    kzKnown: noWas && kz.known, kzBlock: noWas && !imuWas() && !kz.known, imuWas: imuWas()};
   if (imuWas()) Object.assign(j.steer, {imuBlock: !wimuReady(t), imuWhy: wimuText(wi ? wi.state : "lost")});
   if (cfg.tractorBrand) {   // zTractorCan.ino tcanJson

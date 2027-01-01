@@ -63,6 +63,7 @@ button.act,label.act{border:0;background:var(--acc);color:var(--accInk);border-r
 button.sec{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button.danger{border:1px solid var(--bad);background:transparent;color:var(--bad);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
+.stale #t-work{opacity:.45}
 .field{display:flex;flex-direction:column;gap:3px;margin:8px 0}
 .field span{color:var(--mute);font-size:13.5px}
 input[type=text],input[type=password],input[type=number]{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
@@ -347,12 +348,13 @@ $('nav').addEventListener('click',e=>{if(e.target.dataset.t)show(e.target.datase
 show(location.hash.slice(1));
 const DOT_TITLE={on:'The module answers and the program talks to it',warn:'The module answers, but the program is silent',
  '':'No answer from the module'};
-function setDot(c){const e=$('dot');e.className='dot'+(c?' '+c:'');e.title=DOT_TITLE[c];}
+function setDot(c){const e=$('dot');e.className='dot'+(c?' '+c:'');e.title=DOT_TITLE[c];document.body.classList.toggle('stale',!c)}   // no answer: what the first tab shows is old, so it goes pale
 let settingsLoaded=false,subnetLoaded=null,ipLastLoaded=null;   // what the Network card's subnet and last number were last filled with
 async function refresh(){
   if(busy&&!waitBoot)return;   // sending a program: the module has no time for anything else
   try{
-    const r=await fetch('/api/status',{cache:'no-store'});const d=await r.json();
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),5000);   // the whole answer in 5 s, or none: a link gone silent left the last one on the page as if it were now
+    let d;try{d=await (await fetch('/api/status',{cache:'no-store',signal:ac.signal})).json()}finally{clearTimeout(tm)}
     // the dot: green = the module answers and the program talks to it (a PGN 239 in the last 2 s, as the sections need);
     // orange = it answers, but the program is silent; red (below) = no answer. The same three colours on the Teensy and XIAO pages
     setDot(d.aog.link?'on':'warn');
@@ -408,7 +410,7 @@ async function loadSettings(){
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
   let d;try{d=await (await fetch('/api/settings',{cache:'no-store',signal:ac.signal})).json()}finally{clearTimeout(t)}
   $('apSsid').value=d.apSsid;$('staOn').checked=d.staOn;$('staSsid').value=d.staSsid;$('host').value=d.host;$('subnetIn').value=subnetLoaded=d.subnet;
-  $('hostShow').textContent=d.host;$('ipLast').value=ipLastLoaded=d.ipLast||123;$('first').value=d.first||0;$('drillSecs').value=d.secs||0;
+  $('hostShow').textContent=d.host;$('ipLast').value=ipLastLoaded=d.ipLast||123;$('first').value=firstLoaded=String(d.first||0);$('drillSecs').value=secsLoaded=String(d.secs||0);
   $('apPass').value='';$('staPass').value='';$('staPass').placeholder=d.staPassSet?'(saved)':'';
 }
 async function post(url,fields,msgId,pass){
@@ -460,7 +462,9 @@ async function scanNets(){const m=$('scanMsg'),b=$('scan');m.textContent='search
       await new Promise(r=>setTimeout(r,800))}
     m.textContent='no answer'}
   finally{b.disabled=false}}
-function saveRelays(){post('/api/relays',{first:$('first').value,secs:$('drillSecs').value},'msgRelays')}
+// only what was changed here goes out: a page left open does not put back what another page changed meanwhile
+let firstLoaded='',secsLoaded='';
+function saveRelays(){const f={},a=$('first').value,b=$('drillSecs').value;if(a!==firstLoaded)f.first=a;if(b!==secsLoaded)f.secs=b;post('/api/relays',f,'msgRelays')}
 // the report for an analysis: every answer of the module in one .json file, downloaded by this browser
 async function report(){
   const b=$('dumpBtn'),m=$('dumpMsg');b.disabled=true;m.className='note';m.textContent='Gathering…';

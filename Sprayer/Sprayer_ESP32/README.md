@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.46, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.47, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,6 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 2 Jan 2027 | **0.10.47**: a save sends only what was changed on the page: one left open put old values back (the maximum pressure, automatic rate control). The readings go pale with the module silent ([Notes](#notes)). |
 | 1 Jan 2027 | **0.10.46**: the [rate control](#rate-control) stands still with the pressure sensor unplugged and after a short close; the lift's times hold with the module busy; the page says when the memory did not keep the settings ([Notes](#notes)). |
 | 31 Dec 2026 | **0.10.44**: messages that waited while the module was busy open no section, nor does a module left on for 50 days ([Safety](#safety)); the first L/ha after that is the new one. |
 | 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
@@ -319,7 +320,7 @@ The dot left of the title is checked at 1 Hz:
 
 - **green**: the module answers the page, and the program talks to it: a PGN 239 in the last 2 s (*program talking*)
 - **orange**: the module answers, but the program is silent, so the sections stay closed (*program silent*)
-- **red**: no answer from the module (*no answer from the module*)
+- **red**: no answer from the module (*no answer from the module*). The *Spraying* tab also goes pale: what it shows is the last answer, not the sprayer now (0.10.47)
 
 The same three colours as the Teensy, XIAO and seed drill pages since 0.10.21. Before, red stood for both a silent program and no answer.
 
@@ -907,6 +908,9 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - *Total back to 0* says so when the module's memory does not take it, and it is tried again (0.10.45). The old litres came back at the next start, with nothing said.
   - The page says so when the memory does not keep what was saved (network, sensors, rate settings, rate control), and the events too (0.10.46). It said *saved*, and the old values came back at the next start. Every value is looked at: a nearly full memory can keep the numbers and refuse a name. Found by the harness's random user.
   - Network settings not kept whole are put back as they were, and a new subnet from the program that was not kept no longer restarts the module (0.10.46).
+  - Each card's save sends only what was changed on it, and the module keeps the rest (0.10.47). A page left open on a phone since before a change put its old values back with the next Save: the maximum pressure, the automatic rate control switched on again.
+  - The litres of a flow meter test go to the test the page showed (0.10.47). With that one cancelled and another run from a second page while the question was open, they were divided into the other test's pulses.
+  - An answer of the module that stops half way counts as none after 5 s (0.10.47). The page waited for it, with the last pressure and rate still shown as if they were now.
 - **Fixed in 0.10.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
   - The calibration save takes only digits for *Sensors fitted* (`abc` used to save "no sensors").

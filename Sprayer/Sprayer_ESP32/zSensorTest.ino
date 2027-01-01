@@ -186,6 +186,8 @@ void apiFlowTestPost()
     else if (what == "save")
     {
         if (!ftDone) { sendError(400, "no test to save: start one and stop it first"); return; }
+        // the test the page showed: another page may have cancelled it and run one more while its question was open
+        if (server.hasArg("pulses") && server.arg("pulses") != String((unsigned long)ftPulses)) { sendError(409, "another test waits now: look at its pulses and save again"); return; }
         float litres;
         if (!argFloat("litres", 0.1f, 10000, litres)) { sendError(400, "litres measured: 0.1 to 10000"); return; }
         if (ftPulses == 0) { sendError(400, "the meter counted no pulses: is it wired, and did the liquid go through it?"); return; }

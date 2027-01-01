@@ -867,6 +867,29 @@ SCENARIO(User::Careful, "sprayer-rate-control-all-relays", "uses all 8 relays fo
     r = saveRateControl(m, false, 9, 10);
     must("valve-on-pins-saved", r.code == 200, "the page saves the valve on the two valve pins", fmt("answer %d %s", r.code, r.body.c_str()));
 
+    // a page sends only what was changed on it: the rest stays as the module has it (a page left open put back an old maximum pressure)
+    const Json was = m.http(HTTP_GET, "/api/settings").json;
+    const auto others = [&](const char* changed, const char* to) {
+        const Json now = m.http(HTTP_GET, "/api/settings").json;
+        std::string bad;
+        for (const char* k : { "rate", "nzSp", "nzFl", "nzBar", "pLow", "pHigh", "fTol", "rcOn", "rcUp", "rcDown", "rcBy", "rcBand", "rcGain", "rcTravel", "pmax", "pdiv", "sensors", "ppl" })
+        {
+            const double want = std::string(k) == changed ? atof(to) : was[k].num();
+            if (fabs(now[k].num() - want) > 0.001) bad += fmt("%s is %g, not %g; ", k, now[k].num(), want);
+        }
+        return bad;
+    };
+    const struct { const char* url; const char* field; const char* setting; const char* to; const char* back; } one[] = {
+        { "/api/spray", "pHigh", "pHigh", "5", "6" }, { "/api/rc", "gain", "rcGain", "7", "" }, { "/api/calib", "pdiv", "pdiv", "0.4", "" } };
+    for (const auto& o : one)
+    {
+        r = m.http(HTTP_POST, o.url, { { "pw", "agopengps" }, { o.field, o.to } });
+        const std::string bad = others(o.setting, o.to);
+        must("rest-stays", r.code == 200 && bad.empty(), fmt("%s with one field changes that one and leaves the rest as it was", o.url), fmt("answer %d %s; %s", r.code, r.body.c_str(), bad.c_str()));
+        m.http(HTTP_POST, o.url, { { "pw", "agopengps" }, { o.field, *o.back ? std::string(o.back) : fmt("%g", was[o.setting].num()) } });
+        must("rest-stays-back", others("", "0").empty(), "and back to what it was", others("", "0"));
+    }
+
     // + and - move it, and the 8 sections are still all the boom's
     const float posBefore = rig.regPos;
     r = m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "up" } });
@@ -1286,9 +1309,12 @@ SCENARIO(User::Careful, "sprayer-flow-test", "has 424 pulses per litre from an e
          && test("save", { { "litres", "abc" } }).code == 400 && test("save", { { "litres", "-5" } }).code == 400
          && test("save", { { "litres", "0.1" } }).code == 400 && m.status()["ft"]["done"].num() == 1,
          "litres that are no number, 0, or that give an impossible value are refused, and the test still waits");
+    r = test("save", { { "litres", "10" }, { "pulses", fmt("%.0f", pulses + 1) } });
+    must("flow-test-another", r.code == 409 && m.status()["ft"]["done"].num() == 1, "the litres of another test (its pulses) are refused, and the test still waits",
+         fmt("answer %d %s", r.code, r.body.c_str()));
     // measured by hand: the litres that went through (the rig's own flow and time, not the count), so the result must be
     // the pulses counted divided by them
-    r = test("save", { { "litres", fmt("%.2f", through) }, { "use", "0" } });
+    r = test("save", { { "litres", fmt("%.2f", through) }, { "use", "0" }, { "pulses", fmt("%.0f", pulses) } });
     s = m.status();
     must("flow-test-kept-not-used", r.code == 200 && fabs(r.json["ppl"].num() - pulses / through) < 0.06 && s["cal"]["ppl"].num() == 424
          && s["ft"]["kept"].num() == 1 && s["ft"]["tested"].num() == 0 && s["ft"]["done"].num() == 0 && r.json["ft"]["done"].num() == 0,
@@ -1833,6 +1859,11 @@ SCENARIO(User::Careful, "careful-seeder", "sets up the seed drill module (19 sec
     w.aow.startup();
     Http r = m.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "first", "1" }, { "secs", "19" } });
     must("relays-saved", r.code == 200, "the page saves 'relay 1 = section 1, 19 sections'", fmt("answer %d %s", r.code, r.body.c_str()));
+    r = m.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "secs", "18" } });
+    Json set = m.http(HTTP_GET, "/api/settings").json;
+    must("relays-rest-stays", r.code == 200 && set["first"].num() == 1 && set["secs"].num() == 18,
+         "the number of sections alone leaves relay 1 on section 1", fmt("answer %d %s, first %g, sections %g", r.code, r.body.c_str(), set["first"].num(), set["secs"].num()));
+    m.http(HTTP_POST, "/api/relays", { { "pw", "agopengps" }, { "secs", "19" } });
     must("cable-up", m.dev.onTractorNet() && m.dev.tractorIp() == IPAddress(192, 168, 5, 123), "on the tractor network by its cable as 192.168.5.123",
          m.dev.tractorIp().toString().str());
 

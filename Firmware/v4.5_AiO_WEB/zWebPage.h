@@ -99,6 +99,7 @@ button.sec,a.sec{border:1px solid var(--line);background:var(--card);color:var(-
 a.sec{display:inline-block;text-decoration:none}
 button.danger{border:1px solid var(--bad);background:transparent;color:var(--bad);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
+.stale #t-status,.stale #t-machine{opacity:.45}
 button.locked{opacity:.45;cursor:not-allowed}
 input:disabled,select:disabled,textarea:disabled,label.opt:has(input:disabled){opacity:.5;cursor:default}
 input[type=text]{font:inherit;font-family:var(--mono);padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);flex:1;min-width:180px}
@@ -616,10 +617,12 @@ function rckShow(k){
  else if(k.warn)set("rck","IMU "+fmt(Math.abs(k.dev),1,"°")+" away from the antennas: the AiO box or an antenna has moved"+wait,"bad");
  else set("rck","OK"+(k.dev!==undefined?", "+fmt(k.dev,1,"°")+" from the normal":"")+" (antennas − IMU "+fmt(k.ref,2,"°")+(k.saved?", saved":"")+")"+wait,"ok");}
 function pill(id,txt,cls){const e=$(id);e.textContent="";const s=document.createElement("span");s.className="pill "+(cls||"");s.textContent=txt;e.appendChild(s);}
-async function getJ(u,o){const r=await fetch(u,Object.assign({cache:"no-store"},o||{}));let j={};try{j=await r.json();}catch(e){}if(!r.ok&&!j.error)j.error="HTTP "+r.status;return j;}
+/* the whole answer in 8 s (a save: 20 s), or none: a link gone silent left the last readings on the page as if they were now */
+async function getJ(u,o){const a=new AbortController(),t=setTimeout(()=>a.abort(),o&&o.method?20000:8000);
+ try{const r=await fetch(u,Object.assign({cache:"no-store",signal:a.signal},o||{}));let j={};try{j=await r.json();}catch(e){if(a.signal.aborted)throw e;}if(!r.ok&&!j.error)j.error="HTTP "+r.status;return j;}finally{clearTimeout(t);}}
 // The dot: red = no answer from the module; orange = it answers, but no program (AgOpenWeb / AgOpenGPS) talks to it
 // (net.aog, a packet on UDP 8888 in the last 5 s); green = both. The same three colours on the XIAO, sprayer and seed drill pages
-function setOnline(v,prog){online=v;const d=$("dot");d.className="dot"+(v?(prog?" on":" warn"):"");
+function setOnline(v,prog){online=v;document.body.classList.toggle("stale",!v);const d=$("dot");d.className="dot"+(v?(prog?" on":" warn"):"");
  d.title=v?(prog?"The module answers and the program talks to it":"The module answers, but no program talks to it"):"No answer from the module";}
 function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+" h "+m+" min":m?m+" min "+(s%60)+" s":s+" s";}
 const OFF={keya:"Keya: wheel turned by hand",keyafault:"Keya motor fault",angle:"wheel angle above 50°",fast:"speed above the maximum",keyalost:"Keya not responding",wasjump:"WAS jump (plug or wire?)",stuck:"wheels did not follow (WAS plug?)",wastest:"WAS did not follow the test push (plug?)",keyazero:"Keya wheel zero not known (no WAS)",wheelimu:"wheel IMU",tractor:"the tractor's own steering",switch:"steer switch",button:"steer button",pressure:"pressure kickout",current:"current kickout",encoder:"wheel encoder",was:"WAS fault",silent:"the program stopped sending",program:"by the program (its screen says why: its button, boundary, speed, RTK)",speed:"speed below 0.1 km/h",other:"other"};
@@ -695,6 +698,7 @@ function render(s){
  // one antenna (F9P / X20P alone, UM980 / UM981, UM982 set to one): no card. A receiver not identified yet (the first seconds
  // after a start or a restart, before its VERSIONA / UBX-MON-VER answer) has none either, unless a second F9P or an HPR says two
  for(const id of ["dualCard","dualSet"])$(id).classList.toggle("hidden",!!g.single||!(g.rxKind||f9||d.hpr));   /* on Status, and its settings */
+ if(!g.gga)d.ok=false;   /* no data from the receiver: the last heading is not one of now */
  set("dualHdg",d.ok?Number(d.heading).toFixed(2)+"°":"–",d.ok?"ok":"");
  if(d.ok)pill("dualState",d.qf===4?"OK (fixed)":"OK (float)","ok");
  else if(!d.hpr)pill("dualState",(f9?"no RELPOSNED":"no HPR"),"warn");
@@ -859,6 +863,7 @@ function render(s){
  if(!impl&&st.keyaBlock)al.push(st.keyaLost?"Autosteer blocked: the Keya motor does not answer on the CAN bus. Check the CAN cable, its plug and the motor's power.":"Keya answers again: turn the steer switch off and on to engage autosteer.");
  if(!impl&&st.kzBlock&&!st.keyaBlock)al.push(st.kzKnown?"Keya wheel zero found: turn the steer switch off and on to engage autosteer.":"Autosteer blocked: the Keya's wheel zero is not known yet (a Keya without a WAS: the program's WAS on Differential). Drive straight, forward, above 2.5 km/h for 5 m, or stop with the wheels straight and press \"The wheels are straight now\" (Status, Steering card).");
  if(!impl&&tu&&tc.block)al.push(tc.why?"Autosteer blocked: "+tc.why+" ("+tc.name+"). The steering wheel works as usual. The CAN tab shows what is heard.":"The tractor's steering is ready: turn the steer switch off and on, or press the tractor's steer button, to engage autosteer.");
+ if(!impl&&st.rxBlock)al.push(st.rxBlock===1?"Autosteer waits: a GPS receiver is being set up (GPS tab), so its position can stop.":"The GPS receiver is ready: turn the steer switch off and on to engage autosteer.");
  if(!impl&&st.imuBlock)al.push(st.imuWhy?"Autosteer blocked, the wheel angle is not known: "+st.imuWhy+". The steering wheel works as usual.":"The wheel IMU's angle is known: turn the steer switch off and on to engage autosteer.");
  if(!impl&&s.dual&&s.dual.rck&&s.dual.rck.warn)al.push("Roll check: the IMU's roll is "+fmt(Math.abs(s.dual.rck.dev),1,"°")+" away from the antennas' roll. The AiO box (the IMU) or an antenna has moved: the roll sent to the program is off by about that much, so on side slopes the tractor runs to one side. Put it back; after a planned move, zero the roll in the program again and press Learn the roll check again (Dual-antenna heading).");
  if(!impl&&st.kickRest)al.push("Autosteer cannot come on: the "+(st.sensor==="pressure"?"pressure":"current")+" sensor reads "+pct255(st.sensorV)+" with autosteer off, above its limit ("+pct255(st.kick)+"). No sensor fitted? Untick it in the program's steer settings. With one fitted, its limit is too low.");
@@ -989,9 +994,9 @@ function renderMach(m){
  // PGN 161 (ISOBUS process data) comes with the 160: the rate while moving with the widths known, the target when set, the alarm bits
  const pd=m.pdAgo!==undefined&&m.pdAgo>=0;
  if(!pd){set("mRate","–");set("mAlarms","no PGN 161 from this module");set("mSprayAgo",ago(m.sprayAgo)+" · "+m.sprayN,old?"warn":"");}
- else{set("mRate",(m.rate>=0?fmt(m.rate,1," L/ha"):"–")+(m.target>=0?" · target "+fmt(m.target,0," L/ha"):""));
+ else{const op=m.pdAgo>=5;set("mRate",(m.rate>=0?fmt(m.rate,1," L/ha"):"–")+(m.target>=0?" · target "+fmt(m.target,0," L/ha"):""),op?"warn":"");
   const al=["low pressure","high pressure","flow too low","flow too high","flow with the sections closed"].filter((x,i)=>m.alarms&(1<<i));
-  set("mAlarms",al.length?al.join(", "):"none",al.length?"bad":"ok");
+  set("mAlarms",(al.length?al.join(", "):"none")+(op?" ("+ago(m.pdAgo)+")":""),al.length?"bad":op?"warn":"ok");
   set("mSprayAgo",ago(m.sprayAgo)+" · "+ago(m.pdAgo)+" · "+m.sprayN,old?"warn":"");}
 }
 // One numbered square per section (5, or up to 64 when the program or the module uses more, 8 per row; as
@@ -1715,6 +1720,9 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   p.set("tractorBrand",f.tractorBrand.value);}
  // the LEDs only when chosen here (as the role): a page open since before another changed them keeps theirs
  if(lastSet&&f.ledMode.value!==String(lastSet.ledMode===undefined?0:lastSet.ledMode))p.set("ledMode",f.ledMode.value);
+ // only what was changed here goes out: a page left open does not put back what another page changed meanwhile (the WAS check, a speed limit)
+ if(lastSet)for(const [k,v] of [...p])if(String(lastSet[k])===v)p.delete(k);
+ if(![...p].length){await loadSettings();const m=$("setMsg");m.className="note";m.textContent="Nothing was changed on this page: these are the module's settings.";return;}
  postSettings(p.toString());});
 $("roleRestart").addEventListener("click",async()=>{if(!await ask("Restart the Teensy now? GPS stops for a few seconds."))return;
  try{await getJ("/api/reboot",{method:"POST"});}catch(e){}$("roleMsg").textContent="Restarting…";});
@@ -1785,7 +1793,7 @@ $("revert").addEventListener("click",async()=>{
  try{const j=await getJ("/api/revert",{method:"POST"});
   if(j.ok){upBefore=lastUp;bootAt=Date.now();waitingBoot=true;setOnline(false);fwMsg(("Going back to "+pv.fw.split(" ")[0]+", built "+pv.built+". Installing and restarting — do not switch the power off…"),"warn");}
   else{back();fwMsg("Not done: "+ptErr(j.error)+". The current firmware keeps running.","bad");}
- }catch(e){back();fwMsg("The connection failed. The current firmware keeps running.","bad");}
+ }catch(e){back();fwMsg("No answer: the Teensy may be going back now. Do not switch the power off for a minute, then look here which firmware runs.","warn");}
 });
 // The .hex to the Teensy (a chosen file, or one downloaded from GitHub); progress from p0 to 95 %
 function sendHex(blob,force,p0){
@@ -1794,13 +1802,13 @@ function sendHex(blob,force,p0){
  x.open("POST","/api/ota"+(force?"?force=1":""));
  x.setRequestHeader("Content-Type","text/plain");
  x.upload.onprogress=e=>{if(e.lengthComputable)p.value=p0+Math.round(e.loaded/e.total*(95-p0));};
- x.upload.onload=()=>fwMsg("File sent; the Teensy is checking and writing it…");
- const fail=t=>{busy=false;fwButtons();renderGh();p.classList.add("hidden");fwMsg(t,"bad");};
+ let sent=false;x.upload.onload=()=>{sent=true;fwMsg("File sent; the Teensy is checking and writing it…");};
+ const fail=(t,c)=>{busy=false;fwButtons();renderGh();p.classList.add("hidden");fwMsg(t,c||"bad");};
  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText);}catch(e){}
   if(x.status===200&&j.ok){p.value=100;upBefore=lastUp;bootAt=Date.now();waitingBoot=true;setOnline(false);
    fwMsg(("Checked ("+Math.round(j.size/1024)+" kB). Installing and restarting — do not switch the power off…"),"warn");}
   else fail("Not installed: "+ptErr(j.error||("error"+" "+x.status))+". The current firmware keeps running.");};
- x.onerror=()=>fail("The connection failed. The current firmware keeps running.");
+ x.onerror=()=>sent?fail("No answer after the whole file was sent: the module may be installing it now. Do not switch the power off for a minute, then look here which firmware runs.","warn"):fail("The connection failed. The current firmware keeps running.");
  x.send(blob);
 }
 

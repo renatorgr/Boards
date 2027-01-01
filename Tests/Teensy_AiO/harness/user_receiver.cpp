@@ -40,8 +40,11 @@ struct Ublox : Hears
     uint32_t writeMs = 0;               // how long it takes to answer a write
     std::map<uint32_t, int64_t> lastWrite;   // the settings of the last write it got
     int writes = 0, layers = 0;
+    bool speedRefused = false;          // a write with its port's speed is refused, whatever the layers
     std::string late;                   // the answer on its way
     uint64_t lateAt = 0;
+    uint32_t readMs = 0, firstReadMs = 0;    // how long it takes to answer a read, and the next one alone (0: as the others)
+    std::deque<std::pair<uint64_t, std::string>> reads;    // those answers on their way
     using Hears::Hears;
 
     static int size(uint32_t key) { const int z = (key >> 28) & 7; return z <= 2 ? 1 : z == 3 ? 2 : z == 4 ? 4 : 8; }
@@ -60,10 +63,12 @@ struct Ublox : Hears
     {
         take();
         if (!late.empty() && fake::clockUs >= lateAt) { send(late); late.clear(); }
+        for (size_t i = 0; i < reads.size(); )
+            if (fake::clockUs >= reads[i].first) { send(reads[i].second); reads.erase(reads.begin() + i); } else i++;
         for (;;)
         {
             const size_t at = in.find("\xB5\x62");
-            if (at == std::string::npos) { in.clear(); return; }
+            if (at == std::string::npos) { in = !in.empty() && in.back() == '\xB5' ? "\xB5" : ""; return; }   // (a slow port: a byte at a time)
             if (in.size() < at + 8) return;
             const size_t len = rd(in, at + 4, 2);
             if (in.size() < at + 8 + len) return;
@@ -93,7 +98,10 @@ struct Ublox : Hears
             for (int i = (int)rd(p, 2, 2), e = std::min(n, i + 64); i < e; i++) { le(a, 0x50F00000u + i, 4); le(a, dflt ? 0 : 1000 + i, 8); }
         else
             for (size_t o = 4; o + 4 <= p.size(); o += 4) { const uint32_t k = (uint32_t)rd(p, o, 4); le(a, k, 4); le(a, dflt ? 0 : 1, size(k)); }
-        send(frame(0x06, 0x8B, a) + frame(0x05, 0x01, std::string("\x06\x8B")));
+        a = frame(0x06, 0x8B, a) + frame(0x05, 0x01, std::string("\x06\x8B"));
+        if (!readMs) { send(a); return; }
+        reads.push_back({ fake::clockUs + (firstReadMs ? firstReadMs : readMs) * 1000ull, a });
+        firstReadMs = 0;
     }
     void write(const std::string& p)
     {
@@ -106,7 +114,10 @@ struct Ublox : Hears
             lastWrite[k] = (int64_t)rd(p, o + 4, size(k));
             o += 4 + size(k);
         }
-        late = frame(0x05, (layers & 4) && !flashTaken ? 0x00 : 0x01, std::string("\x06\x8A"));
+        const auto speed = lastWrite.find(0x40520001u);        // CFG-UART1-BAUDRATE
+        const bool refused = ((layers & 4) && !flashTaken) || (speed != lastWrite.end() && speedRefused);
+        if (!refused && speed != lastWrite.end()) { w.rx.baud = (uint32_t)speed->second; w.rx.rateHz = 10; }   // (its answer comes at the new speed)
+        late = frame(0x05, refused ? 0x00 : 0x01, std::string("\x06\x8A"));
         lateAt = fake::clockUs + writeMs * 1000ull;
     }
 };
@@ -198,6 +209,25 @@ SCENARIO(User::Careful, "ublox-settings-file", "Downloads all the receiver's set
     reportRules(w);
 }
 
+// An answer that comes after the module has asked again: it is not the answer to the question that follows
+SCENARIO(User::FieldFailures, "ublox-settings-late-answer", "Downloads the receiver's settings, and the receiver answers the first question late", { Kit::F9pIbt2 })
+{
+    World w(kit);
+    Ublox r(w);
+    answers(w, r);
+    w.startUp();
+    w.runUntil([&] { return w.status()["gnss"]["model"].str() == "ZED-F9P"; }, 30000);
+    w.run(15000);
+    r.readMs = 200;
+    r.firstReadMs = 2100;                               // (the module waits 2 s)
+    w.http("POST", "/api/gps", "act=ckdump&port=0");
+    w.runUntil([&] { return w.http("GET", "/api/rxdump").code == 200; }, 60000);
+    const std::string f = w.http("GET", "/api/rxdump").body;
+    size_t items = 0;
+    for (size_t i = 0; (i = f.find(" F0 50 ", i)) != std::string::npos; i++) items++;
+    must("all", items == 500, "Every setting that is not the factory's is in the file", fmt("%zu of 500 settings", items));
+}
+
 SCENARIO(User::Careless, "ublox-write-twice", "Presses Write on the GPS tab, changes another setting and presses it again before the receiver has answered", { Kit::F9pIbt2 })
 {
     World w(kit);
@@ -218,6 +248,66 @@ SCENARIO(User::Careless, "ublox-write-twice", "Presses Write on the GPS tab, cha
          "What is written again without the flash is the first one's setting, not the refused one's",
          fmt("%d writes, the last with %zu settings, rate %lld", r.writes, r.lastWrite.size(), r.lastWrite.count(0x30210001u) ? (long long)r.lastWrite[0x30210001u] : -1LL));
     reportRules(w);
+}
+
+// A ZED-F9P at another speed: the module finds it, loads the AgOpenGPS settings at that speed, and one of their messages
+// (518 bytes) sets 460800. At 9600 baud that message takes half a second to go out
+SCENARIO(User::WrongWiring, "ublox-other-speed", "A new ZED-F9P still at its factory speed, or one that does not take another", { Kit::F9pIbt2 })
+{
+    for (const uint32_t speed : { 9600u, 38400u })
+        for (const bool refuses : { false, true })
+        {
+            World w(kit);
+            Ublox r(w);
+            r.speedRefused = refuses;
+            w.rx.baud = speed;
+            w.rx.rateHz = speed == 9600 ? 1 : 10;       // (no more fits through at 9600)
+            answers(w, r);
+            w.startUp(5000);
+            w.runUntil([&] { return w.aio.logHas("receiver check: ") && w.aio.logHas("AgOpenGPS settings (Single.txt)"); }, 120000);
+            w.run(25000);
+            const std::string n = fmt("%u%s", speed, refuses ? "-refused" : "");
+            const uint32_t mine = w.aio.dev.serial[w.rx.port].baud;
+            must("same-speed-" + n, mine == w.rx.baud && w.rx.baud == (refuses ? speed : 460800u),
+                 refuses ? "A change of speed it refuses: the module stays at the receiver's own" : "The receiver ends at 460800, the module with it",
+                 fmt("receiver at %u, module at %u; %s", w.rx.baud, mine, w.aio.logLine("at 460800").c_str()));
+            const uint32_t before = w.aow.nmeaGga;
+            w.run(5000);
+            must("gps-" + n, w.aow.nmeaGga - before >= (speed == 9600 && refuses ? 4u : 45u), "... and GPS reaches AgOpenWeb", fmt("%u GGA in 5 s", w.aow.nmeaGga - before));
+        }
+}
+
+// AutoSteer switched on while the module has the receiver for itself: nothing comes from it meanwhile
+SCENARIO(User::Careless, "engage-during-search", "Looks for the receiver's speed on the GPS tab, and switches AutoSteer on before it is done", { Kit::F9pIbt2, Kit::PumaCytron })
+{
+    World w(kit);
+    Ublox r(w);
+    if (kit == Kit::F9pIbt2) answers(w, r);
+    w.startUp();
+    w.run(20000);
+    w.rx.on = false;                                    // it does not answer: every speed is tried
+    const size_t mark = w.aio.logMark();
+    const Http h = w.http("POST", "/api/gps", "act=ckscan&port=0");
+    w.run(1000);
+    w.tractor.kmh = 6;
+    engage(w, true);
+    uint32_t onMs = 0;
+    w.watchers.push_back([&] { if (w.outputActive() || w.engaged()) onMs++; });
+    w.run(1000);
+    const double page = w.status()["steer"]["rxBlock"].num();
+    w.runUntil([&] { return w.aio.logHas("at any baud rate", mark); }, 30000);
+    const uint32_t during = onMs;
+    must("no-steering", h.code == 200 && during == 0, "AutoSteer stays off while no position can come", fmt("HTTP %d, steering for %u ms", h.code, during));
+    must("says-why", w.aio.logHas("while a GPS receiver is being set up", mark) && page == 1, "... and it says why, on the page too",
+         fmt("%s; the page's %g", w.aio.logLine("being set up", mark).c_str(), page));
+    w.rx.on = true;
+    onMs = 0;
+    w.run(3000);
+    must("not-by-itself", onMs == 0, "When it is done nothing steers by itself, the program still asking", fmt("steering for %u ms", onMs));
+    engage(w, false);
+    w.run(2000);
+    steerFor(w, 6, 3000);
+    must("steers-again", w.engaged(), "Asked again when it is done: it steers");
 }
 
 SCENARIO(User::WrongWiring, "um982-other-port-fast", "A UM982 whose port to the module is at 115200, another of its ports at 460800", { Kit::PumaCytron })
