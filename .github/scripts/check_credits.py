@@ -17,7 +17,7 @@ from pathlib import Path
 ESP32, TEENSY, C = ("arduino-esp32",), ("Teensy core",), ()
 CORE = TEENSY + ESP32 + ("Arduino core for AVR",)
 C_HEADERS = ("assert complex ctype errno fenv float inttypes iso646 limits locale malloc math setjmp signal stdalign stdarg "
-             "stdatomic stdbool stddef stdint stdio stdlib stdnoreturn string tgmath threads time uchar wchar wctype").split()
+             "stdatomic stdbit stdbool stdckdint stddef stdint stdio stdlib stdnoreturn string tgmath threads time uchar wchar wctype").split()
 LIBRARIES = {
     "FlexCAN_T4.h": ("FlexCAN_T4",), "NativeEthernet.h": ("NativeEthernet",), "NativeEthernetUdp.h": ("NativeEthernet",),
     "EtherCard.h": ("EtherCard",),

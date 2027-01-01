@@ -147,4 +147,7 @@ Arduino Nano + ENC28J60 ──► relay board ──► 5 solenoid valves (NC)
 
 The rest was written in 2026 by Claude (Anthropic) for renatorgr.
 
-**Licence:** GNU General Public License v3 or later ([`COPYING`](../../Firmware/v4.5_AiO_WEB/COPYING)), WITHOUT ANY WARRANTY.
+**Licence** (this program's source): GNU General Public License v3 or later ([`COPYING`](../../Firmware/v4.5_AiO_WEB/COPYING)), WITHOUT ANY WARRANTY.
+EtherCard is not part of it: each person installs it, under its own licence, GPL v2 with no later version. The two
+licences do not go together in one file, so **compile it for your own Nano, and do not pass a compiled file (`.hex`) on**.
+None is published here.
