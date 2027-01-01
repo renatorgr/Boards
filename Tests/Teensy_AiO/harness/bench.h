@@ -341,6 +341,7 @@ struct CanTractor
     bool     tripped = false;           // the driver turned the wheel: not ready until it is told "do not steer"
     bool     steering = false;          // it turns the wheels for the module
     float    cmdDeg = 0;                // the last curve it was sent
+    uint64_t saidSteerMs = 0;           // the last "steer" the module sent, its wires in or not
     uint64_t lastSteerMs = 0, lastStatusMs = 0, buttonUntilMs = 0, lastButtonMs = 0;
     uint32_t claims = 0, steerCmds = 0, idleCmds = 0, badCmds = 0;   // what it was sent (badCmds: not one of its messages)
     uint8_t  claimedAs = 0;

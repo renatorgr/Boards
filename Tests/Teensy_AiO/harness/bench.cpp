@@ -1034,6 +1034,8 @@ void World::tickCanTractor(uint64_t ms)
     const float per = fendt ? c.perDeg * 10 : c.perDeg;
     const bool wire = c.powered && c.canWired && d.canBegun && d.canBaud == 250000;
     bool stopped = false;
+    for (const auto& f : d.canTx)
+        if (f.ext && f.id == b.command && (fendt ? f.buf[2] == 3 : f.buf[cat ? 4 : 2] == 253)) c.saidSteerMs = ms;
     if (wire) for (const auto& f : d.canTx)
     {
         if (f.ext && (f.id & 0xFFFFFF00) == 0x18EEFF00) { c.claims++; c.claimedAs = (uint8_t)f.id; continue; }
