@@ -305,9 +305,17 @@ SCENARIO(User::FieldFailures, "sentence-end-lost", "Before each of the receiver'
     w.rx.vtg = fmt(",%.2f,T,,M,%.3f,N", w.tractor.headingDeg, 8 / 1.852);
     w.run(1000);
     double lo = 1e9, hi = -1e9;
-    for (int k = 0; k < 20; k++) { w.run(100); const double v = w.status()["gnss"]["kmh"].num(); lo = std::min(lo, v); hi = std::max(hi, v); }
-    must("no-old-field", lo > 7.7 && hi < 8.3, "A VTG with no km/h field: the speed comes from its knots, never from the text of the sentence before",
-         fmt("%.2f to %.2f km/h, the tractor at 8", lo, hi));
+    bool vtg = true;
+    for (int k = 0; k < 20; k++)
+    {
+        w.run(100);
+        const Json g = w.status()["gnss"];
+        lo = std::min(lo, g["kmh"].num());
+        hi = std::max(hi, g["kmh"].num());
+        vtg = vtg && g["speedSrc"].str() == "VTG";
+    }
+    must("no-old-field", vtg && lo > 7.7 && hi < 8.3, "A VTG with no km/h field: the speed comes from its knots, never from the text of the sentence before",
+         fmt("%.2f to %.2f km/h, the tractor at 8%s", lo, hi, vtg ? "" : "; not from the VTG"));
     reportRules(w);
 }
 

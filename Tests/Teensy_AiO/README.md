@@ -204,7 +204,6 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 - `careful-page-through-xiao`: the page through the XIAO while the tablet steers.
 - `careful-machine-on-xiao-wifi`: a sprayer on the XIAO's WiFi in the Machine tab, PGN 152.
 - `careful-implement-gps`: a spare module set as the seed drill's GPS (Module role: Implement) and restarted.
-- `implement-two-computers`: AgOpenWeb open on a PC too: the implement's positions and Messages stay with the tablet, and go to the PC once the tablet is off.
   - AgOpenWeb asks it to steer: it never does, and sends nothing to UDP 9999 (no GPS, no hello reply, no scan reply).
   - Its sentences go to UDP 9990 at 10 Hz, to the tablet; to x.x.x.255 while the tablet is off. IP .130, `aio-implement`.
   - Its Messages since that restart say nothing about steering, a Keya search or sending to the program: the ports line and the link line name UDP 9990, and a Keya on its CAN bus is "heard, not used".
@@ -212,6 +211,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - Its WORK input (the bench's work switch, pin 34) goes at the end of each sentence, `W0` open and `W1` closed to ground, and the page counts its changes.
   - The input flickering for 0.4 s as it closes (a sensor at the edge of the wheel arm, a switch's bounce) goes out as one change, when it has been steady for 30 ms: never `W1`, `W0`, `W1`.
   - Restore defaults keeps the role; back to Tractor, it steers again, and its classic sentence has no WORK field.
+- `implement-two-computers`: AgOpenWeb open on a PC too: the implement's positions and Messages stay with the tablet, and go to the PC once the tablet is off; a computer of another network heard first does not keep the tablet out.
 - `careful-side-balance`: a single-rod cylinder, the wheels turning 1.5 times faster to the right (`rightRateScale`), with the motor wired either way.
   - Before: 8 deg steps right are 1.35 times quicker or more than left.
   - AgOpenWeb sends the balance its steer wizard found (PGN 251 byte 10, 33): the two sides within 12 % of each other.

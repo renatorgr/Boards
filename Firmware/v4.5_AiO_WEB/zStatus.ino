@@ -105,7 +105,8 @@ uint32_t statusRtcmLastMs()                 // (the later of the two, also when 
 {
     if (ntripRtcm.lastMs == 0) return radioRtcm.lastMs;
     if (radioRtcm.lastMs == 0) return ntripRtcm.lastMs;
-    return (int32_t)(ntripRtcm.lastMs - radioRtcm.lastMs) > 0 ? ntripRtcm.lastMs : radioRtcm.lastMs;
+    const uint32_t now = millis();
+    return now - ntripRtcm.lastMs < now - radioRtcm.lastMs ? ntripRtcm.lastMs : radioRtcm.lastMs;
 }
 
 void statusNoteRadio(const uint8_t* d, uint16_t len)
@@ -153,7 +154,7 @@ static uint32_t hostLastMs[4] = {0, 0, 0, 0};   // last hello of each kind (Host
 static uint32_t hostHellos    = 0;
 static uint8_t  hostIp[4]     = {0, 0, 0, 0};   // the followed program's computer: where its hello came from...
 static uint32_t hostIpMs      = 0;              // ...and when it last came from there (msStamp)
-static bool     hostIpXiao    = false;          // ...through the XIAO's WiFi
+static bool     hostIpNear    = false;          // ...on the cable and on the module's own subnet
 
 static const char* hostName(uint8_t h)
 {
@@ -193,11 +194,15 @@ static uint8_t helloKind(const uint8_t* d, uint16_t len)
     return d[8] == ck ? HOST_AGOPENWEB : HOST_OTHER;
 }
 
+static bool hostNear(IPAddress ip, bool viaXiao)
+{
+    return !viaXiao && ip[0] == Eth_myip[0] && ip[1] == Eth_myip[1] && ip[2] == Eth_myip[2];
+}
 FLASHMEM static void hostAt(IPAddress ip, bool viaXiao, uint32_t now)
 {
     hostIp[0] = ip[0]; hostIp[1] = ip[1]; hostIp[2] = ip[2]; hostIp[3] = ip[3];
     hostIpMs   = msStamp(now);
-    hostIpXiao = viaXiao;
+    hostIpNear = hostNear(ip, viaXiao);
 }
 
 // Called from ReceiveUdp() for every hello (PGN 200): d = the packet, len = its length, viaXiao = it came through the XIAO
@@ -214,9 +219,10 @@ FLASHMEM bool statusNoteHello(const uint8_t* d, uint16_t len, IPAddress ip, bool
     {
         hostCandN = 0;
         // the same program on a second computer (a tablet and a PC): the one followed keeps its place until it is silent,
-        // or the Messages and an implement's positions went to each in turn. The cable goes before the XIAO's WiFi.
+        // or the Messages and an implement's positions went to each in turn. One on the cable and on the module's own
+        // subnet goes before any other (the XIAO's WiFi, another subnet: an implement's positions don't go there).
         const bool same = hostIp[0] == ip[0] && hostIp[1] == ip[1] && hostIp[2] == ip[2] && hostIp[3] == ip[3];
-        if (!same && hostIpMs != 0 && now - hostIpMs < HOST_GONE_MS && (viaXiao || !hostIpXiao)) return false;
+        if (!same && hostIpMs != 0 && now - hostIpMs < HOST_GONE_MS && (hostIpNear || !hostNear(ip, viaXiao))) return false;
         hostAt(ip, viaXiao, now);
         return true;
     }

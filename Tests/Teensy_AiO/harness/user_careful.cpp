@@ -2360,14 +2360,15 @@ SCENARIO(User::Careless, "implement-two-computers", "AgOpenWeb open on a PC too,
     w.http("POST", "/api/reboot", "");
     w.runUntil([&] { return w.aio.boots == 2; }, 6000);
     w.run(6000);
-    const IPAddress pc(192, 168, 5, 20);
+    const IPAddress pc(192, 168, 5, 20), far(192, 168, 1, 30);
+    IPAddress second = far;
     uint64_t next = w.now() + 400;
-    w.watchers.push_back([&] {                         // the PC's hello, at 1 Hz
+    w.watchers.push_back([&] {                         // the second computer's hello, at 1 Hz
         if (w.now() < next) return;
         next += 1000;
         fake::UdpPacket p;
         p.us = fake::clockUs;
-        p.src = pc;
+        p.src = second;
         p.srcPort = 9999;
         p.dst = IPAddress(192, 168, 5, 255);
         p.dstPort = 8888;
@@ -2379,6 +2380,17 @@ SCENARIO(User::Careless, "implement-two-computers", "AgOpenWeb open on a PC too,
         for (const auto& p : list) if (p.ms >= since) (p.dst == to ? n : other)++;
         return std::make_pair(n, other);
     };
+    // one with an address of another network, heard first: the tablet takes its place at its first hello
+    w.aow.on = false;
+    w.run(8000);
+    w.aow.on = true;
+    w.run(2000);
+    const uint64_t tFar = w.now();
+    w.run(2000);
+    const auto posFar = count(w.to9990, tFar, w.aow.ip);
+    must("own-network-first", posFar.first >= 18 && posFar.second == 0, "A computer of another network, heard first, does not keep the tablet out",
+         fmt("%zu to the tablet, %zu elsewhere", posFar.first, posFar.second));
+    second = pc;
     const uint64_t t0 = w.now();
     w.run(8000);
     const auto pos = count(w.to9990, t0, w.aow.ip), day = count(w.to9991, t0, w.aow.ip);
