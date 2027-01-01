@@ -785,7 +785,7 @@ static void offText(char* b, size_t n, uint8_t c, int v)
         case SO_WAS_JUMP: snprintf(b, n, "WAS jump (%d deg, plug or wire?)", v); break;
         case SO_STUCK:    snprintf(b, n, PSTR("%s"), steerStuckText()); break;
         case SO_WAS_TEST: snprintf(b, n, "WAS did not follow the test push: plug?"); break;
-        case SO_KEYA_ZERO: snprintf(b, n, PSTR("Keya wheel zero not known (no WAS): drive straight")); break;
+        case SO_KEYA_ZERO: snprintf(b, n, PSTR("Keya wheel zero not known: drive straight")); break;
         case SO_WHEEL_IMU: snprintf(b, n, PSTR("%s"), wimuStateText((uint8_t)v)); break;
         case SO_TRACTOR:  snprintf(b, n, PSTR("%s"), tcanWhyText((uint8_t)v)); break;
         default:          snprintf(b, n, "other"); break;

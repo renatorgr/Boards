@@ -413,23 +413,31 @@ void steerLoopApply()
 // AiO_WEB: a start at the moment the ADS1115 did not answer (its contact, a dip of its supply) left the module without
 // autosteer until the next start (found by the Teensy harness's random user, 1 Jan 2027). It is looked for at 1 Hz from
 // then on, from loop() while there is no autosteer: three answers in a row, and autosteer starts, off as after any start.
-// Not while the program asks to steer: its AutoSteer button, left on all that time, would turn the wheels at that
-// moment. A steer switch left closed has to be opened and closed (swWaitOpen), for the same reason.
-static uint32_t lateAskMs = 0;      // the program asks to steer and there is no autosteer: its last packet (PGN 254)
+// Not while the program's last word was to steer, however long ago (its cable out meanwhile): its AutoSteer button, left
+// on all that time, would turn the wheels at that moment. A steer switch left closed has to be opened and closed
+// (swWaitOpen), for the same reason.
+static bool lateAsked = false;      // the program's last steering packet (PGN 254) with no autosteer asked to steer
+static bool lateOff = false;        // and one since the converter was found did not: pressed off, perhaps on again already
 FLASHMEM void steerLateStart()
 {
 	static uint32_t lookMs = 0;
 	static uint8_t  answers = 0;
+	static bool     told = false;
 	const uint32_t now = millis();
-	if (implementMode() || (now - lookMs < 1000 && !(answers == 4 && !lateAskMs))) return;   // (found, and the button just went off: now)
+	if (implementMode() || (now - lookMs < 1000 && !(answers == 3 && (!lateAsked || lateOff)))) return;   // (found, and the button just went off: now)
 	lookMs = now;
 	if (!adc.testConnection()) { answers = 0; return; }
-	if (answers < 4) answers++;
-	if (answers < 3) return;
-	if (lateAskMs && now - lateAskMs < WATCHDOG_THRESHOLD)
+	if (answers < 3)
 	{
-		if (answers == 3)
+		answers++;
+		lateOff = false;
+	}
+	if (answers < 3) return;
+	if (lateAsked && !lateOff)
+	{
+		if (!told)
 		{
+			told = true;
 			StatusLog.line(PSTR("[status] ADS1115 (WAS) found now, it did not answer at the start: turn AutoSteer off in the program and on again"));
 			hwMessage(PSTR("WAS converter found: AutoSteer off and on"), 8, true);
 		}
@@ -441,7 +449,7 @@ FLASHMEM void steerLateStart()
 	autsteerLastTime = systick_millis_count;
 	swWaitOpen = steerConfig.SteerSwitch == 1;
 	StatusLog.line(PSTR("[status] ADS1115 (WAS) found now, it did not answer at the start: autosteer can be used"));
-	if (answers == 3) hwMessage(PSTR("WAS converter found: autosteer can be used"), 5, false);
+	if (!told) hwMessage(PSTR("WAS converter found: autosteer can be used"), 5, false);
 }
 
 void autosteerLoop()
@@ -1103,7 +1111,11 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				//--------------------------------------------------------------------------
 			}
 
-			else if (autoSteerUdpData[3] == 0xFE) lateAskMs = bitRead(autoSteerUdpData[7], 0) ? msStamp(millis()) : 0;   // (steerLateStart)
+			else if (autoSteerUdpData[3] == 0xFE) 
+			{
+				lateAsked = bitRead(autoSteerUdpData[7], 0);      // (steerLateStart)
+				if (!lateAsked) lateOff = true;
+			}
 
 			//steer settings
 			else if (autoSteerUdpData[3] == 0xFC && !implementMode())  //252 (kept without autosteer too: it may start later, steerLateStart)

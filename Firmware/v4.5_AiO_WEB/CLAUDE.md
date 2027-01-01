@@ -471,7 +471,7 @@ The addresses must not move: settings must survive a firmware update.
 | File | Origin | Licence |
 |------|--------|---------|
 | `BNO08x_AOG.*` | SparkFun BNO080 library, AgOpenGPS version | MIT |
-| `zADS1115.*` | ADS1115-Lite, Terry Myers | MIT |
+| `zADS1115.*` | ADS1115-Lite, Terry Myers (from Adafruit's library) | BSD |
 | `zNMEAParser.h` | NMEA parser, Glinnes Hulden | CC0 |
 | `FlashTxx.*` | FlasherX, Joe Pasquariello | public domain |
 | `zRxConfig.h` | AOGConfigOMatic, lansalot (generated) | as in the file |
