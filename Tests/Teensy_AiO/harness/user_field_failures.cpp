@@ -1919,6 +1919,21 @@ SCENARIO(User::FieldFailures, "bno085-i2c-slow-to-start",
     w.lsm.main[0x01] = 0x12;
     w.run(20000);
     must("another-chip", n == 1 && w.lsm.main[0x01] == 0x12, "Another chip there: said once, then left alone", fmt("said %zu times, its register 1 is %02X", n, w.lsm.main[0x01]));
+
+    // (CodeRabbit) its plug moves as it is being set up: it is no other chip
+    World v(kit);
+    v.imu.kind = Imu::Lsm;
+    v.imu.on = false;
+    v.startUp();
+    const uint32_t resets = v.lsm.resets;
+    bool gone = false;
+    v.watchers.push_back([&] { if (!gone && v.lsm.resets > resets) { gone = true; v.imu.on = false; } });
+    v.imu.on = true;
+    v.runUntil([&] { return gone; }, 10000);
+    v.run(3000);
+    v.imu.on = true;
+    v.run(8000);
+    must("lsm-again", gone && v.status()["tm"]["ok"].num() == 1, "The LSM6DSK320X lost while it was being set up: found at the next try", fmt("lost %d, %s", (int)gone, v.aio.logLine("[status] IMU").c_str()));
 }
 
 // The steering outputs go off at the steering loop's next pass; a BNO085 silent for more than 3 s was set up again before it,

@@ -293,11 +293,12 @@ int main(int argc, char** argv)
         else if (i + 1 < argc && a == "--known") i++;                   // (it has none: the option of the other harnesses)
         else { fprintf(stderr, "harness [--only <text>] [--report <file>] [--list]\n"); return 2; }
     }
-    int passed = 0, bugs = 0, crashes = 0;
+    int passed = 0, bugs = 0, crashes = 0, chosen = 0;
     std::string all;
     for (const Scenario& s : scenarios())
     {
         if (s.id.find(only) == std::string::npos) continue;
+        chosen++;
         if (list) { printf("%-28s %s\n", s.id.c_str(), s.title.c_str()); continue; }
         // in a process of its own: one that crashes is a line in the report, and the others go on
         int pipes[2];
@@ -330,6 +331,7 @@ int main(int argc, char** argv)
         printf("%s%-28s %s\n", crashed ? "CRASH " : g ? "BUG   " : "ok    ", s.id.c_str(), s.title.c_str());
         if (crashed || g) printf("%s", out.c_str());
     }
+    if (!chosen && !only.empty()) { fprintf(stderr, "no scenario has \"%s\" in its name (--list)\n", only.c_str()); return 2; }
     if (list) return 0;
     if (!report.empty()) if (FILE* f = fopen(report.c_str(), "w")) { fputs(all.c_str(), f); fclose(f); }
     printf("%d checks passed, %d bugs, %d crashes\n", passed, bugs, crashes);

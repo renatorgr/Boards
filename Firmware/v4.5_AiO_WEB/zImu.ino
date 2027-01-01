@@ -363,6 +363,7 @@ FLASHMEM static void imuLook()
 {
     static uint32_t lookMs = 0;
     static bool other[2] = { false, false };                    // another chip answers at 0x6A, 0x6B: left alone from then on
+    static bool lsmSaid = false;
     const uint32_t now = millis();
     if (!imuOutputsOff() || now - lookMs < IMU_LOOK_MS) return;
     lookMs = now;
@@ -382,9 +383,13 @@ FLASHMEM static void imuLook()
             bnoReadMs = millis();
             return;
         }
-        StatusLog.line(PSTR("[status] IMU: something answers on I2C 0x%02X (pins 18 / 19), but not as %s"), a, bno ? "a BNO085 yet: tried again" : "an LSM6DSK320X");
+        // (an LSM6DSK320X that did not take its settings, or a chip that did not say what it is, is tried again)
+        if (!bno) other[a - 0x6A] = lsmWho != 0 && lsmWho != LSM_ID;
+        if (bno || !lsmSaid)
+            StatusLog.line(PSTR("[status] IMU: something answers on I2C 0x%02X (pins 18 / 19), but not as %s"), a,
+                           bno ? "a BNO085 yet: tried again" : other[a - 0x6A] ? "an LSM6DSK320X" : "an LSM6DSK320X yet: tried again");
+        if (!bno) lsmSaid = true;
         if (bno) { bnoProbeAddr = a; bnoRetryMs = msStamp(millis()); return; }
-        other[a - 0x6A] = lsmWho != 0;                          // (0: it did not say what it is)
     }
 }
 
