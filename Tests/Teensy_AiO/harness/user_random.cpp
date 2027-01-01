@@ -343,7 +343,7 @@ std::vector<size_t> kept(size_t n)
 void runRound(Kit kit, uint32_t seed)
 {
     World w(kit);
-    w.ruleSlackMs = 150;                    // (drawn moments meet the loop's, the packets' and the Keya's own at their worst)
+    w.ruleSlackMs = 120;                    // (drawn moments meet the loop's, the packets' and the Keya's own at their worst)
     Round r(w, seed);
     r.drawSetUp();
     w.startUp();
@@ -380,7 +380,8 @@ void runRound(Kit kit, uint32_t seed)
         if (r.wasFaults || r.keyaFaults || r.hungSince) r.faultAt = now;
         else if (r.faultAt && now - r.faultAt == 3000) w.ruleRightWay = true;
         w.ruleSteerOnlyWhenAsked = !r.hungAt || now - r.hungAt > 3000;
-        if (!w.aio.on()) return;
+        // (without the module a Keya goes on by its last command until its own timeout: nobody can stop it sooner)
+        if (!w.aio.on()) { r.faultAt = now; w.ruleRightWay = false; return; }
         const bool answers = w.aio.dev.i2c[1].count(0x48) > 0;
         if (w.aio.boots != boots) { boots = w.aio.boots; upSince = now; r.restarted(); r.lateStart = false; silent = true; w.aio.resetLoopMax(); }
         if (answers) silent = false;

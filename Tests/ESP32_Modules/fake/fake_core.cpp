@@ -438,7 +438,7 @@ size_t prefPut(const std::string& ns, bool open, bool readOnly, const char* key,
 {
     if (!open || readOnly || !key || strlen(key) > 15) return 0;
     const fake::PrefValue* now = prefGet(ns, key, type);
-    if (now && now->bytes.size() == n && !memcmp(now->bytes.data(), p, n)) return n;      // NVS: the same value is not written again
+    if (now && now->bytes.size() == n && (!n || !memcmp(now->bytes.data(), p, n))) return n;     // NVS: the same value is not written again
     if (cur->flashWritesLeft == 0) return 0;                // flash refuses the write (worn or full), or the power went before it
     if (cur->flashNoRoom && type != 'u') return 0;          // nearly full: a whole number still fits, a text or a blob (a float is one) does not
     if (cur->flashWritesLeft > 0) cur->flashWritesLeft--;
