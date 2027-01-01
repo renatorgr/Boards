@@ -511,8 +511,15 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
                 if (memcmp(sub, cfg.subnet, 3)) logEvent("subnet from the program not taken (%u.%u.%u): the module is restarting", d[7], d[8], d[9]);
                 break;
             }
+            const Settings was = cfg;
             memcpy(cfg.subnet, sub, 3);
-            settingsSave();
+            if (!settingsSave())                            // a restart would bring the old network back: it stays, and says so
+            {
+                cfg = was;
+                settingsSave();
+                logEvent("subnet from the program not taken: %u.%u.%u was NOT saved", d[7], d[8], d[9]);
+                break;
+            }
             logEvent("subnet from the program: %u.%u.%u, restarting", d[7], d[8], d[9]);
             restartAtMs = millis() + 300;
         }

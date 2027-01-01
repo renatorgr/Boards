@@ -125,58 +125,65 @@ bool settingsSaveRc()
 }
 
 // ==== shared "settings-kept": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
-// The end of a save: did flash take it? One more value, another one at each save: flash that takes no more writes (full,
-// or worn) refuses it too. The page said "saved" and the old settings came back at the next start.
-static bool settingsKept()
+// Did flash keep what is saved? Each value's own answer: one refused (flash full or worn; a name or a list needs more
+// room than a number) and the save was not kept. The page said "saved" and the old settings came back at the next start.
+// A value flash already has is not written again, and counts as kept.
+static bool saveKept;                                       // the save under way: nothing refused so far
+static void keepByte(const char* key, uint8_t v)                     { if (prefs.putUChar(key, v) != 1) saveKept = false; }
+static void keepText(const char* key, const String& v)               { if (prefs.putString(key, v) != v.length()) saveKept = false; }
+static void keepBytes(const char* key, const uint8_t* v, size_t n)   { if (prefs.putBytes(key, v, n) != n) saveKept = false; }
+static bool saveEnd()
 {
-    const bool kept = prefs.putUChar("saves", prefs.getUChar("saves", 0) + 1) == 1;
     prefs.end();
-    if (!kept) logEvent("settings NOT saved: the module's memory (flash) took no writes");
-    return kept;
+    if (!saveKept) logEvent("settings NOT saved: the module's memory (flash) did not take them all");
+    return saveKept;
 }
 // ==== end shared "settings-kept"
+static void keepFloat(const char* key, float v)                      { if (prefs.putFloat(key, v) != sizeof(v)) saveKept = false; }
+static void keepUInt(const char* key, uint32_t v)                    { if (prefs.putUInt(key, v) != sizeof(v)) saveKept = false; }
 
 bool settingsSave()
 {
+    saveKept = true;
     prefs.begin("sprayer", false);
     // ==== shared "settings-wifi-save": the same in Sprayer_ESP32 and Seeder_ESP32 (change both; check_shared_blocks.py compares them)
-    prefs.putString("apSsid", cfg.apSsid);
-    prefs.putString("apPass", cfg.apPass);
-    prefs.putBool("staOn", cfg.staOn);
-    prefs.putString("staSsid", cfg.staSsid);
-    prefs.putString("staPass", cfg.staPass);
-    prefs.putString("host", cfg.host);
-    prefs.putBytes("subnet", cfg.subnet, 3);
-    prefs.putUChar("ipLast", cfg.ipLast);
+    keepText("apSsid", cfg.apSsid);
+    keepText("apPass", cfg.apPass);
+    keepByte("staOn", cfg.staOn ? 1 : 0);
+    keepText("staSsid", cfg.staSsid);
+    keepText("staPass", cfg.staPass);
+    keepText("host", cfg.host);
+    keepBytes("subnet", cfg.subnet, 3);
+    keepByte("ipLast", cfg.ipLast);
     // ==== end shared "settings-wifi-save"
-    prefs.putUChar("raise", cfg.raiseTime);
-    prefs.putUChar("lower", cfg.lowerTime);
-    prefs.putUChar("hyd", cfg.hydEnable);
-    prefs.putUChar("invert", cfg.invertOutputs);
-    prefs.putUChar("user1", cfg.user1);
-    prefs.putUChar("user2", cfg.user2);
-    prefs.putUChar("user3", cfg.user3);
-    prefs.putUChar("user4", cfg.user4);
-    prefs.putBytes("pins", cfg.pin, 24);
-    prefs.putUChar("sensors", cfg.sensors);
-    prefs.putFloat("ppl", cfg.pulsesPerLitre);
-    prefs.putFloat("pmax", cfg.pressureMaxBar);
-    prefs.putFloat("pdiv", cfg.pressureDivider);
-    prefs.putFloat("rate", cfg.targetRate);
-    prefs.putFloat("nzSp", cfg.nozzleSpacing);
-    prefs.putFloat("nzFl", cfg.nozzleFlow);
-    prefs.putFloat("nzBar", cfg.nozzleBar);
-    prefs.putFloat("pLow", cfg.minBar);
-    prefs.putFloat("pHigh", cfg.maxBar);
-    prefs.putUInt("pLim", limitsPacked());                  // after them: until it is written, the pair of before
-    prefs.putUChar("fTol", cfg.flowTolerance);
-    prefs.putUInt("rc", rcPacked());
-    prefs.putUChar("rcBand", cfg.rcBand);
-    prefs.putUChar("rcGain", cfg.rcGain);
-    prefs.putFloat("rcTravel", cfg.rcTravel);
-    prefs.putUChar("secN", cfg.toolSections);
-    prefs.putBytes("secCm", cfg.sectionCm, sizeof(cfg.sectionCm));
-    return settingsKept();
+    keepByte("raise", cfg.raiseTime);
+    keepByte("lower", cfg.lowerTime);
+    keepByte("hyd", cfg.hydEnable);
+    keepByte("invert", cfg.invertOutputs);
+    keepByte("user1", cfg.user1);
+    keepByte("user2", cfg.user2);
+    keepByte("user3", cfg.user3);
+    keepByte("user4", cfg.user4);
+    keepBytes("pins", cfg.pin, 24);
+    keepByte("sensors", cfg.sensors);
+    keepFloat("ppl", cfg.pulsesPerLitre);
+    keepFloat("pmax", cfg.pressureMaxBar);
+    keepFloat("pdiv", cfg.pressureDivider);
+    keepFloat("rate", cfg.targetRate);
+    keepFloat("nzSp", cfg.nozzleSpacing);
+    keepFloat("nzFl", cfg.nozzleFlow);
+    keepFloat("nzBar", cfg.nozzleBar);
+    keepFloat("pLow", cfg.minBar);
+    keepFloat("pHigh", cfg.maxBar);
+    keepUInt("pLim", limitsPacked());                  // after them: until it is written, the pair of before
+    keepByte("fTol", cfg.flowTolerance);
+    keepUInt("rc", rcPacked());
+    keepByte("rcBand", cfg.rcBand);
+    keepByte("rcGain", cfg.rcGain);
+    keepFloat("rcTravel", cfg.rcTravel);
+    keepByte("secN", cfg.toolSections);
+    keepBytes("secCm", (const uint8_t*)cfg.sectionCm, sizeof(cfg.sectionCm));
+    return saveEnd();
 }
 
 // Only the pulses per litre, and whether flash took it: the flow meter test saves its value in checked steps

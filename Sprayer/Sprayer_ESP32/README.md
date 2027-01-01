@@ -905,7 +905,8 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - The regulating valve's two relays are off from the first moment of a start (0.10.45). With the outputs inverted in the program both were on until the rate control started.
   - The two pressure limits are kept as a pair (0.10.45): the power cut in the middle of a save could leave a new minimum (8 bar) over an old maximum (6 bar), and both alarms on.
   - *Total back to 0* says so when the module's memory does not take it, and it is tried again (0.10.45). The old litres came back at the next start, with nothing said.
-  - The page says so when the memory does not keep what was saved (network, sensors, rate settings, rate control), and the events too (0.10.46). It said *saved*, and the old values came back at the next start. Found by the harness's random user.
+  - The page says so when the memory does not keep what was saved (network, sensors, rate settings, rate control), and the events too (0.10.46). It said *saved*, and the old values came back at the next start. Every value is looked at: a nearly full memory can keep the numbers and refuse a name. Found by the harness's random user.
+  - Network settings not kept whole are put back as they were, and a new subnet from the program that was not kept no longer restarts the module (0.10.46).
 - **Fixed in 0.10.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
   - The calibration save takes only digits for *Sensors fitted* (`abc` used to save "no sensors").

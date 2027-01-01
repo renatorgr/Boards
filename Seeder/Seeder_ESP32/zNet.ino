@@ -350,7 +350,13 @@ static void apiWifiPost()
     s.ipLast = ipLast;
     const Settings was = cfg;
     cfg = s;
-    if (!settingsSave()) { cfg = was; sendError(500, "not saved: the module's memory did not take it. Save again"); return; }
+    if (!settingsSave())                                    // the old ones again, in flash too: never a new name with an old password
+    {
+        cfg = was;
+        sendError(500, settingsSave() ? "not saved: the module's memory did not take it. Save again"
+                                      : "not saved whole: the module's memory is failing. Save again before it is switched off");
+        return;
+    }
     logEvent("network settings saved from the page, restarting");
     sendJson("{\"ok\":true,\"restart\":true}");
     restartAtMs = millis() + 500;
