@@ -552,8 +552,10 @@ void imuProcess()
 {
     if (watchdogTimer < WATCHDOG_THRESHOLD || keyaIntendToSteer) imuSteerMs = millis();
     // How long it was silent (gnssProcess looks at it when it is back), before what came while the loop was held up is
-    // read too: its first new message puts the time to 0, and a restart in that time was not seen
-    if (TM171DataSeen && TM171lastData > imuSilentMs) imuSilentMs = TM171lastData;
+    // read too: its first new message puts the time to 0, and a restart in that time was not seen. Here it may be only the
+    // loop that was held up, so it never counts as more than its zero is kept for: then only a jump of its heading tells
+    const uint32_t upTo = min((uint32_t)TM171lastData, (uint32_t)IMU_ZERO_KEPT_MS);
+    if (TM171DataSeen && upTo > imuSilentMs) imuSilentMs = upTo;
     switch (imuType)
     {
         case IMU_TM171:

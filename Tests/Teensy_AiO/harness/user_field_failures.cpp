@@ -2245,6 +2245,24 @@ SCENARIO(User::FieldFailures, "imu-restarts-unseen",
         if (h >= 0) worst = fmaxf(worst, fabsf(remainderf(h - before, 360.0f)));
     }
     must("held-no-turn", worst < 10, "Back with its heading 120 deg round: no turn told ($INHPR)", fmt("%.1f deg at most", worst));
+    // (Fable) held for longer than an IMU's zero is trusted for, and the IMU never stopped
+    driveWheels(w, 0, 10000);
+    const size_t mark = w.aio.logMark();
+    for (int i = 0; i < 3; i++)
+    {
+        w.aio.dev.conns.push_back(std::make_unique<fake::TcpConn>());
+        fake::TcpConn* gone = w.aio.dev.conns.back().get();
+        gone->pcReads = false;
+        gone->window = 0;
+        gone->toModule.insert(gone->toModule.end(), get.begin(), get.end());
+        w.aio.dev.listenQueue.push_back(gone);
+        w.aio.resetLoopMax();
+        w.run(4000);
+        gone->browserClosed = true;
+        w.run(500);
+    }
+    must("held-imu-alive", w.aio.loopMaxUs > 2900000 && !w.aio.logHas("aligned again", mark), "Held for 3 s by a browser that is gone, the IMU sending on: its alignment stays",
+         fmt("%.2f s, %s", w.aio.loopMaxUs / 1e6, w.aio.logLine("aligned again", mark).c_str()));
     reportRules(w);
 }
 
