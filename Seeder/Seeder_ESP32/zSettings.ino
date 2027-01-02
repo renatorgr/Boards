@@ -66,7 +66,11 @@ void settingsLoad()
 // A value flash already has is not written again, and counts as kept.
 static bool saveKept;                                       // the save under way: nothing refused so far
 static void keepByte(const char* key, uint8_t v)                     { if (prefs.putUChar(key, v) != 1) saveKept = false; }
-static void keepText(const char* key, const String& v)               { if (prefs.putString(key, v) != v.length()) saveKept = false; }
+static void keepText(const char* key, const String& v)
+{
+    const size_t n = prefs.putString(key, v);               // 0 for an empty text kept, and for one refused: that one is read back
+    if (n != v.length() || (!n && prefs.getString(key, "?").length())) saveKept = false;
+}
 static void keepBytes(const char* key, const uint8_t* v, size_t n)   { if (prefs.putBytes(key, v, n) != n) saveKept = false; }
 static bool saveEnd()
 {

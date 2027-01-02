@@ -304,6 +304,9 @@ static void noiseTick(uint32_t noise)
 #define FLOW_MIN_MS 200
 static uint32_t flowAtMs = 0;           // the last call
 static bool     flowTimed = false;      // there was one
+static float    flowHeld = 0;           // the litres of a call that came too soon go in the next flow
+static uint32_t flowHeldMs = 0;
+bool            flowOld = false;        // flowLpm is still by the pulses per litre from before (flowCalibSet; rcWait waits)
 
 void updateFlow()
 {
@@ -317,20 +320,19 @@ void updateFlow()
     flowGapUs = flowGap();                                  // the sensors may have been changed on the page
 
     const uint32_t now = millis(), ms = flowTimed ? now - flowAtMs : 1000;
-    static float    held = 0;                               // the litres of a call that came too soon go in the next flow
-    static uint32_t heldMs = 0;
     lastRun.pulsesLastS = n;                                // kept through a reset (what it was doing)
     totalLitres += applied / cfg.pulsesPerLitre;
     totalPulses += n;
     noiseTick(noise);
     flowAtMs = now;
     flowTimed = true;
-    held += n / cfg.pulsesPerLitre;
-    heldMs += ms;
-    if (heldMs < FLOW_MIN_MS) return;
-    flowLpm = held * 60000.0f / heldMs;
-    held = 0;
-    heldMs = 0;
+    flowHeld += n / cfg.pulsesPerLitre;
+    flowHeldMs += ms;
+    if (flowHeldMs < FLOW_MIN_MS) return;
+    flowLpm = flowHeld * 60000.0f / flowHeldMs;
+    flowHeld = 0;
+    flowHeldMs = 0;
+    flowOld = false;
 }
 
 // A new pulses per litre from the page (the Sensors card). The pulses that came so far are counted with the value they
@@ -342,6 +344,10 @@ void flowCalibSet(float pulsesPerLitre)
     updateFlow();
     cfg.pulsesPerLitre = pulsesPerLitre;
     flowGapUs = flowGap();
+    flowHeld = 0;                                           // (counted above: the next flow is by the new value alone)
+    flowHeldMs = 0;
+    flowOld = true;
+    rcFlowChanged();
 }
 
 // The litres applied (and the flow pulses) are kept in flash, in their own namespace so the settings are not written

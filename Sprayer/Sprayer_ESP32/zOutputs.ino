@@ -85,6 +85,8 @@ static void cutOffRun(void*);
 static void relaysSet(uint32_t bits, uint64_t open)
 {
     if (relayLock) xSemaphoreTake(relayLock, portMAX_DELAY);
+    // the program silent for too long since bits were made (the loop held up just here): the timer has switched them off
+    if (bits && millis() - last239Ms >= NO_DATA_TIMEOUT_MS) { bits = 0; open = 0; }
     for (uint8_t i = 0; i < NUM_RELAYS; i++)                // the timer ended the lift (hydEndNow) since bits were made
     {
         const uint8_t f = relayFn(i);
@@ -205,7 +207,7 @@ void applyOutputs()
     if (now - last229Ms > 0x7FFFFFFF) last229Ms = now - 0x7FFFFFFF;
     linkOk = have239 && (now - last239Ms) < NO_DATA_TIMEOUT_MS;
     // after a silence they wait for the next PGN 239: a PGN 229 (the sections alone) brought the old ones back
-    if (!linkOk) hydLift = tramline = geoStop = 0;
+    if (!linkOk || now - lastOtherMs >= NO_DATA_TIMEOUT_MS) hydLift = tramline = geoStop = 0;
 
     // sections 17-64 come in PGN 229, which the program sends with every 239 when the tool has more than 16
     const bool fresh229 = have229 && (now - last229Ms) < NO_DATA_TIMEOUT_MS;

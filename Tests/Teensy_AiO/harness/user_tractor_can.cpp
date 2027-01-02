@@ -489,6 +489,23 @@ SCENARIO(User::FieldFailures, "tractor-can-wheels-stand-still", "The tractor tak
     ends(w);
 }
 
+SCENARIO(User::FieldFailures, "tractor-can-firmware-hangs", "The firmware stops (a hang) while the tractor is steered through its CAN bus", { Kit::Own })
+{
+    World w(canKit(1));
+    start(w, CT::Claas);
+    engage(w, true);
+    steersTo(w, 5);
+    w.expectWatchdog = true;
+    w.ruleRightWay = w.ruleSteerOnlyWhenAsked = false;
+    const uint32_t idle = w.ct.idleCmds;
+    w.aio.hung = true;
+    w.run(1600);
+    must("told", w.ct.idleCmds > idle && !w.ct.steering && w.aio.boots == 1, "The tractor is told \"do not steer\" by the watchdog warning (1.5 s), before the restart",
+         fmt("%u told, steering %d, %u starts", w.ct.idleCmds - idle, w.ct.steering, w.aio.boots));
+    w.run(8000);
+    must("restarted", w.aio.boots == 2, "Restarted by the watchdog", fmt("%u starts", w.aio.boots));
+}
+
 SCENARIO(User::FieldFailures, "tractor-can-program-silent", "The tablet stops while the tractor is steered through its CAN bus", { Kit::Own })
 {
     World w(canKit(2));
@@ -537,6 +554,53 @@ SCENARIO(User::FieldFailures, "tractor-can-keya-appears-bus-full", "The same wit
     w.run(300);
     must("let-go", w.ct.idleCmds == idle0 + 1, "The tractor is told once \"do not steer\", when there is room", fmt("%u times", w.ct.idleCmds - idle0));
     must("told", w.aio.logHas("A Keya answers on the CAN bus"), "The Messages say the Keya steers now");
+}
+
+SCENARIO(User::FieldFailures, "tractor-can-keya-appears-after-full", "AutoSteer goes off with the CAN chip full, and a Keya appears before there is room", { Kit::Own })
+{
+    World w(canKit(2));
+    start(w, CT::Valtra);
+    engage(w, true);
+    steersTo(w, 5);
+    const uint32_t idle0 = w.ct.idleCmds;
+    w.aio.dev.canFull = true;
+    engage(w, false);
+    w.run(200);
+    w.keya.fitted = true;
+    for (int i = 0; i < 200 && !w.aio.logHas("A Keya answers on the CAN bus"); i++) w.run(10);
+    w.run(50);
+    w.aio.dev.canFull = false;
+    w.run(300);
+    must("let-go", w.ct.idleCmds == idle0 + 1, "The tractor is told once \"do not steer\", when there is room", fmt("%u times", w.ct.idleCmds - idle0));
+}
+
+// It only says that it stopped, again and again; what its wheels are at does not come any more
+SCENARIO(User::FieldFailures, "tractor-can-fendt-no-curve", "A Fendt sends that it stopped and no longer its wheels' curve, and AutoSteer is pressed", { Kit::Own })
+{
+    World w(canKit(0));
+    start(w, CT::Fendt);
+    engage(w, true);
+    steersTo(w, 5);
+    engage(w, false);
+    w.run(1000);
+    w.ct.powered = false;                          // (its own messages: none)
+    uint64_t last = 0;
+    w.watchers.push_back([&] {
+        if (w.now() - last < 300) return;
+        last = w.now();
+        fake::CanFrame f;
+        f.id = 0x0CEF2CF0; f.ext = true; f.len = 3;
+        f.buf[0] = 5; f.buf[1] = 10; f.buf[2] = 0;
+        w.aio.dev.canRx.push_back(f);
+    });
+    w.run(3000);
+    const size_t smark = w.aow.screen.size();
+    const uint32_t sent = w.ct.steerCmds;
+    engage(w, true);
+    bool steered = false;
+    for (int i = 0; i < 300; i++) { w.run(10); steered |= w.status()["steer"]["tractor"]["on"].b; }
+    must("waits", !steered && w.ct.steerCmds == sent, "It is not told to steer from a curve 3 s old");
+    must("told", w.aow.screenHas("not heard", smark), "The screen says why", lastScreen(w));
 }
 
 SCENARIO(User::FieldFailures, "tractor-can-busy-bus", "The tractor's bus full of other messages, 1500 Hz", { Kit::Own })

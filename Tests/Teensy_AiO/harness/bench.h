@@ -144,10 +144,17 @@ struct Lsm6dsk320x : fake::I2cChip
     uint32_t resets = 0;                // software power-on resets the firmware asked for
     bool     reservedBitsKept = true;   // SFLP_ODR's other bits kept their power-up value (the firmware reads before it writes)
     bool     powered = false;
+    uint32_t dropMain = 0;              // this many writes back to the main bank are lost
+    uint32_t embRaw = 0;                // the outputs (0x22 on) read while the embedded bank is in front: other registers
     Lsm6dsk320x() { powerUp(); }
     void powerUp();                     // every register as at power-up (its 3.3 V back, or the software reset)
     bool fusing() const;                // accelerometer, gyro and the game rotation vector on
     void setAttitude(float rollDeg, float pitchDeg, float headingDeg);   // what its fusion gives (heading clockwise)
+    bool takes(const uint8_t* d, size_t n) override
+    {
+        if (n == 2 && d[0] == 0x01 && d[1] == 0 && dropMain > 0) { dropMain--; return false; }
+        return I2cChip::takes(d, n);
+    }
     void setOutputs(const float* raw);  // gyro x y z, then accelerometer x y z, in its counts (OUTX_L_G 0x22 on)
     void write(const uint8_t* d, size_t n) override;
     size_t read(uint8_t* d, size_t n) override;
@@ -165,6 +172,8 @@ struct Bno085 : fake::I2cChip
     bool     reporting = false, powered = false;
     bool     noPayload = false;             // the payload's transfer fails, the header's does not
     bool     busHigh = false;               // the data line held high: every byte reads 0xFF
+    bool     busLow = false;                // a line held low: each try is given up after 16 ms with nothing read
+    uint32_t lowTries = 0;                  // ... how many there were
     void powerUp() { out.clear(); at = 0; reporting = false; }
     void setAttitude(float rollDeg, float pitchDeg, float headingDeg);
     void write(const uint8_t* d, size_t n) override;
@@ -218,6 +227,9 @@ struct Receiver
     char     fix = '4';                 // GGA quality: '4' RTK fixed, '5' float, '1' GPS, '0' none
     int      sats = 32;
     bool     hpr = true;                // UM982: the dual-antenna heading (HPR)
+    int      hprEvery = 1;              // ... with one of so many of its fixes
+    int      hprOffMs = 0;              // ... its time this far from the GGA's
+    bool     pitchNan = false;          // ... "nan" where the antennas' roll stands
     bool     antennasLengthwise = false;  // the two antennas one behind the other: HPR's second field is the tractor's
                                           // pitch (here 0.3 deg), not its roll
     bool     antennasSwapped = false;   // the two antenna cables the wrong way round: HPR's heading points backwards

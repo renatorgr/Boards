@@ -875,7 +875,7 @@ void autosteerLoop()
 			steerSwitch = 1;
 			currentState = 1;
 			previous = 0;
-			watchdogTimer = WATCHDOG_FORCE_VALUE;
+			steerSafeOff();            // (the output off now too, not on the next pass, 10 to 40 ms on)
 		}
 		steerOnNote(steerOn);              // on -> off: why (zSafety.ino)
 	} //end of timed loop

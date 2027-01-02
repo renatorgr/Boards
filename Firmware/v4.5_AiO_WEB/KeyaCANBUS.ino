@@ -115,8 +115,9 @@ void KeyaBus_Receive()
         }
         // a steer-ready tractor's own steering, with its brand chosen on the web page (zTractorCan.ino)
         tcanFrame(KeyaBusReceiveData.id, KeyaBusReceiveData.buf, KeyaBusReceiveData.len, millis());
-        // Heatbeat
-        if (KeyaBusReceiveData.id == 0x07000001)
+        // Heartbeat: a whole one only. Cut short, or a remote frame, its bytes are not the motor's: a module with no Keya
+        // would take one for found until its next start, and steer by it
+        if (KeyaBusReceiveData.id == 0x07000001 && KeyaBusReceiveData.len == 8 && !KeyaBusReceiveData.flags.remote)
         {
             const uint32_t beatGap = isKeya ? millis() - keyaHeartbeatMs : 0;
             const int16_t  posWas  = keyaSteeringPosition;

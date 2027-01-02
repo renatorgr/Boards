@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | Autosteer stays off [while a GPS receiver is being set up](#while-autosteer-is-on): no position came. One at 9600 baud, or that refuses 460800, is [no longer lost](#receiver-check-gps-tab). [Save](#settings) sends only what was changed; with no answer the page goes pale. |
+| 2 Jan 2027 | Autosteer waits [while a GPS receiver is set up](#while-autosteer-is-on); a slow one is [not lost](#receiver-check-gps-tab). [Save](#settings) sends only what changed. [Stopped or crashed](#watchdog-and-crash), a [wheel IMU](#wheel-imu) put right in steps: off. |
 | 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) no longer holds the steering; one that starts late is found, one that froze is aligned again. [WAS converter](#was-check) late: autosteer waits for it. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
@@ -272,7 +272,7 @@ Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer setting
 | Operating mode | automatic | see [below](#operating-mode-and-simulator) |
 | Simulator (Operating mode card) | off | **For the program's simulator only**; see [below](#operating-mode-and-simulator) |
 | Accept a float heading (HPR QF 5) | yes | No = only QF 4 (fixed). UM982 only; the dual F9P always needs RTK fixed. |
-| Longest wait for the heading (after the GGA) | 60 ms | 20-100 ms. |
+| Longest wait for the heading (after the GGA) | 60 ms | 20-100 ms. With positions closer together than this and a heading that never has their time, every third one goes out as it is (until 2 Jan 2027 none did). |
 | Swap roll and pitch (IMU) | no | IMU turned 90° on the board. |
 | Yaw direction (IMU) | automatic | Learned in turns, or set to +1 / −1. Once you know it, set it: the IMU heading is then usable from start-up. |
 | GPS2 port | automatic | automatic or off; 460800 baud; see [below](#gps2-port) |
@@ -538,7 +538,7 @@ Seen on the bench on 4 Nov 2026:
 - An answer that comes after the Teensy has asked again is left out (since 2 Jan 2027): taken for the next one, it took settings out of the file.
 - The file goes in pieces like the page, whatever its length, through the XIAO (port 8080) too. Until 1 Jan 2027 a browser slow to take it held the Teensy's loop, and the steering, for up to 3 s, and the file arrived cut.
 
-One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it, and what had not gone out to the receiver yet is dropped. With autosteer on that tool is told to wait: until 31 Dec 2026 it took the receiver from the steering.
+One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it, and what had not gone out to the receiver yet is dropped. With autosteer on that tool is told to wait: until 31 Dec 2026 it took the receiver from the steering. While it is open, what it sends goes to the receiver and the corrections wait: until 2 Jan 2027 the tool only heard the receiver, its settings never got there.
 
 ### u-blox settings (GPS tab)
 
@@ -645,6 +645,7 @@ a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on eve
 - While it runs, the steering never waits for it: what does not come at once is left. Until 1 Jan 2027 a BNO085 on I2C that did not answer held the loop for 0.1 s at each try, and for a whole second with its data line stuck high.
 - A report that came without its values is no report, and a BNO085 or LSM6DSK320X being started again gives no roll until its first new one: the old roll counted as new then.
 - Before, it was started again once at every boot for nothing ("silent for 3 s" right after being found), which held the loop for up to 1.5 s.
+- On a bus that does not answer (a wire on the frame) it is asked three times and then 4 times a second, as the LSM6DSK320X: until 2 Jan 2027 every loop pass waited for it for a second, the steering too.
 
 **LSM6DSK320X on I2C** (since 18 Dec 2026): the small board [`AiO_Micro45_IMU`](../../AiO_Micro45_IMU/README.md) in the AiO v4.5 Micro's BNO085 slot.
 
@@ -654,7 +655,7 @@ a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on eve
 - Silent for 3 s (no answer, or zeros after a dip in its power) with autosteer off: set up again, at most every 10 s; the IMU card counts these restarts.
 - The registers and steps follow ST's `lsm6dsk320x-pid` driver. **Not tried with a real chip yet**; the Teensy harness has a pretend one (`careful-lsm6dsk320x`, `lsm6dsk320x-unplugged`, `lsm6dsk320x-lost-steering`, `lsm6dsk320x-sj1-on-rvc`).
 
-**Back from a silence** (since 1 Jan 2027): an IMU that lost its power starts its heading from another zero. Silent for more than 3 s, or back with a heading no turn gives in that time, its alignment is dropped and made again: from the two antennas at once, with one antenna after 5 m straight at 3 km/h or more. Until then `$PANDA` says it has no IMU heading, and `$INHPR` goes on from where it was. Before, the program was told the tractor had turned.
+**Back from a silence** (since 1 Jan 2027): an IMU that lost its power starts its heading from another zero. Silent for more than 3 s, or back with a heading no turn gives in that time, its alignment is dropped and made again: from the two antennas at once, with one antenna after 5 m straight at 3 km/h or more. Until then `$PANDA` says it has no IMU heading, and `$INHPR` goes on from where it was. Before, the program was told the tractor had turned. Since 2 Jan 2027 also before its first alignment (the turn direction set on the page), and when it restarted while a slow browser held the loop up.
 
 **A frozen IMU** (since 3 Nov 2026): roll and heading stay **exactly the same for 3 s while the tractor drives above 2 km/h**. That is a hung sensor that still sends packets, which the "no data" checks cannot see.
 
@@ -691,6 +692,7 @@ A second counts only with the dual heading RTK fixed, the IMU sending and not fr
 
 - More than **1.5° away for a minute**: "Roll check: IMU 4.0 deg off the antennas. Box moved?" on the program's screen, again every minute while it lasts; a warning at the top of the Status tab; `WARNING` in the Messages.
 - Back within 1° for a minute: "Roll check OK again".
+- What it learned is kept in the EEPROM once autosteer is off (since 2 Jan 2027: a write can hold everything up, the motor or the valve too). A receiver that has no number for the antennas' roll in a fix no longer spoils the check until the next start.
 - 1.5° is about 8 cm sideways at 3 m of antenna height.
 
 **Only a warning**: the roll sent to the program is never changed, and autosteer goes on. Put the box back where it was. After moving the box or an antenna **on purpose**: zero the roll in the program again, then press **Learn the roll check again** on the Dual-antenna heading card (Status tab). It forgets the saved values and learns again.
@@ -754,7 +756,7 @@ The buttons:
 
 - **Recommended settings** loads the values recommended on the AgOpenGPS forum, the same for AgOpenWeb and AgOpenGPS: magnetometer off, GyroErrFilter 3.50, Self-Adapt 1.00, RPY + Status, UART 115200, 25 Hz, Auto boot.
 - **Write to TM171** sends the form, saved to flash unless you untick it. It waits for the TM171's acknowledgement and reads the settings back.
-  - Not read back yet, nothing more is written, and it is read again until the TM171 answers (since 1 Jan 2027: the start direction test could write the old baud rate and gains back).
+  - Not read back yet, nothing more is written, and it is read again until the TM171 answers (since 1 Jan 2027: the start direction test could write the old baud rate and gains back). Save pressed twice in a row too (since 2 Jan 2027): the page says to try again in a moment.
 
 **Deliberately out of reach**:
 
@@ -903,6 +905,7 @@ The output follows the program's steer settings ("Motor driver" and the rest):
 - **Kickout**: with **Current Turn** on in the program, the motor's own current is compared with the program's limit, and a wheel turned by hand against the motor cuts at once ([Keya kickout](#keya-kickout)).
 - **A motor fault** (over voltage, stall, hall failure, ...) turns autosteer off and is named in the messages.
 - **No heartbeat for 0.5 s** (cable, plug, power) turns autosteer off and blocks it until the heartbeat is back, as in the AiO 26 firmware.
+- Only a whole heartbeat (8 bytes) counts. Until 2 Jan 2027 a damaged one could make a module with no Keya take one for found, and its own output stayed off until a restart.
 - **Without a WAS** (WAS set to "differential" in the program): the wheel angle comes from the Keya's position, with a zero found driving straight ([Keya without a WAS](#keya-without-a-was)).
 - **Shakes on the line**: it can be set soft near the set point ([A Keya that shakes on the line](#a-keya-that-shakes-on-the-line)).
 
@@ -1113,7 +1116,7 @@ speed the board uses: on another speed it disturbs what is there (Fendt One's K-
 5. First standing with nobody near the wheels, then slowly in an open field, a hand near the wheel.
 
 - The program's motor settings (driver, direction, Danfoss) and Invert WAS are not used. The steering loop runs at 25 Hz, as in that firmware.
-- With a Keya on the bus the Keya steers, and nothing is sent to the tractor.
+- With a Keya on the bus the Keya steers, and nothing is sent to the tractor. A tractor told to steer before that is told once to let go, as soon as the bus takes it.
 - Nothing is sent before the module hears something on the bus, and again after 2 s without a frame: on swapped wires, or at another speed, it would only disturb the tractor's own controllers.
 - With the Steer Switch on None or Switch the tractor's button only turns autosteer off.
 - Left out: the hitch, the work switch by CAN, and everything on the K-Bus and the ISOBUS (other CAN ports).
@@ -1122,7 +1125,7 @@ speed the board uses: on another speed it disturbs what is there (Fendt One's K-
 
 | On the screen, after `Autosteer off:` | What to look at |
 |---|---|
-| `tractor's steering not heard on the CAN bus` | nothing from it for 1 s: the ignition, CAN H and L not swapped, the plug, the brand, the maker's unlock (table above) |
+| `tractor's steering not heard on the CAN bus` | nothing from it for 1 s (a Fendt: no curve of its wheels, also when it still says that it stopped): the ignition, CAN H and L not swapped, the plug, the brand, the maker's unlock (table above) |
 | `another brand's steering is on the CAN bus` | the brand chosen; the CAN tab names the one heard |
 | `tractor's steering not ready: switched on?` | the tractor's own autosteer switch, its seat and road-mode locks, the maker's unlock |
 | `the tractor switched its steering off` | the same, while it steered: the driver turned the wheel, or a fault of the tractor |
@@ -1252,7 +1255,8 @@ degrees and the zero from the GPS. So **Zero WAS** and **Smart WAS** in the prog
 
 - no frame comes from the node for 0.2 s, its IMU stops, or the tractor's IMU stops or freezes;
 - one of the two yaws jumps (the tractor IMU's by more than 2° and 60° a second, in one step or in several small ones: until 1 Jan 2027 a step of up to 45° was taken as a turn, and
-  the wheel angle was that much out until the check against the GPS stopped autosteer);
+  the wheel angle was that much out until the check against the GPS stopped autosteer). The wheel IMU's by more than 2° and 120° a second, in small steps too since 2 Jan 2027: each
+  frame had the whole allowance to itself, and a yaw put 40° right in 0.2 s turned the wheels up to 24° the wrong way;
 - the angle stays more than 8° (in sharp turns 70 %) from the one the GPS heading gives, for 1.5 s above 3 km/h: an IMU loose on
   its bracket;
 - the wheels do not follow at the Max Limit for 0.5 s (as with a WAS, here also with the WAS check off).
@@ -1289,7 +1293,7 @@ Everything here acts only on the module's own outputs (valve, Danfoss, Keya), li
 The WAS voltage (single input) must stay between **0.2 and 4.8 V**. A broken wire, a loose plug or a dead sensor gives a reading at one end, which would drive the valve hard.
 
 - **Out of range for 75 ms** (4 readings in a row at 40 Hz, 8 at 100 Hz): autosteer off at once and blocked (`WAS: 0.05 V, out of the 0.2-4.8 V range ... - autosteer blocked`, and on the program's screen). Shorter glitches are ignored.
-- **The converter on the board (ADS1115) does not answer**: the same, and said so (since 1 Jan 2027). It was read as 0 V. On the differential input that is a wheel angle like any other: steering a tight turn, it could pass for the angle the wheels had, and the steering went on by it.
+- **The converter on the board (ADS1115) does not answer**: the same, and said so (since 1 Jan 2027). It was read as 0 V. On the differential input that is a wheel angle like any other: steering a tight turn, it could pass for the angle the wheels had, and the steering went on by it. The same when it answers but did not take the request for a new reading (since 2 Jan 2027): what it gives then is the one before.
 - **It did not answer as the module started** (a bad contact, a dip of its supply in that moment): the module starts as GPS only, IP .120, as without one. Since 1 Jan 2027 it is looked for again at 1 Hz; once it answers three times in a row autosteer starts, with no restart (the address stays .120 until the next one). With the program's AutoSteer button left on meanwhile, the screen says to turn it off and on (`WAS converter found: AutoSteer off and on`): nothing steers by itself, also after the network cable was out for a while.
 - **Back in range for 1 s**: the block ends, and autosteer must be engaged again by hand.
 - Until 17 Nov 2026 both times were skipped when they started on an even millisecond (about every second time): one reading out of range blocked autosteer, and one reading back in range ended the fault.
@@ -1422,8 +1426,10 @@ The reason goes to Messages, to the web page and to the program's screen:
 
 ### Watchdog and crash
 
-- The hardware watchdog restarts the Teensy if the firmware stops for **2 s**. Half a second before, the autosteer outputs are switched off.
+- The hardware watchdog restarts the Teensy if the firmware stops for **2 s**. Half a second before, the autosteer outputs are switched off, and a Keya or a tractor's own steering is told to stop.
+  - Until 2 Jan 2027 those two were not told: they went on by the last command until their own timeout, which Keya does not document.
 - On a crash (a processor fault), the outputs go off at once (a Keya gets speed 0), then the Teensy restarts.
+  - A crash because the memory for running programs ran out too, since 2 Jan 2027: the part that switches off has memory of its own. Before, the outputs stayed on until the watchdog's restart, up to 2 s.
 
 ### Why the Teensy started
 

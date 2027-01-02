@@ -7,7 +7,7 @@ Each section is one linear actuator, switched by a 12 V DPDT relay. Two boards:
 - the **[Relay24_ESP32](../../Relay24_ESP32)** board of this repository (the default): an ESP32 DevKitC on a board with 24 DPDT relays and a network socket, the actuators wired straight to it
 - a **KinCony KC868-A32** (ESP32, 32 relays, network socket), each relay switching an external DPDT relay
 
-Version 0.2.32, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
+Version 0.2.33, made from [Sprayer_ESP32](../../Sprayer/Sprayer_ESP32) v0.8 when the seed drill got its own folder. Written from the Relay24_ESP32 design and KinCony's pin list: it has not run on either board yet.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | **0.2.32**: a save of the relays sends only what was changed on the page: one left open put old values back. The readings go pale with the module silent ([Notes](#notes)). |
+| 2 Jan 2027 | **0.2.33**: a long message of another program no longer leaves the module deaf until a restart. A save of the relays sends only what was changed; the readings go pale with the module silent ([Notes](#notes)). |
 | 1 Jan 2027 | **0.2.31**: a program update broken off half way is let go, and the next one goes in at the first try; the lift's times hold with the module busy; the page says when the memory did not keep the settings ([Notes](#notes)). |
 | 31 Dec 2026 | **0.2.29**: messages that waited while the module was busy open no row, nor does a module left on for 50 days; a KC868 relay chip that misses the switch-off is tried again ([Safety](#safety)). |
 | 25 Dec 2026 | **0.2.28**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
@@ -238,7 +238,7 @@ The relays close when their PCF8574 pin is **LOW** (`RELAY_ON_HIGH 0`).
    - Relay24_ESP32: plug the DevKitC's USB socket into the computer (the board can be powered or not).
    - KC868-A32: power it with 12 V and plug its USB socket in, as in KinCony's guide.
    - *Tools → Port*: its COM port. Click *Upload*.
-5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.32` and `ready`.
+5. Serial Monitor at **115200**: it prints `Seeder_ESP32 v0.2.33` and `ready`.
 
 ### Later program updates
 
@@ -525,6 +525,9 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
   - Network settings not kept whole are put back as they were, and a new subnet from the program that was not kept no longer restarts the module (0.2.31).
   - The relays' save sends only what was changed on the page, and the module keeps the rest (0.2.32). A page left open since before a change put its old section or number of sections back with the next Save.
   - An answer of the module that stops half way counts as none after 5 s (0.2.32). The page waited for it, with the last sections still shown as if they were now.
+  - A message longer than 300 bytes on the module's port, or than 128 on the one for the other modules, has what is past them dropped (0.2.33). Nothing was heard on that port after one: the sections closed 2 s later and stayed closed until the module was started again. None of AgOpenWeb's is that long.
+  - The lift, the tramline and the geo stop go off 2 s after the program's last whole message (PGN 239), also while the sections' own message (PGN 229) still comes (0.2.33).
+  - A change to a network with no password counts as kept only when the memory took the empty password too (0.2.33). The module restarted with the new name and the old password.
   - After a silence of the program the lift, the tramline and the geo stop wait for its next whole message (PGN 239). The sections' own message (PGN 229) coming first put the old ones on again.
 - **Fixed in 0.2.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).

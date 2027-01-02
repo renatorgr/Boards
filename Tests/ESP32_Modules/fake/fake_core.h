@@ -321,6 +321,8 @@ public:
     uint8_t   begin(uint16_t port);
     int       parsePacket();
     int       read(uint8_t* buf, size_t len);
+    int       read();
+    int       available() { return haveIn_ ? (int)in_.size() : 0; }
     IPAddress remoteIP();
     int       beginPacket(IPAddress ip, uint16_t port);
     size_t    write(const uint8_t* buf, size_t len);
@@ -538,6 +540,7 @@ struct Device
     std::map<std::string, std::map<std::string, PrefValue>> prefs;
     uint32_t flashWrites = 0;               // putX calls that changed something (flash wear)
     int      flashWritesLeft = -1;          // putX calls flash still takes; at 0 every one is refused (gives 0, keeps nothing). -1: no limit
+    std::string flashRefusesKey;            // the one value flash does not take
     bool     flashNoRoom = false;           // nearly full: whole numbers are kept, texts and blobs (floats too) are refused
     std::vector<uint8_t> rtc;               // RTC memory the program keeps through a reset (RTC_NOINIT_ATTR lastRun); empty = rubbish
     char coreTask[2][16] = { "", "loopTask" };  // the task each core runs (the task watchdog's hook reads them); "" = none
@@ -547,6 +550,7 @@ struct Device
     bool timersFail = false;                // esp_timer_create fails (no memory)
     std::string timerFailName;              // or only for the timer of this name ("pressure peak", "rate valve")
     uintptr_t locks = 0;                    // locks made; the relays' is the last one both programs make
+    uint32_t heldAtLockMs = 0;              // as the loop takes the relays' lock, it is held up for this long first (the timers run on)
     bool timersAtLock = false;              // as the loop takes the relays' lock, every periodic timer runs first (the timers' task came in between)
     bool lockBusy = false;                  // a lock between tasks (xSemaphoreTake) is held by the other task for a moment: a take that does not wait fails, one that waits gets it
     void tickTimers();                      // run those that are due

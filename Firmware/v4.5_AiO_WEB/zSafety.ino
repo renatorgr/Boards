@@ -1084,8 +1084,8 @@ void loopTick()
 }
 
 // Valve / motor driver outputs off at once (Cytron: PWM 0 and the valve relay off; IBT2: both PWM 0
-// and the enable low), from the watchdog warning and the crash hook. The Keya is told on the CAN bus
-// (not from the watchdog warning: it could interrupt the loop in the middle of a CAN write).
+// and the enable low), from the watchdog warning and the crash hook. A Keya and a tractor's own steering are told
+// on the CAN bus, in steerAllOff().
 static void steerPinsOff()
 {
     if (isKeya) return;
@@ -1094,11 +1094,22 @@ static void steerPinsOff()
     else { analogWrite(PWM2_RPWM, 0); digitalWrite(DIR1_RL_ENABLE, 0); }
 }
 
+// Every kind of steering off, from an interrupt. A Keya goes on by its last command for as long as its own timeout
+// (not documented), and after a restart until its heartbeat is heard: so the watchdog warning tells it too. The loop has
+// not come round for 1.5 s then: that it is in the middle of a CAN write just now is most unlikely, and costs that frame
+// or this one. write() never waits: with every mailbox taken the frame goes to FlexCAN's queue.
+static void steerAllOff()
+{
+    steerPinsOff();
+    if (isKeya) disableKeyaSteer();                       // speed 0 and disable, on the CAN bus
+    else if (tractorSteer()) tcanDrive(0, false);         // a tractor's own steering: "do not steer"
+}
+
 // The warning interrupt: the loop has not fed the watchdog for 1.5 s. Autosteer outputs off now,
 // note where the firmware was (the reset follows 0.5 s later).
 extern "C" __attribute__((used)) void wdtWarnC(const uint32_t* frame)
 {
-    steerPinsOff();
+    steerAllOff();
     CrashReport.breadcrumb(4, BC_MARK);
     CrashReport.breadcrumb(5, loopStep);
     CrashReport.breadcrumb(6, frame ? frame[6] : 0);     // the stacked return address = the code that was running
@@ -1140,19 +1151,21 @@ extern "C" __attribute__((used)) void faultHookC(const uint32_t* frame)
     CrashReport.breadcrumb(2, frame ? frame[5] : 0);      // stacked LR
     CrashReport.breadcrumb(3, frame ? frame[6] : 0);      // stacked PC
     CrashReport.breadcrumb(1, BC_FAULT);
-    steerPinsOff();
-    if (isKeya) disableKeyaSteer();                       // speed 0 and disable, on the CAN bus
-    else if (tractorSteer()) tcanDrive(0, false);         // a tractor's own steering: "do not steer"
+    steerAllOff();
 }
 
 #if defined(__arm__)
+// A stack overflow is a fault too, with no room left for the C part: with less than 512 bytes above the end of RAM1's
+// variables it runs on this stack of its own (until 2 January 2027 it did not run then, and the outputs stayed on until
+// the watchdog's reset, up to 2 s). Tests/Teensy_AiO/fault runs faultHook on a pretend Cortex-M7.
+extern "C" { DMAMEM __attribute__((used, aligned(8))) uint8_t faultStack[1024]; }
+
 // (_ebss and unused_interrupt_vector: the core's linker script and startup.c, named only in the asm)
 static void faultHook() __attribute__((naked));
 static void faultHook()
 {
-    // r0 = the stacked frame (main or process stack). The C part only runs with 512 bytes of stack
-    // left above the end of RAM1's variables (a stack overflow goes straight to the core's handler).
-    // The stack and LR (EXC_RETURN) are as they came when the core's handler starts.
+    // r0 = the stacked frame (main or process stack), 0 where the core lets nobody read: the 32 bytes at _ebss that catch
+    // the overflow, and below. The stack and LR (EXC_RETURN) are as they came when the core's handler starts.
     asm volatile(
         "tst lr, #4                              \n"
         "ite eq                                  \n"
@@ -1160,16 +1173,25 @@ static void faultHook()
         "mrsne r0, psp                           \n"
         "movw r1, #:lower16:_ebss                \n"
         "movt r1, #:upper16:_ebss                \n"
+        "add r2, r1, #32                         \n"
+        "cmp r0, r2                              \n"
+        "it lo                                   \n"
+        "movlo r0, #0                            \n"
         "add r1, r1, #512                        \n"
         "mov r2, sp                              \n"
         "cmp r2, r1                              \n"
-        "blo 1f                                  \n"
-        "push {r0, lr}                           \n"
+        "bhs 1f                                  \n"
+        "movw r3, #:lower16:faultStack           \n"
+        "movt r3, #:upper16:faultStack           \n"
+        "add r3, r3, #1024                       \n"
+        "mov sp, r3                              \n"
+        "1:                                      \n"
+        "push {r2, lr}                           \n"
         "movw r1, #:lower16:faultHookC           \n"
         "movt r1, #:upper16:faultHookC           \n"
         "blx r1                                  \n"
-        "pop {r0, lr}                            \n"
-        "1:                                      \n"
+        "pop {r2, lr}                            \n"
+        "mov sp, r2                              \n"
         "movw r1, #:lower16:unused_interrupt_vector \n"
         "movt r1, #:upper16:unused_interrupt_vector \n"
         "bx r1                                   \n");

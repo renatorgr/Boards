@@ -148,6 +148,7 @@ public:
 	float qToFloat(int16_t fixedPointValue, uint8_t qPoint); //Given a Q value, converts fixed point floating to regular floating point number
 
 	boolean waitForI2C(); //Delay based polling for I2C traffic
+	uint8_t i2cFails = 0; //AiO_WEB: reads in a row whose header did not come (the bus held low, its wires); "nothing new" is an answer
 	uint8_t i2cWaitMs = 100; //AiO_WEB: how long it polls; 0 from the loop, where the steering waits behind it (zImu.ino)
 	boolean waitForSPI(); //Delay based polling for INT pin to go low
 	boolean receivePacket(void);

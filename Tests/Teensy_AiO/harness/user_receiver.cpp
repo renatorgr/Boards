@@ -371,6 +371,18 @@ SCENARIO(User::Careless, "engage-with-gps-tool", "Opens AgIO's GPS tool, leaves 
     const size_t mark = w.aio.logMark();
     type(w, "!AOGR1");
     w.run(2000);
+    // the tool asks the receiver something; the corrections of an NTRIP program, which would come in the middle of it, wait
+    const size_t asked = w.aio.logMark();
+    Hears all(w);                       // all that comes to the receiver
+    const std::string ask = Ublox::frame(0x0A, 0x04, "");
+    const auto rtcm = rtcmMsg(1077, 200, 7);
+    for (char c : ask) { w.aio.dev.serial[0].put((uint8_t)c); w.aow.send(rtcm, 2233); w.run(5); }
+    w.run(1000);
+    all.take();
+    must("tool-asks", w.aio.log.find("\xB5\x62\x0A\x04", asked) != std::string::npos, "What the tool sends gets to the receiver, and its answer back to the tool",
+         fmt("%zu bytes back", w.aio.log.size() - asked));
+    must("no-corrections", all.in.find(ask) != std::string::npos && all.in.find('\xD3') == std::string::npos, "... whole, with no corrections in the middle",
+         fmt("%zu bytes to the receiver", all.in.size()));
     w.tractor.kmh = 6;
     engage(w, true);
     uint32_t onMs = 0;
@@ -480,6 +492,29 @@ SCENARIO(User::FieldFailures, "sentence-end-lost", "Before each of the receiver'
     }
     must("no-old-field", vtg && lo > 7.7 && hi < 8.3, "A VTG with no km/h field: the speed comes from its knots, never from the text of the sentence before",
          fmt("%.2f to %.2f km/h, the tractor at 8%s", lo, hi, vtg ? "" : "; not from the VTG"));
+    reportRules(w);
+}
+
+// Found by CodeRabbit: each GGA started the wait for its HPR again
+SCENARIO(User::Careless, "fixes-closer-than-the-wait", "A UM982 set to 20 Hz: its HPR with every second fix, then with a time no GGA has", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp();
+    w.tractor.kmh = 8;
+    w.rx.rateHz = 20;
+    w.rx.hprEvery = 2;
+    w.run(3000);
+    uint32_t gga0 = w.aow.nmeaGga;
+    w.run(5000);
+    const uint32_t every2 = w.aow.nmeaGga - gga0;
+    const Json st = w.status();
+    must("every-second", every2 >= 45 && st["dual"]["ok"].num() == 1, "The HPR with every second fix: those go out with the two antennas' heading, 10 Hz", fmt("%u GGA in 5 s, dual %g", every2, st["dual"]["ok"].num()));
+    w.rx.hprOffMs = 20;
+    w.run(1000);
+    gga0 = w.aow.nmeaGga;
+    w.run(5000);
+    const uint32_t never = w.aow.nmeaGga - gga0;
+    must("never-its-time", never >= 20, "An HPR that never has a GGA's time: the positions still go out, 4 Hz at the least", fmt("%u GGA in 5 s", never));
     reportRules(w);
 }
 

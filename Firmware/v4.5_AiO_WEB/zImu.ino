@@ -154,6 +154,7 @@ static bool rvcByte(uint8_t b, bool use)
 #define IMU_OFF_MS         1000
 static uint32_t imuSteerMs = 0;        // steering last seen (imuProcess, each loop)
 static bool imuOutputsOff() { return millis() - imuSteerMs >= IMU_OFF_MS; }
+static uint8_t imuI2cFails = 0;         // reads in a row an IMU on I2C did not answer (imuI2cEvery)
 
 // ---------------------------------------------------------------- BNO085 on I2C
 static bool bnoStart(uint8_t addr)
@@ -165,7 +166,7 @@ static bool bnoStart(uint8_t addr)
     bno08x.i2cWaitMs = 100;         // it may be coming out of its reset
     for (uint8_t t = 0; t < 3 && !ok; t++)
     {
-        if (t) { wdtFeed(); delay(200); wdtFeed(); }
+        if (t) { wdtFeed(); netDelay(200); wdtFeed(); }       // (the network goes on: from the loop too)
         ok = bno08x.begin(addr, Wire);
         // begin() reads one packet after asking for the product ID. A BNO085 that was running on sends
         // what it had queued first (a report, its reset notice): the product ID comes in a later packet.
@@ -179,14 +180,14 @@ static bool bnoStart(uint8_t addr)
     if (!ok) return false;
     Wire.setClock(400000);
     wdtFeed();
-    delay(300);
+    netDelay(300);
     wdtFeed();
     bno08x.enableGameRotationVector(BNO_REPORT_MS);
     imuStartMs = msStamp(millis()); // "silent for 3 s" counts from now, not from the Teensy's start (bnoWatch)
     return true;
 }
 
-static bool bnoProbe()
+FLASHMEM static bool bnoProbe()
 {
     Wire.begin();
     static const uint8_t ADDR[] = {0x4A, 0x4B};
@@ -197,7 +198,7 @@ static bool bnoProbe()
         if (bnoStart(a)) { imuType = IMU_BNO_I2C; imuBnoAddr = a; return true; }
         bnoProbeAddr = a;                                   // tried again from the loop (bnoRetry)
         bnoRetryMs = msStamp(millis());
-        StatusLog.line("[boot] IMU: something answers on I2C 0x%02X (pins 18 / 19), but not as a BNO085: %u more tries, %u s apart", a,
+        StatusLog.line(PSTR("[boot] IMU: something answers on I2C 0x%02X (pins 18 / 19), but not as a BNO085: %u more tries, %u s apart"), a,
                        (unsigned)BNO_RETRIES, (unsigned)(BNO_RESTART_EVERY / 1000));
     }
     return false;
@@ -248,7 +249,9 @@ static void quatToImu(float qw, float qx, float qy, float qz, float norm)
 static void bnoRead()
 {
     bno08x.i2cWaitMs = 0;                                    // what does not come at once does not come: the steering waits behind this
-    if (!bno08x.dataAvailable()) return;
+    const bool report = bno08x.dataAvailable();
+    imuI2cFails = bno08x.i2cFails;                           // (no new report is an answer too)
+    if (!report) return;
     float qx, qy, qz, qw, acr;
     uint8_t ac;
     bno08x.getQuat(qx, qy, qz, qw, acr, ac);
@@ -319,7 +322,7 @@ static bool lsmStart(uint8_t addr)
     if (!lsmRegs(LSM_WHO_AM_I, &lsmWho, 1) || lsmWho != LSM_ID) return false;
     lsmWrite(LSM_FUNC_CFG, 0x04);                           // software power-on reset: every register as from power-up
     wdtFeed();
-    delay(30);
+    netDelay(30);
     wdtFeed();
     uint8_t who = 0;
     bool ok = lsmRegs(LSM_WHO_AM_I, &who, 1) && who == LSM_ID
@@ -340,7 +343,7 @@ static bool lsmStart(uint8_t addr)
     return true;
 }
 
-static bool lsmProbe()
+FLASHMEM static bool lsmProbe()
 {
     Wire.begin();
     static const uint8_t ADDR[] = {0x6A, 0x6B};
@@ -349,7 +352,7 @@ static bool lsmProbe()
         Wire.beginTransmission(a);
         if (Wire.endTransmission() != 0) continue;          // nothing answers there
         if (lsmStart(a)) { imuType = IMU_LSM_I2C; imuBnoAddr = a; return true; }
-        StatusLog.line("[boot] IMU: something answers on I2C 0x%02X (pins 18 / 19), but not as an LSM6DSK320X (WHO_AM_I 0x%02X, not 0x%02X)",
+        StatusLog.line(PSTR("[boot] IMU: something answers on I2C 0x%02X (pins 18 / 19), but not as an LSM6DSK320X (WHO_AM_I 0x%02X, not 0x%02X)"),
                        a, lsmWho, LSM_ID);
     }
     return false;
@@ -395,14 +398,14 @@ FLASHMEM static void imuLook()
 
 // How often an IMU on I2C is asked. Three tries in a row with no answer, or silent for a second (its wires, a bus held low): only now
 // and then, as each try can wait for the bus, and the steering waits with it
-static uint8_t imuI2cFails = 0;
 static uint32_t imuI2cEvery(uint32_t ms) { return TM171lastData > 1000 || imuI2cFails >= 3 ? 250 : ms; }
 
+static bool lsmMain = true;             // the chip is back in its main bank: lsmRawRead's registers are others in the embedded one
 static void lsmRead()
 {
     uint8_t b[8];
     const bool ok = lsmWrite(LSM_FUNC_CFG, 0x80) && lsmRegs(LSM_QUAT, b, sizeof(b));
-    if (ok || imuI2cFails == 0) lsmWrite(LSM_FUNC_CFG, 0x00);   // back to the main bank (not again on a bus that does not answer)
+    lsmMain = (ok || imuI2cFails == 0) && lsmWrite(LSM_FUNC_CFG, 0x00);   // (not again on a bus that does not answer)
     imuI2cFails = ok ? 0 : imuI2cFails < 255 ? imuI2cFails + 1 : 255;
     if (!ok) return;                                        // no answer: lsmWatch starts it again after 3 s
     float q[4];
@@ -416,7 +419,7 @@ static void lsmRead()
 // bytes on I2C every LSM_RAW_MS, in the main bank (lsmRead leaves it there)
 FLASHMEM void lsmRawRead()
 {
-    if (!startDirWantsLsmRaw() || imuI2cFails) return;      // (nor on a bus that does not answer)
+    if (!startDirWantsLsmRaw() || imuI2cFails || !lsmMain) return;   // (nor on a bus that does not answer)
     const uint32_t now = millis();
     if (now - lsmRawMs < LSM_RAW_MS) return;
     lsmRawMs = now;
@@ -513,7 +516,7 @@ static void imuListen()
     }
 }
 
-void imuSetup()
+FLASHMEM void imuSetup()
 {
     SerialImu = &Serial5;
     TM171setup();                                           // 115200, larger buffers (the BNO085 RVC uses the same)
@@ -532,15 +535,15 @@ void imuSetup()
     switch (imuType)
     {
         case IMU_TM171:
-            if (tm171Baud == 115200) StatusLog.println("[boot] IMU: TM171 on Serial5");
-            else StatusLog.line("[boot] IMU: TM171 on Serial5 at %lu baud (not 115200: IMU tab, Fix TM171 setup)", (unsigned long)tm171Baud);
+            if (tm171Baud == 115200) StatusLog.println(PSTR("[boot] IMU: TM171 on Serial5"));
+            else StatusLog.line(PSTR("[boot] IMU: TM171 on Serial5 at %lu baud (not 115200: IMU tab, Fix TM171 setup)"), (unsigned long)tm171Baud);
             break;
-        case IMU_BNO_RVC: StatusLog.println("[boot] IMU: BNO085 on Serial5 (RVC mode)"); break;
-        case IMU_BNO_I2C: StatusLog.line("[boot] IMU: BNO085 on I2C 0x%02X (pins 18 / 19)", imuBnoAddr); bnoReadMs = millis(); break;
-        case IMU_LSM_I2C: StatusLog.line("[boot] IMU: LSM6DSK320X on I2C 0x%02X (pins 18 / 19)", imuBnoAddr); break;
+        case IMU_BNO_RVC: StatusLog.println(PSTR("[boot] IMU: BNO085 on Serial5 (RVC mode)")); break;
+        case IMU_BNO_I2C: StatusLog.line(PSTR("[boot] IMU: BNO085 on I2C 0x%02X (pins 18 / 19)"), imuBnoAddr); bnoReadMs = millis(); break;
+        case IMU_LSM_I2C: StatusLog.line(PSTR("[boot] IMU: LSM6DSK320X on I2C 0x%02X (pins 18 / 19)"), imuBnoAddr); break;
         default:
-            StatusLog.println("[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 or LSM6DSK320X on I2C - no roll, no IMU heading (still looking for one)");
-            StatusLog.println("[boot] IMU: an I2C IMU in the BNO085 slot needs, on the AiO, SJ1 on I2C-SDA0 (not RVC-RX5) and SLC bridged");
+            StatusLog.println(PSTR("[boot] IMU NOT detected: no TM171 or BNO085 on Serial5, no BNO085 or LSM6DSK320X on I2C - no roll, no IMU heading (still looking for one)"));
+            StatusLog.println(PSTR("[boot] IMU: an I2C IMU in the BNO085 slot needs, on the AiO, SJ1 on I2C-SDA0 (not RVC-RX5) and SLC bridged"));
     }
 }
 
@@ -548,6 +551,11 @@ void imuSetup()
 void imuProcess()
 {
     if (watchdogTimer < WATCHDOG_THRESHOLD || keyaIntendToSteer) imuSteerMs = millis();
+    // How long it was silent (gnssProcess looks at it when it is back), before what came while the loop was held up is
+    // read too: its first new message puts the time to 0, and a restart in that time was not seen. Here it may be only the
+    // loop that was held up, so it never counts as more than its zero is kept for: then only a jump of its heading tells
+    const uint32_t upTo = min((uint32_t)TM171lastData, (uint32_t)IMU_ZERO_KEPT_MS);
+    if (TM171DataSeen && upTo > imuSilentMs) imuSilentMs = upTo;
     switch (imuType)
     {
         case IMU_TM171:

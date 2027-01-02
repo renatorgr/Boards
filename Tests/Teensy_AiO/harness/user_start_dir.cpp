@@ -435,3 +435,55 @@ SCENARIO(User::FieldFailures, "startdir-samples-stop", "Starts, and the IMU's sa
     w.tractor.kmh = 0;
     w.run(3000);
 }
+
+// Found by CodeRabbit: the standing still went on over a gap with no positions, and the samples of the gap were all
+// counted as one second's
+SCENARIO(User::FieldFailures, "startdir-no-fixes-standing", "Start direction test (LSM6DSK320X): the receiver is silent for 4 s while the tractor stands, and a write to the chip is lost now and then",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.imu.kind = Imu::Lsm;
+    w.startUp();
+    w.run(2000);
+    switchOn(w);
+    w.tractor.kmh = 5;
+    w.run(6000);
+    w.tractor.kmh = 0;
+    const float usual = (float)sdir(w)["rate"].num();
+    w.runUntil([&] { return w.status()["gnss"]["kmh"].num() < 0.2; }, 3000);
+    w.run(700);
+    const std::string standing = sdir(w)["st"].str();
+    w.rx.on = false;
+    w.run(4000);
+    w.rx.on = true;
+    w.run(400);
+    const Json d = sdir(w);
+    must("not-ready", standing == "waitStill" && d["st"].str() == "waitStill", "Nobody saw it stand meanwhile: the 3 s start again", standing + ", then " + d["st"].str());
+    must("rate", usual > 5 && d["rate"].num() < usual * 1.5, "The samples a second are a second's", fmt("%.0f, then %.0f Hz", usual, d["rate"].num()));
+    w.run(4000);
+    must("then-ready", sdir(w)["st"].str() == "ready", "Ready after its own 3 s", sdir(w)["st"].str());
+
+    const uint32_t emb0 = w.lsm.embRaw;
+    for (int i = 0; i < 20; i++) { w.lsm.dropMain = 1; w.run(100); }
+    must("main-bank", w.lsm.dropMain == 0 && w.lsm.embRaw == emb0, "The chip left in its other bank: its outputs are not read from there", fmt("%u reads", w.lsm.embRaw - emb0));
+    reportRules(w);
+}
+
+// The second would take the baud rate and the rest from what was read before the first
+SCENARIO(User::Careless, "tm171-saved-twice", "Presses Save on the TM171's settings twice in a row, with another gain", { Kit::PumaCytron })
+{
+    World w(kit);
+    tm171Answers(w);
+    w.startUp();
+    w.run(4000);
+    const std::string form = "act=setwrite&mag=0&gyroErr=1&selfAdapt=1&status=1&save=0&boot=0&magGain=100&odr=25&accGain=";
+    const Http one = w.http("POST", "/api/imu", form + "350");
+    const Http two = w.http("POST", "/api/imu", form + "210");
+    must("waits", one.code == 200 && two.code == 409 && two.body.find("read back") != std::string::npos, "The second waits until the first has been read back, and says so",
+         fmt("answers %d and %d %s", one.code, two.code, two.body.c_str()));
+    w.run(3000);
+    must("then-taken", w.http("POST", "/api/imu", form + "210").code == 200, "A moment later it is taken");
+    w.run(3000);
+    must("gain", (w.imu.setRam[10] | w.imu.setRam[11] << 8) == 210, "The TM171 has it", fmt("%d", w.imu.setRam[10] | w.imu.setRam[11] << 8));
+    reportRules(w);
+}

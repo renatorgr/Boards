@@ -343,6 +343,7 @@ uint8_t TwoWire::endTransmission(bool)
     fake::advance(20 + out_.size() * 25);                   // 400 kHz: about 25 us a byte
     auto it = cur->i2c[bus_].find(addr_);
     if (!on_ || it == cur->i2c[bus_].end() || !it->second) return 2;   // no answer to the address
+    if (!it->second->takes(out_.data(), out_.size())) { out_.clear(); return 3; }                 // no acknowledge of the data
     it->second->write(out_.data(), out_.size());
     out_.clear();
     return 0;
@@ -384,6 +385,7 @@ bool fakeCanRead(CAN_message_t& m)
     m.flags.overrun = was || f.overrun;             // as FlexCAN_T4's read(): it only ever sets it
     m.id = f.id;
     m.flags.extended = f.ext;
+    m.flags.remote = f.remote;
     m.len = f.len;
     memcpy(m.buf, f.buf, 8);
     m.bus = 3;

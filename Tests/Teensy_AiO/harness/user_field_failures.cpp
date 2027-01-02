@@ -217,6 +217,31 @@ SCENARIO(User::FieldFailures, "was-converter-silent",
     reportRules(w);
 }
 
+// Its answers come, and each is the conversion of before: the one asked for was not taken
+SCENARIO(User::FieldFailures, "was-converter-old-reading", "Steering, the board's WAS converter no longer takes the request for a new reading: it gives the last one again and again",
+         { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.startUp();
+    w.aow.guide = false;
+    w.aow.setDeg = 10;
+    steerFor(w, 6, 4000);
+    must("turning", w.engaged(), "Steering a turn");
+    const size_t mark = w.aio.logMark();
+    w.ads.refuses = true;
+    w.expectOff("the WAS converter gave old readings", 200);
+    const uint64_t off = msUntilOff(w, 3000);
+    must("off-fast", off <= 200, "Steering off within 0.2 s", fmt("%llu ms", (unsigned long long)off));
+    w.run(2000);
+    must("says", w.aio.logHas("does not answer - autosteer blocked", mark), "Says so in Messages", w.aio.logLine("WAS", mark));
+    w.ads.refuses = false;
+    w.expectOffEnd();
+    w.run(2000);
+    must("back", w.status()["steer"]["wasOut"].num() == 0, "It takes them again: the WAS is back");
+    w.ruleRightWay = false;
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "was-converter-late",
          "The board's converter does not answer as the module starts, AutoSteer is pressed and left on, and the converter answers 20 s later",
          { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss, Kit::Um982Keya })
@@ -428,15 +453,12 @@ SCENARIO(User::FieldFailures, "firmware-hangs", "The firmware stops (a hang) whi
     steerFor(w, 8, 4000);
     w.expectWatchdog = true;
     w.ruleRightWay = false;                    // a hung loop leaves the outputs as they were until the watchdog warning
+    w.keya.cmdTimeoutMs = 60000;               // (the Keya's own timeout is not documented: here it has none that helps)
     w.aio.hung = true;
     const size_t smark = w.aow.screen.size();
     const uint64_t off = msUntilOff(w, 6000);
     note("hang", fmt("outputs off %llu ms after the hang", (unsigned long long)off));
-    if (kit != Kit::Um982Keya)
-        must("off-by-warning", off <= 1600, "Outputs off by the watchdog warning (1.5 s), before the restart", fmt("%llu ms", (unsigned long long)off));
-    else
-        must("keya-stops", off <= 2100, "The Keya stops within the watchdog time (it is not told: its own timeout, 0.5 s assumed)",
-             fmt("%llu ms", (unsigned long long)off));
+    must("off-by-warning", off <= 1600, "Outputs off by the watchdog warning (1.5 s), a Keya too, before the restart", fmt("%llu ms", (unsigned long long)off));
     w.ruleSteerOnlyWhenAsked = false;          // AgOpenWeb keeps asking: the hang is the reason it stops
     w.run(8000);
     must("restarted", w.aio.boots == 2 && w.aio.dev.wdtResets == 1, "Restarted by the watchdog", fmt("%u starts, %u watchdog resets", w.aio.boots, w.aio.dev.wdtResets));
@@ -675,6 +697,34 @@ SCENARIO(User::FieldFailures, "keya-heard-while-steering", "The Keya gets its po
     reportRules(w);
 }
 
+// The Keya is found by its heartbeat and never forgotten until the next start: a piece of one, or a remote frame that
+// asks for it, has nothing of a motor in it
+SCENARIO(User::FieldFailures, "keya-heartbeat-not-whole", "Frames with the Keya's identifier but not its 8 bytes come on a tractor with no Keya", { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 3000);
+    const size_t mark = w.aio.logMark();
+    auto frame = [&](uint8_t len, bool remote)
+    {
+        fake::CanFrame f;
+        f.id = 0x07000001;
+        f.ext = true;
+        f.len = len;
+        f.remote = remote;
+        w.aio.dev.canRx.push_back(f);
+    };
+    frame(4, false);
+    w.run(100);
+    frame(0, false);
+    w.run(100);
+    frame(8, true);
+    w.run(2000);
+    must("no-keya", !w.aio.logHas("Keya motor", mark) && !w.status()["steer"]["keya"]["found"].b, "No Keya is taken for found", w.aio.logLine("Keya", mark));
+    must("steers-on", w.engaged() && w.outputActive(), "It steers on by its own output", fmt("engaged %d, output %d", w.engaged(), w.outputActive()));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "too-fast", "Drives above 25 km/h (road) with autosteer on", { Kit::PumaCytron, Kit::Um982Keya })
 {
     World w(kit);
@@ -878,6 +928,9 @@ SCENARIO(User::FieldFailures, "roll-check-box-tipped", "The AiO box (the IMU) ti
     w.startUp();
     sideSlopes(w, 260000);                         // learned (careful-roll-check)
     must("learned", w.status()["dual"]["rck"]["phase"].num() == 2, "The roll check has learned", logSince(w, 0, 600));
+    w.rx.pitchNan = true;                          // the receiver has no number for the antennas' roll, a few fixes long
+    sideSlopes(w, 400);
+    w.rx.pitchNan = false;
     const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
     w.imu.rollOffsetDeg = 4;                       // the box tips: the roll sent to the program is 4 deg off
     uint32_t warnS = 0;
@@ -898,6 +951,38 @@ SCENARIO(User::FieldFailures, "roll-check-box-tipped", "The AiO box (the IMU) ti
     st = w.status();
     must("ok-again", st["dual"]["rck"]["warn"].num() == 0 && w.aow.screenHas("Roll check OK again", smark2),
          "Put back: 'Roll check OK again' on AgOpenWeb's screen, the warning ends", fmt("warn %g, %.2f deg; %s", st["dual"]["rck"]["warn"].num(), st["dual"]["rck"]["dev"].num(), lastScreen(w).c_str()));
+    reportRules(w);
+}
+
+// Found by CodeRabbit: the Teensy's EEPROM is in its flash, and a write may erase a piece of it first, everything held up
+SCENARIO(User::FieldFailures, "roll-check-learned-while-steering", "The roll check learns the normal difference while autosteer steers: saved once autosteer is off, and a receiver with no number for the roll sends none on",
+         { Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp();
+    w.aow.guide = false;
+    w.tractor.kmh = 6;
+    engage(w, true);
+    w.aow.setDeg = 0;
+    sideSlopes(w, 260000);
+    const bool on = w.engaged(), learned = w.status()["dual"]["rck"]["phase"].num() == 2;
+    must("not-while-steering", on && learned && w.aio.dev.eeprom[264] != 0x43, "Learned with autosteer on: nothing written to the EEPROM yet",
+         fmt("engaged %d, learned %d, %02X", (int)on, (int)learned, w.aio.dev.eeprom[264]));
+    engage(w, false);
+    sideSlopes(w, 2000);
+    must("saved-after", w.aio.dev.eeprom[264] == 0x43 && w.aio.dev.eeprom[265] == 0x52, "Autosteer off: saved within 2 s", fmt("%02X %02X", w.aio.dev.eeprom[264], w.aio.dev.eeprom[265]));
+
+    World v(kit);                                  // no IMU: the roll is the antennas'
+    v.imu.on = false;
+    v.startUp();
+    v.http("POST", "/api/settings", "outputMode=1");
+    sideSlopes(v, 2000);
+    v.aow.nmea.clear();
+    v.rx.pitchNan = true;
+    sideSlopes(v, 2000);
+    size_t nan = 0;
+    for (const std::string& l : v.aow.nmea) nan += l.find("nan") != std::string::npos || l.find("NAN") != std::string::npos;
+    must("no-nan", v.aow.nmea.size() > 15 && nan == 0, "\"nan\" in the receiver's sentence: never sent on as the roll", fmt("%zu of %zu sentences", nan, v.aow.nmea.size()));
     reportRules(w);
 }
 
@@ -1363,6 +1448,7 @@ static void wheelImuReady(World& w)
     w.wimu.fitted = true;
     w.tractor.wheelbase = 3.20f;         // the module's own default (no PGN 247 from the harness's AgOpenWeb)
     w.startUp();
+    if (w.wimu.onPort3) w.http("POST", "/api/settings", "port3=1");
     wheelImuLearn(w);
     driveWheels(w, 25, 9700);
     driveWheels(w, 0, 10000);
@@ -1527,14 +1613,14 @@ static void wheelImuSteering(World& w)
     if (w.ki.imu == Imu::None) { w.imu.kind = Imu::TM171; w.imu.on = true; }
     wheelImuReady(w);
     w.http("POST", "/api/settings", "wasFrom=1");
-    driveWheels(w, 0, 10000);            // (the zero is learned again after the choice)
+    driveWheels(w, 0, w.wimu.onPort3 ? 20000 : 10000);      // (the zero is learned again after the choice)
     w.aow.lineX = w.tractor.x + 0.3f;
     steerFor(w, 8, 8000);
     must("steering", w.engaged() && w.status()["steer"]["imuWas"].num() == 1, "Steering by the wheel IMU, no WAS on the board", w.status()["steer"]["imuWhy"].str());
 }
 
-// slewMs: the 10 deg come in small steps over this long (0: at once)
-static void tractorYawStep(World& w, int slewMs)
+// slewMs: the degrees come in small steps over this long (0: at once). wheel: on the wheel IMU, not the tractor's
+static void tractorYawStep(World& w, int slewMs, float deg = 10, bool wheel = false)
 {
     if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;
     wheelImuSteering(w);
@@ -1542,12 +1628,13 @@ static void tractorYawStep(World& w, int slewMs)
     w.aow.setDeg = 0;
     w.run(2000);
     const float before = w.tractor.wheelDeg;
-    w.expectOff("the tractor IMU's heading stepped", 350);
-    for (int t = 0; t < slewMs; t++) { w.imu.yaw0 += 10.0f / slewMs; w.run(1); }
-    if (!slewMs) w.imu.yaw0 += 10;
+    w.expectOff(wheel ? "the wheel IMU's yaw stepped" : "the tractor IMU's heading stepped", 350);
+    float& yaw = wheel ? w.wimu.mountDeg : w.imu.yaw0;
+    for (int t = 0; t < slewMs; t++) { yaw += deg / slewMs; w.run(1); }
+    if (!slewMs) yaw += deg;
     float most = 0;
     for (int k = 0; k < 30; k++) { w.run(100); most = std::max(most, fabsf(w.tractor.wheelDeg - before)); }
-    must("wheels-stay", most < 2.0f, "The wheels do not follow the step", fmt("%.1f deg", most));
+    must("wheels-stay", most < (wheel ? 3.0f : 2.0f), "The wheels do not follow the step", fmt("%.1f deg", most));
     must("off", !w.engaged() && w.status()["steer"]["off"].str() == "wheelimu", "Autosteer is off, and the page says why",
          fmt("engaged %d, off '%s'", (int)w.engaged(), w.status()["steer"]["off"].str().c_str()));
     w.expectOffEnd();
@@ -1576,6 +1663,25 @@ SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-slew",
 {
     World w(kit);
     tractorYawStep(w, 100);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-own-yaw-slew",
+         "The wheel IMU's own yaw put 40 deg right in small steps over 0.2 s, 2 deg a frame: no wheel turns so fast",
+         { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
+{
+    World w(kit);
+    tractorYawStep(w, 200, 40, true);
+}
+
+// Found by CodeRabbit: each frame had the time of one at 25 Hz
+SCENARIO(User::FieldFailures, "wheel-imu-was-port-yaw-slew",
+         "The same with no node: the wheel's TM171 wired to the radio port and set to 100 Hz",
+         { Kit::PumaCytron, Kit::Um982Keya })
+{
+    World w(kit);
+    w.wimu.onPort3 = true;
+    w.wimu.portMs = 10;
+    tractorYawStep(w, 200, 40, true);
 }
 
 SCENARIO(User::FieldFailures, "wheel-imu-was-yaw-put-right-standing",
@@ -1864,6 +1970,24 @@ SCENARIO(User::FieldFailures, "bno085-i2c-lost-steering",
     reportRules(w);
 }
 
+SCENARIO(User::FieldFailures, "bno085-i2c-bus-held-low",
+         "A wire of the BNO085's I2C touches the frame while autosteer steers: after three tries it is asked now and then, not in every pass for a second",
+         { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.imu.kind = Imu::BnoI2c;
+    w.imu.yaw0 += 90;
+    w.startUp();
+    steerFor(w, 8, 3000);
+    w.bno.busLow = true;
+    steerFor(w, 8, 1000);
+    must("few-tries", w.bno.lowTries <= 7 && w.engaged(), "In the first second: 3 tries, then 4 a second (16 ms each, the steering waiting)", fmt("%u tries", w.bno.lowTries));
+    w.bno.busLow = false;
+    steerFor(w, 8, 1000);
+    must("back", w.status()["tm"]["ok"].num() == 1, "The wire off the frame: its roll is back within a second");
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "bno085-i2c-back-from-silence",
          "A BNO085 on I2C silent, autosteer off: started again while it answers and reports nothing yet, the roll of before is not new",
          { Kit::PumaCytron })
@@ -2063,6 +2187,96 @@ SCENARIO(User::FieldFailures, "imu-back-from-another-zero",
     w.run(300);
     const float drives = sentHeading(w, "$PANDA,", 12) / 10.0f;
     must("standing-again", drives < 360 && fabsf(remainderf(drives - w.tractor.headingDeg, 360.0f)) < 10, "It goes out again once the tractor has driven", fmt("%.1f deg, the tractor %.1f", drives, w.tractor.headingDeg));
+    reportRules(w);
+}
+
+// Both found by CodeRabbit
+SCENARIO(User::FieldFailures, "imu-restarts-unseen",
+         "The IMU restarts with its heading from another zero before the tractor has ever driven, and while a slow browser holds the loop up: the program is never told the tractor turned",
+         { Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    {
+        World w(kit);                                  // the direction its heading turns set on the page: it goes out unaligned
+        w.startUp();
+        w.http("POST", "/api/settings", "outputMode=1&tm171YawSign=1");
+        w.run(3000);
+        const float before = sentHeading(w, "$PANDA,", 12);
+        w.imu.on = false;
+        w.run(4000);
+        w.imu.yaw0 += 120;
+        w.imu.on = true;
+        float worst = 0;
+        for (int i = 0; i < 50; i++)
+        {
+            w.aow.nmea.clear();
+            w.run(100);
+            const float h = sentHeading(w, "$PANDA,", 12);
+            if (h >= 0 && h < 3600) worst = fmaxf(worst, fabsf(remainderf((h - before) / 10.0f, 360.0f)));
+        }
+        must("never-aligned", before >= 0 && before < 3600 && worst < 10, "Standing since the start, silent 4 s: no turn told ($PANDA)", fmt("%.1f deg before, %.1f deg off at most", before / 10, worst));
+        w.tractor.kmh = 8;
+        driveWheels(w, 0, 15000);
+        w.aow.nmea.clear();
+        w.run(300);
+        const float drives = sentHeading(w, "$PANDA,", 12) / 10.0f;
+        must("aligned-driving", drives >= 0 && drives < 360 && fabsf(remainderf(drives - w.tractor.headingDeg, 360.0f)) < 10, "It goes out again once the tractor drives", fmt("%.1f deg, the tractor %.1f", drives, w.tractor.headingDeg));
+        reportRules(w);
+    }
+    World w(kit);
+    w.startUp();
+    w.tractor.kmh = 8;
+    driveWheels(w, 20, 15000);
+    driveWheels(w, 0, 8000);
+    w.aow.nmea.clear();
+    w.run(300);
+    const float before = sentHeading(w, "$INHPR,", 2);
+    w.aio.dev.conns.push_back(std::make_unique<fake::TcpConn>());
+    fake::TcpConn* c = w.aio.dev.conns.back().get();
+    c->pcReads = false;
+    c->window = 0;
+    const std::string get = "GET /api/status HTTP/1.1\r\nHost: 192.168.5.126\r\n\r\n";
+    c->toModule.insert(c->toModule.end(), get.begin(), get.end());
+    w.aio.dev.listenQueue.push_back(c);
+    const uint64_t t0 = w.now();
+    w.watchers.push_back([&, t0, c] {
+        const uint64_t t = w.now() - t0;
+        if (t > 200 && t < 900) w.imu.on = false;      // its power out for 0.7 s
+        else if (t >= 900 && !w.imu.on) { w.imu.on = true; w.imu.yaw0 += 120; }
+        if (t > 1300) { c->window = 8192; c->pcReads = true; }      // the browser reads on
+    });
+    w.aio.resetLoopMax();
+    float worst = 0;
+    int heard = 0;
+    for (int i = 0; i < 90; i++)                       // (from the first sentence on: a turn told for a moment counts)
+    {
+        w.aow.nmea.clear();
+        w.run(100);
+        const float h = sentHeading(w, "$INHPR,", 2);
+        if (h < 0) continue;
+        heard++;
+        worst = fmaxf(worst, fabsf(remainderf(h - before, 360.0f)));
+    }
+    w.watchers.clear();
+    must("held", w.aio.loopMaxUs > 1000000 && before >= 0, "The browser holds a loop() pass up over the restart", fmt("%.1f s", w.aio.loopMaxUs / 1e6));
+    must("held-no-turn", worst < 10 && heard > 40, "Back with its heading 120 deg round: no turn told ($INHPR)", fmt("%.1f deg at most, %d headings", worst, heard));
+    // (Fable) held for longer than an IMU's zero is trusted for, and the IMU never stopped
+    driveWheels(w, 0, 10000);
+    const size_t mark = w.aio.logMark();
+    for (int i = 0; i < 3; i++)
+    {
+        w.aio.dev.conns.push_back(std::make_unique<fake::TcpConn>());
+        fake::TcpConn* gone = w.aio.dev.conns.back().get();
+        gone->pcReads = false;
+        gone->window = 0;
+        gone->toModule.insert(gone->toModule.end(), get.begin(), get.end());
+        w.aio.dev.listenQueue.push_back(gone);
+        w.aio.resetLoopMax();
+        w.run(4000);
+        gone->browserClosed = true;
+        w.run(500);
+    }
+    must("held-imu-alive", w.aio.loopMaxUs > 2900000 && !w.aio.logHas("aligned again", mark), "Held for 3 s by a browser that is gone, the IMU sending on: its alignment stays",
+         fmt("%.2f s, %s", w.aio.loopMaxUs / 1e6, w.aio.logLine("aligned again", mark).c_str()));
     reportRules(w);
 }
 

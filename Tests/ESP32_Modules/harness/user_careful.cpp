@@ -1104,7 +1104,95 @@ SCENARIO(User::Careful, "sprayer-rate-control-cut-short", "sprays with the rate 
         atEnd = m.status()["rc"]["state"].num() == 8;
     }
     must("cut-pulses-not-its-end", cuts >= 20 && !atEnd, "twenty pulses cut short are not the valve at its end", fmt("%u pulses, said to be at its end: %s", cuts, atEnd ? "yes" : "no"));
+
+    // The same with the pulses cut by the maximum pressure (6 bar), by the chip's timer and not by the loop: a knock in the hose
+    w.aow.kmh = 0;
+    rig.regPos = 0.1f;
+    w.run(5000);                                // (the flow settled where every pulse starts from)
+    w.aow.kmh = 12.0f;
+    cuts = 0;
+    atEnd = false;
+    for (int i = 0; i < 90000 && cuts < 20 && !atEnd; i++)
+    {
+        w.run(1);
+        if (!((m.relays() >> 6) & 1)) continue;
+        w.run(50);
+        rig.spike(6.5f, 60);
+        w.run(200);
+        cuts++;
+        rig.regPos = 0.1f;
+        atEnd = m.status()["rc"]["state"].num() == 8;
+    }
+    must("knocks-not-its-end", cuts >= 20 && !atEnd, "nor twenty cut by a knock of the pressure", fmt("%u pulses, said to be at its end: %s, state %g %s, %.1f bar", cuts, atEnd ? "yes" : "no",
+         m.status()["rc"]["state"].num(), m.status()["rc"]["why"].str().c_str(), rig.bar));
     statusAlwaysJson(m);
+}
+
+// The operator's own hand on the rate control while it works: - pressed while it raises, and other nozzles typed in while it lowers
+SCENARIO(User::Careful, "sprayer-rate-control-by-hand", "presses - on the page while the rate control raises, then types in bigger nozzles while it lowers", sprayerBoards())
+{
+    World w;
+    Module& m = valveSprayer(w, board, 3.0f, 8.0f);
+    SprayerRig& rig = *w.rig;
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 6);
+    must("control-saved", saveRateControl(m, true).code == 200, "the page switches automatic on");
+    driveAndCompare(w, m, first(6), rs, 10000);
+    w.aow.kmh = 12.0f;
+    uint32_t shortest = 9999, up = 0;
+    for (int k = 0; k < 20; k++)
+    {
+        rig.regPos = 0.2f;                                  // it has much to raise
+        w.run(3000 + 53 * k);                               // the press at every place in the module's second
+        m.http(HTTP_POST, "/api/rc/move", { { "pw", "agopengps" }, { "dir", "down" } });
+        uint32_t ms = 0;
+        for (; ms < 400 && ((m.relays() >> 7) & 1); ms++) { w.run(1); up += (m.relays() >> 6) & 1 && ms < 290; }
+        shortest = std::min(shortest, ms);
+    }
+    must("press-whole", shortest >= 290 && !up, "each press of - lowers for its 0.3 s, whatever the control wants", fmt("the shortest ran %u ms", shortest));
+
+    // by the pressure, lowering for 3 s, then the nozzles' flow doubled on the page
+    must("by-pressure", saveRateControl(m, true, 7, 8, 1, 2).code == 200, "the page sets it to follow the pressure, slowly");
+    rig.regPos = 0.6f;
+    w.aow.kmh = 5.0f;
+    const uint32_t was = rig.regMovedMs;
+    for (int i = 0; i < 60000 && rig.regMovedMs - was < 2600; i++) w.run(1);
+    const double lowered = m.status()["rc"]["state"].num();
+    m.http(HTTP_POST, "/api/spray", { { "pw", "agopengps" }, { "rate", "240" }, { "nzSp", "0.5" }, { "nzFl", "3.2" }, { "nzBar", "3" }, { "pLow", "1" }, { "pHigh", "6" }, { "fTol", "20" } });
+    w.run(6000);
+    must("nozzles-typed", !contains(pageLog(m), "swap the valve") && m.status()["rc"]["state"].num() != 10, "bigger nozzles typed in are not the valve going the wrong way",
+         fmt("state %g then %g, the motor had run %u ms; %s", lowered, m.status()["rc"]["state"].num(), rig.regMovedMs - was, pageLog(m).c_str()));
+    statusAlwaysJson(m);
+}
+
+// Found by CodeRabbit: the flow by the old pulses per litre was the one the next second was judged against
+SCENARIO(User::Careful, "sprayer-calibration-while-lowering", "types the flow meter's new pulses per litre while the rate control lowers by it", sprayerBoards())
+{
+    int wrong = 0;
+    bool saved = true;
+    std::string seen;
+    for (int k = 0; k < 20; k++)                            // at every tenth of two of the module's seconds (it looks at every other one)
+    {
+        World w;
+        Module& m = valveSprayer(w, board, 3.0f, 8.0f);
+        SprayerRig& rig = *w.rig;
+        saveRateControl(m, true, 7, 8, 0, 1);               // by the flow, slowly
+        driveAndCompare(w, m, first(6), inARow(m.bi.relays, 1, 6), 10000);
+        w.aow.kmh = 10.0f;                                  // up to 4.7 bar, so that the 2 s of lowering it is judged
+        w.run(30000);                                       // after end well above the minimum pressure
+        w.aow.kmh = 5.0f;                                   // slower: much to lower
+        const uint32_t was = rig.regMovedMs;
+        for (int i = 0; i < 20000 && rig.regMovedMs - was < 300; i++) w.run(1);
+        w.run(100 * k);
+        const int code = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "3" }, { "ppl", "225" }, { "pmax", "10" }, { "pdiv", "0.5" } }).code;
+        saved = saved && code == 200;                       // it reads twice the flow from here on
+        w.run(9000);
+        const bool swapped = contains(pageLog(m), "swap the valve");
+        wrong += swapped;
+        seen += fmt("%d:%g%s ", k, m.status()["rc"]["state"].num(), swapped ? "!" : "");
+        if (k == 19) statusAlwaysJson(m);
+    }
+    must("calibration-saved", saved, "the page saves the new pulses per litre");
+    must("not-wrong-way", wrong == 0, "twice the flow read by the new value is not the valve going the wrong way", seen);
 }
 
 // The rate followed by the flow meter, and the pressure sensor's plug comes off: nothing would stop the valve at the

@@ -33,7 +33,8 @@ bool rtcmOutWaits() { return rtcmOutN != 0; }
 void rtcmOutRun()                                  // every pass of loop(), and as they come
 {
     const uint32_t now = millis();
-    if (rxCkOwns(RXCK_GPS) || now - rtcmOutMs > 1000) rtcmOutN = 0;     // (the receiver check searches its baud rate)
+    // (the receiver check searches its baud rate; AgIO's GPS tool has it: corrections in the middle of its commands break them)
+    if (rxCkOwns(RXCK_GPS) || passThroughGPS || now - rtcmOutMs > 1000) rtcmOutN = 0;
     rtcmOutMs = now;
     int room = rtcmOutN ? SerialGPS->availableForWrite() : 0;
     while (rtcmOutN && room > 0)
@@ -55,7 +56,7 @@ void rtcmOutRun()                                  // every pass of loop(), and 
 
 void rtcmToReceiver(const uint8_t* d, uint16_t n)
 {
-    if (rxCkOwns(RXCK_GPS)) return;
+    if (rxCkOwns(RXCK_GPS) || passThroughGPS) return;
     rtcmOutRun();
     if (n > RTCM_OUT_MAX - rtcmOutN) { rtcmOutLost += n; return; }
     const uint16_t at = (uint16_t)((rtcmOutAt + rtcmOutN) % RTCM_OUT_MAX), first = min(n, (uint16_t)(RTCM_OUT_MAX - at));

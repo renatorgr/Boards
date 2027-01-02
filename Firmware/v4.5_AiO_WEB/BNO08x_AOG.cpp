@@ -1469,7 +1469,11 @@ boolean BNO080::receivePacket(void)
 	{
 		_i2cPort->requestFrom((uint8_t)_deviceAddress, (size_t)4); //Ask for four bytes to find out how much data we need to read
 		if (waitForI2C() == false || _i2cPort->available() < 4)
+		{
+			if (i2cFails < 255) i2cFails++; //AiO_WEB
 			return (false); //Error
+		}
+		i2cFails = 0;
 
 		//Get the first four bytes, aka the packet header
 		uint8_t packetLSB = _i2cPort->read();

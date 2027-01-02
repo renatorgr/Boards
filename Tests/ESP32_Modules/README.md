@@ -26,7 +26,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | The careful user also saves one field alone (the rest must stay) and the litres of another flow meter test (refused) ([The users](#the-users)). |
+| 2 Jan 2027 | One field saved alone; another flow meter test's litres. Scenarios: `long-messages`, `open-network-not-kept`, `sprayer-rate-control-by-hand`, `sprayer-calibration-*` ([The users](#the-users)). The pretend network keeps a message's rest, as the real one. |
 | 1 Jan 2027 | A sixth user: mistakes and failures drawn at random, new ones every night ([The users](#the-users)). Seven scenarios: `settings-not-kept`, `sprayer-rate-control-*`, `sprayer-valve-*`, `sprayer-limits-*`, `lift-with-slow-page`, `program-upload-broken-off`. |
 | 31 Dec 2026 | Three scenarios: `loop-held-tablet-off`, `left-on-for-50-days`, `kc868-chip-misses-the-cut-off`; each socket keeps 6 packets, as the chip ([The users](#the-users)). |
 | 25 Dec 2026 | Two scenarios: each module's events reach AgOpenWeb's day log (UDP 9991), once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -135,8 +135,11 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `sprayer-pressure-result-told`: a high pressure alarm ends while *flow too low* is still on: the screen says it is over and how high it went, and goes on saying the flow alarm. Another ends with the tractor network down: it is told once, when the network is back. Another is ended by unticking the pressure sensor: the events say the settings were changed, not *it reached 0.0 bar*.
 - `sprayer-rate-control`: a regulating valve on relays 7 and 8 of a 6-section boom. Nothing moves until it is set up; **+** and **−** on the page; automatic on: from 196 L/ha the rate comes within 5 % of the 240 wanted and stays, at 10 and at 6 km/h too, with two turns of the valve at most; half the boom closed; every section closed and the program silent: the valve stands still. A pulse whose timer is lost (the scenario switches the pretend chip's one-shot timer off in the middle) is ended by the loop 0.1 s late. A stop 200 ms into a pulse of a second (half the boom closing, the tractor stopping, the pump stopping, the tablet off): the motor's time from there is counted. **+** with every section closed and the tablet off moves the valve, the Relays card shows its relay, and a program update beginning in the middle of a press stops it with the loop held.
 - `sprayer-rate-control-all-relays` (the X8 board): all 8 relays are the boom's and the valve is on a motor driver on the board's two valve pins. The pins are LOW from the start, the page is told of them, one pin with one relay is refused, the 8 sections still switch, a power cut in the middle of a pulse.
-- `sprayer-rate-control-cut-short`: the sections closed for half a second again and again (the valve waits 2 s after each), and twenty pulses the speed cuts after 50 ms (not the valve at its end).
+- `sprayer-rate-control-cut-short`: the sections closed for half a second again and again (the valve waits 2 s after each), and twenty pulses the speed, then a knock of the pressure, cuts after 50 ms (not the valve at its end).
+- `sprayer-rate-control-by-hand`: − pressed twenty times while the rate control raises (each press lowers for its 0.3 s), and bigger nozzles typed in while it lowers (not the valve going the wrong way).
+- `sprayer-calibration-while-lowering`: the flow meter's new pulses per litre typed in while it lowers by that flow, at twenty moments of two seconds: not the valve going the wrong way either.
 - `sprayer-valve-relays-inverted`: the regulating valve on relays 7 and 8, the outputs inverted in the program, off and on: neither relay comes on in the start.
+- `open-network-not-kept`: the tractor network changed to an open one and the empty password refused by the memory: said, no restart.
 - `sprayer-limits-cut-short`: other pressure limits saved with the power cut at each of the save's writes in turn: always a pair. Then the litres to 0 with the memory refusing: said, and tried again; and after a save that was only half taken: kept.
 - `lift-with-slow-page`: a lower time of 2 s with the loop held for 1.3 s of it, then held over its end; then ended by the timer in the moment the loop writes the relays (`Device::timersAtLock`): not put back on; then the program silent, and only its PGN 229 back: the tramline and the geo stop stay off until a whole PGN 239.
 - `sprayer-rate-control-pressure-sensor-off`: the rate followed by the flow meter and the pressure sensor's plug off: the valve stands still, the page says why, and it goes on by itself with the sensor back (before 0.10.45 it went to 8 bar with a 6 bar maximum).
@@ -196,6 +199,8 @@ On GitHub the **Module harness** check runs it on every pull request that change
 
 - `network-drops`.
 - `garbage-packets`: random bytes, bad checksums, other senders, cut messages.
+- `silent-as-it-writes`: the program silent and the loop held up just before it writes the relays: they stay off, as the timer left them.
+- `long-messages`: messages of 301 and 1400 bytes on the module's port, 129 and 1400 on the one for the other modules, and empty ones: it works on, and still hears the other module.
 - `flood`: PGN 239 at 5000 Hz.
 - `uptime-49-days`: the clock wraps round.
 - `stale-229`, `program-restarts`.

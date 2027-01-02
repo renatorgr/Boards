@@ -186,6 +186,7 @@ void peersPoll()
     for (int guard = 0; guard < 6 && peerUdp.parsePacket() > 0; guard++)
     {
         const int len = peerUdp.read(peerRx, sizeof(peerRx));
+        udpDropRest(peerUdp);
         if (len < 6 || peerRx[0] != 0x80 || peerRx[1] != 0x81 || peerRx[2] != 0x7B || peerRx[3] != PEER_PGN) continue;
         const uint8_t dataLength = peerRx[4];
         if (dataLength < 21 || len < dataLength + 6) continue;                      // too short, or cut short
