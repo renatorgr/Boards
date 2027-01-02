@@ -36,7 +36,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | Six scenarios around the receiver's set-up ([The users](#the-users)), from `ublox-other-speed` to `engage-with-gps-tool`. A port's speed changed loses what was not sent yet, as on the Teensy. |
+| 2 Jan 2027 | [The crash hook](#the-crash-hook) on a pretend Cortex-M7. Eight scenarios ([The users](#the-users)): the receiver's set-up, `keya-heartbeat-not-whole`, `tractor-can-firmware-hangs`. A port's speed changed loses what was not sent yet. |
 | 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), some with a wheel IMU or a tractor steered by CAN. 29 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-*`, the receiver. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
@@ -358,6 +358,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `wheel-imu-other-imu`: the node restarts with the board's chip (its TM171 unplugged), fitted the other way up: the page says the
     chip, the TM171's direction, scales and drift are dropped, a U-turn and a straight pass teach them again, right within 0.5 deg.
 - The firmware and power: `firmware-hangs`, `firmware-crash`, `crash-outputs-off`, `power-dip`, `millis-wrap`.
+  - `firmware-hangs`, `tractor-can-firmware-hangs`: the Keya here goes on by its last command (its own timeout is not documented), so the watchdog's warning must tell it, and a tractor's own steering, to stop.
+  - `keya-heartbeat-not-whole`: frames with the Keya's identifier but not its 8 bytes, on a tractor with no Keya: none is found, the steering goes on.
   - `power-cut-role-save`: a module set as an implement's GPS, Tractor chosen on its page and the power gone while the role is written (after 1, half and all but one of its bytes): it starts as the implement's GPS each time, never as a second tractor GPS; a save not cut short is taken.
 - The LSM6DSK320X board:
   - `lsm6dsk320x-unplugged`: parked, its contact lost: after 3 s a restart try that says NO ANSWER; pushed back in, the next try (10 s on) sets it up and the roll is back; its power dips (settings gone, zeros): set up again, the roll right.
@@ -377,7 +379,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `ublox-other-speed`: a new F9P at 9600 or 38400 baud, one that takes 460800 and one that refuses it. At 9600 the corrections fill the port.
   - `um982-speed-command-lost`: the command with the UM982's new speed is lost on the way, once or every time.
   - `engage-during-search`: AutoSteer switched on while the module looks for the receiver's speed.
-  - `engage-with-gps-tool`: the same with AgIO's GPS tool left open.
+  - `engage-with-gps-tool`: the same with AgIO's GPS tool left open. What it asks the receiver gets there whole, with no corrections in the middle, and the answer comes back.
   - `steer-while-gps2-searched`: the search is on the second receiver's port, so the steering comes on.
   - `um982-other-port-fast`: a UM982 that answers, its port to the module at 115200 and another one at 460800.
   - `corrections-in-one-go`: 4 KB of corrections at once, more than the receiver's port takes: they wait, the steering does not.
@@ -516,6 +518,17 @@ revved standing, the TM171's RX not wired, switched on while autosteer steers (n
 roll-pitch-yaw with the raw output on (let go), its power cut (on again, never in its flash), and a TM171 that does not take the write
 that switches the raw output off (`startdir-raw-off-not-taken`: tried again, said when it never does, never saved), and samples that stop just before the
 answer (`startdir-samples-stop`: none is given).
+
+### The crash hook
+
+What switches the outputs off on a crash (`faultHook`, `zSafety.ino`) starts in assembly, which the harness's PC build does not have. `fault/run.sh`
+takes it out of the firmware as it is and runs it on a pretend Cortex-M7 (QEMU) with real faults: plenty of stack, 200 bytes left, and a stack overflow
+into the 32 bytes the Teensy core lets nobody touch. Each time the C part must run, and the core's handler must find the stack as the fault left it.
+
+```sh
+sudo apt install gcc-arm-none-eabi qemu-system-arm    # once
+Tests/Teensy_AiO/fault/run.sh
+```
 
 ## The checks
 

@@ -469,7 +469,7 @@ struct I2cChip
     virtual size_t read(uint8_t* d, size_t n) = 0;          // requestFrom
 };
 
-struct CanFrame { uint32_t id = 0; bool ext = false; uint8_t len = 0; uint8_t buf[8] = {}; bool overrun = false; };   // overrun: written over one not read in time
+struct CanFrame { uint32_t id = 0; bool ext = false; uint8_t len = 0; uint8_t buf[8] = {}; bool overrun = false, remote = false; };   // overrun: written over one not read in time
 
 struct UdpPacket
 {

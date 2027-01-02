@@ -371,6 +371,18 @@ SCENARIO(User::Careless, "engage-with-gps-tool", "Opens AgIO's GPS tool, leaves 
     const size_t mark = w.aio.logMark();
     type(w, "!AOGR1");
     w.run(2000);
+    // the tool asks the receiver something; the corrections of an NTRIP program, which would come in the middle of it, wait
+    const size_t asked = w.aio.logMark();
+    Hears all(w);                       // all that comes to the receiver
+    const std::string ask = Ublox::frame(0x0A, 0x04, "");
+    const auto rtcm = rtcmMsg(1077, 200, 7);
+    for (char c : ask) { w.aio.dev.serial[0].put((uint8_t)c); w.aow.send(rtcm, 2233); w.run(5); }
+    w.run(1000);
+    all.take();
+    must("tool-asks", w.aio.log.find("\xB5\x62\x0A\x04", asked) != std::string::npos, "What the tool sends gets to the receiver, and its answer back to the tool",
+         fmt("%zu bytes back", w.aio.log.size() - asked));
+    must("no-corrections", all.in.find(ask) != std::string::npos && all.in.find('\xD3') == std::string::npos, "... whole, with no corrections in the middle",
+         fmt("%zu bytes to the receiver", all.in.size()));
     w.tractor.kmh = 6;
     engage(w, true);
     uint32_t onMs = 0;

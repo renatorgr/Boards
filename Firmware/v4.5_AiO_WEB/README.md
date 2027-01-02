@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | Autosteer stays off [while a GPS receiver is being set up](#while-autosteer-is-on): no position came. One at 9600 baud, or that refuses 460800, is [no longer lost](#receiver-check-gps-tab). [Save](#settings) sends only what was changed; with no answer the page goes pale. |
+| 2 Jan 2027 | Autosteer waits [while a GPS receiver is set up](#while-autosteer-is-on); a slow one is [not lost](#receiver-check-gps-tab). [Save](#settings) sends only what changed. [Firmware stopped or crashed](#watchdog-and-crash): every kind of steering is told to stop. |
 | 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) no longer holds the steering; one that starts late is found, one that froze is aligned again. [WAS converter](#was-check) late: autosteer waits for it. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
@@ -538,7 +538,7 @@ Seen on the bench on 4 Nov 2026:
 - An answer that comes after the Teensy has asked again is left out (since 2 Jan 2027): taken for the next one, it took settings out of the file.
 - The file goes in pieces like the page, whatever its length, through the XIAO (port 8080) too. Until 1 Jan 2027 a browser slow to take it held the Teensy's loop, and the steering, for up to 3 s, and the file arrived cut.
 
-One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it, and what had not gone out to the receiver yet is dropped. With autosteer on that tool is told to wait: until 31 Dec 2026 it took the receiver from the steering.
+One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it, and what had not gone out to the receiver yet is dropped. With autosteer on that tool is told to wait: until 31 Dec 2026 it took the receiver from the steering. While it is open, what it sends goes to the receiver and the corrections wait: until 2 Jan 2027 the tool only heard the receiver, its settings never got there.
 
 ### u-blox settings (GPS tab)
 
@@ -903,6 +903,7 @@ The output follows the program's steer settings ("Motor driver" and the rest):
 - **Kickout**: with **Current Turn** on in the program, the motor's own current is compared with the program's limit, and a wheel turned by hand against the motor cuts at once ([Keya kickout](#keya-kickout)).
 - **A motor fault** (over voltage, stall, hall failure, ...) turns autosteer off and is named in the messages.
 - **No heartbeat for 0.5 s** (cable, plug, power) turns autosteer off and blocks it until the heartbeat is back, as in the AiO 26 firmware.
+- Only a whole heartbeat (8 bytes) counts. Until 2 Jan 2027 a damaged one could make a module with no Keya take one for found, and its own output stayed off until a restart.
 - **Without a WAS** (WAS set to "differential" in the program): the wheel angle comes from the Keya's position, with a zero found driving straight ([Keya without a WAS](#keya-without-a-was)).
 - **Shakes on the line**: it can be set soft near the set point ([A Keya that shakes on the line](#a-keya-that-shakes-on-the-line)).
 
@@ -1422,8 +1423,10 @@ The reason goes to Messages, to the web page and to the program's screen:
 
 ### Watchdog and crash
 
-- The hardware watchdog restarts the Teensy if the firmware stops for **2 s**. Half a second before, the autosteer outputs are switched off.
+- The hardware watchdog restarts the Teensy if the firmware stops for **2 s**. Half a second before, the autosteer outputs are switched off, and a Keya or a tractor's own steering is told to stop.
+  - Until 2 Jan 2027 those two were not told: they went on by the last command until their own timeout, which Keya does not document.
 - On a crash (a processor fault), the outputs go off at once (a Keya gets speed 0), then the Teensy restarts.
+  - A crash because the memory for running programs ran out too, since 2 Jan 2027: the part that switches off has memory of its own. Before, the outputs stayed on until the watchdog's restart, up to 2 s.
 
 ### Why the Teensy started
 

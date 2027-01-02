@@ -53,6 +53,9 @@ or the harness fails at once, so the harness follows the change in the same pull
 README), with a pretend Teensy that follows `zXiao.ino`: a change to the link (`zXiao.ino`, `zXiao.h`, `xLink.h`)
 goes into its `harness/teensy.cpp` in the same pull request.
 
+`Tests/Teensy_AiO/fault/run.sh` runs the crash hook's assembly (`faultHook`, zSafety.ino) on a pretend Cortex-M7 (QEMU; the
+"crash hook" check): it takes `faultStack` and `faultHook()` out of `zSafety.ino` by their first lines, so keep those.
+
 There is no PlatformIO build (`platformio.ini`) and no `src/` folder: the Arduino IDE builds every `.ino`,
 `.cpp` and `.c` in this folder, and ignores the XIAO subfolders.
 

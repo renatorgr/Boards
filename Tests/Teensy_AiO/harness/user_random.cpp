@@ -617,7 +617,7 @@ void runRound(Kit kit, uint32_t seed)
         r.button = button;
         if (r.hungSince)
         {
-            if (now - r.hungSince > (w.ki.act == Act::Keya ? 2150u : 1650u) && on && w.aio.hung && !hung++)
+            if (now - r.hungSince > 1650u && on && w.aio.hung && !hung++)
                 hungAt = fmt("at %.1f s, %.1f s after the loop stopped", now / 1000.0, (now - r.hungSince) / 1000.0);
             wasOn = on;
             return;

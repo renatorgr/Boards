@@ -489,6 +489,23 @@ SCENARIO(User::FieldFailures, "tractor-can-wheels-stand-still", "The tractor tak
     ends(w);
 }
 
+SCENARIO(User::FieldFailures, "tractor-can-firmware-hangs", "The firmware stops (a hang) while the tractor is steered through its CAN bus", { Kit::Own })
+{
+    World w(canKit(1));
+    start(w, CT::Claas);
+    engage(w, true);
+    steersTo(w, 5);
+    w.expectWatchdog = true;
+    w.ruleRightWay = w.ruleSteerOnlyWhenAsked = false;
+    const uint32_t idle = w.ct.idleCmds;
+    w.aio.hung = true;
+    w.run(1600);
+    must("told", w.ct.idleCmds > idle && !w.ct.steering && w.aio.boots == 1, "The tractor is told \"do not steer\" by the watchdog warning (1.5 s), before the restart",
+         fmt("%u told, steering %d, %u starts", w.ct.idleCmds - idle, w.ct.steering, w.aio.boots));
+    w.run(8000);
+    must("restarted", w.aio.boots == 2, "Restarted by the watchdog", fmt("%u starts", w.aio.boots));
+}
+
 SCENARIO(User::FieldFailures, "tractor-can-program-silent", "The tablet stops while the tractor is steered through its CAN bus", { Kit::Own })
 {
     World w(canKit(2));

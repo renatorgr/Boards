@@ -413,8 +413,11 @@ void loop()
             aogSerialCmdCounter = 0;
         }
 
-        // Forward to GPS: RTCM corrections, in turn with those from the network and the radio (zUdpNtrip.ino)
-        if (!passThroughGPS) rtcmToReceiver(&incoming_char, 1);
+        // Forward to GPS: what AgIO's GPS tool sends the receiver while it has it (until 2 January 2027 the tool heard the
+        // receiver and its commands went nowhere), else RTCM corrections, in turn with those from the network and the
+        // radio (zUdpNtrip.ino)
+        if (passThroughGPS) SerialGPS->write(incoming_char);
+        else rtcmToReceiver(&incoming_char, 1);
     }
 
     // Read NMEA from the receiver (GGA, VTG, HPR): everything waiting, up to GNSS_READ_MAX bytes and one

@@ -22,7 +22,14 @@ static void wrongWay(World& w, const char* what, bool moves)
     const size_t mark = w.aio.logMark(), smark = w.aow.screen.size();
     const float from = w.tractor.wheelDeg;
     float far = 0;                             // the wrong way, or past the asked angle (a WAS read backwards)
-    w.watchers.push_back([&] { far = std::max({ far, -(w.tractor.wheelDeg - from), w.tractor.wheelDeg - w.aow.setDeg }); });
+    uint64_t saidMs = 0;                       // "did not follow" in its Messages: the output is off in the same pass of its loop
+    uint32_t stillOn = 0;
+    w.watchers.push_back([&]
+    {
+        far = std::max({ far, -(w.tractor.wheelDeg - from), w.tractor.wheelDeg - w.aow.setDeg });
+        if (!saidMs && w.aio.logHas("did not follow", mark)) saidMs = w.now();
+        if (saidMs && w.now() - saidMs < 50 && w.outputActive()) stillOn++;
+    });
     w.tractor.kmh = 6;
     engage(w, true);
     const uint64_t t0 = w.now();
@@ -35,6 +42,7 @@ static void wrongWay(World& w, const char* what, bool moves)
                           (unsigned long long)offMs));
     must("gives-up", offMs < 2000, "Stops pushing when the wheels do not go where asked (within 2 s)",
          fmt("%llu ms, %.1f deg the wrong way", (unsigned long long)offMs, far));
+    must("off-at-once", stillOn <= 1, "The output is off as it says so, not a pass later", fmt("on for %u ms more", stillOn));
     must("not-far", far < 25, "The wheels go less than 25 deg the wrong way (or past the asked angle) before it stops", fmt("%.1f deg", far));
     tell("says-why", told(w, mark, smark, "did not follow"), "Says the wheels did not follow", lastScreen(w));
     if (moves)

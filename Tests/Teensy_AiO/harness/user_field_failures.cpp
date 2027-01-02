@@ -428,15 +428,12 @@ SCENARIO(User::FieldFailures, "firmware-hangs", "The firmware stops (a hang) whi
     steerFor(w, 8, 4000);
     w.expectWatchdog = true;
     w.ruleRightWay = false;                    // a hung loop leaves the outputs as they were until the watchdog warning
+    w.keya.cmdTimeoutMs = 60000;               // (the Keya's own timeout is not documented: here it has none that helps)
     w.aio.hung = true;
     const size_t smark = w.aow.screen.size();
     const uint64_t off = msUntilOff(w, 6000);
     note("hang", fmt("outputs off %llu ms after the hang", (unsigned long long)off));
-    if (kit != Kit::Um982Keya)
-        must("off-by-warning", off <= 1600, "Outputs off by the watchdog warning (1.5 s), before the restart", fmt("%llu ms", (unsigned long long)off));
-    else
-        must("keya-stops", off <= 2100, "The Keya stops within the watchdog time (it is not told: its own timeout, 0.5 s assumed)",
-             fmt("%llu ms", (unsigned long long)off));
+    must("off-by-warning", off <= 1600, "Outputs off by the watchdog warning (1.5 s), a Keya too, before the restart", fmt("%llu ms", (unsigned long long)off));
     w.ruleSteerOnlyWhenAsked = false;          // AgOpenWeb keeps asking: the hang is the reason it stops
     w.run(8000);
     must("restarted", w.aio.boots == 2 && w.aio.dev.wdtResets == 1, "Restarted by the watchdog", fmt("%u starts, %u watchdog resets", w.aio.boots, w.aio.dev.wdtResets));
@@ -672,6 +669,34 @@ SCENARIO(User::FieldFailures, "keya-heard-while-steering", "The Keya gets its po
     w.keya.powered = true;
     w.run(300);
     must("off-after", w.status()["steer"]["keya"]["found"].b && w.aio.dev.pwm[2] <= 0, "The Keya heard, the output is off", fmt("pin 2: %d", (int)w.aio.dev.pwm[2]));
+    reportRules(w);
+}
+
+// The Keya is found by its heartbeat and never forgotten until the next start: a piece of one, or a remote frame that
+// asks for it, has nothing of a motor in it
+SCENARIO(User::FieldFailures, "keya-heartbeat-not-whole", "Frames with the Keya's identifier but not its 8 bytes come on a tractor with no Keya", { Kit::PumaCytron, Kit::F9pIbt2 })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 3000);
+    const size_t mark = w.aio.logMark();
+    auto frame = [&](uint8_t len, bool remote)
+    {
+        fake::CanFrame f;
+        f.id = 0x07000001;
+        f.ext = true;
+        f.len = len;
+        f.remote = remote;
+        w.aio.dev.canRx.push_back(f);
+    };
+    frame(4, false);
+    w.run(100);
+    frame(0, false);
+    w.run(100);
+    frame(8, true);
+    w.run(2000);
+    must("no-keya", !w.aio.logHas("Keya motor", mark) && !w.status()["steer"]["keya"]["found"].b, "No Keya is taken for found", w.aio.logLine("Keya", mark));
+    must("steers-on", w.engaged() && w.outputActive(), "It steers on by its own output", fmt("engaged %d, output %d", w.engaged(), w.outputActive()));
     reportRules(w);
 }
 

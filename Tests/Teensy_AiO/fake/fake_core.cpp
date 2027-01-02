@@ -384,6 +384,7 @@ bool fakeCanRead(CAN_message_t& m)
     m.flags.overrun = was || f.overrun;             // as FlexCAN_T4's read(): it only ever sets it
     m.id = f.id;
     m.flags.extended = f.ext;
+    m.flags.remote = f.remote;
     m.len = f.len;
     memcpy(m.buf, f.buf, 8);
     m.bus = 3;
