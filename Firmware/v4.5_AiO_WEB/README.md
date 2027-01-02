@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | Autosteer waits [while a GPS receiver is set up](#while-autosteer-is-on); a slow one is [not lost](#receiver-check-gps-tab). [Save](#settings) sends only what changed. [Stopped or crashed](#watchdog-and-crash): off. An [update](#firmware-update-over-the-network)'s copy is read back. |
+| 2 Jan 2027 | Autosteer waits [while a GPS receiver is set up](#while-autosteer-is-on); a slow one is [not lost](#receiver-check-gps-tab). [Save](#settings) sends only what changed. [Stopped or crashed](#watchdog-and-crash): off. An [update](#firmware-update-over-the-network)'s copy is read back. [Firmware tab](#the-tabs): the size. |
 | 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) no longer holds the steering; one that starts late is found, one that froze is aligned again. [WAS converter](#was-check) late: autosteer waits for it. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
@@ -240,7 +240,7 @@ An implement's GPS shows less: [Implement mode](#implement-mode).
 **Firmware**:
 
 - **Teensy firmware**: installed (name and build date), on GitHub, the previous one kept, **Install from GitHub**, **Install from a file…**, **Go back to the previous firmware** ([update](#firmware-update-over-the-network)).
-- **This Teensy**: the board, the processor's clock and temperature (and the highest since start-up), why the Teensy last started, the watchdog, **Restart Teensy**.
+- **This Teensy**: the board, the firmware's size and the largest an update takes (2048 kB), the processor's clock and temperature (and the highest since start-up), why the Teensy last started, the watchdog, **Restart Teensy**.
 - **Diagnostic report**: one `.json` file with everything the module can tell. Send it when something goes wrong. It holds the status, messages, settings, the installation notes, GPS, UM982 console, build, free RAM, longest loop time, loops per second and the time each part of the loop takes, web errors.
 
 ### While autosteer is on
