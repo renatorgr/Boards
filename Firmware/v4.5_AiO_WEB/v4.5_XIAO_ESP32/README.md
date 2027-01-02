@@ -26,7 +26,7 @@ Version 4.5, the same number as the Teensy firmware it goes with (v4.5_AiO_WEB).
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | With no answer from the XIAO, or the module silent, the page's readings go [pale](#the-dot-at-the-top): they stayed as if they were now. `.bin` rebuilt. |
+| 2 Jan 2027 | With no answer from the XIAO, or the module silent, the page's readings go [pale](#the-dot-at-the-top): they stayed as if they were now. Refused by the [other network](#another-wifi-network-too) for a while, it joins again by itself. `.bin` rebuilt. |
 | 1 Jan 2027 | Code read whole: a restart waits for a tablet that steers also when the [bridge](#wifi-bridge) was just saved as off; the [module's page](#the-modules-page-through-the-xiao) asked from the other network by a route is refused. `.bin` rebuilt. |
 | 25 Dec 2026 | Rates in Hz on the page, in the log and in Status ("PGN 254 100 Hz", not "100/s"). |
 | 6 Dec 2026 | Sourcery, old PRs: the [module's page](#the-modules-page-through-the-xiao) short of memory; a restart waits while a tablet steers, the [bridge](#wifi-bridge) takes only its own WiFi's packets; the official machine module is [heard](#section-modules-on-the-xiaos-wifi). `.bin` rebuilt. |
@@ -70,6 +70,7 @@ Version 4.5, the same number as the Teensy firmware it goes with (v4.5_AiO_WEB).
 
 **Another WiFi network too** (optional): the farm WiFi or a phone hotspot. Then the page is also at **http://xiao.local/** (the name can be changed), or at the IP shown on the page.
 
+- Refused by it, or hearing it too weakly (a router that is starting), the XIAO tries again every 30 s (since 2 Jan 2027). The ESP32's own code gives up after some of those, and the XIAO stayed off that network until a restart.
 - The XIAO has one radio. Its own network moves to the other network's channel when it joins it, so a phone on the XIAO network may lose the connection for a few seconds.
 - `xiao.local` works on iPhone, Mac, Windows 10/11 and Linux; on many Android phones use the IP instead.
 - The XIAO announces its page by mDNS, so AgOpenWeb's web cards (⚙ › **Search the network**) list it in a second when the AgOpenWeb computer is on that network. It is listed under the name of its own WiFi network (`XIAO-xxxx`).

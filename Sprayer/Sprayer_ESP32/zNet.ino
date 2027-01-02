@@ -58,6 +58,21 @@ static void staWhyTick()
     told = why;
     if (*why) logEvent("tractor network '%s' not joined: %s", cfg.staSsid.c_str(), why);
 }
+
+// At 1 Hz (wifiWatch): not joined for STA_RETRY_MS, tried again. The core joins again by itself after most failures (STA.cpp,
+// _is_staReconnectableReason), not after every one: refused (202, a weak signal does it too) or heard too weak or with another
+// security (210 to 212), it tries no more, and the module stayed off the network until it was started again. Not in the middle
+// of the page's search; with a try under way it changes nothing.
+#define STA_RETRY_MS 30000UL
+static void staRetry()
+{
+    static uint32_t sinceMs = 0;
+    const uint32_t now = millis();
+    if (!cfg.staOn || !cfg.staSsid.length() || staUp()) { sinceMs = now; return; }
+    if (now - sinceMs < STA_RETRY_MS || WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;
+    sinceMs = now;
+    WiFi.reconnect();
+}
 // ==== end shared "wifi-why"
 
 // ---------------------------------------------------------------- Wi-Fi
@@ -94,6 +109,7 @@ void wifiStart()
 void wifiWatch()
 {
     staWhyTick();
+    staRetry();
     const bool up = staUp();
     if (up == staWasUp) return;
     staWasUp = up;
@@ -567,8 +583,8 @@ static void apiRcPost()
     cfg.rcBand = (uint8_t)band;
     cfg.rcGain = (uint8_t)gain;
     cfg.rcTravel = travel;
+    rcSaved();                                              // the new pair at rest before the flash write: one that was a section's stayed on through it
     const bool kept = settingsSave();
-    rcSaved();
     if (!up) logEvent("%s: rate control, no valve", kept ? "saved" : "in use");
     else logEvent("%s: rate control %s, valve on %s %ld (raise) and %ld (lower), by %s, within %ld %%, %.0f s, response %ld",
                   kept ? "saved" : "in use", on ? "on" : "off", up > NUM_RELAYS ? "outputs" : "relays", up, down, by == RC_BY_FLOW ? "flow" : "pressure", band, travel, gain);

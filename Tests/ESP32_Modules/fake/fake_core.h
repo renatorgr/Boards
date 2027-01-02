@@ -301,6 +301,7 @@ public:
     bool        setAutoReconnect(bool) { return true; }
     int         onEvent(WiFiEventFuncCb cb, arduino_event_id_t event = ARDUINO_EVENT_MAX);
     wl_status_t begin(const char* ssid, const char* pass);
+    bool        reconnect();
     wl_status_t status();
     IPAddress   localIP();
     int8_t      RSSI();
@@ -506,6 +507,7 @@ struct HttpResponse
 struct Network
 {
     bool        wifiOn = true;              // the tractor's Wi-Fi router is on
+    uint8_t     refuses = 0;                // it lets nobody in: the reason the chip gives (202: refused, as a weak signal does too)
     std::string ssid = "Tractor", pass = "tractor123";
     uint8_t     subnet[3] = { 192, 168, 5 };
     bool        dhcp = true;
@@ -538,6 +540,7 @@ struct Device
 
     // flash
     std::map<std::string, std::map<std::string, PrefValue>> prefs;
+    std::function<void()> atFlashWrite;     // called at each putX that writes (what the outputs do meanwhile)
     uint32_t flashWrites = 0;               // putX calls that changed something (flash wear)
     int      flashWritesLeft = -1;          // putX calls flash still takes; at 0 every one is refused (gives 0, keeps nothing). -1: no limit
     std::string flashRefusesKey;            // the one value flash does not take
@@ -576,6 +579,8 @@ struct Device
     uint64_t    staBeginAt = 0;
     std::vector<std::pair<arduino_event_id_t, WiFiEventFuncCb>> wifiEvents;   // WiFi.onEvent() (cleared before the program goes)
     bool        staLinked = false;          // the last event said joined
+    bool        staRetried = false;         // the core has had its one try again after any failure
+    bool        staGaveUp = false;          // it tries no more until the program asks (begin, reconnect)
     uint64_t    staEventAt = 0;             // the last "disconnected" event (one every 3 s while it tries)
     bool        staStatic = false;
     IPAddress   staIp, staGw, staMask;

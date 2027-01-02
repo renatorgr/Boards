@@ -16,6 +16,7 @@
 static volatile uint32_t flowPulses = 0;
 static volatile uint32_t flowPulsesEver = 0;    // every pulse counted since the start, never set back (flowPulsesSoFar)
 static volatile uint32_t appliedPulses = 0;     // of those, the ones that came while the flow counts as applied
+static volatile uint32_t sectionsOpenAtMs = 0;  // the last time a section was open
 static volatile bool     flowApplied = false;   // a section open, or closed less than FLOW_AFTER_CLOSE_S ago (noteSectionsOpen)
 static volatile uint32_t flowEdgeUs = 0;        // the last edge on the flow wire, counted or not
 static volatile uint32_t flowNoise = 0;         // edges that came too soon after the one before: noise, not flow
@@ -36,7 +37,12 @@ static void IRAM_ATTR flowIsr()
     if (tooSoon) { flowNoise = flowNoise + 1; return; }
     flowPulses = flowPulses + 1;
     flowPulsesEver = flowPulsesEver + 1;
-    if (flowApplied) appliedPulses = appliedPulses + 1;
+    if (!flowApplied) return;
+    // By the time too, kept here: with the loop held up nobody ends it, and the water running back to the tank counted
+    // as applied. The relays' timer closes the sections then (cutOffNow), and the seconds count from there.
+    const uint32_t ms = millis();
+    if ((uint32_t)sectionsOn) sectionsOpenAtMs = ms;        // its low half, as anySectionOpen()
+    if (ms - sectionsOpenAtMs <= FLOW_AFTER_CLOSE_S * 1000UL) appliedPulses = appliedPulses + 1;
 }
 
 // The gap that tells noise from water: half the time between two pulses of this meter (cfg.pulsesPerLitre) at
@@ -256,7 +262,6 @@ void sensorsTick()
     else logEvent("pressure sensor reads %.2f V again", sensorVolts);
 }
 
-static uint32_t sectionsOpenAtMs = 0;  // the last time a section was open
 static bool     sectionsOpenSeen = false;   // and that was less than FLOW_AFTER_CLOSE_S ago
 
 // at 20 Hz, right after the relays are set: whether the flow meter's pulses count as applied from now on.
@@ -269,7 +274,7 @@ void noteSectionsOpen()
         sectionsOpenAtMs = now;
         sectionsOpenSeen = true;
     }
-    else if (sectionsOpenSeen && now - sectionsOpenAtMs > FLOW_AFTER_CLOSE_S * 1000UL)
+    else if (sectionsOpenSeen && (int32_t)(now - sectionsOpenAtMs) > (int32_t)(FLOW_AFTER_CLOSE_S * 1000))  // a pulse may be newer than now
         sectionsOpenSeen = false;                           // forgotten, so it never looks recent after millis() goes round
     flowApplied = sectionsOpenSeen;
 }

@@ -1489,10 +1489,26 @@ static void wifiStart()
     logEvent("WiFi: own network '%s' at %s%s", cfg.apSsid.c_str(), apIpText, sta ? ", joining the other network" : "");
 }
 
+// At 2 Hz (wifiWatch): not joined for STA_RETRY_MS, tried again, as the sprayer and the seed drill modules do. The core joins
+// again by itself after most failures (STA.cpp, _is_staReconnectableReason), not after every one: refused (202, a weak
+// signal does it too) or heard too weak or with another security (210 to 212), it tries no more, and the XIAO stayed off
+// that network until a restart. Not while it is left on purpose, nor in the middle of the page's search.
+#define STA_RETRY_MS 30000UL
+static void staRetry(bool up)
+{
+    static uint32_t sinceMs = 0;
+    const uint32_t now = millis();
+    if (up || !cfg.staOn || cfg.staSsid.length() == 0 || staSame || bridge.staPaused) { sinceMs = now; return; }
+    if (now - sinceMs < STA_RETRY_MS || WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;
+    sinceMs = now;
+    WiFi.reconnect();
+}
+
 // State changes of the other network and of the clients on ours: events
 static void wifiWatch()
 {
     bool up = WiFi.status() == WL_CONNECTED;
+    staRetry(up);
     if (up && cfg.bridge && !staSame)
     {
         // Our own network has the module's numbers (wifiStart); an other network with the same ones (a tractor's router

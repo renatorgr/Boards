@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.48, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.49, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | **0.10.48**: a long message of another program no longer leaves the module deaf; other nozzles typed in do not stop the [rate control](#rate-control). A save sends only what was changed; the readings go pale with the module silent ([Notes](#notes)). |
+| 2 Jan 2027 | **0.10.48**, **0.10.49**: a long message, or a Wi-Fi that refuses it for a while, no longer leaves the module deaf; other nozzles typed in do not stop the [rate control](#rate-control). A save sends only what was changed ([Notes](#notes)). |
 | 1 Jan 2027 | **0.10.46**: the [rate control](#rate-control) stands still with the pressure sensor unplugged and after a short close; the lift's times hold with the module busy; the page says when the memory did not keep the settings ([Notes](#notes)). |
 | 31 Dec 2026 | **0.10.44**: messages that waited while the module was busy open no section, nor does a module left on for 50 days ([Safety](#safety)); the first L/ha after that is the new one. |
 | 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
@@ -917,6 +917,9 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - A change to a network with no password counts as kept only when the memory took the empty password too (0.10.48). The module restarted with the new name and the old password.
   - The rate control (0.10.48): other nozzles, pulses per litre or section widths set while the valve moves start its judging again. Bigger nozzles typed in while it lowered read as the valve going the wrong way, and it stopped for good. After new pulses per litre it waits for the first flow by them, up to a second.
   - A press of + or − lasts its 0.3 s: the rate control no longer moves the valve its own way in the middle of it (0.10.48).
+  - Refused by the tractor's Wi-Fi, or hearing it too weakly (a router that is starting, the edge of its reach), the module tries again every 30 s (0.10.49). The ESP32's own code gives up after some of those, and the module stayed off the network until it was started again. Found by CodeRabbit.
+  - Water that runs back through the flow meter is no longer counted as applied while a page holds the module up (0.10.49): the litres end 3 s after the sections close, as with the module free.
+  - The regulating valve's two relays, moved to others, are off before the save is written (0.10.49). A relay given to the valve that had a section open stayed on while the memory was written.
 - **Fixed in 0.10.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
   - The calibration save takes only digits for *Sensors fitted* (`abc` used to save "no sensors").

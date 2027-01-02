@@ -156,6 +156,14 @@ SCENARIO(User::Careful, "careful-other-network", "The XIAO also joins the farm's
     w.dev.router.on = true;
     w.dev.usbOut.clear();
     must("back", w.runUntil([&]() { return w.said("WiFi: joined 'Farm'"); }, 10000), "The router comes back: it joins again by itself", "");
+
+    // Found by CodeRabbit in the modules' program, the same here: refused for a while, the core tries no more
+    w.dev.router.on = false;
+    w.run(5000);
+    w.dev.router.on = w.dev.router.refuses = true;
+    w.run(20000);
+    w.dev.router.refuses = false;
+    must("back-after-refused", w.runUntil([&]() { return w.dev.staJoined; }, 32000), "The router lets nobody in for 20 s as it starts: it joins within half a minute of being let in", "still out after 32 s");
     rules(w);
 }
 
