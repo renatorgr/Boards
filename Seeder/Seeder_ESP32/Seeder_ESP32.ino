@@ -66,7 +66,7 @@
 #include "dPage.h"
 
 #define FW_NAME             "Seeder_ESP32"
-#define FW_VERSION          "0.2.32"
+#define FW_VERSION          "0.2.33"
 
 // ---------------------------------------------------------------- board and pins
 // BOARD says which board this is (change the line below, or compile with -DBOARD=...):
@@ -183,7 +183,8 @@ uint8_t  secTop = 0;            // the highest section asked for since the start
 uint8_t  uTurn = 0, hydLift = 0, tramline = 0, geoStop = 0;
 float    gpsKmh = 0;
 bool     isRaise = false, isLower = false;
-uint32_t last239Ms = 0, last229Ms = 0, lastHelloMs = 0;
+uint32_t last239Ms = 0, last229Ms = 0, lastHelloMs = 0;     // last239Ms: a 229 counts too
+uint32_t lastOtherMs = 0;   // the last PGN 239 itself: the lift, the tramline and the geo stop come in no other
 bool     have239 = false, have229 = false, haveHello = false;
 bool     linkOk = false;        // a PGN 239 or 229 arrived in the last NO_DATA_TIMEOUT_MS
 bool     masterOn = true;       // the seed drill has no master switch (the sprayer's follows its switch): always on

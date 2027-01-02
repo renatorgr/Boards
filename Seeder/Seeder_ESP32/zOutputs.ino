@@ -291,7 +291,7 @@ void applyOutputs()
     if (now - last229Ms > 0x7FFFFFFF) last229Ms = now - 0x7FFFFFFF;
     linkOk = have239 && (now - last239Ms) < NO_DATA_TIMEOUT_MS;
     // after a silence they wait for the next PGN 239: a PGN 229 (the sections alone) brought the old ones back
-    if (!linkOk) hydLift = tramline = geoStop = 0;
+    if (!linkOk || now - lastOtherMs >= NO_DATA_TIMEOUT_MS) hydLift = tramline = geoStop = 0;
 
     // sections 17-64 come in PGN 229, which the program sends with every 239 when the tool has more than 16
     const bool fresh229 = have229 && (now - last229Ms) < NO_DATA_TIMEOUT_MS;

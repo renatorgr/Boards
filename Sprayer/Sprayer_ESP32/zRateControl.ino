@@ -76,6 +76,8 @@ static bool     rcAtEnd = false;            // that way got nowhere: no more pul
 static volatile int8_t rcDir = 0;           // the valve's outputs now: +1 raising, -1 lowering, 0 still
 static volatile bool   rcJogging = false;   // the pulse under way is a press on the page (rcGuard leaves it)
 static volatile uint32_t rcEndMs = 0;       // when the pulse under way is to end (millis)
+static volatile uint32_t rcStillMs = 0;     // when the valve last came to a stop
+static bool              rcCounted = false; // the last pulse is in rcPushMs, as long as it was given (rcGiveBack)
 static volatile float  rcFromBar = 0;       // the pressure when it began
 static uint64_t        rcSections = 0;      // and the sections open then
 static volatile bool   rcRose = false;      // a pulse down above the maximum was cut: the pressure went up with it
@@ -117,6 +119,7 @@ static void rcOut(uint8_t n, bool on) { digitalWrite(rcGpio(n), rcLevel(n, on));
 static void rcPins(int8_t dir, int8_t only = 0)
 {
     portENTER_CRITICAL(&rcMux);
+    if (!dir && rcDir && (!only || rcDir == only)) rcStillMs = millis();
     if (only && rcDir != only) { }
     else if (!rcHasValve()) rcDir = 0;
     else
@@ -166,12 +169,23 @@ void rcStop()
     rcPins(0);
 }
 
+// Only what the motor ran counts towards the valve's end: pulses cut short one after another, at a pressure limit, by a
+// section or by a press on the page, made it "at its end"
+static void rcGiveBack()
+{
+    if (!rcCounted || rcDir) return;
+    rcCounted = false;
+    const int32_t left = (int32_t)(rcEndMs - rcStillMs);
+    if (left > 0) rcPushMs -= rcPushMs < (uint32_t)left ? rcPushMs : (uint32_t)left;
+}
+
 // One pulse. Nothing moves unless the timer that ends it is running.
 static bool rcPulse(int8_t dir, uint32_t ms, bool jog)
 {
     if (!rcHasValve() || !rcTimersOk() || !dir || !ms) return false;
     esp_timer_stop(rcTimer);
     rcPins(0);
+    rcGiveBack();
     if (esp_timer_start_once(rcTimer, (uint64_t)ms * 1000) != ESP_OK) return false;
     rcEndMs = millis() + ms;
     rcFromBar = pressureFastBar;
@@ -252,6 +266,7 @@ void rcGuard()
     static bool told = false;
     static uint64_t open = 0;
     if (sectionsOn != open) { open = sectionsOn; sectionsMoved = true; }
+    rcGiveBack();                                             // (a pulse that ended since the last time, cut or not)
     if (!rcDir) return;
     rcPressureNow();
     if (!rcDir) return;
@@ -265,9 +280,7 @@ void rcGuard()
     if (rcJogging) return;
     if (cfg.rcOn && !rcWait() && sectionsOn == rcSections && !(rcPressureOk() && pressureFastBar < RC_PUMP_BAR)) return;
     rcStop();
-    // only what the motor ran counts towards the valve's end: pulses cut short one after another made it "at its end"
-    const int32_t left = (int32_t)(rcEndMs - millis());
-    if (left > 0) rcPushMs -= rcPushMs < (uint32_t)left ? rcPushMs : (uint32_t)left;
+    rcGiveBack();
 }
 
 // The new state. The events keep a pressure limit reached (once a minute at most); working, waiting and on target
@@ -299,10 +312,16 @@ void rcSaved()
     rcSkip = false;
     rcPushDir = 0;
     rcPushMs = 0;
+    rcCounted = false;
     rcAtEnd = false;
     rcRose = rcDownGiven = false;
     rcRoseCount = 0;
 }
+
+// A value the flow is measured or worked out by was changed (the nozzles, the sensors, the section widths): the push under
+// way is judged from here on. Against the flow by the old values, a bigger nozzle typed in while the valve closed read as
+// the valve moving the wrong way, and the control stopped itself for good.
+void rcFlowChanged() { rcPushDir = 0; }
 
 // The control stops itself for good: the valve moves the wrong way. Kept in flash, until the card is saved again.
 static void rcWrongWay()
@@ -329,6 +348,7 @@ const char* rcJog(int8_t dir)
 // At 1 Hz, after rateTick()
 void rcTick()
 {
+    rcGiveBack();
     if (!rcHasValve()) { rcState = RC_NO_VALVE; rcError = 0; return; }
     if (cfg.rcWrong) { rcState = RC_WRONG_WAY; rcError = 0; return; }   // until its settings are saved again (kept in flash)
     if (!cfg.rcOn) { rcSet(RC_OFF); rcError = 0; rcSkip = false; rcPushDir = 0; rcAtEnd = false; rcRose = rcDownGiven = false; rcRoseCount = 0; return; }
@@ -406,12 +426,14 @@ void rcTick()
         return;
     }
 
+    if (rcDir && rcJogging) return;                           // a press of + or - is moving it: the operator's 0.3 s first
     float ms = part * cfg.rcTravel * 1000 * cfg.rcGain / 10;
     if (ms < RC_MIN_PULSE_MS) ms = RC_MIN_PULSE_MS;
     if (ms > RC_MAX_PULSE_MS) ms = RC_MAX_PULSE_MS;
     if (!rcPulse(dir, (uint32_t)ms, false)) return;
     if (dir < 0) rcDownGiven = true;
     rcPushMs += (uint32_t)ms;
+    rcCounted = true;
     rcSkip = ms < RC_MAX_PULSE_MS;
     rcSet(dir > 0 ? RC_UP : RC_DOWN);
 }

@@ -143,6 +143,27 @@ SCENARIO(User::BadNetwork, "garbage-packets", "the network carries garbage: rand
     statusAlwaysJson(m);
 }
 
+// The Arduino core hands over no other message of a socket while a byte of the last one is left unread
+SCENARIO(User::BadNetwork, "long-messages", "messages longer than any of the program's come on the module's two ports, one of them empty, while it works", allBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    Module& other = readyModule(w, board, "other", 124);
+    w.aow.toolSections = 8;
+    w.aow.startup();
+    w.run(1000);
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    std::string bad0, bad1;
+    const int before = driveAndCompare(w, m, first(8), rs, 2000, &bad0);
+    for (const size_t n : { (size_t)0, (size_t)301, (size_t)1400 }) w.aow.send(std::vector<uint8_t>(n, 0x80), m.dev.tractorIp());
+    for (const size_t n : { (size_t)0, (size_t)129, (size_t)1400 }) w.aow.send(std::vector<uint8_t>(n, 0x80), m.dev.tractorIp(), 8890);
+    w.run(3000);
+    const int after = driveAndCompare(w, m, first(5), rs, 8000, &bad1);
+    must("sections-follow", before == 0 && after == 0, "the sections follow the program as before", before ? bad0 : bad1);
+    must("others-heard", m.status()["peers"]["list"].size() == 1, "and the other module is still heard", fmt("%zu heard", m.status()["peers"]["list"].size()));
+    other.powerOff();
+}
+
 SCENARIO(User::BadNetwork, "flood", "a flood of PGN 239 (5000 Hz) with random sections", allBoards())
 {
     World w;

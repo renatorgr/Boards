@@ -234,7 +234,7 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
         tramline = d[8];                                    // bit 0 right, bit 1 left
         geoStop  = d[9];
         sections239 = d[11] | (uint16_t)d[12] << 8;         // sections 1-8, 9-16
-        last239Ms = pgnFromMs;
+        last239Ms = lastOtherMs = pgnFromMs;
         have239 = true;
         count239++;
         applyOutputs();                                     // no need to wait for the next 50 ms
@@ -335,6 +335,10 @@ static void handlePgn(uint8_t pgn, const uint8_t* d, uint8_t dataLength, IPAddre
     }
 }
 
+// The rest of a datagram longer than the buffer it was read into. While a byte of one is left the Arduino core gives no
+// other: one long message on the port (not the program's) and the module heard nothing more until it was started again.
+void udpDropRest(WiFiUDP& u) { while (u.available() > 0) u.read(); }
+
 void udpPoll()
 {
     if (viaGateway && millis() - viaGatewayMs >= GATEWAY_HOLD_MS)
@@ -351,6 +355,7 @@ void udpPoll()
     for (int guard = 0; guard < 10 && udp.parsePacket() > 0; guard++)
     {
         const int len = udp.read(rx, sizeof(rx));
+        udpDropRest(udp);
         if (len < 6 || rx[0] != 0x80 || rx[1] != 0x81) continue;    // not an AgOpenGPS message
         if (rx[2] != 0x7F) continue;                                 // only the program talks to a machine module
         const uint8_t pgn = rx[3], dataLength = rx[4];

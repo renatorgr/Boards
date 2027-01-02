@@ -519,6 +519,7 @@ static void apiSprayPost()
     cfg.minBar = pLow;
     cfg.maxBar = pHigh;
     cfg.flowTolerance = (uint8_t)lroundf(fTol);
+    rcFlowChanged();
     const bool kept = settingsSave();
     logEvent("%s: target %.0f L/ha, nozzles every %.2f m, %.2f L/min at %.1f bar, %.1f-%.1f bar, flow +-%u %%",
              kept ? "saved" : "in use", rate, nzSp, nzFl, nzBar, pLow, pHigh, cfg.flowTolerance);

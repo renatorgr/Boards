@@ -7,7 +7,7 @@ Section control for an 8 m sprayer boom with 8 sections of 1 m:
 - it also measures boom pressure and flow
 - it has its own web page
 
-Version 0.10.47, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
+Version 0.10.48, the successor of [Sprayer_Nano](../Sprayer_Nano) v0.3. Tested on the bench; first used on the sprayer on 22 Nov 2026.
 
 ## Changelog
 
@@ -15,7 +15,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | **0.10.47**: a save sends only what was changed on the page: one left open put old values back (the maximum pressure, automatic rate control). The readings go pale with the module silent ([Notes](#notes)). |
+| 2 Jan 2027 | **0.10.48**: a long message of another program no longer leaves the module deaf; other nozzles typed in do not stop the [rate control](#rate-control). A save sends only what was changed; the readings go pale with the module silent ([Notes](#notes)). |
 | 1 Jan 2027 | **0.10.46**: the [rate control](#rate-control) stands still with the pressure sensor unplugged and after a short close; the lift's times hold with the module busy; the page says when the memory did not keep the settings ([Notes](#notes)). |
 | 31 Dec 2026 | **0.10.44**: messages that waited while the module was busy open no section, nor does a module left on for 50 days ([Safety](#safety)); the first L/ha after that is the new one. |
 | 25 Dec 2026 | **0.10.43**: the module's events go to [AgOpenWeb's day log](#the-events-in-agopenwebs-day-log) as they happen (UDP 9991): a whole day is kept there, not the last 12 lines. Rates written in Hz. |
@@ -667,7 +667,7 @@ The Spraying tab says which: *Rate control: waiting, every section is closed*.
 |---|---|---|
 | *at the maximum pressure: slow down* | the rate is low and the pressure is at the maximum | waits; in the events and on the program's screen (*rate low at the maximum pressure, slow down*), once a minute at most |
 | *at the minimum pressure: speed up* | the rate is high and the pressure is at the minimum | the same (*rate high at the minimum pressure, speed up*) |
-| *the valve is at its end* | its motor ran one way for one and a half travel times (pulses cut short count only what they ran, 0.10.45) and the rate is still off | stops pushing that way; a message on the program's screen |
+| *the valve is at its end* | its motor ran one way for one and a half travel times (pulses cut short count only what they ran, 0.10.45; also those cut at a pressure limit, 0.10.48) and the rate is still off | stops pushing that way; a message on the program's screen |
 | *the flow falls while the valve raises* | raising, and the flow went down 15 % | stops raising until the sections close and open again; a message. Tank empty, pump slower, or the valve wired the other way round |
 | *stopped, the valve moves the wrong way* | lowering, and the flow went **up** 15 %, or the pressure went up twice above the maximum | stops for good, until its settings are saved again, also through a restart (kept in flash); a message. Swap the two choices |
 
@@ -911,6 +911,11 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - Each card's save sends only what was changed on it, and the module keeps the rest (0.10.47). A page left open on a phone since before a change put its old values back with the next Save: the maximum pressure, the automatic rate control switched on again.
   - The litres of a flow meter test go to the test the page showed (0.10.47). With that one cancelled and another run from a second page while the question was open, they were divided into the other test's pulses.
   - An answer of the module that stops half way counts as none after 5 s (0.10.47). The page waited for it, with the last pressure and rate still shown as if they were now.
+  - A message longer than 300 bytes on the module's port, or than 128 on the one for the other modules, is dropped whole (0.10.48). Nothing was heard on that port after one: the sections closed 2 s later and stayed closed until the module was started again. None of AgOpenWeb's is that long.
+  - The lift, the tramline and the geo stop go off 2 s after the program's last whole message (PGN 239), also while the sections' own message (PGN 229) still comes (0.10.48).
+  - A change to a network with no password counts as kept only when the memory took the empty password too (0.10.48). The module restarted with the new name and the old password.
+  - The rate control (0.10.48): other nozzles, pulses per litre or section widths set while the valve moves start its judging again. Bigger nozzles typed in while it lowered read as the valve going the wrong way, and it stopped for good.
+  - A press of + or − lasts its 0.3 s: the rate control no longer moves the valve its own way in the middle of it (0.10.48).
 - **Fixed in 0.10.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).
   - The calibration save takes only digits for *Sensors fitted* (`abc` used to save "no sensors").

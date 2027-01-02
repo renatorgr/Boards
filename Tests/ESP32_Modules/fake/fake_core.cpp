@@ -285,6 +285,7 @@ uint8_t WiFiUDP::begin(uint16_t port)
 }
 int WiFiUDP::parsePacket()
 {
+    if (haveIn_ && !in_.empty()) return 0;          // as the core (NetworkUdp.cpp): no other one while a byte of this one is left
     // the first packet for this socket's port (each socket has its own queue on the chip)
     auto it = std::find_if(cur->rx.begin(), cur->rx.end(), [this](const fake::Packet& q) { return q.dstPort == port_; });
     if (it == cur->rx.end()) { haveIn_ = false; return 0; }
@@ -303,6 +304,7 @@ int WiFiUDP::read(uint8_t* buf, size_t len)
     in_.erase(in_.begin(), in_.begin() + n);
     return (int)n;
 }
+int WiFiUDP::read() { uint8_t b; return read(&b, 1) == 1 ? b : -1; }
 IPAddress WiFiUDP::remoteIP() { return inIp_; }
 int WiFiUDP::beginPacket(IPAddress ip, uint16_t port)
 {
@@ -440,6 +442,7 @@ size_t prefPut(const std::string& ns, bool open, bool readOnly, const char* key,
     const fake::PrefValue* now = prefGet(ns, key, type);
     if (now && now->bytes.size() == n && (!n || !memcmp(now->bytes.data(), p, n))) return n;     // NVS: the same value is not written again
     if (cur->flashWritesLeft == 0) return 0;                // flash refuses the write (worn or full), or the power went before it
+    if (cur->flashRefusesKey == key) return 0;
     if (cur->flashNoRoom && type != 'u') return 0;          // nearly full: a whole number still fits, a text or a blob (a float is one) does not
     if (cur->flashWritesLeft > 0) cur->flashWritesLeft--;
     fake::PrefValue v;

@@ -342,6 +342,7 @@ void flowCalibSet(float pulsesPerLitre)
     updateFlow();
     cfg.pulsesPerLitre = pulsesPerLitre;
     flowGapUs = flowGap();
+    rcFlowChanged();
 }
 
 // The litres applied (and the flow pulses) are kept in flash, in their own namespace so the settings are not written

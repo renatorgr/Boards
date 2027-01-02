@@ -264,6 +264,12 @@ SCENARIO(User::Careful, "lift-with-slow-page", "lowers the implement for 2 s whi
     w.aow.send239 = true;
     w.run(1000);
     must("asked-again", (m.relays() & 0x30) == 0x30, "and come on with its next whole message", hex(m.relays()));
+    w.aow.send239 = false;                                  // from one moment to the next, with no silence between
+    w.run(1500);
+    const uint32_t still2 = m.relays();
+    w.run(1500);
+    must("old-commands-gone-no-silence", (still2 & 0x30) == 0x30 && (m.relays() & 0x30) == 0, "the sections' message alone does not keep them on: off 2 s after the last whole one",
+         fmt("relays %s after 1.5 s, %s after 3 s", hex(still2).c_str(), hex(m.relays()).c_str()));
     statusAlwaysJson(m);
 }
 
@@ -322,6 +328,23 @@ SCENARIO(User::WrongSettings, "settings-not-kept", "saves settings with the modu
         must(fmt("whole-%d", nearly), now["staSsid"].str() == was["staSsid"].str() && now["host"].str() == was["host"].str() && now["ipLast"].num() == was["ipLast"].num() && now["staOn"].b == was["staOn"].b && now["apSsid"].str() == was["apSsid"].str(),
              "the next start has all of the settings of before, none of the new ones", fmt("network '%s', name %s, IP .%g", now["staSsid"].str().c_str(), now["host"].str().c_str(), now["ipLast"].num()));
     }
+}
+
+// From a network with a password to an open one: the password becomes an empty text, for which flash answers 0, kept or not
+SCENARIO(User::WrongSettings, "open-network-not-kept", "changes the tractor network to an open one, and the module's memory does not take the empty password", allBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    joinTractorWifi(w, m, "tractor123", "192.168.5", 123);
+    const uint32_t boots = m.boots;
+    const std::map<std::string, std::string> open = { { "pw", "agopengps" }, { "apSsid", m.dev.apSsid }, { "apPass", "" }, { "staOn", "1" }, { "staSsid", "open-network" },
+                                                      { "staPass", "" }, { "host", "module" }, { "subnet", "192.168.5" }, { "ipLast", "123" } };
+    m.dev.flashRefusesKey = "staPass";
+    const Http r = m.http(HTTP_POST, "/api/wifi", open);
+    w.run(3000);
+    m.dev.flashRefusesKey.clear();
+    must("told", r.code == 500 && m.boots == boots, "the page says it was not kept, and the module goes on with the network of before", fmt("answer %d, %u restarts", r.code, m.boots - boots));
+    must("taken", m.http(HTTP_POST, "/api/wifi", open).code == 200, "saved again with the memory taking it: kept");
 }
 
 SCENARIO(User::WrongSettings, "sprayer-limits-cut-short", "saves other pressure limits (8 and 10 bar for 1 and 6), and the power is cut at each point of the save in turn; then the litres to 0 with the memory refusing",
