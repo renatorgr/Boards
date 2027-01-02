@@ -4,10 +4,11 @@
    Frank Boesing (public domain, notes kept below).
    Changed 2 Nov 2026 by Claude (Anthropic) for renatorgr: flash_move() leaves the sectors between flash_keep_start
    and flash_keep_end alone when it erases the rest of the flash after the copy (the copy of the previous firmware
-   that zOTA.ino keeps, so the module can go back to it). Nothing else was changed.
+   that zOTA.ino keeps, so the module can go back to it). 2 Jan 2027: on a Teensy 4 the copy is read back sector by
+   sector (flash_move_sector). Nothing else was changed.
    Licence: public domain (FlasherX); this firmware as a whole: GNU GPL v3 or later (COPYING).
 */
-// FlasherX (https://github.com/joepasquariello/FlasherX, public domain), used by zOTA.ino. One change, see above.
+// FlasherX (https://github.com/joepasquariello/FlasherX, public domain), used by zOTA.ino. Two changes, see above.
 //******************************************************************************
 // Flash write/erase functions (TLC/T3x/T4x/TMM), LMEM cache functions for T3.6
 //******************************************************************************
@@ -256,6 +257,42 @@ RAMFUNC int flash_sector_not_erased( uint32_t address )
 
 #endif // __IMXRT1062__
 
+#if defined(__IMXRT1062__)
+//******************************************************************************
+// flash_move_sector()	AiO_WEB (2 Jan 2027): one sector of the new program from src to dst: erased, written a
+// page (256 bytes) at a time through RAM, then read back. Returns 0 when dst does not hold what src has. The core's
+// flash functions say nothing of an erase or a write that did not take, and flash_move() then erased the good copy and
+// started a damaged program. Pages instead of 4 bytes: much less time with half a program in the flash (power cut).
+//******************************************************************************
+RAMFUNC static int flash_move_sector( uint32_t dst, uint32_t src, uint32_t size )
+{
+  uint32_t page[64], at, i, n, used;
+
+  // the watchdog (WDOG1, 128 s by now: wdtLongTimeout, zSafety.ino) is fed from here, for the copy however slow the
+  // flash is: a restart in the middle of it starts half a program
+  WDOG1_WSR = 0x5555;
+  WDOG1_WSR = 0xAAAA;
+
+  if (flash_sector_not_erased( dst ))
+    eepromemu_flash_erase_sector( (void*)dst );
+  for (at = 0; at < size; at += sizeof(page)) {
+    n = size - at < sizeof(page) ? (size - at + 3) / 4 : 64;
+    used = 0;
+    for (i = 0; i < n; i++) {
+      page[i] = *(volatile uint32_t *)(src + at + 4*i);	// volatile: no call to memcpy, nothing from flash but the data
+      if (page[i] != 0xFFFFFFFF) used = 1;
+    }
+    if (used)
+      eepromemu_flash_write( (void*)(dst + at), page, 4*n );
+  }
+  for (at = 0; at < size; at += 4) {
+    if (*(volatile uint32_t *)(dst + at) != *(volatile uint32_t *)(src + at))
+      return 0;
+  }
+  return 1;
+}
+#endif // __IMXRT1062__
+
 //******************************************************************************
 // move from source to destination (flash), erasing destination sectors as we go
 // DANGER: this is critical and cannot be interrupted, else T3.x can be damaged
@@ -268,6 +305,15 @@ RAMFUNC void flash_move( uint32_t dst, uint32_t src, uint32_t size )
   // write and erase functions from re-enabling interrupts when they complete 
   leave_interrupts_disabled = 1;
   
+  #if defined(__IMXRT1062__)
+  // AiO_WEB (2 Jan 2027): a sector that did not take is written again until it does, and only then the next. Never given
+  // up: the source is whole and a restart would start the damaged program.
+  for (; offset < size; offset += FLASH_SECTOR_SIZE) {
+    while (!flash_move_sector( dst + offset, src + offset,
+                               size - offset < FLASH_SECTOR_SIZE ? size - offset : FLASH_SECTOR_SIZE )) {}
+  }
+  #endif
+
   // move size bytes containing new program from source to destination
   while (offset < size && error == 0) {
 
@@ -323,6 +369,8 @@ RAMFUNC void flash_move( uint32_t dst, uint32_t src, uint32_t size )
         }
         if (flash_sector_not_erased( addr )) {
           #if defined(__IMXRT1062__)
+            WDOG1_WSR = 0x5555;
+            WDOG1_WSR = 0xAAAA;
             eepromemu_flash_erase_sector( (void*)addr );
           #else
             error |= flash_erase_sector( addr, 0 );

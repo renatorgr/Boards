@@ -1391,7 +1391,7 @@ static void apiOta(Client& c, const uint8_t* pre, size_t preLen)
     if (dropped) StatusLog.line("[web] firmware update: %lu network packets dropped while the file came in", (unsigned long)dropped);
     uint32_t size = 0;
     if (!err) err = otaFinish(force, &size);
-    if (err) { otaRefuse(c, 400, err, got); return; }
+    if (err) { otaRefuse(c, 400, err, got); gnssFlushAfterSetup(); return; }   // (the positions of before it are not sent as now)
     StatusLog.line("[web] firmware update: %lu bytes checked, installing and restarting", (unsigned long)size);
     char j[160];
     snprintf(j, sizeof(j), "{\"ok\":true,\"size\":%lu}", (unsigned long)size);

@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | Autosteer waits [while a GPS receiver is set up](#while-autosteer-is-on); a slow one is [not lost](#receiver-check-gps-tab). [Save](#settings) sends only what changed. [Stopped or crashed](#watchdog-and-crash), a [wheel IMU](#wheel-imu) put right in steps: off. |
+| 2 Jan 2027 | Autosteer waits [while a GPS receiver is set up](#while-autosteer-is-on); a slow one is [not lost](#receiver-check-gps-tab). [Save](#settings) sends only what changed. [Stopped or crashed](#watchdog-and-crash): off. An [update](#firmware-update-over-the-network)'s copy is read back. |
 | 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) no longer holds the steering; one that starts late is found, one that froze is aligned again. [WAS converter](#was-check) late: autosteer waits for it. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
@@ -380,6 +380,9 @@ Web page → Firmware → **Install from a file…** → choose the `.hex` → *
 **The copy.** Then the new firmware is copied over the old one (a few seconds) and the Teensy restarts.
 
 - **Do not cut the power during that copy**: the Teensy would need reprogramming over USB. It is not damaged, and the 15 s button restore also works.
+- Each piece (4 KB) is read back and written again until it is right (since 2 Jan 2027). A write the flash did not take left a damaged program, and the Teensy might not start. The watchdog is fed during it: one that takes longer than 128 s was restarted in the middle.
+- The copy is made by the firmware that is running: this counts from the next update on.
+- An update broken off half way drops the positions that came meanwhile (since 2 Jan 2027): the first ones sent to the program were up to some seconds old.
 
 **Another firmware.** A `.hex` without AiO_WEB build data, or without the family marker, is shown in the box with a warning.
 
