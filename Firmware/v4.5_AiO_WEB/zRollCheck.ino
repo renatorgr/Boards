@@ -108,6 +108,7 @@ static float    rckPrevHdg = 0;
 static uint32_t rckPrevMs = 0;
 static int8_t   rckSwapUsed = -1;   // the TM171 axes swapped (1) or not (0) for what is learned now
 static uint8_t  rckSavedImu = 0;    // the IMU the saved difference is for (rollCheckSaved)
+static bool     rckSaveDue = false; // learned, to be saved once the steering outputs are off (rollCheckEpoch)
 
 static bool rckSwapNow() { return (cfg.tm171SwapRollPitch != 0) != (steerConfig.IsUseY_Axis != 0); }
 
@@ -132,6 +133,7 @@ FLASHMEM static void rckStartOver()
     rckSx = rckSy = rckSxx = rckSyy = rckSxy = rckSd = rckSdd = 0;
     rckEmaInit = false;
     rckBadS = rckOkS = 0;
+    rckSaveDue = false;
     rckBinMs = 0;                       // the second under way is not counted for what is learned now
     rollCheckLastMs = 0;
 }
@@ -249,8 +251,8 @@ FLASHMEM static void rckSecond(float imu, float ant, uint32_t now)
         rollCheckRef    = (float)mean;
         rollCheckSpread = sd;
         rollCheckPhase  = RCK_CHECKING;
-        rckSave();
-        StatusLog.line(PSTR("[status] Roll check: learned and saved - antennas minus IMU %+.2f deg (spread %.2f over %u s); from now on a change of more than %.1f deg is told"),
+        rckSaveDue = true;
+        StatusLog.line(PSTR("[status] Roll check: learned (saved once the steering is off) - antennas minus IMU %+.2f deg (spread %.2f over %u s); from now on a change of more than %.1f deg is told"),
                        rollCheckRef, sd, (unsigned)ROLLCHK_REF_S, ROLLCHK_WARN_DEG);
         return;
     }
@@ -305,8 +307,12 @@ FLASHMEM void rollCheckEpoch(uint32_t now, float imuRoll)
         StatusLog.line(PSTR("[status] Roll check: the saved difference was for another IMU: learning again"));
         rckStartOver();
     }
+    // The Teensy's EEPROM is in its flash: a write may have to erase a piece of it first, up to 0.4 s with everything held
+    // up, the motor or the valve too. So not while it steers.
+    if (rckSaveDue && imuOutputsOff()) { rckSaveDue = false; rckSave(); }
     // this epoch: good for the check?
-    bool good = epochDual && epochHprQf == 4 && epochTmOk && !imuFrozen && imuType != IMU_NONE && lastSpeedKmh < ROLLCHK_MAX_KMH;
+    bool good = epochDual && epochHprQf == 4 && epochTmOk && !imuFrozen && imuType != IMU_NONE && lastSpeedKmh < ROLLCHK_MAX_KMH
+             && isfinite(imuRoll) && isfinite(epochDualRoll);    // (one that is no number would stay in the averages for good)
     if (epochDual)
     {
         const uint32_t dt = now - rckPrevMs;

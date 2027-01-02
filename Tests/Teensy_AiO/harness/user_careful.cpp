@@ -1667,7 +1667,7 @@ SCENARIO(User::Careful, "careful-roll-check", "Drives a few minutes over side sl
     must("learned", k["phase"].num() == 2 && k["sign"].num() == 1 && fabs(k["ref"].num()) < 0.3,
          "Learned: the IMU's roll counts the same way as the antennas', about the same value",
          fmt("phase %g, sign %g, antennas minus IMU %.2f deg (spread %.2f), %g s counted", k["phase"].num(), k["sign"].num(), k["ref"].num(), k["spread"].num(), k["secs"].num()));
-    tell("log-learned", w.aio.logHas("Roll check: learned and saved", mark), "The Messages say it learned and saved it", logSince(w, mark, 600));
+    tell("log-learned", w.aio.logHas("Roll check: learned (saved once the steering is off)", mark), "The Messages say it learned it", logSince(w, mark, 600));
     note("roll-check", w.aio.logLine("Roll check: the IMU", mark) + " / " + w.aio.logLine("Roll check: learned", mark));
     must("no-warning", !w.aow.screenHas("Roll check", smark) && k["warn"].num() == 0, "No warning: nothing moved", lastScreen(w));
     must("saved", w.aio.dev.eeprom[264] == 0x43 && w.aio.dev.eeprom[265] == 0x52, "Saved in the EEPROM (address 264, \"RC\")",

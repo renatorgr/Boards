@@ -495,6 +495,29 @@ SCENARIO(User::FieldFailures, "sentence-end-lost", "Before each of the receiver'
     reportRules(w);
 }
 
+// Found by CodeRabbit: each GGA started the wait for its HPR again
+SCENARIO(User::Careless, "fixes-closer-than-the-wait", "A UM982 set to 20 Hz: its HPR with every second fix, then with a time no GGA has", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.startUp();
+    w.tractor.kmh = 8;
+    w.rx.rateHz = 20;
+    w.rx.hprEvery = 2;
+    w.run(3000);
+    uint32_t gga0 = w.aow.nmeaGga;
+    w.run(5000);
+    const uint32_t every2 = w.aow.nmeaGga - gga0;
+    const Json st = w.status();
+    must("every-second", every2 >= 45 && st["dual"]["ok"].num() == 1, "The HPR with every second fix: those go out with the two antennas' heading, 10 Hz", fmt("%u GGA in 5 s, dual %g", every2, st["dual"]["ok"].num()));
+    w.rx.hprOffMs = 20;
+    w.run(1000);
+    gga0 = w.aow.nmeaGga;
+    w.run(5000);
+    const uint32_t never = w.aow.nmeaGga - gga0;
+    must("never-its-time", never >= 20, "An HPR that never has a GGA's time: the positions still go out, 4 Hz at the least", fmt("%u GGA in 5 s", never));
+    reportRules(w);
+}
+
 // An update from the XIAO's page holds the loop for a minute: what the program sends meanwhile is dropped, as in one from
 // the module's own page, and none of it steers once the update is given up
 SCENARIO(User::FieldFailures, "xiao-update-given-up", "AutoSteer tried in the program while the XIAO page sends the module a firmware, then the update is cancelled", { Kit::PumaCytron, Kit::Um982Keya })

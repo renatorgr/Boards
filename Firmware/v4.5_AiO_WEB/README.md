@@ -272,7 +272,7 @@ Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer setting
 | Operating mode | automatic | see [below](#operating-mode-and-simulator) |
 | Simulator (Operating mode card) | off | **For the program's simulator only**; see [below](#operating-mode-and-simulator) |
 | Accept a float heading (HPR QF 5) | yes | No = only QF 4 (fixed). UM982 only; the dual F9P always needs RTK fixed. |
-| Longest wait for the heading (after the GGA) | 60 ms | 20-100 ms. |
+| Longest wait for the heading (after the GGA) | 60 ms | 20-100 ms. With positions closer together than this and a heading that never has their time, every third one goes out as it is (until 2 Jan 2027 none did). |
 | Swap roll and pitch (IMU) | no | IMU turned 90° on the board. |
 | Yaw direction (IMU) | automatic | Learned in turns, or set to +1 / −1. Once you know it, set it: the IMU heading is then usable from start-up. |
 | GPS2 port | automatic | automatic or off; 460800 baud; see [below](#gps2-port) |
@@ -645,6 +645,7 @@ a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on eve
 - While it runs, the steering never waits for it: what does not come at once is left. Until 1 Jan 2027 a BNO085 on I2C that did not answer held the loop for 0.1 s at each try, and for a whole second with its data line stuck high.
 - A report that came without its values is no report, and a BNO085 or LSM6DSK320X being started again gives no roll until its first new one: the old roll counted as new then.
 - Before, it was started again once at every boot for nothing ("silent for 3 s" right after being found), which held the loop for up to 1.5 s.
+- On a bus that does not answer (a wire on the frame) it is asked three times and then 4 times a second, as the LSM6DSK320X: until 2 Jan 2027 every loop pass waited for it for a second, the steering too.
 
 **LSM6DSK320X on I2C** (since 18 Dec 2026): the small board [`AiO_Micro45_IMU`](../../AiO_Micro45_IMU/README.md) in the AiO v4.5 Micro's BNO085 slot.
 
@@ -654,7 +655,7 @@ a row (LSM6DSK320X) or for a second is asked at 4 Hz until it does: asked on eve
 - Silent for 3 s (no answer, or zeros after a dip in its power) with autosteer off: set up again, at most every 10 s; the IMU card counts these restarts.
 - The registers and steps follow ST's `lsm6dsk320x-pid` driver. **Not tried with a real chip yet**; the Teensy harness has a pretend one (`careful-lsm6dsk320x`, `lsm6dsk320x-unplugged`, `lsm6dsk320x-lost-steering`, `lsm6dsk320x-sj1-on-rvc`).
 
-**Back from a silence** (since 1 Jan 2027): an IMU that lost its power starts its heading from another zero. Silent for more than 3 s, or back with a heading no turn gives in that time, its alignment is dropped and made again: from the two antennas at once, with one antenna after 5 m straight at 3 km/h or more. Until then `$PANDA` says it has no IMU heading, and `$INHPR` goes on from where it was. Before, the program was told the tractor had turned.
+**Back from a silence** (since 1 Jan 2027): an IMU that lost its power starts its heading from another zero. Silent for more than 3 s, or back with a heading no turn gives in that time, its alignment is dropped and made again: from the two antennas at once, with one antenna after 5 m straight at 3 km/h or more. Until then `$PANDA` says it has no IMU heading, and `$INHPR` goes on from where it was. Before, the program was told the tractor had turned. Since 2 Jan 2027 also before its first alignment (the turn direction set on the page), and when it restarted while a slow browser held the loop up.
 
 **A frozen IMU** (since 3 Nov 2026): roll and heading stay **exactly the same for 3 s while the tractor drives above 2 km/h**. That is a hung sensor that still sends packets, which the "no data" checks cannot see.
 
@@ -691,6 +692,7 @@ A second counts only with the dual heading RTK fixed, the IMU sending and not fr
 
 - More than **1.5° away for a minute**: "Roll check: IMU 4.0 deg off the antennas. Box moved?" on the program's screen, again every minute while it lasts; a warning at the top of the Status tab; `WARNING` in the Messages.
 - Back within 1° for a minute: "Roll check OK again".
+- What it learned is kept in the EEPROM once autosteer is off (since 2 Jan 2027: a write can hold everything up, the motor or the valve too). A receiver that has no number for the antennas' roll in a fix no longer spoils the check until the next start.
 - 1.5° is about 8 cm sideways at 3 m of antenna height.
 
 **Only a warning**: the roll sent to the program is never changed, and autosteer goes on. Put the box back where it was. After moving the box or an antenna **on purpose**: zero the roll in the program again, then press **Learn the roll check again** on the Dual-antenna heading card (Status tab). It forgets the saved values and learns again.

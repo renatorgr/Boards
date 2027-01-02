@@ -405,7 +405,11 @@ FLASHMEM static void sdirTruthDone(int8_t truth)
 FLASHMEM void startDirEpoch(uint32_t now)
 {
     if (!sdirLoaded) startDirLoad();
-    if (now - sdirRateMs >= 1000) { sdirRateMs = now; startDirRate = sdirRateN; sdirRateN = 0; }
+    if (now - sdirRateMs >= 1000) { startDirRate = sdirRateN * 1000 / (now - sdirRateMs); sdirRateMs = now; sdirRateN = 0; }
+    // positions missing: nobody saw whether it stood still meanwhile
+    static uint32_t epochMs = 0;
+    const bool gap = now - epochMs > 1000;
+    epochMs = now;
     const bool data = sdirLastSampleMs != 0 && now - sdirLastSampleMs < 1000;
     if (!startDirOn || (imuType != IMU_TM171 && imuType != IMU_LSM_I2C))
     {
@@ -472,6 +476,7 @@ FLASHMEM void startDirEpoch(uint32_t now)
     }
 
     // waiting: standing still long enough, then a start
+    if (gap) { sdirStillMs = 0; startDirState = SDS_WAIT_STILL; }
     if (s < SDIR_STILL_MPS)
     {
         if (sdirStillMs == 0) sdirStillMs = msStamp(now);

@@ -376,24 +376,24 @@ void dualF9pProcess()
 FLASHMEM void dualF9pJson(Json& j)
 {
     const uint32_t now = millis();
-    j.obj("f9p2");
-    j.bo("on", dualF9pOn());
-    j.i("ago", dualF9pMs ? (long)((now - dualF9pMs) / 1000) : -1);
-    j.u("frames", dualF9pFrames);
-    j.u("bad", dualF9pBad);
-    j.u("bytes", dualF9pBytes);
-    j.u("nmea", dualF9pNmea);                              // NMEA sentences: the F9P is not set up as the second F9P
-    j.i("nmeaAgo", dualF9pNmeaMs ? (long)((now - dualF9pNmeaMs) / 1000) : -1);
-    j.str("port", cfg.xiaoOff == GPS2_OFF ? "off" : gps2F9p ? "F9P" : xiaoDetected ? "XIAO" : "auto");   // the setting, or what automatic found
-    j.bo("seen", gps2ReceiverSeen());                      // a receiver on the port while it is not the second F9P's
+    j.obj(PSTR("f9p2"));
+    j.bo(PSTR("on"), dualF9pOn());
+    j.i(PSTR("ago"), dualF9pMs ? (long)((now - dualF9pMs) / 1000) : -1);
+    j.u(PSTR("frames"), dualF9pFrames);
+    j.u(PSTR("bad"), dualF9pBad);
+    j.u(PSTR("bytes"), dualF9pBytes);
+    j.u(PSTR("nmea"), dualF9pNmea);                              // NMEA sentences: the F9P is not set up as the second F9P
+    j.i(PSTR("nmeaAgo"), dualF9pNmeaMs ? (long)((now - dualF9pNmeaMs) / 1000) : -1);
+    j.str(PSTR("port"), cfg.xiaoOff == GPS2_OFF ? PSTR("off") : gps2F9p ? PSTR("F9P") : xiaoDetected ? PSTR("XIAO") : PSTR("auto"));   // the setting, or what automatic found
+    j.bo(PSTR("seen"), gps2ReceiverSeen());                      // a receiver on the port while it is not the second F9P's
     if (gps2Wrong) j.bo(PSTR("wrongPort"), true);          // the only receiver, on the wrong port (gps2WrongPort)
-    j.num("heading", dualF9pHeading, 2);
-    j.num("baseline", dualF9pBaseline, 1);
-    j.num("roll", dualF9pRoll, 2);
-    j.i("carr", dualF9pCarr);
-    j.i("flags", dualF9pFlags);
-    j.bo("refMiss", dualF9pRefMiss);                       // no corrections from the first F9P (refPosMiss / refObsMiss)
-    j.bo("headingValid", dualF9pHeadingValid);             // relPosHeadingValid
+    j.num(PSTR("heading"), dualF9pHeading, 2);
+    j.num(PSTR("baseline"), dualF9pBaseline, 1);
+    j.num(PSTR("roll"), dualF9pRoll, 2);
+    j.i(PSTR("carr"), dualF9pCarr);
+    j.i(PSTR("flags"), dualF9pFlags);
+    j.bo(PSTR("refMiss"), dualF9pRefMiss);                       // no corrections from the first F9P (refPosMiss / refObsMiss)
+    j.bo(PSTR("headingValid"), dualF9pHeadingValid);             // relPosHeadingValid
     dualF9pTempJson(j);                                     // AiO_WEB 4 Nov 2026: "temp", "tempSt"
     j.close();
 }

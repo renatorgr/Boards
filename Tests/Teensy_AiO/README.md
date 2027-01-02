@@ -36,7 +36,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | [The crash hook](#the-crash-hook) on a pretend Cortex-M7. 13 scenarios ([The users](#the-users)): the receiver's set-up, the wheel IMU's own yaw in steps, old WAS readings, a tractor steered by CAN, damaged Keya frames. A port's speed changed loses what was not sent yet. |
+| 2 Jan 2027 | [The crash hook](#the-crash-hook) on a pretend Cortex-M7. 18 scenarios ([The users](#the-users)): the receiver's set-up, a wheel IMU in steps, old WAS readings, the IMU's restarts, a tractor steered by CAN, damaged Keya frames. A port's speed changed loses what was not sent yet. |
 | 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), some with a wheel IMU or a tractor steered by CAN. 29 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-*`, the receiver. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
@@ -392,6 +392,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `tm171-calibration-start-lost`: its answer to the calibration's start lost: it is told to stop all the same.
   - `bno085-i2c-lost-steering`, `bno085-i2c-back-from-silence`: a BNO085 on I2C with its values missing, its data line high, its plug out: no loop pass over 50 ms, no old roll; a report with no values in it does not turn its heading; started again, its old roll is not new.
   - `imu-back-from-another-zero`: one antenna, straight on: the IMU without power for 4 s and for 1 s, back 120° round: the program is never told of a turn. Nor with its direction set on the page and the tractor standing.
+  - `imu-restarts-unseen`: the same restart before the tractor has ever driven, and while a slow browser holds the loop up. `bno085-i2c-bus-held-low`: a wire of its I2C on the frame: few tries.
+  - `roll-check-learned-while-steering`: saved once autosteer is off; "nan" for the antennas' roll is not sent on. `startdir-no-fixes-standing`: a gap in the positions is no standing still. `fixes-closer-than-the-wait` (careless): a UM982 at 20 Hz whose heading has another time.
   - `gnss-impossible-motion`: the position half round the earth for a moment, over 180° of longitude, a VTG with numbers no tractor drives: no such speed, the positions go on.
   - `gps-tool-while-steering`: AgIO's GPS tool opened over the USB cable with autosteer on: told to wait, the positions and the steering go on; with autosteer off it finds the receiver.
 - `was-converter-late`: the converter on the board does not answer as the module starts: no steering until it answers, AutoSteer off and on, no restart. `was-converter-late-cable-out`: the same with the network cable out meanwhile.

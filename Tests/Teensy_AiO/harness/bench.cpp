@@ -378,6 +378,7 @@ void Lsm6dsk320x::write(const uint8_t* d, size_t n)
 
 size_t Lsm6dsk320x::read(uint8_t* d, size_t n)
 {
+    if ((pointer & 0x7F) == 0x22 && emBank()) embRaw++;
     for (size_t k = 0; k < n; k++)
     {
         const uint8_t r = pointer & 0x7F;
@@ -407,6 +408,7 @@ void Bno085::write(const uint8_t* d, size_t n)
 size_t Bno085::read(uint8_t* d, size_t n)
 {
     if (busHigh) { memset(d, 0xFF, n); return n; }
+    if (busLow) { lowTries++; fake::advance(16000); return 0; }
     memset(d, 0, n);
     if (out.empty()) return n;
     const std::vector<uint8_t>& p = out.front();
@@ -718,11 +720,16 @@ void World::tickGnss(uint64_t ms)
             else if (!r.vtg.empty()) snprintf(b, sizeof(b), "%sVTG%s", talker, r.vtg.c_str());
             else snprintf(b, sizeof(b), "%sVTG,%.2f,T,,M,%.3f,N,%.3f,K,D", talker, course, kn, kmh);
             if (r.vtg != "-") s += nmeaSum(b);
-            if (r.kind == Gnss::UM982 && r.hpr)
+            if (r.kind == Gnss::UM982 && r.hpr && r.epochs % (uint32_t)r.hprEvery == 0)
             {
+                if (r.hprOffMs)
+                {
+                    const uint64_t o = tod + r.hprOffMs;
+                    snprintf(t, sizeof(t), "%02u%02u%02u.%02u", (unsigned)(o / 3600000 % 24), (unsigned)(o / 60000 % 60), (unsigned)(o / 1000 % 60), (unsigned)(o / 10 % 100));
+                }
                 snprintf(b, sizeof(b), "GNHPR,%s,%.2f,%.2f,%.2f,%d,%d,1.0,0000", t,
                          fmodf(tractor.headingDeg + (r.antennasSwapped ? 180.0f : 0.0f) + (r.headingNoiseDeg ? r.headingNoiseDeg * frand(seed_) : 0.0f) + 360.0f, 360.0f),
-                         r.antennasLengthwise ? 0.3f : tractor.rollDeg, 0.0, r.fix == '4' ? 4 : 5, r.sats);
+                         r.pitchNan ? NAN : r.antennasLengthwise ? 0.3f : tractor.rollDeg, 0.0, r.fix == '4' ? 4 : 5, r.sats);
                 s += nmeaSum(b);
             }
         }

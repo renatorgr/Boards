@@ -343,7 +343,7 @@ uint8_t TwoWire::endTransmission(bool)
     fake::advance(20 + out_.size() * 25);                   // 400 kHz: about 25 us a byte
     auto it = cur->i2c[bus_].find(addr_);
     if (!on_ || it == cur->i2c[bus_].end() || !it->second) return 2;   // no answer to the address
-    if (it->second->refuses && out_.size() > 1) { out_.clear(); return 3; }                 // no acknowledge of the data
+    if (!it->second->takes(out_.data(), out_.size())) { out_.clear(); return 3; }                 // no acknowledge of the data
     it->second->write(out_.data(), out_.size());
     out_.clear();
     return 0;

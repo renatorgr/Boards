@@ -466,6 +466,7 @@ struct I2cChip
 {
     virtual ~I2cChip() {}
     bool refuses = false;               // it does not take what is written to it (more than a register's number)
+    virtual bool takes(const uint8_t*, size_t n) { return !(refuses && n > 1); }   // false: no acknowledge of the data
     virtual void write(const uint8_t* d, size_t n) = 0;     // one transmission (beginTransmission .. endTransmission)
     virtual size_t read(uint8_t* d, size_t n) = 0;          // requestFrom
 };

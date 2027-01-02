@@ -134,6 +134,7 @@ char ageDGPS[10];
 char stationId[8];
 
 bool          ggaPending = false;    // a GGA arrived and its epoch has not been sent yet
+static uint8_t ggaReplaced = 0;       // ...and was replaced by the next one before it was: so many in a row (GGA_Handler)
 uint32_t      ggaMs      = 0;
 uint32_t      ggaFirstMs = 0;        // first GGA since start-up (VTG / HPR are expected for RECEIVER_SEEN_MS after it)
 int32_t       ggaUtcCs   = -1;       // GGA time, centiseconds since midnight (-1 = none)
@@ -383,9 +384,9 @@ static bool isNormalOutput(const char* l)
 {
     if (l[0] != '$') return false;
     if (!strncmp(l, "$KSXT", 5)) return true;
-    static const char* const types[] = {"GGA", "VTG", "HPR", "GSV", "GSA", "RMC", "GLL", "ZDA", "GST", "GNS", "HDT", "THS"};
+    static const char types[][4] PROGMEM = {"GGA", "VTG", "HPR", "GSV", "GSA", "RMC", "GLL", "ZDA", "GST", "GNS", "HDT", "THS"};
     if (strlen(l) < 6) return false;
-    for (const char* t : types) if (!strncmp(l + 3, t, 3) && (l[6] == ',' || l[6] == '*')) return true;
+    for (const auto& t : types) if (!strncmp(l + 3, t, 3) && (l[6] == ',' || l[6] == '*')) return true;
     return false;
 }
 
@@ -559,6 +560,11 @@ static bool motionFromPositions(float& knots, float& trackDeg)
 //      10 geoid separation, 11 M, 12 correction age, 13 station
 void GGA_Handler()
 {
+    // The last one still waits for its VTG or HPR, and the wait below starts again with this one: with positions closer
+    // together than cfg.epochWaitMs and an HPR that never has their time, none was ever sent. The third one left out
+    // in a row goes as it is, before this one takes its place.
+    if (ggaPending && ++ggaReplaced >= 3) gnssEpoch(true);
+
     argCopy(0,  fixTime,    sizeof(fixTime));
     argCopy(1,  latitude,   sizeof(latitude));
     argCopy(2,  latNS,      sizeof(latNS));
@@ -649,6 +655,7 @@ void hprTake(char src, const char* heading, int32_t utc, int qf, float pitch)
     hprUtcCs = utc;
     hprQf    = qf;
     hprPitch = pitch;
+    if (!isfinite(pitch)) { hprHeading[0] = '\0'; hprPitch = 0; }   // "nan": not a solution, whatever its heading says
     hprMs    = millis();
     hprRxCount++;
 
@@ -1027,7 +1034,10 @@ static void courseCorrect(float tmRaw)
 // Called from loop(). Sends the epoch once its VTG and HPR are in, or cfg.epochWaitMs after
 // the GGA (the UM982 prints GGA, VTG, HPR; a missing one must not stop the epoch). A sentence
 // the receiver does not send at all (HPR on an F9P / X20P) is not waited for.
-void gnssProcess()
+void gnssProcess() { gnssEpoch(false); }
+
+// asItIs: sent with what there is of it (GGA_Handler)
+static void gnssEpoch(bool asItIs)
 {
     if (!ggaPending) return;
 
@@ -1038,11 +1048,13 @@ void gnssProcess()
     const bool vtgPresent = startUp || (vtgMs != 0 && (now - vtgMs) < RECEIVER_SEEN_MS);
     hprPresent            = startUp || (hprMs != 0 && (now - hprMs) < RECEIVER_SEEN_MS);
     // VTG of this epoch: arrived after the GGA, or just before it (VTG has no time field)
-    const bool vtgIn = vtgMs != 0 && (int32_t)(vtgMs - ggaMs) > -30;
+    // (and not one of weeks ago: after 25 days the difference counts as "after" again)
+    const bool vtgIn = vtgMs != 0 && (int32_t)(vtgMs - ggaMs) > -30 && now - vtgMs < 1000;
     // HPR of this epoch: same time as the GGA, and just come (the time of day alone is the same again a day later)
     const bool hprIn = hprUtcCs >= 0 && hprUtcCs == ggaUtcCs && hprMs != 0 && now - hprMs < 1000;
     const bool complete = (vtgIn || !vtgPresent) && (hprIn || !hprPresent);
-    if (!complete && (now - ggaMs) < cfg.epochWaitMs) return;
+    if (!complete && !asItIs && (now - ggaMs) < cfg.epochWaitMs) return;
+    ggaReplaced = 0;
 
     // ---- speed and track: receiver VTG, else from the GGA positions
     char track[12] = {}, kmh[12] = {};
@@ -1138,7 +1150,9 @@ void gnssProcess()
         if (woke) StatusLog.println(lost ? PSTR("[status] IMU: its heading stood still and goes on without the turns the GPS track made: aligned again")
                                          : PSTR("[status] IMU: its heading stood still and goes on with the turns the GPS track made"));
         if (lost) dirFwdM = dirBackM = 0;                   // (and which way is forward starts again: dirCheck)
-        if (offsetSeeded && tmPrevMs != 0 && (lost || silent >= 300) &&
+        // (not aligned yet, a heading whose direction is set by hand goes out all the same: it may not go on from another
+        // zero either)
+        if (tmPrevMs != 0 && (lost || silent >= 300) &&
             (lost || silent > IMU_ZERO_KEPT_MS || fabsf(wrap180(tmRaw - tmPrevRaw)) > TM171_JUMP_DEG + 0.06f * (now - tmPrevMs)))
         {
             offsetSeeded = false;
