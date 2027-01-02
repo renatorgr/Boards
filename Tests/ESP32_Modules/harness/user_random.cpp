@@ -144,6 +144,8 @@ void Round::watch()
             if (((closed >> i) & 1) && now > askedUntil[rs[i] - 1] + (heldAt && now - heldAt < 2300 ? 2200 : 0) && !nUnasked++)
                 unaskedAt = fmt("at %.1f s relay %zu (section %d) is closed, last asked for %.1f s ago", now / 1000.0, i + 1, rs[i],
                                 askedUntil[rs[i] - 1] ? (now - askedUntil[rs[i] - 1] + 2300) / 1000.0 : -1.0);
+    // (the sections over 16 come in PGN 229 alone, which finds no room among thousands of 239: late until they end)
+    if (flooding && nSec > 16) sectionsAt = now;
     if (disturbing || now < disturbedUntil || now - sectionsAt < 300) { wrongMs = 0; return; }
     const uint32_t want = expected(rs, w.aow.sections);
     wrongMs = closed == want ? 0 : wrongMs + 1;
