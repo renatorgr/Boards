@@ -139,7 +139,10 @@ struct CkPort
 static CkPort ck[2];
 
 static uint8_t  ckOp = CKOP_NONE, ckPort = 0, ckStep = 0, ckRole = 0, ckTries = 0, ckMsg = 0, ckKeyI = 0;
-static uint8_t  ckWait = 0;               // 1 VALGET answer, 2 ACK of a VALSET, 3 MON-VER
+static uint8_t  ckWait = 0;               // 1 VALGET answer, 2 ACK of a VALSET, 3 MON-VER, 4 a VALSET with the port's speed, 5 data at it
+static uint32_t ckGoodAt = 0;             // the port's valid sentences and frames when its speed was changed
+static uint8_t  ckAskLayer = 0;           // the layer and the position of the last VALGET
+static uint16_t ckAskPos = 0;
 static uint8_t  ckGot = 0;                // 1 answer / ACK, 2 NAK
 static uint8_t  ckLayers = 7;
 static uint8_t  ckBaudI = 0, ckProbes = 0, ckNoneRow = 0;
@@ -502,6 +505,27 @@ bool rxCkOwns(uint8_t port)
     return ckPort == port && (ckOp == CKOP_SCAN || ckOp == CKOP_BAUD);
 }
 
+// No position comes while a receiver's speed is searched for or changed, or while the program's GPS tool has the
+// receiver, and it can stop or jump while the receiver takes new settings. All of these start with autosteer off only;
+// engaged meanwhile, the tractor steered on with no position. So autosteer stays off until they are done, and with a
+// steer switch until it is off and on again. The position is the first receiver's: the second F9P set up by itself
+// after the start holds nothing up.
+uint8_t rxBlock = 0;
+
+static bool rxBeingSet()
+{
+    return (ckPort == RXCK_GPS && (ckOp == CKOP_SCAN || ckOp == CKOP_BAUD || ckOp == CKOP_LOAD)) || umOp == UMOP_WRITE || ubxOp == UBXOP_WRITE ||
+           ubxOp == UBXOP_UBXON;
+}
+
+bool rxSteerCheck()
+{
+    if (passThroughGPS) rxBlock = 3;
+    else if (rxBeingSet()) rxBlock = 1;
+    else if (rxBlock) rxBlock = steerConfig.SteerSwitch && digitalRead(STEERSW_PIN) == LOW ? 2 : 0;
+    return rxBlock != 0;
+}
+
 bool rxCkBusy(uint8_t port)
 {
     return ckOp != CKOP_NONE && ckPort == port;
@@ -696,11 +720,13 @@ bool rxCkUbx(uint8_t port, uint8_t cls, uint8_t id, const uint8_t* p, uint16_t l
     if (cls == 0x05 && len >= 2 && p[0] == 0x06)
     {
         if (ckWait == 2 && p[1] == 0x8A) { ckGot = id == 0x01 ? 1 : 2; return true; }
+        if (ckWait == 4 && p[1] == 0x8A) { if (id == 0x00) ckGot = 2; return true; }   // refused: it stays at its speed
         if (ckWait == 1 && p[1] == 0x8B) { if (id == 0x00) ckGot = 2; return true; }   // NAK: a key the receiver does not know
         return false;
     }
     if (cls == 0x06 && id == 0x8B && ckWait == 1 && len >= 4 && ckOp == CKOP_DUMP)
     {
+        if (p[1] != ckAskLayer || (p[2] | p[3] << 8) != ckAskPos) return true;   // a late answer to the question before
         // "Read all settings": a page of the RAM layer is kept (ckStep 1); the Default layer's values are
         // compared with it (ckStep 2: the same page; ckStep 4: the items whose default was not in that page)
         for (uint16_t o = 4; o + 4 <= len; )
@@ -750,6 +776,7 @@ bool rxCkUbx(uint8_t port, uint8_t cls, uint8_t id, const uint8_t* p, uint16_t l
         ckGot = 1;
         return true;
     }
+    if (cls == 0x0A && id == 0x04 && ckWait == 5) return true;       // it is there: counted as valid data
     if (cls == 0x0A && id == 0x04 && ckWait == 3 && len >= 40)
     {
         // UBX-MON-VER: swVersion[30], hwVersion[10], then 30-character extensions (MOD=, FWVER=)
@@ -1003,7 +1030,12 @@ FLASHMEM static void ckOpBaud(uint32_t now)
             k.baudRes = CKR_BAUD_OK;
             break;
     }
-    ckPortBack(ckPort);
+    if (k.baudRes != CKR_BAUD_OK && ckRunBaud[ckPort])     // not changed: back to the speed the port ran at, where it still answers
+    {
+        ckBegin(ckPort, ckRunBaud[ckPort]);
+        if (ckPort == RXCK_GPS2) dualF9pRestart();
+    }
+    else ckPortBack(ckPort);
     if (k.baudRes == CKR_BAUD_OK)
     {
         StatusLog.line("[status] %s: the receiver is at 460800 baud now (was %lu)%s", ckWho(ckPort), (unsigned long)k.found,
@@ -1026,6 +1058,8 @@ FLASHMEM static bool ckValgetAt(const uint32_t* keys, uint8_t n, uint8_t layer, 
     q[0] = 0; q[1] = layer; q[2] = (uint8_t)pos; q[3] = (uint8_t)(pos >> 8);   // version 0, layer (0 RAM, 7 Default), items skipped
     for (uint8_t i = 0; i < n; i++) for (uint8_t b = 0; b < 4; b++) q[4 + i * 4 + b] = (uint8_t)(keys[i] >> (8 * b));
     if (!ckSendUbx(ckPort, 0x06, 0x8B, q, (uint16_t)(4 + n * 4))) return false;
+    ckAskLayer = layer;
+    ckAskPos = pos;
     ckWait = 1;
     ckGot = 0;
     return true;
@@ -1305,17 +1339,42 @@ FLASHMEM static void ckOpLoad(uint32_t now)
         ckGot = 0;
         return;
     }
-    if (ckWait == 4)
+    if (ckWait == 4 && ckGot != 2)
     {
-        if (!ckTimedOut(now, 400)) return;
+        if (!ckTimedOut(now, rxBaudOutMs(ckRunBaud[ckPort]))) return;
         ckBegin(ckPort, CK_TEENSY_BAUD);
-        ckRunBaud[ckPort] = 0;
         if (ckPort == RXCK_GPS2) dualF9pRestart();
-        StatusLog.line("[status] %s: the AgOpenGPS settings set the receiver to 460800 baud: %s at 460800 now (was %lu)", ckWho(ckPort),
-                       ckPort == RXCK_GPS ? "Serial7" : "Serial2", (unsigned long)k.found);
-        k.loadOk++;
-        k.scanRes = CKR_NONE;                              // (the page's "set to 460800" button goes)
-        k.found = 0;
+        ckGoodAt = rxCkGood[ckPort];
+        ckT0 = now;
+        ckWait = 5;
+        return;
+    }
+    if (ckWait == 5)                                       // is it there? Its valid data says so
+    {
+        if (rxCkGood[ckPort] - ckGoodAt < CK_GOOD_FOUND)
+        {
+            if (now - ckT0 < CK_BAUD_OK_MS)
+            {
+                // asked who it is meanwhile: with its positions off until a later message it sends nothing by itself
+                if (ckTimedOut(now, 700)) ckSendUbx(ckPort, 0x0A, 0x04, nullptr, 0);
+                return;
+            }
+            // not there: back to the speed it was found at, where it still answers
+            ckBegin(ckPort, ckRunBaud[ckPort]);
+            if (ckPort == RXCK_GPS2) dualF9pRestart();
+            StatusLog.line(PSTR("[status] %s: nothing valid at 460800 baud after the AgOpenGPS settings' message with the speed: back at %lu"),
+                           ckWho(ckPort), (unsigned long)ckRunBaud[ckPort]);
+            k.loadNone++;
+        }
+        else
+        {
+            StatusLog.line("[status] %s: the AgOpenGPS settings set the receiver to 460800 baud: %s at 460800 now (was %lu)", ckWho(ckPort),
+                           ckPort == RXCK_GPS ? "Serial7" : "Serial2", (unsigned long)k.found);
+            ckRunBaud[ckPort] = 0;
+            k.scanRes = CKR_NONE;                          // (the page's "set to 460800" button goes)
+            k.found = 0;
+            if (ckLayers == 7) k.loadOk++; else k.loadRam++;
+        }
         ckWait = 0;
         ckMsg++;
         ckLayers = 7;
@@ -1447,7 +1506,7 @@ void rxCheckLoop()
     if (ckOp == CKOP_NONE)
     {
         // the start-up check found no valid data: the baud rate is searched for (the GPS tab's work waits)
-        if (ckBootScan)
+        if (ckBootScan && !ckSteerOn())
         {
             const uint8_t p = (ckBootScan & 1) ? RXCK_GPS : RXCK_GPS2;
             if (!ckPortActive(p)) ckBootScan &= (uint8_t)~(1 << p);

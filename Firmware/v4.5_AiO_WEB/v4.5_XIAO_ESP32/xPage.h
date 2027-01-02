@@ -74,6 +74,7 @@ button.act,label.act{border:0;background:var(--acc);color:var(--accInk);border-r
 button.sec{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button.danger{border:1px solid var(--bad);background:transparent;color:var(--bad);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
+.stale #t-status,.card.old>:not(h2){opacity:.45}
 .field{display:flex;flex-direction:column;gap:3px;margin:8px 0}
 .field span{color:var(--mute);font-size:13.5px}
 input[type=text],input[type=password],select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
@@ -297,7 +298,9 @@ $("capForget").onclick=async()=>{const p=await fwAsk({text:"Every device gets th
  const j=await getJ("/api/captive",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"forget=1&pw="+encodeURIComponent(p)});if(!j.ok)pwRefused(403,j.error);
  if(j.ok){capPressed=false;$("capDone").disabled=false;const m=$("capMsg");m.innerHTML=capMsg0;m.className="note";}   // this device too: its notice and its button are back
  set("capN",j.ok?"Done: every device gets it again.":"Not done: "+(j.error||"no answer"),j.ok?"ok":"bad");};
-async function getJ(u,o){const r=await fetch(u,Object.assign({cache:"no-store"},o||{}));let j={};try{j=await r.json();}catch(e){}if(!r.ok&&!j.error)j.error="HTTP "+r.status;return j;}
+/* the whole answer in 8 s (a save: 20 s), or none: a link gone silent left the last readings on the page as if they were now */
+async function getJ(u,o){const a=new AbortController(),t=setTimeout(()=>a.abort(),o&&o.method?20000:8000);
+ try{const r=await fetch(u,Object.assign({cache:"no-store",signal:a.signal},o||{}));let j={};try{j=await r.json();}catch(e){if(a.signal.aborted)throw e;}if(!r.ok&&!j.error)j.error="HTTP "+r.status;return j;}finally{clearTimeout(t);}}
 function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+" h "+m+" min":m?m+" min "+(s%60)+" s":s+" s";}
 function ago(s){return s<0?"never":s<2?"now":(dur(s)+" ago");}
 const WHY={1:"no HPR",2:"HPR late",3:"QF too low",4:"HPR empty"};
@@ -306,7 +309,7 @@ function renderModule(t){
  lastTeensy=t;renderTeensyFw();
  if(!t||!t.s){set("mAge","no data from the module","warn");set("mFix","–");return;}
  const s=t.s,g=s.gnss||{},d=s.dual||{},m=s.tm||{},st=s.steer||{},n=s.net||{};
- set("mAge",ago(t.ago>3?t.ago:0),t.ago>3?"warn":"");
+ set("mAge",ago(t.ago>3?t.ago:0),t.ago>3?"warn":"");$("mAge").closest(".card").classList.toggle("old",t.ago>5);   // the XIAO answers, the Teensy does not: its last readings go pale
  const fixCls=g.gga&&g.fix>0?"ok":"bad";   // green with a position (the name says how good), red without one
  set("mFix",g.gga?(g.fixName):"no data from the receiver",fixCls);
  set("mSats",g.sats||"–");set("mHdop",g.hdop||"–");set("mAge2",g.age?g.age+" s":"–");
@@ -346,7 +349,7 @@ function renderState(x){
  const a=x.aog;
  set("aAge",a.ago254<0?"nothing received":ago(a.ago254>2?a.ago254:0),a.ago254<0||a.ago254>2?"warn":"");
  set("aKmh",a.ago254<0?"–":fmt(a.kmh,1," km/h"));
- pill("aSt",a.ago254<0?"–":(a.status===1?"on":"off"),a.status===1?"ok":"");
+ pill("aSt",a.ago254<0?"–":(a.status&1?"on":"off"),a.status&1?"ok":"");
  set("aAng",a.ago254<0?"–":fmt(a.angle,1,"°"));
  set("aRate",a.ago254<0?"–":a.rate254+" Hz");
  set("aHyd",a.ago239<0?"–":(a.hyd===2?"up":a.hyd===1?"down":"off"));
@@ -383,7 +386,7 @@ function renderState(x){
 // it; green = both. The program's messages come from the module's cable through the Teensy, or on this WiFi (the bridge):
 // a hello, PGN 254 or 239 in the last 5 s, as the Teensy's own «talking». The same three colours on the Teensy, sprayer and seed drill pages
 function progTalks(a){const r=v=>v>=0&&v<5;return !!a&&(r(a.helloAgo)||r(a.ago254)||r(a.ago239));}
-function setOnline(v,prog){online=v;const d=$("dot");d.className="dot"+(v?(prog?" on":" warn"):"");
+function setOnline(v,prog){online=v;document.body.classList.toggle("stale",!v);const d=$("dot");d.className="dot"+(v?(prog?" on":" warn"):"");
  d.title=v?(prog?"The XIAO answers and the program's messages reach it":"The XIAO answers, but no message of the program reaches it"):"No answer from the XIAO";}
 // ---- the report for an analysis: every answer of the XIAO in one .json file, downloaded by this browser
 $("dumpBtn").addEventListener("click",async()=>{
@@ -595,11 +598,12 @@ function sendBin(blob,name,pass,p0){
  const fd=new FormData();fd.append("file",blob,name);
  const x=new XMLHttpRequest();x.open("POST","/update?pw="+encodeURIComponent(pass));
  x.upload.onprogress=e=>{if(e.lengthComputable)p.value=p0+Math.round(e.loaded/e.total*(95-p0));};
- const fail=t=>{busy=false;fwButtons();renderGh();p.classList.add("hidden");fwMsg(t,"bad");};
+ let sent=false;x.upload.onload=()=>{sent=true;};
+ const fail=(t,c)=>{busy=false;fwButtons();renderGh();p.classList.add("hidden");fwMsg(t,c||"bad");};
  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText);}catch(e){}
   if(x.status===200&&j.ok){p.value=100;upBefore=lastUp;bootAt=Date.now();waitBoot=true;fwMsg("Installed. The XIAO is restarting…","warn");}
   else{pwRefused(x.status,j.error);fail("Not installed: "+(j.error||("error "+x.status))+". The current firmware keeps running.");}};
- x.onerror=()=>fail("The connection to the XIAO dropped during the upload (weak Wi-Fi?). The current firmware keeps running. Try again closer to the XIAO, or from its own network (http://"+apAddr+"/) with a downloaded .bin.");
+ x.onerror=()=>sent?fail("No answer after the whole file was sent: the XIAO may be restarting with the new firmware. \"Installed\" above says which one it has.","warn"):fail("The connection to the XIAO dropped during the upload (weak Wi-Fi?). The current firmware keeps running. Try again closer to the XIAO, or from its own network (http://"+apAddr+"/) with a downloaded .bin.");
  x.send(fd);}
 // Restart XIAO: the same box, with the password
 $("reboot").addEventListener("click",async()=>{if(busy)return;
@@ -747,12 +751,12 @@ function sendTeensyHex(blob,name,force,p0,pass){
  const x=new XMLHttpRequest();
  x.open("POST","/api/teensy-update?pw="+encodeURIComponent(pass)+"&force="+(force?"1":"0")+"&size="+blob.size);
  x.upload.onprogress=e=>{if(e.lengthComputable)p.value=p0+Math.round(e.loaded/e.total*(95-p0));};
- x.upload.onload=()=>tMsg("File sent; the module is checking and writing it…");
- const fail=t=>{tBusy=false;busy=false;p.classList.add("hidden");tMsg(t,"bad");renderTeensyFw();};
+ let sent=false;x.upload.onload=()=>{sent=true;tMsg("File sent; the module is checking and writing it…");};
+ const fail=(t,c)=>{tBusy=false;busy=false;p.classList.add("hidden");tMsg(t,c||"bad");renderTeensyFw();};
  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText);}catch(e){}
   if(x.status===200&&j.ok){p.value=100;busy=false;tWaitStart("Checked ("+Math.round(j.size/1024)+" kB). The module is installing and restarting — do not switch the power off…");}
   else{pwRefused(x.status,j.error);fail("Not installed: "+(j.error||("error "+x.status))+". The module's current firmware keeps running.");}};
- x.onerror=()=>fail("The connection to the XIAO dropped during the upload (weak Wi-Fi?). The module's current firmware keeps running. Try again closer to the XIAO, or from its own network (http://"+apAddr+"/).");
+ x.onerror=()=>sent?fail("No answer after the whole file was sent: the module may be installing it now. Do not switch the power off for a minute, then look here which firmware runs.","warn"):fail("The connection to the XIAO dropped during the upload (weak Wi-Fi?). The module's current firmware keeps running. Try again closer to the XIAO, or from its own network (http://"+apAddr+"/).");
  x.send(fd);
 }
 // After the module said yes: wait for it to come back (its time on goes back, or another build runs), through /api/teensy
@@ -791,7 +795,7 @@ async function tRevert(){
  try{const j=await getJ("/api/teensy-revert",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"pw="+encodeURIComponent(pass)});
   if(j.ok)tWaitStart("The module is going back to its previous firmware and restarting — do not switch the power off…");
   else{pwRefused(0,j.error);tBusy=false;renderTeensyFw();tMsg("Not done: "+j.error+". The module's current firmware keeps running.","bad");}
- }catch(e){tBusy=false;renderTeensyFw();tMsg("No connection to the XIAO.","bad");}
+ }catch(e){tBusy=false;renderTeensyFw();tMsg("No answer: the module may be going back now. Do not switch the power off for a minute, then look here which firmware runs.","warn");}
 }
 $("tRevert").addEventListener("click",tRevert);
 

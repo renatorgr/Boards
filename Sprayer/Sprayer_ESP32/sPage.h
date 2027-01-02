@@ -74,6 +74,7 @@ button.act,label.act{border:0;background:var(--acc);color:var(--accInk);border-r
 button.sec{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button.danger{border:1px solid var(--bad);background:transparent;color:var(--bad);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
+.stale #t-work{opacity:.45}
 .field{display:flex;flex-direction:column;gap:3px;margin:8px 0}
 .field span{color:var(--mute);font-size:13.5px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
@@ -450,12 +451,13 @@ function toolText(t){
 }
 const DOT_TITLE={on:'The module answers and the program talks to it',warn:'The module answers, but the program is silent',
  '':'No answer from the module'};
-function setDot(c){const e=$('dot');e.className='dot'+(c?' '+c:'');e.title=DOT_TITLE[c];}
+function setDot(c){const e=$('dot');e.className='dot'+(c?' '+c:'');e.title=DOT_TITLE[c];document.body.classList.toggle('stale',!c)}   // no answer: what the first tab shows is old, so it goes pale
 let settingsLoaded=false,subnetLoaded=null,ipLastLoaded=null,pplLoaded=null;   // pplLoaded: the pulses per litre the Sensors field was last filled with
 async function refresh(){
   if(busy&&!waitBoot)return;   // sending a program: the module has no time for anything else
   try{
-    const seq=ftSeq;const r=await fetch('/api/status',{cache:'no-store'});const d=await r.json();
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),5000);   // the whole answer in 5 s, or none: a link gone silent left the last one on the page as if it were now
+    const seq=ftSeq;let d;try{d=await (await fetch('/api/status',{cache:'no-store',signal:ac.signal})).json()}finally{clearTimeout(tm)}
     // the dot: green = the module answers and the program talks to it (a PGN 239 in the last 2 s, as the sections need);
     // orange = it answers, but the program is silent; red (below) = no answer. The same three colours on the Teensy and XIAO pages
     setDot(d.aog.link?'on':'warn');
@@ -545,6 +547,15 @@ async function refresh(){
     if(!settingsLoaded){settingsLoaded=true;loadSettings().catch(()=>{settingsLoaded=false})}
   }catch(e){$('sub').textContent='no answer from the module';setDot('');if(waitBoot)progMsg('The module is restarting…','warn')}
 }
+// what was changed on this page (the fields `now`, against the values they were filled with): only that goes out, so a page left
+// open does not put back what another page changed meanwhile (the module keeps what does not come)
+let filled={};
+const fields=ids=>{const f={};for(const k in ids){const e=$(ids[k]);f[k]=e.type==='checkbox'||e.type==='radio'?(e.checked?'1':'0'):e.value.trim()}return f};
+const changed=(card,now)=>{const was=filled[card]||{},f={};for(const k in now)if(String(now[k])!==String(was[k]))f[k]=now[k];return f};
+const kept=f=>{for(const c of Object.values(filled))for(const k in f)if(k in c)c[k]=f[k];if(f.ppl!==undefined)pplLoaded=parseFloat(f.ppl)};   // saved, and the fields not read again yet
+// one save at a time: each is told against what the one before left (a value put back while that one is on its way)
+let turn=Promise.resolve();
+const saveCard=(url,msgId,what)=>{turn=turn.then(()=>post(url,what(),msgId)).catch(()=>{})};
 // a read with no answer in 8 s fails (the module went down meanwhile), and the next status answer asks again
 async function loadSettings(){
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
@@ -557,6 +568,7 @@ async function loadSettings(){
   rcOuts(d.relays||8,d.valvePins||[]);
   for(const k of ['rate','nzSp','nzFl','nzBar','pLow','pHigh','fTol','rcUp','rcDown','rcBand','rcGain','rcTravel'])if(d[k]!==undefined)$(k).value=d[k];
   $('rcOn').checked=!!d.rcOn;$('rcByP').checked=d.rcBy===1;
+  filled={calib:calibNow(),rc:fields(RCF),spray:fields(SPRAY)};
   ftList();
 }
 async function post(url,fields,msgId,pass){
@@ -569,7 +581,7 @@ async function post(url,fields,msgId,pass){
     if(r.status===403)pwForget(p);   // the module refused the password: the boxes ask for it again
     // saved: the fields show what the module kept, before "done" (a restart: once it is back)
     if(d.ok&&d.restart)settingsLoaded=false;
-    else if(d.ok)try{await loadSettings()}catch(e){settingsLoaded=false}   // not read: asked again at the next status answer
+    else if(d.ok)try{await loadSettings()}catch(e){settingsLoaded=false;kept(fields)}   // not read: asked again at the next status answer
     if(d.ok)say(m,'ok','done'+(d.restart?', restarting: reconnect in 10 s':''));else say(m,'bad',d.error);
     return d;
   }catch(e){m.innerHTML='<span class="bad">no answer</span>'}
@@ -610,9 +622,11 @@ async function scanNets(){const m=$('scanMsg'),b=$('scan');m.textContent='search
   finally{b.disabled=false}}
 // the pulses per litre goes only when it was changed here: a page left open with an older value must not put it back
 // over the one a flow meter test saved meanwhile (the module keeps the value in use when none comes)
-function saveCalib(){const f={sensors:ticked(),pmax:$('pmax').value,pdiv:$('pdiv').value};
-  if(parseFloat($('ppl').value)!==pplLoaded)f.ppl=$('ppl').value;post('/api/calib',f,'msgCalib')}
-function saveRc(){const f={on:$('rcOn').checked?1:0,by:$('rcByP').checked?1:0};for(const k of ['Up','Down','Band','Gain','Travel'])f[k.toLowerCase()]=$('rc'+k).value.trim();post('/api/rc',f,'msgRc')}
+const calibNow=()=>({sensors:ticked(),pmax:$('pmax').value,pdiv:$('pdiv').value});
+function saveCalib(){const now=calibNow(),ppl=$('ppl').value;
+  saveCard('/api/calib','msgCalib',()=>{const f=changed('calib',now);if(parseFloat(ppl)!==pplLoaded)f.ppl=ppl;return f})}
+const RCF={on:'rcOn',by:'rcByP',up:'rcUp',down:'rcDown',band:'rcBand',gain:'rcGain',travel:'rcTravel'};
+function saveRc(){const now=fields(RCF);saveCard('/api/rc','msgRc',()=>changed('rc',now))}
 function rcMove(dir){post('/api/rc/move',{dir:dir},'msgRcMove')}
 // what the valve can be on: none, the board's valve pins (numbered after the relays), a relay
 function rcOuts(relays,pins){for(const id of ['rcUp','rcDown']){const s=$(id);s.textContent='';
@@ -652,8 +666,9 @@ async function ftDo(what){
 async function ftSave(use){
   const l=parseFloat($('ftLitres').value);
   if(!(l>=0.1&&l<=10000)){say($('msgFt'),'bad','Type the litres measured (0.1 to 10000).');$('ftLitres').focus();return}
+  const n=ft?ft.pulses:0;   // the test asked about: another page may cancel it and run one more while the question is open
   if(use&&ft&&ft.pulses&&!await ask('Use '+f1(ft.pulses/l)+' pulses per litre from now on? Now: '+f1(ftPpl)+'.'))return;
-  const d=await ftPost({do:'save',litres:l.toFixed(2),use:use?'1':'0'});
+  const d=await ftPost({do:'save',litres:l.toFixed(2),use:use?'1':'0',pulses:n});
   if(d&&d.ok){$('ftLitres').value='';if(d.ft){ftSeq++;ft=d.ft;ftShow()}
     say($('msgFt'),'ok',d.used?'done: '+f1(d.ppl)+' pulses per litre now in use':'done: test kept, the value in use is not changed')}
   else if(d)loadSettings().catch(()=>{})}   // refused (a write to the module's memory): the list and the field as the module has them
@@ -665,7 +680,8 @@ async function ftList(){
     p.textContent=(t.at||'no time')+' · '+f1(t.ppl)+' pulses/L '+(t.used?'(used, was '+f1(t.before)+')':'(not used)')+' · '+t.pulses+' pulses, '+t.l+' L in '+ftMin(t.s)+
       (t.s>0?', '+f1(t.l*60/t.s)+' L/min':'')+(t.bar>=0?', '+f1(t.bar)+' bar':'');
     box.appendChild(p)}}
-function saveSpray(){const f={};for(const k of ['rate','nzSp','nzFl','nzBar','pLow','pHigh','fTol'])f[k]=$(k).value.trim();post('/api/spray',f,'msgSpray')}
+const SPRAY={rate:'rate',nzSp:'nzSp',nzFl:'nzFl',nzBar:'nzBar',pLow:'pLow',pHigh:'pHigh',fTol:'fTol'};
+function saveSpray(){const now=fields(SPRAY);saveCard('/api/spray','msgSpray',()=>changed('spray',now))}
 // the report for an analysis: every answer of the module in one .json file, downloaded by this browser
 async function report(){
   const b=$('dumpBtn'),m=$('dumpMsg');b.disabled=true;m.className='note';m.textContent='Gathering…';

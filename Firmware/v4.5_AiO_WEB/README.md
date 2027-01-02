@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 2 Jan 2027 | Autosteer stays off [while a GPS receiver is being set up](#while-autosteer-is-on): no position came. One at 9600 baud, or that refuses 460800, is [no longer lost](#receiver-check-gps-tab). [Save](#settings) sends only what was changed; with no answer the page goes pale. |
 | 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) no longer holds the steering; one that starts late is found, one that froze is aligned again. [WAS converter](#was-check) late: autosteer waits for it. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
@@ -167,6 +168,8 @@ The dot left of the title is checked at 1 Hz:
 - **orange**: the module answers, but no program talks to it (closed, or on another network)
 - **red**: no answer from the module (switched off, restarting, or this device is off its network)
 
+With no answer the Status and Machine tabs go pale too: what they show is the last answer, not the tractor now. Until 2 Jan 2027 they stayed as they were, and with an answer that stopped half way the dot stayed green.
+
 The mouse on the dot shows the same words. The Status tab's *Program* line says which program talks.
 
 The XIAO, sprayer and seed drill pages use the same three colours since 23 Nov 2026. Before, this dot was green whenever the module answered, even with no program.
@@ -243,6 +246,7 @@ An implement's GPS shows less: [Implement mode](#implement-mode).
 ### While autosteer is on
 
 - The buttons that change the receiver or the TM171, and the firmware install, are greyed out.
+- The other way round, autosteer stays off while a GPS receiver is being set up (its baud rate looked for or changed, settings written or loaded) or AgIO's GPS tool has it: no position comes then, or it can jump. The program's screen says `GPS receiver being set up: autosteer waits`. With a steer switch, turn it off and on when it is done. With the GPS tool it says to close it; if the tool was cut off (the cable pulled, the program closed), restart the module. The second F9P set up after the start holds nothing up: the position is the first one's. Until 2 Jan 2027 autosteer switched on meanwhile steered with no position for as long as it took.
 - The TM171 calibrations and the firmware install are also greyed out while the tractor is moving (not on a bench: simulator mode on, or no WAS).
 - "Moving" is the receiver's speed, or the program's while its steering packets still arrive: a program closed while driving left its last speed in the module, and a parked tractor stayed "moving" (and its still IMU "frozen") until a restart.
 
@@ -259,6 +263,7 @@ Saved in the Teensy's EEPROM (address 200, away from the AgOpenGPS steer setting
 
 - Each setting has a short text under its name, here and on the GPS tab; this section and the guide (the **Guide** button at the top) say
   more. On the other tabs the long notes are behind a **?** on the card's title.
+- *Save* sends only the settings changed on the page, and says so when there are none. Until 2 Jan 2027 it sent them all: a page left open on a phone put its old values back over those changed elsewhere, the WAS check and the top speed for autosteer too.
 - The notes box at the bottom of the tab has its own place in the EEPROM (address 1024, up to 1200 bytes: an accented letter takes 2) and its own Save button.
 - The defaults are the `#define`s at the top of `zHandlers.ino` (the Steering card's: at the top of `Autosteer.ino`).
 
@@ -486,7 +491,9 @@ Seen on the bench on 4 Nov 2026:
 **At start-up**, with no valid data at 460800 within 5 s (15 s for a silent receiver), the Teensy looks for the receiver's baud rate.
 
 - Found at another one, **the port stays at that speed**: the receiver is identified and checked there.
-- The AgOpenGPS settings (which include 460800 baud) are loaded in one go. The port switches to 460800 as the baud rate message goes out.
+- The AgOpenGPS settings (which include 460800 baud) are loaded in one go. The port switches to 460800 once the baud rate message is out.
+  - Since 2 Jan 2027 the Teensy waits as long as that message takes at the receiver's speed (0.5 s at 9600 baud, where it was cut before and the receiver lost), and then for valid data at 460800. A receiver that refuses the change, or is not there, is listened to at its own speed.
+  - A UM982 shows it followed by answering the next command. No answer, and the Teensy goes back to its speed and sends the command once more (since 2 Jan 2027: a command lost on the way lost the receiver until the next start).
   - A UM982 has three ports, and the one followed is the Teensy's own. Until 1 Jan 2027 another one that was at 460800 already was taken for it, and the receiver was lost until the next start.
 - Only a receiver with nothing to load (an unknown one) gets just its baud rate changed and saved (u-blox: `CFG-UART1-BAUDRATE` in all layers; UM982: `CONFIG COM1/2/3 460800` and `SAVECONFIG`).
 - The **Set to 460800 and save** button does that by hand at any time.
@@ -528,9 +535,10 @@ Seen on the bench on 4 Nov 2026:
 - The ones that differ from the factory defaults are kept (up to 512; `CFG-SEC-*` left out).
 - They are downloaded as a u-center configuration file named after the model (`X20P.txt`): a comment line, then `CFG-VALGET - 06 8B …` lines of up to 64 key + value pairs. That is the form of the AOGConfigOMatic files that `zRxConfig.h` is made from.
 - Reading does not change the receiver, and is allowed with autosteer on.
+- An answer that comes after the Teensy has asked again is left out (since 2 Jan 2027): taken for the next one, it took settings out of the file.
 - The file goes in pieces like the page, whatever its length, through the XIAO (port 8080) too. Until 1 Jan 2027 a browser slow to take it held the Teensy's loop, and the steering, for up to 3 s, and the file arrived cut.
 
-One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it. With autosteer on that tool is told to wait: until 31 Dec 2026 it took the receiver from the steering.
+One operation at a time, only with autosteer off. AgIO's GPS tool (`!AOGR1`) stops it, and what had not gone out to the receiver yet is dropped. With autosteer on that tool is told to wait: until 31 Dec 2026 it took the receiver from the steering.
 
 ### u-blox settings (GPS tab)
 

@@ -78,6 +78,36 @@ async function expectSoon(pg, what, sel, re, ms = 5000) {
  } catch (e) { /* reported by expect() below */ }
  await expect(pg, what, sel, re);
 }
+// what a page's save sends, without the password: only what was changed on it, or a page left open puts back what another page
+// changed meanwhile (a maximum pressure, the WAS check). `save`: what the page runs, `url`: where it goes
+async function saveSends(pg, what, url, save, want) {
+ const sent = await pg.evaluate(async ([u, run]) => {
+  const f = window.fetch; let body = null;
+  window.fetch = (a, o) => { if (String(a) === u && o && o.method === "POST") body = String(o.body); return f(a, o); };
+  new Function(run)(); for (let i = 0; i < 60 && body === null; i++) await new Promise(r => setTimeout(r, 50));
+  window.fetch = f; return body === null ? "(nothing)" : [...new URLSearchParams(body)].filter(x => x[0] !== "pw").map(x => x.join("=")).join("&"); }, [url, save]);
+ if (sent !== want) fail.push(what + ": the save sends «" + sent + "», expected «" + want + "»");
+}
+// a value saved, then put back and saved again while the first save is on its way (1 s): the module ends with the last one. `el`: the
+// field, `save`: what the page runs, `key`: the setting in GET `url0`
+async function savedTwice(pg, what, el, save, url, url0, key) {
+ const [was, now] = await pg.evaluate(async ([el, run, url, url0, key]) => {
+  const f = window.fetch, e = document.querySelector(el), was = e.value, other = e.options ? [...e.options].map(o => o.value).find(v => v !== was) : String(+was + 1);
+  window.fetch = async (a, o) => { if (String(a) === url && o && o.method === "POST") await new Promise(r => setTimeout(r, 1000)); return f(a, o); };
+  e.value = other; new Function(run)(); await new Promise(r => setTimeout(r, 300)); e.value = was; new Function(run)();
+  await new Promise(r => setTimeout(r, 4000)); window.fetch = f;
+  const j = await (await f(url0)).json(), s = j.settings || j; return [was, String(s[key])]; }, [el, save, url, url0, key]);
+ if (now !== was) fail.push(what + ": a value put back while its save was on its way is lost: the module has «" + now + "», not «" + was + "»");
+}
+// a module that stops answering part way: the readings go pale instead of staying as if they were now, and come back with it
+async function goesPale(pg, what, tab, ms) {
+ await pg.evaluate(() => { window.__f = window.fetch;
+  window.fetch = (u, o) => new Promise((yes, no) => { if (o && o.signal) o.signal.addEventListener("abort", () => no(new DOMException("aborted", "AbortError"))); }); });
+ const is = async o => { try { await pg.waitForFunction(([t, v]) => getComputedStyle(document.querySelector(t)).opacity === v, [tab, o], {timeout: ms + 4000}); return true; } catch (e) { return false; } };
+ if (!await is("0.45")) fail.push(what + ": the last readings stay as if they were now with the module silent");
+ await pg.evaluate(() => { window.fetch = window.__f; });
+ if (!await is("1")) fail.push(what + ": the readings stay pale with the module answering again");
+}
 // no text leaves its card on the open tab, in three columns and on a phone: one value too long to stay on one line (dd.nw) pushes the
 // card's whole column out (the drill's RTCM card, 23 Dec 2026). `patch`: put in each /api/status first, for the long values that
 // the pretend module does not play
@@ -732,8 +762,16 @@ async function teensyPages(browser, port) {
   const what = "Teensy page, parked";
   const pg = await teensy(browser, port, "?park=1", "parked");
   await pg.click('nav button[data-t="settings"]'); await pg.waitForTimeout(500);
-  await pg.click("#fs button[type=submit]"); await pg.waitForTimeout(800);
-  await expect(pg, what, "#setMsg", /Saved/);
+  await pg.click("#fs button[type=submit]");
+  await expectSoon(pg, what, "#setMsg", /^Nothing was changed on this page/);
+  await pg.click('nav button[data-t="status"]'); await goesPale(pg, what, "#t-status", 8000); await pg.click('nav button[data-t="settings"]');
+  await pg.waitForTimeout(1000);                       // (the tab reads the settings as it opens)
+  await pg.selectOption('#fs select[name="steerMaxKmh"]', {index: 1});
+  await saveSends(pg, what, "/api/settings", 'document.getElementById("fs").requestSubmit()', "steerMaxKmh=" + await pg.inputValue('#fs select[name="steerMaxKmh"]'));
+  await expectSoon(pg, what, "#setMsg", /^Saved/);
+  await savedTwice(pg, what, '#fs select[name="steerMaxKmh"]', 'document.getElementById("fs").requestSubmit()', "/api/settings", "/api/settings", "steerMaxKmh");
+  await pg.evaluate(() => { window.__f = window.fetch; window.fetch = async () => { throw new Error("gone"); }; document.getElementById("fs").requestSubmit(); });
+  await expectSoon(pg, what, "#setMsg", /^No connection to the module/); await pg.evaluate(() => { window.fetch = window.__f; });
   await answerAsk(pg);
   await pg.click('nav button[data-t="imu"]'); await pg.waitForTimeout(300);
   await pg.click("#tmCalBtn"); await pg.waitForTimeout(2500);
@@ -994,6 +1032,13 @@ async function modulePages(browser, port) {
   await expect(pg, what, "#ghVer", /^[\d.]+(, built .+)? installed$/);
   if (await pg.locator('nav button[data-t="prog"].new').count()) fail.push(what + ": the Firmware tab is marked new with nothing newer");
   await expect(pg, what, "#xBr", /^off \(WiFi tab\)$/);          // the WiFi bridge: off from new
+  // the XIAO answers and the Teensy does not: its card's last readings go pale, and come back with it
+  const pale = async o => { try { await pg.waitForFunction(v => getComputedStyle(document.getElementById("mFix").closest(".card").children[1]).opacity === v, o, {timeout: 6000}); return true; } catch (e) { return false; } };
+  await pg.evaluate(() => { const f = window.__f = window.fetch;
+   window.fetch = async (u, o) => { const r = await f(u, o); return String(u) === "/api/teensy" ? new Response(JSON.stringify(Object.assign(await r.json(), {ago: 60}))) : r; }; });
+  if (!await pale("0.45")) fail.push(what + ": the module's readings of a minute ago show as if they were now");
+  await pg.evaluate(() => { window.fetch = window.__f; });
+  if (!await pale("1")) fail.push(what + ": the module's readings stay pale with the module answering again");
   await shot(pg, "xiao-status");
   for (const t of ["log", "wifi", "prog"]) {
    await pg.click('nav button[data-t="' + t + '"]'); await pg.waitForTimeout(800);
@@ -1160,11 +1205,13 @@ async function modulePages(browser, port) {
   await expect(pg, what, "#r19", /^20–$/);
   if ((await pg.locator("#drillSecs").inputValue()) !== "19") fail.push(what + ": the Settings tab should show 19 sections on the seed drill");
   await pg.fill("#first", "0");
-  await pg.click("button[onclick='saveRelays()']"); await pg.waitForTimeout(1500);
+  await saveSends(pg, what, "/api/relays", "saveRelays()", "first=0"); await pg.waitForTimeout(1500);
   await expectSoon(pg, what, "#msgRelays", /done/);
   await expectSoon(pg, what, "#log", /relays follow the program's pin config/);
   await expect(pg, what, "#relayNote", /^24 relays, 8 of them sections: what each relay does comes from the program/);
+  await savedTwice(pg, what, "#first", "saveRelays()", "/api/relays", "/api/settings", "first");
   await shot(pg, "seeder-settings");
+  await pg.click('nav button[data-t="work"]'); await goesPale(pg, what, "#t-work", 5000);
   await pg.click('nav button[data-t="module"]'); await pg.waitForTimeout(700);
   if (!(await pg.locator("#t-module").isVisible())) fail.push(what + ": tab Module does not show");
   await expect(pg, what, "#log", /ready: module IP 192\.168\.5\.123/);
@@ -1369,11 +1416,15 @@ async function modulePages(browser, port) {
   await pg.click("button[onclick='saveRc()']");
   await expectSoon(pg, what, "#rcNow", /^Now: (on target|raising|lowering) \(rate [+-]?\d+ %\)/);
   await shot(pg, "sprayer-rate-control");
+  await pg.click('nav button[data-t="work"]'); await goesPale(pg, what, "#t-work", 5000); await pg.click('nav button[data-t="settings"]');
   await pg.uncheck("#rcOn");
   await pg.click("button[onclick='saveRc()']");
   await expectSoon(pg, what, "#rcNow", /^Now: off, the valve is moved by hand/);
+  await pg.fill("#rcGain", "4");
+  await saveSends(pg, what, "/api/rc", "saveRc()", "gain=4");
+  await pg.waitForTimeout(1000); await savedTwice(pg, what, "#rcGain", "saveRc()", "/api/rc", "/api/settings", "rcGain");
   await pg.fill("#rate", "400");
-  await pg.click("button[onclick='saveSpray()']"); await pg.waitForTimeout(800);
+  await saveSends(pg, what, "/api/spray", "saveSpray()", "rate=400"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgSpray", /done/);
   await expectSoon(pg, what, "#log", /saved: target 400 L\/ha, nozzles every 0\.50 m, 1\.60 L\/min at 3\.0 bar, 1\.0-6\.0 bar, flow \+-20 %/);
   await pg.fill("#pLow", "7");
@@ -1759,7 +1810,7 @@ async function teensyPagesMore(browser, port) {
   // a save there leaves what is not shown as it was: it is not sent, even when the page holds another value for it
   // (a page open since before another one changed it)
   await pg.evaluate(() => { const f = document.getElementById("fs"); f.steerMaxKmh.value = "10"; f.wasCheckOn.checked = false; f.simMode.checked = true;
-   f.querySelector("input[name=outputMode][value='1']").checked = true; });
+   f.querySelector("input[name=outputMode][value='1']").checked = true; f.epochWaitMs.value = "50"; });   // the last one is shown: with nothing of the page's own changed, nothing goes
   await asked(pg);
   await pg.click("#fs button[type=submit]");
   await expectSoon(pg, what, "#setMsg", /^Saved\.$/);

@@ -522,7 +522,7 @@ FLASHMEM void blockedSay()
 {
     static uint32_t saidMs = 0;
     const uint32_t now = millis();
-    const bool switchOnly = !wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock && !wimuBlock && !tcBlock && !kickAtRest;
+    const bool switchOnly = !wasBlock && !keyaBlock && !wasJumpBlock && !stuckBlock && !kzBlock && !wimuBlock && !tcBlock && !rxBlock && !kickAtRest;
     if (switchOnly && !(swWaitOpen && steerConfig.SteerSwitch)) return;
     if (saidMs && now - saidMs < 3000) return;
     saidMs = msStamp(now);
@@ -548,6 +548,15 @@ FLASHMEM void blockedSay()
         live = true;
         StatusLog.line(PSTR("[status] The program asks to steer: autosteer cannot come on - the %s sensor reads %d %% with autosteer off, above its limit (%d %%): not fitted? Then untick it in the program's steer settings; else its limit is too low"),
                        what, pc, lim);
+    }
+    if (rxBlock)                          // no position meanwhile (zRxCheck.ino rxSteerCheck)
+    {
+        if (rxBlock != 2 || !live) snprintf(m, sizeof(m), rxBlock == 1 ? PSTR("GPS receiver being set up: autosteer waits") : rxBlock == 3 ? PSTR("AgIO's GPS tool is open: close it to steer")
+                                                                                                          : PSTR("GPS receiver ready: steer switch off and on"));
+        live = live || rxBlock != 2;
+        StatusLog.line(rxBlock == 1 ? PSTR("[status] The program asks to steer: autosteer stays off while the GPS receiver is being set up")
+                       : rxBlock == 3 ? PSTR("[status] The program asks to steer: autosteer stays off, AgIO's GPS tool has the receiver. Close it, or restart the module if it was cut off")
+                                    : PSTR("[status] The program asks to steer: the GPS receiver is ready - turn the steer switch off and on again"));
     }
     if (tcBlock)                          // the tractor's own steering (zTractorCan.ino)
     {
@@ -662,7 +671,7 @@ void blockedAskNote()
     }
     static bool asked = false;
     const bool ask = (guidanceStatus & 1) != 0;
-    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock || tcBlock || kickAtRest || (swWaitOpen && steerConfig.SteerSwitch))) blockedSay();
+    if (ask && !asked && (wasBlock || keyaBlock || wasJumpBlock || stuckBlock || kzBlock || wimuBlock || tcBlock || rxBlock || kickAtRest || (swWaitOpen && steerConfig.SteerSwitch))) blockedSay();
     asked = ask;
 }
 

@@ -26,6 +26,7 @@ Version 4.5, the same number as the Teensy firmware it goes with (v4.5_AiO_WEB).
 
 | Date | What changed |
 |---|---|
+| 2 Jan 2027 | With no answer from the XIAO, or the module silent, the page's readings go [pale](#the-dot-at-the-top): they stayed as if they were now. `.bin` rebuilt. |
 | 1 Jan 2027 | Code read whole: a restart waits for a tablet that steers also when the [bridge](#wifi-bridge) was just saved as off; the [module's page](#the-modules-page-through-the-xiao) asked from the other network by a route is refused. `.bin` rebuilt. |
 | 25 Dec 2026 | Rates in Hz on the page, in the log and in Status ("PGN 254 100 Hz", not "100/s"). |
 | 6 Dec 2026 | Sourcery, old PRs: the [module's page](#the-modules-page-through-the-xiao) short of memory; a restart waits while a tablet steers, the [bridge](#wifi-bridge) takes only its own WiFi's packets; the official machine module is [heard](#section-modules-on-the-xiaos-wifi). `.bin` rebuilt. |
@@ -91,7 +92,7 @@ The dot left of the title is checked at 1 Hz:
 
 - **green**: the XIAO answers the page, and the program's messages (AgOpenWeb or AgOpenGPS) reach it: a hello, PGN 254 or 239 in the last 5 s. They come from the module's cable through the Teensy, or on the [WiFi bridge](#wifi-bridge).
 - **orange**: the XIAO answers, but no message of the program reaches it (program closed, or the link to the Teensy down)
-- **red**: no answer from the XIAO
+- **red**: no answer from the XIAO. The *Status* tab also goes pale (since 2 Jan 2027): what it shows is the last answer, not now
 
 The mouse on the dot shows the same words. The Teensy, sprayer and seed drill pages use the same three colours since 23 Nov 2026. Before, this dot was green whenever the XIAO answered, even with no program.
 

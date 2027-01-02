@@ -298,7 +298,7 @@ void HardwareSerial::begin(uint32_t baud, uint16_t)
     auto& p = port();
     p.baud = baud;
     p.begins++;
-    if (n_) { p.rx.clear(); }
+    if (n_) { p.rx.clear(); p.tx.clear(); }          // (the core's begin() empties both buffers: what was not out yet is lost)
 }
 void HardwareSerial::end() { port().baud = 0; }
 int HardwareSerial::available() { fake::advance(1); return (int)port().rx.size(); }

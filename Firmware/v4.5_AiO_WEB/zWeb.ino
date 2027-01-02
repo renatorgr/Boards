@@ -546,6 +546,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.bo(PSTR("kzKnown"), kzKnown);     // AiO_WEB: a Keya without a WAS, its wheel zero (zKeyaZero.ino)
     j.bo(PSTR("kzBlock"), kzBlock);
     j.bo(PSTR("imuWas"), wasIsImu());   // AiO_WEB: the wheel angle from the wheel IMU (zWheelImu.ino), and why it blocks autosteer
+    j.i(PSTR("rxBlock"), rxBlock);      // AiO_WEB: the GPS receiver is being set up (1), done and the steer switch still on (2), with the GPS tool (3)
     if (wasIsImu())
     {
         j.bo(PSTR("imuBlock"), wimuBlock);
@@ -681,7 +682,7 @@ FLASHMEM static void apiLog(Client& c)
     {
         const LogLine& l = StatusLog.lines[s % LOG_LINES];
         if (l.seq != s) continue;
-        if (j.n + LOG_LINE_LEN + 64 > j.cap) break;          // the page asks again for the rest
+        if (j.n + 2 * LOG_LINE_LEN + 64 > j.cap) break;      // the page asks again for the rest (a quote or a backslash in a line takes two)
         j.open(); j.u("s", l.seq); j.u("t", l.ms); j.str("x", l.text); j.close();
     }
     j.closeArr();

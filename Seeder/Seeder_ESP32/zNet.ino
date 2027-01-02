@@ -400,12 +400,12 @@ static void apiScan()
 // ==== end shared "network-settings-post"
 
 // Relay 1 follows section "first", the next relays the next sections (0 = the program's pin config); the seed drill has
-// "secs" sections (0 = as many as the program asks for)
+// "secs" sections (0 = as many as the program asks for). The page sends only what was changed on it; what does not come stays
 static void apiRelaysPost()
 {
     if (!passwordOk()) return;
-    long first = 0, secs = cfg.numSections;
-    if (!argNumber("first", 0, MAX_SECTIONS, first)) { sendError(400, "first section: 0 to 64"); return; }
+    long first = cfg.firstSection, secs = cfg.numSections;
+    if (server.hasArg("first") && !argNumber("first", 0, MAX_SECTIONS, first)) { sendError(400, "first section: 0 to 64"); return; }
     if (server.hasArg("secs") && !argNumber("secs", 0, MAX_SECTIONS, secs)) { sendError(400, "sections: 0 to 64"); return; }
     if (first && secs && first > secs)
     {

@@ -36,6 +36,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 2 Jan 2027 | Six scenarios around the receiver's set-up ([The users](#the-users)), from `ublox-other-speed` to `engage-with-gps-tool`. A port's speed changed loses what was not sent yet, as on the Teensy. |
 | 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), some with a wheel IMU or a tractor steered by CAN. 29 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-*`, the receiver. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
@@ -372,6 +373,12 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `switch-on-turning-the-wheel`: the switch closed while the pressure is still over its limit (nothing was steering): autosteer comes on when the pressure drops.
   - `ubx-output-on`: a u-blox receiver that sends no UBX: the GPS tab's button sends it the one setting that switches it on.
   - `ublox-settings-file`, `ublox-write-twice`: a u-blox that answers (`harness/user_receiver.cpp`): its settings file taken slowly while the module steers, and a second write refused while the first is under way.
+  - `ublox-settings-late-answer`: its first answer comes after the module has asked again.
+  - `ublox-other-speed`: a new F9P at 9600 or 38400 baud, one that takes 460800 and one that refuses it. At 9600 the corrections fill the port.
+  - `um982-speed-command-lost`: the command with the UM982's new speed is lost on the way, once or every time.
+  - `engage-during-search`: AutoSteer switched on while the module looks for the receiver's speed.
+  - `engage-with-gps-tool`: the same with AgIO's GPS tool left open.
+  - `steer-while-gps2-searched`: the search is on the second receiver's port, so the steering comes on.
   - `um982-other-port-fast`: a UM982 that answers, its port to the module at 115200 and another one at 460800.
   - `corrections-in-one-go`: 4 KB of corrections at once, more than the receiver's port takes: they wait, the steering does not.
   - `sentence-end-lost`: the end of a sentence lost on the receiver's line before each fix: every fix still goes out, the cut ones are counted; a VTG with no km/h field gives the speed of its knots, not the text of the sentence before.
