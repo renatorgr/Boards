@@ -1727,7 +1727,7 @@ encrypt their link (AES: EE on and the same KY key on every radio, in Digi's XCT
 
 ## Messages
 
-On the USB serial monitor and the Messages tab:
+On the USB serial monitor and the Messages tab. Since 2 Jan 2027 a line goes to the USB port only with room for it: a laptop with the monitor open that had gone to sleep held one pass of the steering up for 0.12 s. Messages has every line.
 
 - `[boot]`: one line per fact at start-up: firmware and build, why it started, settings, WAS check off, simulator mode, autosteer, Ethernet, IMU, Keya, watchdog, setup time.
 - `[status]`: written **only when something changes** (a new state must last 1 s):
