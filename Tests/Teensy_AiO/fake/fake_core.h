@@ -459,6 +459,8 @@ struct SerialPort
     uint32_t rxDropped = 0;             // bytes lost because rx was full
     std::vector<uint8_t> tx;            // what the firmware wrote (the harness takes it)
     uint32_t begins = 0;                // begin() calls (a baud search shows here)
+    bool     usbStuck = false;          // USB: a laptop has the port open and stopped reading, the core's four buffers full
+    bool     usbWaited = false;         // ...and a write has waited its 120 ms for it (the core waits once)
     void put(uint8_t b) { if (rx.size() >= rxCap) { rxDropped++; return; } rx.push_back(b); }
 };
 

@@ -393,6 +393,7 @@ struct Program
     uint64_t  holdUntilMs = 0;          // button changed (the firmware reads the change every 25 ms; matters at 100 Hz)
     bool      gluedEngage = false;      // the packet with a changed button arrives glued to the next one (a WiFi hop that
                                         // held it back and let both go at once): the 30 ms gap above is gone
+    uint16_t  sections = 0;             // sections 1 to 16 as it asks for them (PGN 254)
     uint32_t  dropEvery = 0;            // the network loses every Nth packet to the module (0 = none)
     uint32_t  sentToModule = 0;
     std::deque<fake::UdpPacket> out;    // sent, not delivered yet
