@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | Autosteer waits [while a GPS receiver is set up](#while-autosteer-is-on); a slow one is [not lost](#receiver-check-gps-tab). [Save](#settings) sends only what changed. [Firmware stopped or crashed](#watchdog-and-crash): every kind of steering is told to stop. |
+| 2 Jan 2027 | Autosteer waits [while a GPS receiver is set up](#while-autosteer-is-on); a slow one is [not lost](#receiver-check-gps-tab). [Save](#settings) sends only what changed. [Stopped or crashed](#watchdog-and-crash), a [wheel IMU](#wheel-imu) put right in steps: off. |
 | 1 Jan 2027 | A Keya with Danfoss ticked steers right; [without a WAS](#keya-without-a-was) its zero stays in a bend. A failing [IMU](#imu-tm171-or-bno085) no longer holds the steering; one that starts late is found, one that froze is aligned again. [WAS converter](#was-check) late: autosteer waits for it. |
 | 31 Dec 2026 | [Steer switch](#steering): after a kickout, switch off and on. [Keya without a WAS](#keya-without-a-was): zero kept after a power blip or backing out. AgIO's GPS tool waits with autosteer on. [TM171](#tm171-settings-from-the-page): *Recommended settings*. [CAN tab](#can-tab): clearer hint. [X20P](#receiver-check-gps-tab): HPG 2.12 fits too. |
 | 28 Dec 2026 | The module tells AgOpenWeb which of its settings it takes, so that it unlocks them ([Left / right balance](#left--right-balance)). Off by default: [the wheel's TM171 wired to the Teensy](#without-a-node-a-tm171-on-the-radio-port), [a Keya that shakes on the line](#a-keya-that-shakes-on-the-line). |
@@ -754,7 +754,7 @@ The buttons:
 
 - **Recommended settings** loads the values recommended on the AgOpenGPS forum, the same for AgOpenWeb and AgOpenGPS: magnetometer off, GyroErrFilter 3.50, Self-Adapt 1.00, RPY + Status, UART 115200, 25 Hz, Auto boot.
 - **Write to TM171** sends the form, saved to flash unless you untick it. It waits for the TM171's acknowledgement and reads the settings back.
-  - Not read back yet, nothing more is written, and it is read again until the TM171 answers (since 1 Jan 2027: the start direction test could write the old baud rate and gains back).
+  - Not read back yet, nothing more is written, and it is read again until the TM171 answers (since 1 Jan 2027: the start direction test could write the old baud rate and gains back). Save pressed twice in a row too (since 2 Jan 2027): the page says to try again in a moment.
 
 **Deliberately out of reach**:
 
@@ -1114,7 +1114,7 @@ speed the board uses: on another speed it disturbs what is there (Fendt One's K-
 5. First standing with nobody near the wheels, then slowly in an open field, a hand near the wheel.
 
 - The program's motor settings (driver, direction, Danfoss) and Invert WAS are not used. The steering loop runs at 25 Hz, as in that firmware.
-- With a Keya on the bus the Keya steers, and nothing is sent to the tractor.
+- With a Keya on the bus the Keya steers, and nothing is sent to the tractor. A tractor told to steer before that is told once to let go, as soon as the bus takes it.
 - Nothing is sent before the module hears something on the bus, and again after 2 s without a frame: on swapped wires, or at another speed, it would only disturb the tractor's own controllers.
 - With the Steer Switch on None or Switch the tractor's button only turns autosteer off.
 - Left out: the hitch, the work switch by CAN, and everything on the K-Bus and the ISOBUS (other CAN ports).
@@ -1123,7 +1123,7 @@ speed the board uses: on another speed it disturbs what is there (Fendt One's K-
 
 | On the screen, after `Autosteer off:` | What to look at |
 |---|---|
-| `tractor's steering not heard on the CAN bus` | nothing from it for 1 s: the ignition, CAN H and L not swapped, the plug, the brand, the maker's unlock (table above) |
+| `tractor's steering not heard on the CAN bus` | nothing from it for 1 s (a Fendt: no curve of its wheels, also when it still says that it stopped): the ignition, CAN H and L not swapped, the plug, the brand, the maker's unlock (table above) |
 | `another brand's steering is on the CAN bus` | the brand chosen; the CAN tab names the one heard |
 | `tractor's steering not ready: switched on?` | the tractor's own autosteer switch, its seat and road-mode locks, the maker's unlock |
 | `the tractor switched its steering off` | the same, while it steered: the driver turned the wheel, or a fault of the tractor |
@@ -1253,7 +1253,8 @@ degrees and the zero from the GPS. So **Zero WAS** and **Smart WAS** in the prog
 
 - no frame comes from the node for 0.2 s, its IMU stops, or the tractor's IMU stops or freezes;
 - one of the two yaws jumps (the tractor IMU's by more than 2° and 60° a second, in one step or in several small ones: until 1 Jan 2027 a step of up to 45° was taken as a turn, and
-  the wheel angle was that much out until the check against the GPS stopped autosteer);
+  the wheel angle was that much out until the check against the GPS stopped autosteer). The wheel IMU's by more than 2° and 120° a second, in small steps too since 2 Jan 2027: each
+  frame had the whole allowance to itself, and a yaw put 40° right in 0.2 s turned the wheels up to 24° the wrong way;
 - the angle stays more than 8° (in sharp turns 70 %) from the one the GPS heading gives, for 1.5 s above 3 km/h: an IMU loose on
   its bracket;
 - the wheels do not follow at the Max Limit for 0.5 s (as with a WAS, here also with the WAS check off).
@@ -1290,7 +1291,7 @@ Everything here acts only on the module's own outputs (valve, Danfoss, Keya), li
 The WAS voltage (single input) must stay between **0.2 and 4.8 V**. A broken wire, a loose plug or a dead sensor gives a reading at one end, which would drive the valve hard.
 
 - **Out of range for 75 ms** (4 readings in a row at 40 Hz, 8 at 100 Hz): autosteer off at once and blocked (`WAS: 0.05 V, out of the 0.2-4.8 V range ... - autosteer blocked`, and on the program's screen). Shorter glitches are ignored.
-- **The converter on the board (ADS1115) does not answer**: the same, and said so (since 1 Jan 2027). It was read as 0 V. On the differential input that is a wheel angle like any other: steering a tight turn, it could pass for the angle the wheels had, and the steering went on by it.
+- **The converter on the board (ADS1115) does not answer**: the same, and said so (since 1 Jan 2027). It was read as 0 V. On the differential input that is a wheel angle like any other: steering a tight turn, it could pass for the angle the wheels had, and the steering went on by it. The same when it answers but did not take the request for a new reading (since 2 Jan 2027): what it gives then is the one before.
 - **It did not answer as the module started** (a bad contact, a dip of its supply in that moment): the module starts as GPS only, IP .120, as without one. Since 1 Jan 2027 it is looked for again at 1 Hz; once it answers three times in a row autosteer starts, with no restart (the address stays .120 until the next one). With the program's AutoSteer button left on meanwhile, the screen says to turn it off and on (`WAS converter found: AutoSteer off and on`): nothing steers by itself, also after the network cable was out for a while.
 - **Back in range for 1 s**: the block ends, and autosteer must be engaged again by hand.
 - Until 17 Nov 2026 both times were skipped when they started on an even millisecond (about every second time): one reading out of range blocked autosteer, and one reading back in range ended the fault.

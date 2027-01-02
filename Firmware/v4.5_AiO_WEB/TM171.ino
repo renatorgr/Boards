@@ -459,6 +459,8 @@ bool tm171SettingWrite(const TmSetForm& f, const char** why)
 {
     if (imuType != IMU_TM171) { *why = "no TM171 found"; return false; }
     if (!tmSetValid)          { *why = tmSetOdd ? "settings layout not recognised; writing is disabled" : "read the settings from the TM171 first"; return false; }
+    // the baud rate kept below would be the old one: the TM171 back at it, and Serial5 left at the new one
+    if (tmSetStale)           { *why = PSTR("the settings written just now are being read back: try again in a moment"); return false; }
     if (f.accGain < 1 || f.accGain > 2000 || f.magGain < 1 || f.magGain > 2000) { *why = "gain out of range (0.01 - 20.00)"; return false; }
     if (!tm171OdrOk(f.odr))         { *why = "output data rate: 25, 50 or 100 Hz"; return false; }
     if (f.boot > 2)                   { *why = "value out of range"; return false; }

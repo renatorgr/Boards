@@ -217,6 +217,31 @@ SCENARIO(User::FieldFailures, "was-converter-silent",
     reportRules(w);
 }
 
+// Its answers come, and each is the conversion of before: the one asked for was not taken
+SCENARIO(User::FieldFailures, "was-converter-old-reading", "Steering, the board's WAS converter no longer takes the request for a new reading: it gives the last one again and again",
+         { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss })
+{
+    World w(kit);
+    w.startUp();
+    w.aow.guide = false;
+    w.aow.setDeg = 10;
+    steerFor(w, 6, 4000);
+    must("turning", w.engaged(), "Steering a turn");
+    const size_t mark = w.aio.logMark();
+    w.ads.refuses = true;
+    w.expectOff("the WAS converter gave old readings", 200);
+    const uint64_t off = msUntilOff(w, 3000);
+    must("off-fast", off <= 200, "Steering off within 0.2 s", fmt("%llu ms", (unsigned long long)off));
+    w.run(2000);
+    must("says", w.aio.logHas("does not answer - autosteer blocked", mark), "Says so in Messages", w.aio.logLine("WAS", mark));
+    w.ads.refuses = false;
+    w.expectOffEnd();
+    w.run(2000);
+    must("back", w.status()["steer"]["wasOut"].num() == 0, "It takes them again: the WAS is back");
+    w.ruleRightWay = false;
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "was-converter-late",
          "The board's converter does not answer as the module starts, AutoSteer is pressed and left on, and the converter answers 20 s later",
          { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss, Kit::Um982Keya })
@@ -1558,8 +1583,8 @@ static void wheelImuSteering(World& w)
     must("steering", w.engaged() && w.status()["steer"]["imuWas"].num() == 1, "Steering by the wheel IMU, no WAS on the board", w.status()["steer"]["imuWhy"].str());
 }
 
-// slewMs: the 10 deg come in small steps over this long (0: at once)
-static void tractorYawStep(World& w, int slewMs)
+// slewMs: the degrees come in small steps over this long (0: at once). wheel: on the wheel IMU, not the tractor's
+static void tractorYawStep(World& w, int slewMs, float deg = 10, bool wheel = false)
 {
     if (w.ki.act == Act::Keya) w.aow.sc.singleWas = false;
     wheelImuSteering(w);
@@ -1567,12 +1592,13 @@ static void tractorYawStep(World& w, int slewMs)
     w.aow.setDeg = 0;
     w.run(2000);
     const float before = w.tractor.wheelDeg;
-    w.expectOff("the tractor IMU's heading stepped", 350);
-    for (int t = 0; t < slewMs; t++) { w.imu.yaw0 += 10.0f / slewMs; w.run(1); }
-    if (!slewMs) w.imu.yaw0 += 10;
+    w.expectOff(wheel ? "the wheel IMU's yaw stepped" : "the tractor IMU's heading stepped", 350);
+    float& yaw = wheel ? w.wimu.mountDeg : w.imu.yaw0;
+    for (int t = 0; t < slewMs; t++) { yaw += deg / slewMs; w.run(1); }
+    if (!slewMs) yaw += deg;
     float most = 0;
     for (int k = 0; k < 30; k++) { w.run(100); most = std::max(most, fabsf(w.tractor.wheelDeg - before)); }
-    must("wheels-stay", most < 2.0f, "The wheels do not follow the step", fmt("%.1f deg", most));
+    must("wheels-stay", most < (wheel ? 3.0f : 2.0f), "The wheels do not follow the step", fmt("%.1f deg", most));
     must("off", !w.engaged() && w.status()["steer"]["off"].str() == "wheelimu", "Autosteer is off, and the page says why",
          fmt("engaged %d, off '%s'", (int)w.engaged(), w.status()["steer"]["off"].str().c_str()));
     w.expectOffEnd();
@@ -1601,6 +1627,14 @@ SCENARIO(User::FieldFailures, "wheel-imu-was-tractor-yaw-slew",
 {
     World w(kit);
     tractorYawStep(w, 100);
+}
+
+SCENARIO(User::FieldFailures, "wheel-imu-was-own-yaw-slew",
+         "The wheel IMU's own yaw put 40 deg right in small steps over 0.2 s, 2 deg a frame: no wheel turns so fast",
+         { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
+{
+    World w(kit);
+    tractorYawStep(w, 200, 40, true);
 }
 
 SCENARIO(User::FieldFailures, "wheel-imu-was-yaw-put-right-standing",

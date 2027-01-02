@@ -62,8 +62,9 @@
 #define WIMU_JUMP_DPS         60.0f   // ...plus this much a second (no tractor turns faster), over the samples together (a
                                       // correction in small steps too): more is no turn: a new start
 #define WIMU_KN_JUMP_DEG      2.0f    // the wheel IMU's yaw may change by this...
-#define WIMU_KN_JUMP_DPS      120.0f  // ...plus this much a second (the tractor's turn and the wheels' together): more
-                                      // is no turn (its IMU restarted, a bad frame): a new start
+#define WIMU_KN_JUMP_DPS      120.0f  // ...plus this much a second (the tractor's turn and the wheels' together), in one
+                                      // sample and over them together: more is no turn (its IMU restarted, a bad frame, a
+                                      // correction in small steps): a new start
 #define WIMU_STILL_KMH        0.5f    // slower than this (GPS speed): standing
 #define WIMU_TURNING_DPS      0.5f    // standing, the wheel IMU turning faster than this: the wheels are being turned
 #define WIMU_TRACTOR_FRESH_MS 300     // the tractor IMU's yaw (as zHandlers.ino, TM171_FRESH_MS)
@@ -175,6 +176,7 @@ static float    cYaw = 0;
 static uint32_t cUs = 0, cSeen = 0;       // the tractor IMU's last yaw: when (micros), and imuYawUs then
 static float    cRate = 0;                // the tractor IMU's turn rate as it comes (deg/s), smoothed (x yawSign: + = to the right)
 static float    cRoom = WIMU_JUMP_DEG;    // the change its yaw may still make without being a jump (deg, wimuTractor)
+static float    kRoom = WIMU_KN_JUMP_DEG; // the same for the wheel IMU's (wimuTake)
 static uint32_t cGoodMs = 0;              // stamp: its yaw has come without a gap since then (0 = not since the last gap)
 static float    cSign = 0;                // the tractor IMU's direction (yawSign) the learned values go with (0 = none yet)
 static int8_t   knRel = 0;                // +1 the node turns the same way as the tractor IMU, -1 the other way, 0 not known
@@ -641,7 +643,19 @@ FLASHMEM static void wimuTake(const uint8_t* b, uint32_t now)
         // (the time the change took: at least 20 ms a frame, missed ones too, as frames can wait in the CAN controller; a
         // TM171 on the radio port sends at 25 Hz, and its bytes can wait too)
         const float took = fmaxf(dt, (wheelOnPort3() ? 0.04f : 0.02f) * (float)(gap + 1));
-        if (fabsf(d) > WIMU_KN_JUMP_DEG + WIMU_KN_JUMP_DPS * took) { wJumps++; wimuForget(); d = 0.0f; dt = 0; }   // from the new yaw on
+        // And over the frames together, as the tractor's (cRoom): it fills by the time between two frames, never less than the
+        // node's own 10 ms (a TM171's 40 ms), as those that waited come all at once. Each frame with its whole allowance, a yaw
+        // put right 2 degrees at a time was the wheels turned 40 degrees in 0.2 s.
+        kRoom = fminf(kRoom + WIMU_KN_JUMP_DPS * fmaxf(dt, (wheelOnPort3() ? 0.04f : 0.01f) * (float)(gap + 1)),
+                      WIMU_KN_JUMP_DEG + WIMU_KN_JUMP_DPS * fmaxf(took, 0.04f)) - fabsf(d);
+        if (kRoom < 0.0f || fabsf(d) > WIMU_KN_JUMP_DEG + WIMU_KN_JUMP_DPS * took)                                 // from the new yaw on
+        {
+            wJumps++;
+            wimuForget();
+            kRoom = WIMU_KN_JUMP_DEG;
+            d = 0.0f;
+            dt = 0;
+        }
         else if (wimuStill(now) && fabsf(kRate) < WIMU_TURNING_DPS) d = 0.0f;         // standing, wheels still: drift
         kSum += d;
         kAcc += d;

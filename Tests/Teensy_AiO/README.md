@@ -36,7 +36,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | [The crash hook](#the-crash-hook) on a pretend Cortex-M7. Eight scenarios ([The users](#the-users)): the receiver's set-up, `keya-heartbeat-not-whole`, `tractor-can-firmware-hangs`. A port's speed changed loses what was not sent yet. |
+| 2 Jan 2027 | [The crash hook](#the-crash-hook) on a pretend Cortex-M7. 13 scenarios ([The users](#the-users)): the receiver's set-up, the wheel IMU's own yaw in steps, old WAS readings, a tractor steered by CAN, damaged Keya frames. A port's speed changed loses what was not sent yet. |
 | 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), some with a wheel IMU or a tractor steered by CAN. 29 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-*`, the receiver. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
@@ -328,7 +328,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
 
 **Failures in the field**
 
-- The WAS: `was-unplugged-steering`, `was-wire-cut`. `was-converter-silent`: the board's converter stops answering in a tight turn, on the differential input: off within 0.2 s (the version before steered on, 3 s and more, by an angle that never changed).
+- The WAS: `was-unplugged-steering`, `was-wire-cut`. `was-converter-silent`: the board's converter stops answering in a tight turn, on the differential input: off within 0.2 s (the version before steered on, 3 s and more, by an angle that never changed). `was-converter-old-reading`: it answers with the last reading again and again, as it no longer takes the request for a new one: the same.
   - `was-unplugged-spike`: the plug passes 4.95 V for 50 ms before the open input settles at 3.93 V: the jump is still seen, autosteer off within 0.3 s (0.6 s before, by *wheels that do not follow*).
   - `was-unplugged-reengage`: the driver engages twice with the plug still out after the 3 s block (each time only a test push of 0.7 s, a few degrees), then once more with the speed below the module's minimum in the middle (the test pauses, 0.7 s of push in all), then puts the plug back: standing still no push, driving the wheels follow the test push and autosteer steers on.
 - The Keya: `keya-lost`, `keya-fault`, `keya-lost-was-back` (the Keya still silent when the WAS is back: the screen says the Keya).
@@ -343,7 +343,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   `wheel-imu-was-frozen` (the tractor's IMU repeats itself in a curve: off after 3 s), `wheel-imu-was-loose` (off its bracket: off after 0.9 s, the wheels at 14 deg),
   `wheel-imu-was-no-fix` (no position for 6 s in a curve, the speed empty: the angle stays right; it was 20 deg out before the firmware asked for a position).
   - `wheel-imu-was-tractor-yaw-step`: the tractor IMU's heading steps while AgOpenWeb steers by the wheel IMU: autosteer off at once,
-    the wheels stay where they were, and the zero is learned again. `wheel-imu-was-tractor-yaw-slew`: the same in small steps over 0.1 s (with only each step looked at, the wheels went 10 deg off with autosteer on). `wheel-imu-was-yaw-put-right-standing`: the heading put right with the tractor standing, until it drives off: the wheel angle stays known.
+    the wheels stay where they were, and the zero is learned again. `wheel-imu-was-tractor-yaw-slew`: the same in small steps over 0.1 s (with only each step looked at, the wheels went 10 deg off with autosteer on). `wheel-imu-was-own-yaw-slew`: the wheel IMU's own yaw 40 deg in 0.2 s, 2 deg a frame (the wheels went up to 24 deg off). `wheel-imu-was-yaw-put-right-standing`: the heading put right with the tractor standing, until it drives off: the wheel angle stays known.
   - `wimu-tractor-imu-froze`: the tractor's IMU stands still for 5 s in a gentle turn and goes on 20 deg out: the wheels' zero is learned again. With one antenna: `wimu-tractor-imu-froze-in-a-u-turn` (its heading has the whole turn in one step),
     `wimu-tractor-imu-froze-and-lost-the-turn` (the turn is not in it), `wimu-tractor-imu-froze-then-backs-up` (no turn: its alignment is kept).
   - `wimu-backs-up-far`: one antenna, 160 m backed up with autosteer off: the direction is not taken for forwards. `imu-gap-then-backs-up-far`: the same
@@ -359,6 +359,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
     chip, the TM171's direction, scales and drift are dropped, a U-turn and a straight pass teach them again, right within 0.5 deg.
 - The firmware and power: `firmware-hangs`, `firmware-crash`, `crash-outputs-off`, `power-dip`, `millis-wrap`.
   - `firmware-hangs`, `tractor-can-firmware-hangs`: the Keya here goes on by its last command (its own timeout is not documented), so the watchdog's warning must tell it, and a tractor's own steering, to stop.
+  - `tractor-can-keya-appears-after-full`: AutoSteer off with the CAN chip full, then a Keya: the tractor is still told once to let go. `tractor-can-fendt-no-curve`: a Fendt that only says it stopped, its wheels' curve no longer coming: autosteer waits.
   - `keya-heartbeat-not-whole`: frames with the Keya's identifier but not its 8 bytes, on a tractor with no Keya: none is found, the steering goes on.
   - `power-cut-role-save`: a module set as an implement's GPS, Tractor chosen on its page and the power gone while the role is written (after 1, half and all but one of its bytes): it starts as the implement's GPS each time, never as a second tractor GPS; a save not cut short is taken.
 - The LSM6DSK320X board:
@@ -387,7 +388,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `xiao-update-given-up`: AutoSteer pressed in the program while the XIAO's page sends a firmware, then the update cancelled.
   - `kept-firmware-size-damaged`: the kept firmware's header damaged in the flash, its size near 4 GB: the module starts.
   - `tm171-no-angles`: a TM171 that goes on with its status frames and sends no whole roll-pitch-yaw any more, or angles that are no numbers: no roll to the program.
-  - `tm171-settings-not-read-back`: its answer after a settings write lost: nothing is written from the settings read before it.
+  - `tm171-settings-not-read-back`: its answer after a settings write lost: nothing is written from the settings read before it. `tm171-saved-twice`: Save pressed twice in a row: the second is refused until the first has been read back.
   - `tm171-calibration-start-lost`: its answer to the calibration's start lost: it is told to stop all the same.
   - `bno085-i2c-lost-steering`, `bno085-i2c-back-from-silence`: a BNO085 on I2C with its values missing, its data line high, its plug out: no loop pass over 50 ms, no old roll; a report with no values in it does not turn its heading; started again, its old roll is not new.
   - `imu-back-from-another-zero`: one antenna, straight on: the IMU without power for 4 s and for 1 s, back 120° round: the program is never told of a turn. Nor with its direction set on the page and the tractor standing.

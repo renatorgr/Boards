@@ -435,3 +435,22 @@ SCENARIO(User::FieldFailures, "startdir-samples-stop", "Starts, and the IMU's sa
     w.tractor.kmh = 0;
     w.run(3000);
 }
+
+// The second would take the baud rate and the rest from what was read before the first
+SCENARIO(User::Careless, "tm171-saved-twice", "Presses Save on the TM171's settings twice in a row, with another gain", { Kit::PumaCytron })
+{
+    World w(kit);
+    tm171Answers(w);
+    w.startUp();
+    w.run(4000);
+    const std::string form = "act=setwrite&mag=0&gyroErr=1&selfAdapt=1&status=1&save=0&boot=0&magGain=100&odr=25&accGain=";
+    const Http one = w.http("POST", "/api/imu", form + "350");
+    const Http two = w.http("POST", "/api/imu", form + "210");
+    must("waits", one.code == 200 && two.code == 409 && two.body.find("read back") != std::string::npos, "The second waits until the first has been read back, and says so",
+         fmt("answers %d and %d %s", one.code, two.code, two.body.c_str()));
+    w.run(3000);
+    must("then-taken", w.http("POST", "/api/imu", form + "210").code == 200, "A moment later it is taken");
+    w.run(3000);
+    must("gain", (w.imu.setRam[10] | w.imu.setRam[11] << 8) == 210, "The TM171 has it", fmt("%d", w.imu.setRam[10] | w.imu.setRam[11] << 8));
+    reportRules(w);
+}

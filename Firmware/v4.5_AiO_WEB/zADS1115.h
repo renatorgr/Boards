@@ -96,6 +96,7 @@ class ADS1115_lite
     uint16_t	_mux;
     uint8_t		_rate;
     int16_t		_last = 0;
+    bool		_asked = true;
 
   public:
     ADS1115_lite(uint8_t i2cAddress = ADS1115_DEFAULT_ADDRESS);

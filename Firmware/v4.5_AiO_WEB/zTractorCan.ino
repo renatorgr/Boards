@@ -92,6 +92,8 @@ static int32_t  tcEst = TC_CENTRE;             // the curve the tractor measures
 static int32_t  tcSet = TC_CENTRE;             // ...and the one commanded
 static uint8_t  tcValve = 0;                   // the controller's state: 16 or 20 = ready
 static bool     tcSteering = false;            // the last command said "steer"
+static bool     tcTold = false;                // the last one the CAN chip took said "steer": it has still to hear "do not steer"
+static bool     tcEarly = false;               // heard only just now (TCAN_EARLY_MS): its button is not taken yet
 static bool     tcBus = false;                 // something is heard on the bus: the address is claimed
 static bool     tcHeard = false, tcReadySaid = false, tcNoneSaid = false, tcCut = false, tcBack = false, tcUsed = false;
 static uint32_t tcHeardMs = 0, tcSinceMs = 0, tcBeginMs = 0, tcReadyMs = 0;   // the last curve, heard since, the start, a ready line
@@ -133,7 +135,7 @@ FLASHMEM static bool tcanClaim()
 
 FLASHMEM void tcanBegin()
 {
-    tcBlock = tcSteering = tcHeard = tcReadySaid = tcNoneSaid = tcCut = tcBack = tcUsed = false;
+    tcBlock = tcSteering = tcTold = tcEarly = tcHeard = tcReadySaid = tcNoneSaid = tcCut = tcBack = tcUsed = false;
     tcWhy = tcBlockWhy = TW_NONE;
     tcEst = tcSet = TC_CENTRE;
     tcValve = 0;
@@ -154,7 +156,7 @@ FLASHMEM static void tcButton(uint8_t n, bool down, bool strict, uint32_t now)
     tcBtnMs[n] = msStamp(now);
     tcBtnDown[n] = down;
     tcBtnKnown[n] = true;
-    if (!press || !tcHeard || !tmElapsed(now, tcSinceMs, TCAN_EARLY_MS)) return;
+    if (!press || !tcHeard || tcEarly) return;
     tcPressMs = msStamp(now);
     tcPresses++;
 }
@@ -204,7 +206,8 @@ FLASHMEM void tcanFrame(uint32_t id, const uint8_t* b, uint8_t len, uint32_t now
         if (t.kind == TK_FENDT)
         {
             if (len == 8 && b[0] == 5 && b[1] == 10) { tcEst = tcLimit((int32_t)(int16_t)(b[4] << 8 | b[5]) + TC_CENTRE); curve = true; }
-            else if (len == 3 && b[2] == 0) { tcValve = 80; curve = true; if (tcSteering) tcCut = true; }   // it stopped steering
+            // it stopped steering. No curve in it: the wheels' angle is as old as it was, and autosteer waits for a new one
+            else if (len == 3 && b[2] == 0) { tcValve = 80; if (tcSteering) tcCut = true; }
         }
         else if (t.kind == TK_CAT)
         {
@@ -242,9 +245,9 @@ FLASHMEM bool tcanSteerCheck(uint32_t now)
     if (!tractorSteer())
     {
         const bool keyaNow = tcUsed && isKeya;    // its heartbeat came while the tractor steered: off once, the Keya's rules from now on
-        if (tcSteering && tractorBrand != TB_NONE) tcStopMs = msStamp(now);
+        if (tcTold && !tcStopMs && tractorBrand != TB_NONE) tcStopMs = msStamp(now);
         // one last "do not steer": not left to its own timeout (tried for a second while the CAN chip is full)
-        if (tcStopMs && (tcanDrive(0, false) || tmElapsed(now, tcStopMs, 1000))) tcStopMs = 0;
+        if (tcStopMs && (tcanDrive(0, false) || tmElapsed(now, tcStopMs, 1000))) { tcStopMs = 0; tcTold = false; }
         tcUsed = tcBlock = tcSteering = false;
         if (keyaNow)
         {
@@ -258,12 +261,17 @@ FLASHMEM bool tcanSteerCheck(uint32_t now)
     tcUsed = true;
     // The address is claimed with the first frame heard (a controller may stay silent until then); not taken by the CAN chip, again next loop
     tcBus = canMonitorHeard(now, TCAN_BUS_MS) && (tcBus || tcanClaim());
-    if (tcHeardMs && tmElapsed(now, tcHeardMs, TCAN_LOST_MS)) tcHeardMs = 0;   // (its age would read as fresh again after 25 days)
+    // (let go of when old: after 25 days their age would read as fresh again)
+    if (tcHeardMs && tmElapsed(now, tcHeardMs, TCAN_LOST_MS)) tcHeardMs = 0;
+    if (tcRivalMs && tmElapsed(now, tcRivalMs, TCAN_RIVAL_MS)) tcRivalMs = 0;
+    if (tcOtherMs && tmElapsed(now, tcOtherMs, 3000)) tcOtherMs = 0;
+    if (tcEarly && tmElapsed(now, tcSinceMs, TCAN_EARLY_MS)) tcEarly = false;
     const bool silent = !tcHeardMs;
     if (!silent && !tcHeard)
     {
         tcHeard = true;
         tcSinceMs = now;
+        tcEarly = true;
         tcReadySaid = tcReady();
         tcReadyMs = msStamp(now);
         tcanClaim();                              // (a controller that started after the module)
@@ -289,8 +297,8 @@ FLASHMEM bool tcanSteerCheck(uint32_t now)
     }
 
     uint8_t why = TW_NONE;
-    if (tcRivalMs && !tmElapsed(now, tcRivalMs, TCAN_RIVAL_MS)) why = TW_RIVAL;
-    else if (silent) why = tcOtherMs && !tmElapsed(now, tcOtherMs, 3000) ? TW_BRAND : TW_SILENT;
+    if (tcRivalMs) why = TW_RIVAL;
+    else if (silent) why = tcOtherMs ? TW_BRAND : TW_SILENT;
     else if (tcCut || !tcReady()) why = TW_NOT_READY;
     tcCut = false;
     if (why != TW_NONE)
@@ -368,6 +376,7 @@ FLASHMEM bool tcanDrive(int16_t step, bool steer)     // false: not taken by the
         memset(b + 3, t.kind == TK_FF ? 0xFF : 0, 5);
     }
     if (!tcWrite(t.sendId, b, len)) return false;
+    tcTold = steer;
     tcSent++;
     return true;
 }
