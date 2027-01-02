@@ -1164,6 +1164,37 @@ SCENARIO(User::Careful, "sprayer-rate-control-by-hand", "presses - on the page w
     statusAlwaysJson(m);
 }
 
+// Found by CodeRabbit: the flow by the old pulses per litre was the one the next second was judged against
+SCENARIO(User::Careful, "sprayer-calibration-while-lowering", "types the flow meter's new pulses per litre while the rate control lowers by it", sprayerBoards())
+{
+    int wrong = 0;
+    bool saved = true;
+    std::string seen;
+    for (int k = 0; k < 20; k++)                            // at every tenth of two of the module's seconds (it looks at every other one)
+    {
+        World w;
+        Module& m = valveSprayer(w, board, 3.0f, 8.0f);
+        SprayerRig& rig = *w.rig;
+        saveRateControl(m, true, 7, 8, 0, 1);               // by the flow, slowly
+        driveAndCompare(w, m, first(6), inARow(m.bi.relays, 1, 6), 10000);
+        w.aow.kmh = 10.0f;                                  // up to 4.7 bar, so that the 2 s of lowering it is judged
+        w.run(30000);                                       // after end well above the minimum pressure
+        w.aow.kmh = 5.0f;                                   // slower: much to lower
+        const uint32_t was = rig.regMovedMs;
+        for (int i = 0; i < 20000 && rig.regMovedMs - was < 300; i++) w.run(1);
+        w.run(100 * k);
+        const int code = m.http(HTTP_POST, "/api/calib", { { "pw", "agopengps" }, { "sensors", "3" }, { "ppl", "225" }, { "pmax", "10" }, { "pdiv", "0.5" } }).code;
+        saved = saved && code == 200;                       // it reads twice the flow from here on
+        w.run(9000);
+        const bool swapped = contains(pageLog(m), "swap the valve");
+        wrong += swapped;
+        seen += fmt("%d:%g%s ", k, m.status()["rc"]["state"].num(), swapped ? "!" : "");
+        if (k == 19) statusAlwaysJson(m);
+    }
+    must("calibration-saved", saved, "the page saves the new pulses per litre");
+    must("not-wrong-way", wrong == 0, "twice the flow read by the new value is not the valve going the wrong way", seen);
+}
+
 // The rate followed by the flow meter, and the pressure sensor's plug comes off: nothing would stop the valve at the
 // maximum pressure, so it stands still until the sensor is back.
 SCENARIO(User::Careful, "sprayer-rate-control-pressure-sensor-off", "sprays with the rate control on by the flow meter when the pressure sensor's plug comes off, and speeds up",

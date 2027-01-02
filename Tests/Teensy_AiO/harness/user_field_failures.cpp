@@ -1448,6 +1448,7 @@ static void wheelImuReady(World& w)
     w.wimu.fitted = true;
     w.tractor.wheelbase = 3.20f;         // the module's own default (no PGN 247 from the harness's AgOpenWeb)
     w.startUp();
+    if (w.wimu.onPort3) w.http("POST", "/api/settings", "port3=1");
     wheelImuLearn(w);
     driveWheels(w, 25, 9700);
     driveWheels(w, 0, 10000);
@@ -1612,7 +1613,7 @@ static void wheelImuSteering(World& w)
     if (w.ki.imu == Imu::None) { w.imu.kind = Imu::TM171; w.imu.on = true; }
     wheelImuReady(w);
     w.http("POST", "/api/settings", "wasFrom=1");
-    driveWheels(w, 0, 10000);            // (the zero is learned again after the choice)
+    driveWheels(w, 0, w.wimu.onPort3 ? 20000 : 10000);      // (the zero is learned again after the choice)
     w.aow.lineX = w.tractor.x + 0.3f;
     steerFor(w, 8, 8000);
     must("steering", w.engaged() && w.status()["steer"]["imuWas"].num() == 1, "Steering by the wheel IMU, no WAS on the board", w.status()["steer"]["imuWhy"].str());
@@ -1669,6 +1670,17 @@ SCENARIO(User::FieldFailures, "wheel-imu-was-own-yaw-slew",
          { Kit::PumaCytron, Kit::Um982Keya, Kit::F9pDanfoss })
 {
     World w(kit);
+    tractorYawStep(w, 200, 40, true);
+}
+
+// Found by CodeRabbit: each frame had the time of one at 25 Hz
+SCENARIO(User::FieldFailures, "wheel-imu-was-port-yaw-slew",
+         "The same with no node: the wheel's TM171 wired to the radio port and set to 100 Hz",
+         { Kit::PumaCytron, Kit::Um982Keya })
+{
+    World w(kit);
+    w.wimu.onPort3 = true;
+    w.wimu.portMs = 10;
     tractorYawStep(w, 200, 40, true);
 }
 
@@ -2233,18 +2245,20 @@ SCENARIO(User::FieldFailures, "imu-restarts-unseen",
         if (t > 1300) { c->window = 8192; c->pcReads = true; }      // the browser reads on
     });
     w.aio.resetLoopMax();
-    w.run(4000);
-    w.watchers.clear();
-    must("held", w.aio.loopMaxUs > 1000000 && before >= 0, "The browser holds a loop() pass up over the restart", fmt("%.1f s", w.aio.loopMaxUs / 1e6));
     float worst = 0;
-    for (int i = 0; i < 50; i++)
+    int heard = 0;
+    for (int i = 0; i < 90; i++)                       // (from the first sentence on: a turn told for a moment counts)
     {
         w.aow.nmea.clear();
         w.run(100);
         const float h = sentHeading(w, "$INHPR,", 2);
-        if (h >= 0) worst = fmaxf(worst, fabsf(remainderf(h - before, 360.0f)));
+        if (h < 0) continue;
+        heard++;
+        worst = fmaxf(worst, fabsf(remainderf(h - before, 360.0f)));
     }
-    must("held-no-turn", worst < 10, "Back with its heading 120 deg round: no turn told ($INHPR)", fmt("%.1f deg at most", worst));
+    w.watchers.clear();
+    must("held", w.aio.loopMaxUs > 1000000 && before >= 0, "The browser holds a loop() pass up over the restart", fmt("%.1f s", w.aio.loopMaxUs / 1e6));
+    must("held-no-turn", worst < 10 && heard > 40, "Back with its heading 120 deg round: no turn told ($INHPR)", fmt("%.1f deg at most, %d headings", worst, heard));
     // (Fable) held for longer than an IMU's zero is trusted for, and the IMU never stopped
     driveWheels(w, 0, 10000);
     const size_t mark = w.aio.logMark();

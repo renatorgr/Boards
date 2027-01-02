@@ -525,7 +525,7 @@ The module only accepts messages with a right checksum from source `0x7F` (the p
   - Network settings not kept whole are put back as they were, and a new subnet from the program that was not kept no longer restarts the module (0.2.31).
   - The relays' save sends only what was changed on the page, and the module keeps the rest (0.2.32). A page left open since before a change put its old section or number of sections back with the next Save.
   - An answer of the module that stops half way counts as none after 5 s (0.2.32). The page waited for it, with the last sections still shown as if they were now.
-  - A message longer than 300 bytes on the module's port, or than 128 on the one for the other modules, is dropped whole (0.2.33). Nothing was heard on that port after one: the sections closed 2 s later and stayed closed until the module was started again. None of AgOpenWeb's is that long.
+  - A message longer than 300 bytes on the module's port, or than 128 on the one for the other modules, has what is past them dropped (0.2.33). Nothing was heard on that port after one: the sections closed 2 s later and stayed closed until the module was started again. None of AgOpenWeb's is that long.
   - The lift, the tramline and the geo stop go off 2 s after the program's last whole message (PGN 239), also while the sections' own message (PGN 229) still comes (0.2.33).
   - A change to a network with no password counts as kept only when the memory took the empty password too (0.2.33). The module restarted with the new name and the old password.
   - After a silence of the program the lift, the tramline and the geo stop wait for its next whole message (PGN 239). The sections' own message (PGN 229) coming first put the old ones on again.

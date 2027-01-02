@@ -417,6 +417,7 @@ int8_t rcMoving();
 const char* rcJog(int8_t dir);
 void rcSaved();
 void rcFlowChanged();
+extern bool flowOld;                     // zSensors.ino
 void sensorsInit();
 void readSensors();
 void updateFlow();

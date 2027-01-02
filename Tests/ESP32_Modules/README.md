@@ -26,7 +26,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | One field saved alone, and the litres of another flow meter test. Three scenarios: `long-messages`, `open-network-not-kept`, `sprayer-rate-control-by-hand` ([The users](#the-users)). The pretend network keeps a message's rest, as the real one. |
+| 2 Jan 2027 | One field saved alone; another flow meter test's litres. Scenarios: `long-messages`, `open-network-not-kept`, `sprayer-rate-control-by-hand`, `sprayer-calibration-*` ([The users](#the-users)). The pretend network keeps a message's rest, as the real one. |
 | 1 Jan 2027 | A sixth user: mistakes and failures drawn at random, new ones every night ([The users](#the-users)). Seven scenarios: `settings-not-kept`, `sprayer-rate-control-*`, `sprayer-valve-*`, `sprayer-limits-*`, `lift-with-slow-page`, `program-upload-broken-off`. |
 | 31 Dec 2026 | Three scenarios: `loop-held-tablet-off`, `left-on-for-50-days`, `kc868-chip-misses-the-cut-off`; each socket keeps 6 packets, as the chip ([The users](#the-users)). |
 | 25 Dec 2026 | Two scenarios: each module's events reach AgOpenWeb's day log (UDP 9991), once each, and again when AgOpenWeb comes back. Rates written in Hz. |
@@ -137,6 +137,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 - `sprayer-rate-control-all-relays` (the X8 board): all 8 relays are the boom's and the valve is on a motor driver on the board's two valve pins. The pins are LOW from the start, the page is told of them, one pin with one relay is refused, the 8 sections still switch, a power cut in the middle of a pulse.
 - `sprayer-rate-control-cut-short`: the sections closed for half a second again and again (the valve waits 2 s after each), and twenty pulses the speed, then a knock of the pressure, cuts after 50 ms (not the valve at its end).
 - `sprayer-rate-control-by-hand`: − pressed twenty times while the rate control raises (each press lowers for its 0.3 s), and bigger nozzles typed in while it lowers (not the valve going the wrong way).
+- `sprayer-calibration-while-lowering`: the flow meter's new pulses per litre typed in while it lowers by that flow, at twenty moments of two seconds: not the valve going the wrong way either.
 - `sprayer-valve-relays-inverted`: the regulating valve on relays 7 and 8, the outputs inverted in the program, off and on: neither relay comes on in the start.
 - `open-network-not-kept`: the tractor network changed to an open one and the empty password refused by the memory: said, no restart.
 - `sprayer-limits-cut-short`: other pressure limits saved with the power cut at each of the save's writes in turn: always a pair. Then the litres to 0 with the memory refusing: said, and tried again; and after a save that was only half taken: kept.

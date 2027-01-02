@@ -2,6 +2,7 @@
    Part of the Teensy harness (README, "The crash hook"). The harness itself builds the firmware for the PC, where the
    hook's assembly does not exist; here it is taken out of zSafety.ino as it is (run.sh) and run on real faults:
    plenty of stack, little stack left, and a stack overflow into the 32 bytes the Teensy core lets nobody touch.
+   The history of changes is in the README changelog and in the git log.
    Licence: GNU General Public License v3 or later (file COPYING), WITHOUT ANY WARRANTY.
    SPDX-License-Identifier: GPL-3.0-or-later
 */

@@ -647,6 +647,7 @@ At 1 Hz, while spraying:
 - the module is restarting or a program update is running (cut by the chip's timer: an upload holds the module's loop)
 - the sections changed less than 2 s ago or since the pulse began (closed and open again within a second too, 0.10.45), or the tractor is below 1 km/h
 - there is no target rate, no section widths, or the sensor it follows is missing or unplugged
+- it follows the flow meter and its pulses per litre were just changed, until the first flow by them (up to a second, 0.10.48)
 - it follows the flow meter, a maximum pressure is set and the pressure sensor is ticked but unplugged (0.10.45): nothing would stop the valve at the maximum. With no pressure sensor on the sprayer, untick it in Settings
 - there is no pressure (under 0.3 bar) or no flow (under 0.5 L/min) with a section open: the pump is off, and winding the valve up would give a burst when it starts
 - the chip gave no timer for the valve's pulses or for the pressure reads (it should never happen): the page says *no timer from the chip (restart the module)*
@@ -911,10 +912,10 @@ If a relay module closes on HIGH instead of LOW, either set `RELAY_ON_HIGH 1` or
   - Each card's save sends only what was changed on it, and the module keeps the rest (0.10.47). A page left open on a phone since before a change put its old values back with the next Save: the maximum pressure, the automatic rate control switched on again.
   - The litres of a flow meter test go to the test the page showed (0.10.47). With that one cancelled and another run from a second page while the question was open, they were divided into the other test's pulses.
   - An answer of the module that stops half way counts as none after 5 s (0.10.47). The page waited for it, with the last pressure and rate still shown as if they were now.
-  - A message longer than 300 bytes on the module's port, or than 128 on the one for the other modules, is dropped whole (0.10.48). Nothing was heard on that port after one: the sections closed 2 s later and stayed closed until the module was started again. None of AgOpenWeb's is that long.
+  - A message longer than 300 bytes on the module's port, or than 128 on the one for the other modules, has what is past them dropped (0.10.48). Nothing was heard on that port after one: the sections closed 2 s later and stayed closed until the module was started again. None of AgOpenWeb's is that long.
   - The lift, the tramline and the geo stop go off 2 s after the program's last whole message (PGN 239), also while the sections' own message (PGN 229) still comes (0.10.48).
   - A change to a network with no password counts as kept only when the memory took the empty password too (0.10.48). The module restarted with the new name and the old password.
-  - The rate control (0.10.48): other nozzles, pulses per litre or section widths set while the valve moves start its judging again. Bigger nozzles typed in while it lowered read as the valve going the wrong way, and it stopped for good.
+  - The rate control (0.10.48): other nozzles, pulses per litre or section widths set while the valve moves start its judging again. Bigger nozzles typed in while it lowered read as the valve going the wrong way, and it stopped for good. After new pulses per litre it waits for the first flow by them, up to a second.
   - A press of + or − lasts its 0.3 s: the rate control no longer moves the valve its own way in the middle of it (0.10.48).
 - **Fixed in 0.10.12**, found by the module harness (`Tests/ESP32_Modules`):
   - A raise or lower time over 51 s ran short (60 s gave 8.6 s; now up to the 255 s AgOpenWeb allows).

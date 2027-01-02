@@ -643,10 +643,11 @@ FLASHMEM static void wimuTake(const uint8_t* b, uint32_t now)
         // (the time the change took: at least 20 ms a frame, missed ones too, as frames can wait in the CAN controller; a
         // TM171 on the radio port sends at 25 Hz, and its bytes can wait too)
         const float took = fmaxf(dt, (wheelOnPort3() ? 0.04f : 0.02f) * (float)(gap + 1));
-        // And over the frames together, as the tractor's (cRoom): it fills by the time between two frames, never less than the
-        // node's own 10 ms (a TM171's 40 ms), as those that waited come all at once. Each frame with its whole allowance, a yaw
-        // put right 2 degrees at a time was the wheels turned 40 degrees in 0.2 s.
-        kRoom = fminf(kRoom + WIMU_KN_JUMP_DPS * fmaxf(dt, (wheelOnPort3() ? 0.04f : 0.01f) * (float)(gap + 1)),
+        // And over the frames together, as the tractor's (cRoom): it fills by the time between two frames, never less than
+        // 10 ms, as those that waited come all at once (the first of them has the time of all). Each frame with its whole
+        // allowance, a yaw put right 2 degrees at a time was the wheels turned 40 degrees in 0.2 s. A TM171 on the radio port
+        // the same: one set to 100 Hz had the 40 ms of one at 25 Hz for each of its frames.
+        kRoom = fminf(kRoom + WIMU_KN_JUMP_DPS * fmaxf(dt, 0.01f * (float)(gap + 1)),
                       WIMU_KN_JUMP_DEG + WIMU_KN_JUMP_DPS * fmaxf(took, 0.04f)) - fabsf(d);
         if (kRoom < 0.0f || fabsf(d) > WIMU_KN_JUMP_DEG + WIMU_KN_JUMP_DPS * took)                                 // from the new yaw on
         {

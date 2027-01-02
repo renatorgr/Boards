@@ -1096,8 +1096,8 @@ static void steerPinsOff()
 
 // Every kind of steering off, from an interrupt. A Keya goes on by its last command for as long as its own timeout
 // (not documented), and after a restart until its heartbeat is heard: so the watchdog warning tells it too. The loop has
-// stood still for 1.5 s then, so it is not in the middle of a CAN write (at worst one frame is lost), and write() never
-// waits: with every mailbox taken the frame goes to FlexCAN's queue.
+// not come round for 1.5 s then: that it is in the middle of a CAN write just now is most unlikely, and costs that frame
+// or this one. write() never waits: with every mailbox taken the frame goes to FlexCAN's queue.
 static void steerAllOff()
 {
     steerPinsOff();

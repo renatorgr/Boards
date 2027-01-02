@@ -220,6 +220,7 @@ static const char* rcWait()
     if (cfg.targetRate <= 0) return "no target rate (Settings)";
     if (openWidthM <= 0) return "no section widths from the program";
     if (cfg.rcBy == RC_BY_FLOW && !hasFlow()) return "the flow meter is not ticked (Settings)";
+    if (cfg.rcBy == RC_BY_FLOW && flowOld) return "the pulses per litre just changed";   // the flow by them is not in yet
     if (cfg.rcBy == RC_BY_PRESSURE && !rcPressureOk()) return "no pressure sensor";
     if (cfg.rcBy == RC_BY_PRESSURE && expectedLpm < 0) return "no nozzle chart values (Settings)";
     // by the flow too: with the sensor's plug off nothing would stop it at the maximum pressure
