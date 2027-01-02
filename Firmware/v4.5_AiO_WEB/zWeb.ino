@@ -358,6 +358,11 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.num("cpuTemp", cpuTemp, 1);                          // chip's temperature, now and the highest since start-up (zSafety.ino)
     j.num("cpuTempMax", cpuTempMax, 1);
     j.bo("cpuHot", cpuHot);
+    if (full)
+    {   // the firmware's size in the flash and the largest one an update takes, in bytes (zOTA.ino)
+        j.u(PSTR("size"), OTA_IMAGE_LEN);
+        j.u(PSTR("sizeMax"), OTA_BUFFER_SIZE);
+    }
     j.u("up", now / 1000);
     j.bo("rxPass", rxPassOn());                            // the receiver bridge has the loop: steering off (zRxPass.ino)
     {

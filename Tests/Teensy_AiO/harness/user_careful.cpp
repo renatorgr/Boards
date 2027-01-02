@@ -117,6 +117,9 @@ SCENARIO(User::Careful, "careful-pages", "Opens every page of the module's web s
     const Http st = w.http("GET", "/api/status");
     must("aow-codes", st.json["aow"].size() >= 1 && st.json["aow"][0].str() == "steerSides",
          "/api/status tells AgOpenWeb which of its settings the firmware takes (steerSides: the left / right balance)", st.body.substr(0, 200));
+    must("fw-size", st.json["size"].num() == fake_teensy_image_len() && st.json["sizeMax"].num() == 2 * 1024 * 1024,
+         "/api/status tells the firmware's size and the largest an update takes (2 MB)",
+         fmt("size %.0f, sizeMax %.0f, the firmware in the flash %u", st.json["size"].num(), st.json["sizeMax"].num(), (unsigned)fake_teensy_image_len()));
     w.aio.resetLoopMax();
     const char* pages[] = { "/", "/api/status", "/api/log", "/api/settings", "/api/diag", "/api/gps", "/api/um982", "/api/note", "/api/can" };
     for (const char* p : pages)

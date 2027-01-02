@@ -293,7 +293,7 @@ function Module(key) {
   cfg: {outputMode: 2, classicNoDual: 0, hprAcceptFloat: 1, epochWaitMs: 60, tm171SwapRollPitch: 0, tm171YawSign: 0, xiaoOff: h.gps2,
    wasCheckOff: 0, wdtOff: 0, umSingle: 0, simMode: 0, steerMinKmhX10: 2, steerMaxKmh: 25, softStartX10ms: 0, currentKickX10ms: 50, steerLoop100: 0, keyaSoft: 0, ledMode: 0, wasFrom: opt.wimu === "steer" || opt.wimu === "port" ? 1 : 0, port3: opt.wimu === "port" ? 1 : 0,
    tractorBrand: opt.motor === "can" && h.can && h.can.brand || 0},
-  wdt: true, saved: true, fwOver: null, prev: null, fwSize: 688128,
+  wdt: true, saved: true, fwOver: null, prev: null, fwSize: 957440,
   log: [], logNext: 1, tlAt: -1,
   simSince: -1, heldBase: 0,
   id: {st: "done", at: 4.5},
@@ -719,6 +719,7 @@ function Module(key) {
   const keyaAmps = !keya ? 0 : engaged ? 1.8 + Math.min(2.2, Math.abs(sp - was) * 0.6) : 0.2;   // the Keya's smoothed current (KeyaCANBUS.ino)
   const j = {fw: fwName() + " " + fwVer(), built: built(), aow: tractorSteer() ? [] : ["steerSides"], target: "fw_teensy41", marker: "AiO-WEB-OTA-1", up: up, ip: ip(),
    cpuMhz: 450, cpuTemp: r2(46.2 + wob(t, 1.5, 0.05), 1), cpuTempMax: 51.2, cpuHot: false,   // the Teensy's clock and temperature (zSafety.ino)
+   size: st.fwSize || 957440, sizeMax: 2097152,   // the firmware's size in the flash and the largest an update takes (zOTA.ino)
    rxPass: !!st.pass,   // the receiver bridge has the loop (zRxPass.ino)
    prev: st.prev || null};   // the firmware that ran before the last update, kept in the flash (zOTA.ino otaPrevGet)
   j.net = {link: true, mdns: "AiO-3F2A", aog: t >= 6, aogIp: t >= 6 ? st.net + ".10" : "0.0.0.0", aogWifi: false, host: host, hostBoth: false, helloAgo: t >= 6 ? 0 : -1,
@@ -1232,7 +1233,7 @@ function Module(key) {
   line(tag + " firmware update: " + size + " bytes received, steering off");
   line(tag + " firmware update: " + n + " bytes checked, installing and restarting");
   // the firmware running now is kept as the previous one (zOTA.ino otaPrevSave, the flash from 2 MB to 4 MB)
-  st.prev = {fw: fwName() + " " + fwVer(), built: built(), size: st.fwSize || 688128};
+  st.prev = {fw: fwName() + " " + fwVer(), built: built(), size: st.fwSize || 957440};
   st.fwSize = n;
   // the module then runs the version in the file (another firmware: the simulator keeps showing this one), from its
   // restart on. Its "built" is __DATE__ " " __TIME__ as the firmware sends it: on the 1st to the 9th of a month two

@@ -543,7 +543,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <p class="note why">On a bench: simulator mode or no WAS. The file is checked before it replaces the firmware; if anything fails, the current one keeps running. The settings are kept. Install from GitHub needs internet on this device (tablet, phone, PC): the Teensy gets the file from it. Going back needs no file or internet (also from the XIAO page).</p>
  <div class="foot"><button class="sec" id="revert" data-lock="m" disabled>Go back to the previous firmware</button></div></div>
 <div class="card"><h2>This Teensy</h2>
- <dl><dt>Board</dt><dd id="target">–</dd><dt>Processor</dt><dd id="cpu">–</dd><dt>Last start</dt><dd id="bootWhy">–</dd><dt>Watchdog</dt><dd id="wdt">–</dd></dl>
+ <dl><dt>Board</dt><dd id="target">–</dd><dt>Size</dt><dd id="fwSize">–</dd><dt>Processor</dt><dd id="cpu">–</dd><dt>Last start</dt><dd id="bootWhy">–</dd><dt>Watchdog</dt><dd id="wdt">–</dd></dl>
  <div class="foot"><button class="danger" id="reboot">Restart Teensy</button></div></div>
 <div class="card"><h2>Report for an analysis</h2>
  <p class="note why">Puts the status, the messages, the settings, the GPS receiver and the Teensy's inner workings in one file, to send when something goes wrong. The file is downloaded by this browser.</p>
@@ -950,6 +950,7 @@ function render(s){
  renderLock(s);
  const sp=s.fw.lastIndexOf(" ");set("fw",(sp>0?s.fw.slice(0,sp):s.fw)+", built "+(builtText(s.built)||s.built));set("target",s.target);
  set("cpu",s.cpuMhz?s.cpuMhz+" MHz · "+Number(s.cpuTemp).toFixed(1)+" °C (max "+Number(s.cpuTempMax).toFixed(1)+" °C)":"–",s.cpuHot?"warn":"");   /* the clock chosen in the IDE, the chip's temperature */
+ set("fwSize",s.size?Math.round(s.size/1024)+" kB (max. "+Math.round(s.sizeMax/1024)+" kB)":"–");   /* the firmware's, as on the XIAO page */
  const pv=s.prev;set("prevFw",pv?pv.fw.split(" ")[0]+", built "+(builtText(pv.built)||pv.built):"none kept yet (kept from the next update on)");if(!busy)$("revert").disabled=!pv;
  if(b){set("bootWhy",(BW[b.why]||b.why)+(b.step?" · "+b.step:"")+(b.addr?" · "+b.addr:"")+(/other|unknown/.test(b.why)?" ("+b.srsr+")":""),/watchdog|crash/.test(b.why)?"bad":"");
   set("wdt",b.wdt?(b.wdtOff?"on until the next restart":"on (2 s)"):"off",b.wdt?"":"warn");}

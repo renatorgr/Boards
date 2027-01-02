@@ -39,7 +39,7 @@ extern "C" {
 }
 
 #define OTA_BUFFER_ADDR   (FLASH_BASE_ADDR + 0x400000)   // 4 MB into the flash
-#define OTA_BUFFER_SIZE   (0x200000)                     // 2 MB (the firmware is ~0.4 MB)
+#define OTA_BUFFER_SIZE   (0x200000)                     // 2 MB: the largest firmware an update takes (it is ~0.9 MB)
 // The firmware family marker. The RUNNING firmware refuses a .hex that does not contain the marker it
 // knows, so the name must stay the same (a new name needs a transition release that carries both: the name
 // before 22 Oct 2026, "AOG-UM982-TM171-WEB-OTA-1", was carried until 2 Nov 2026 and dropped on 3 Nov 2026;

@@ -779,6 +779,7 @@ async function teensyPages(browser, port) {
   if (hex) {
    await pg.click('nav button[data-t="firmware"]'); await pg.waitForTimeout(300);
    await expect(pg, what, "#prevFw", /^none kept yet/);
+   await expect(pg, what, "#fwSize", /^\d+ kB \(max\. 2048 kB\)$/);
    if (!(await pg.locator("#revert").isDisabled())) fail.push(what + ": Go back is offered with no previous firmware kept");
    await asked(pg);
    await pg.setInputFiles("#hexFile", hex);   // Install from a file…: the box says what is inside, OK installs it
