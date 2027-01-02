@@ -55,6 +55,29 @@ SCENARIO(User::BadNetwork, "network-drops", "the tractor network goes down while
     must("back-works", n == 0, "when the network is back the relays follow again by themselves", bad);
 }
 
+// Found by CodeRabbit in the core's source: after the first failure it tries again only after some of them
+SCENARIO(User::BadNetwork, "network-refuses-a-while", "the tractor's router starts again and lets nobody in for 20 s (a weak signal does the same)", sprayerBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    w.aow.startup();
+    const std::vector<int> rs = inARow(m.bi.relays, 1, 8);
+    driveAndCompare(w, m, first(8), rs, 2000);
+    fake::net.wifiOn = false;
+    w.run(6000);
+    fake::net.wifiOn = true;
+    fake::net.refuses = 202;
+    w.run(20000);
+    fake::net.refuses = 0;
+    int back = 0;
+    while (back < 60000 && !m.dev.staUp()) { w.run(100); back += 100; }
+    must("joins-again", back <= 32000, "it joins again by itself within half a minute of the router letting it in", back < 60000 ? fmt("after %.1f s", back / 1000.0) : "still out after a minute");
+    w.run(3000);
+    std::string bad;
+    const int n = driveAndCompare(w, m, first(8), rs, 3000, &bad);
+    must("back-works", n == 0, "the relays follow again", bad);
+}
+
 SCENARIO(User::BadNetwork, "garbage-packets", "the network carries garbage: random bytes, bad checksums, other senders, cut messages", allBoards())
 {
     World w;

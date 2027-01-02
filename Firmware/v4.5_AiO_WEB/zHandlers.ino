@@ -457,8 +457,8 @@ void rawNmeaTee(char c)
     else rawLen = 0;                                      // garbage / too long: drop it
 }
 
-// Called at the end of setup(): drop the epochs that piled up in the serial buffer
-// while setup() was blocking, so the first sentences sent are not seconds old.
+// Called at the end of setup(), and after an update that was broken off (zWeb.ino, zXiao.ino): drop the epochs that
+// piled up in the serial buffer while the loop did not run, so the first sentences sent are not seconds old.
 void gnssFlushAfterSetup()
 {
     while (SerialGPS->available()) SerialGPS->read();

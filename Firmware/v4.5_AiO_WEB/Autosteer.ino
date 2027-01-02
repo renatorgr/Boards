@@ -1013,6 +1013,9 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				return;
 			}
 
+			// the sections it asks for, for the Machine tab only (zMachine.ino): also with no WAS converter and so no autosteer
+			if (pgnNo == 0xFE) { relay = autoSteerUdpData[11]; relayHi = autoSteerUdpData[12]; }
+
 			if (autoSteerUdpData[3] == 0xFE && Autosteer_running)  //254
 			{
 				steerNote254();                // last steering data (zSafety.ino)
@@ -1050,11 +1053,7 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				//Byte 10: the distance to the guidance line (see lineDist), for the web page
 				lineDist = autoSteerUdpData[10];
 
-				//Bit 11
-				relay = autoSteerUdpData[11];
-
-				//Bit 12
-				relayHi = autoSteerUdpData[12];
+				//Bytes 11 and 12: the sections (relay, relayHi), taken above
 
 				//----------------------------------------------------------------------------
 				//Serial Send to agopenGPS

@@ -112,7 +112,8 @@ void Round::watch()
     // (the right password not taken: typed while the loop was held, or flash took no writes)
     if (m.bi.sprayer && m.dev.staPass != fake::net.pass) disturbedUntil = std::max(disturbedUntil, now + 6000);
     if (w.rig && m.on()) litres += w.rig->lpm / 60000.0;
-    if (keptLitres >= 0 && flashTakesAt != ~0ull && now > flashTakesAt + 12000) { keptLitres = -1; zeroNotKept = 0; }  // (the next save, 10 s, has them)
+    if (!m.on() && flashTakesAt < now) flashTakesAt++;                  // (nothing is saved while it has no power)
+    if (keptLitres >= 0 && flashTakesAt != ~0ull && now > flashTakesAt + 12000 && m.boots == boots) { keptLitres = -1; zeroNotKept = 0; }  // (the next save, 10 s, has them)
     if (m.boots != boots)
     {
         if (now > mayRestartUntil && !nRestart++) restartAt = fmt("at %.1f s", now / 1000.0);

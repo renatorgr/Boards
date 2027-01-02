@@ -398,6 +398,8 @@ The addresses must not move: settings must survive a firmware update.
     sets it to 0 so the copy is consumed. A firmware larger than 2 MB would overlap the kept copy: `otaPrevSave`
     skips the copy then (no previous firmware), and the hex parser refuses any address at or past 2 MB
     (`OTA_BUFFER_SIZE`), so a firmware can never reach the kept copy.
+    The copy itself (`flash_move_sector`, RAM) is read back sector by sector and written again until it is right, the
+    watchdog fed from there; `Tests/Teensy_AiO/flash/run.sh` runs the real file on a pretend flash.
 13. **RAM1 and the stack**: on the Teensy 4.1 all code runs from RAM1 (ITCM) unless marked `FLASHMEM`, and ITCM is
     taken in 32 KB blocks; variables (DTCM) share the same 512 KB and the stack gets the rest. Crossing a block costs
     32 KB of stack at once (4 Nov 2026: 1.4 KB of temperature code took the IDE's "code" from 261 576 B, 568 B of

@@ -315,6 +315,12 @@ size_t HardwareSerial::write(uint8_t b) { return write(&b, 1); }
 size_t HardwareSerial::write(const uint8_t* b, size_t n)
 {
     auto& p = port();
+    if (n_ == 0 && p.usbStuck)
+    {
+        if (!p.usbWaited) fake::advance(120000);
+        p.usbWaited = true;
+        return 0;
+    }
     if (n_ == 0) { p.tx.insert(p.tx.end(), b, b + n); if (p.tx.size() > 65536) p.tx.erase(p.tx.begin(), p.tx.end() - 32768); return n; }
     if (!p.baud) return 0;
     // the core's write waits while the transmit buffer is full (the world's tick sends bytes at the baud rate)
@@ -329,7 +335,7 @@ size_t HardwareSerial::write(const uint8_t* b, size_t n)
 int HardwareSerial::availableForWrite()
 {
     auto& p = port();
-    if (n_ == 0) return 64;
+    if (n_ == 0) return p.usbStuck ? 0 : 3 * 2048;      // (the core's buffers but the one being filled)
     return p.tx.size() >= p.txCap ? 0 : (int)(p.txCap - p.tx.size());
 }
 void HardwareSerial::addMemoryForRead(void*, size_t n) { port().rxCap = 64 + n; }

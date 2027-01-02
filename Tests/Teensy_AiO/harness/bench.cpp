@@ -486,7 +486,7 @@ std::vector<uint8_t> Program::packet254(float kmh) const
     const uint16_t sp = (uint16_t)lroundf(fabsf(kmh) * 10.0f);
     const int16_t sa = (int16_t)lroundf(setDeg * 100.0f);
     return pgn(254, { (uint8_t)sp, (uint8_t)(sp >> 8), (uint8_t)(engage ? 1 : 0), (uint8_t)sa, (uint8_t)((uint16_t)sa >> 8),
-                      (uint8_t)(engage ? 127 : 255), 0, 0 });
+                      (uint8_t)(engage ? 127 : 255), (uint8_t)sections, (uint8_t)(sections >> 8) });
 }
 
 std::vector<Heard> Program::heardPgn(uint8_t number, uint64_t sinceMs) const

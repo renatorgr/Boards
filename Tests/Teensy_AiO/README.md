@@ -36,7 +36,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | [The crash hook](#the-crash-hook) on a pretend Cortex-M7. 19 scenarios ([The users](#the-users)): the receiver's set-up, a wheel IMU in steps, old WAS readings, the IMU's restarts, a tractor steered by CAN, damaged Keya frames. |
+| 2 Jan 2027 | [The crash hook](#the-crash-hook) on a pretend Cortex-M7, [the last copy of an update](#the-last-copy-of-an-update) on a pretend flash. 23 scenarios ([The users](#the-users)): the receiver's set-up, a wheel IMU in steps, damaged Keya frames. |
 | 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), some with a wheel IMU or a tractor steered by CAN. 29 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-*`, the receiver. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
@@ -385,7 +385,7 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `um982-other-port-fast`: a UM982 that answers, its port to the module at 115200 and another one at 460800.
   - `corrections-in-one-go`: 4 KB of corrections at once, more than the receiver's port takes: they wait, the steering does not.
   - `sentence-end-lost`: the end of a sentence lost on the receiver's line before each fix: every fix still goes out, the cut ones are counted; a VTG with no km/h field gives the speed of its knots, not the text of the sentence before.
-  - `xiao-update-given-up`: AutoSteer pressed in the program while the XIAO's page sends a firmware, then the update cancelled.
+  - `xiao-update-given-up`: AutoSteer pressed in the program while the XIAO's page sends a firmware, then the update cancelled. No position of before it is sent after it.
   - `kept-firmware-size-damaged`: the kept firmware's header damaged in the flash, its size near 4 GB: the module starts.
   - `tm171-no-angles`: a TM171 that goes on with its status frames and sends no whole roll-pitch-yaw any more, or angles that are no numbers: no roll to the program.
   - `tm171-settings-not-read-back`: its answer after a settings write lost: nothing is written from the settings read before it. `tm171-saved-twice`: Save pressed twice in a row: the second is refused until the first has been read back.
@@ -396,7 +396,8 @@ for the receiver, and pyserial's `rfc2217://` client (the one its docs and the C
   - `roll-check-learned-while-steering`: saved once autosteer is off; "nan" for the antennas' roll is not sent on. `startdir-no-fixes-standing`: a gap in the positions is no standing still. `fixes-closer-than-the-wait` (careless): a UM982 at 20 Hz whose heading has another time.
   - `gnss-impossible-motion`: the position half round the earth for a moment, over 180° of longitude, a VTG with numbers no tractor drives: no such speed, the positions go on.
   - `gps-tool-while-steering`: AgIO's GPS tool opened over the USB cable with autosteer on: told to wait, the positions and the steering go on; with autosteer off it finds the receiver.
-- `was-converter-late`: the converter on the board does not answer as the module starts: no steering until it answers, AutoSteer off and on, no restart. `was-converter-late-cable-out`: the same with the network cable out meanwhile.
+- `was-converter-late`: the converter on the board does not answer as the module starts: no steering until it answers, AutoSteer off and on, no restart. `was-converter-late-cable-out`: the same with the network cable out meanwhile. `was-converter-none-sections`: it never answers, and the Machine tab still shows the sections the program asks for.
+- `usb-laptop-stops-reading`: a laptop on the USB port with the serial monitor open goes to sleep while the module steers: no pass of the loop over 50 ms (one of 120 ms before).
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.
 - The web page: `web-hammer`, `bad-requests`.
 - Updates: `update-while-steering`, `update-bad-files`, `update-and-back` (with the program sending all along: its packets must not pile up at the module while the file comes in).
@@ -531,6 +532,17 @@ into the 32 bytes the Teensy core lets nobody touch. Each time the C part must r
 ```sh
 sudo apt install gcc-arm-none-eabi qemu-system-arm    # once
 Tests/Teensy_AiO/fault/run.sh
+```
+
+### The last copy of an update
+
+The harness has a `flash_move()` of its own, as the real one (`FlashTxx.c`) writes the chip's flash at its real address and restarts it. `flash/run.sh`
+builds the real file for the PC with 8 MB of pretend flash at that address, and copies a new program over the running one: a write or an erase that does
+not take (once, twice in a row), and the largest program on the slowest flash its datasheet allows. Each time the new program must be whole before the
+restart, the previous program and the settings left alone, and the watchdog fed in time. It needs `g++-multilib` only.
+
+```sh
+Tests/Teensy_AiO/flash/run.sh
 ```
 
 ## The checks

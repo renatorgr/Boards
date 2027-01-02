@@ -62,7 +62,9 @@ private:
         {
             cur[len] = '\0';
 #if STATUS_TO_USB
-            Serial.println(cur);
+            // only with room for it: with the port open on a laptop that stopped reading, println waits up to 120 ms, and
+            // the steering with it. The web page has every line.
+            if (Serial.availableForWrite() >= (int)len + 2) Serial.println(cur);
 #endif
             LogLine& l = lines[nextSeq % LOG_LINES];
             l.seq = nextSeq++;

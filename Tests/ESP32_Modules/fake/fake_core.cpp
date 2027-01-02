@@ -18,7 +18,7 @@ Device*  cur = nullptr;
 
 bool Device::staUp() const
 {
-    if (!staBegun || !net.wifiOn || !(wifiMode & WIFI_STA)) return false;
+    if (!staBegun || !net.wifiOn || net.refuses || staGaveUp || !(wifiMode & WIFI_STA)) return false;
     if (staSsid != net.ssid || staPass != net.pass) return false;
     return clockMs - staBeginAt >= 1500;    // about 1.5 s to join
 }
@@ -209,7 +209,17 @@ wl_status_t WiFiClass::begin(const char* ssid, const char* pass)
     cur->staSsid = ssid ? ssid : "";
     cur->staPass = pass ? pass : "";
     cur->staBeginAt = fake::clockMs;
+    cur->staGaveUp = false;
     return WL_DISCONNECTED;
+}
+bool WiFiClass::reconnect()
+{
+    if (!cur->staBegun) return false;
+    if (!cur->staGaveUp && !cur->staUp()) return false;     // (a try under way: the chip says so and goes on with it)
+    cur->staBeginAt = fake::clockMs;
+    cur->staEventAt = 0;
+    cur->staGaveUp = false;
+    return true;
 }
 int WiFiClass::onEvent(WiFiEventFuncCb cb, arduino_event_id_t event)
 {
@@ -217,7 +227,8 @@ int WiFiClass::onEvent(WiFiEventFuncCb cb, arduino_event_id_t event)
     return (int)cur->wifiEvents.size();
 }
 // As the core does: "got IP" once joined, "disconnected" with ESP-IDF's reason when the link goes, and again every few
-// seconds while it keeps trying (no network of that name: 201; a wrong WPA2 password usually ends the 4-way handshake: 15;
+// seconds while it keeps trying: after the first failure of all whatever it was, then not after 202 and 210 to 212
+// (_is_staReconnectableReason, STA.cpp of Arduino-ESP32 3.3.12) (no network of that name: 201; a wrong WPA2 password usually ends the 4-way handshake: 15;
 // the name heard with another kind of security than what was typed asks for, ESP-IDF 5: no password typed for a network
 // that asks for one 210, a password typed for a network that takes none 211)
 void fake::Device::tickWifi()
@@ -231,14 +242,17 @@ void fake::Device::tickWifi()
     };
     const bool up = staUp();
     if (up && !staLinked) { staLinked = true; fire(ARDUINO_EVENT_WIFI_STA_GOT_IP, 0); return; }
-    if (up) return;
+    if (up || staGaveUp) return;
     if (staLinked) { staLinked = false; staEventAt = fake::clockMs; fire(ARDUINO_EVENT_WIFI_STA_DISCONNECTED, WIFI_REASON_BEACON_TIMEOUT); return; }
     if (fake::clockMs - staBeginAt < 1500 || (staEventAt && fake::clockMs - staEventAt < 3000)) return;
     staEventAt = fake::clockMs;
     const bool found = fake::net.wifiOn && staSsid == fake::net.ssid;
     uint8_t reason = WIFI_REASON_NO_AP_FOUND;
-    if (found && staPass.empty() == fake::net.pass.empty()) reason = WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT;
+    if (found && fake::net.refuses) reason = fake::net.refuses;
+    else if (found && staPass.empty() == fake::net.pass.empty()) reason = WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT;
     else if (found) reason = staPass.empty() ? WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY : WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD;
+    staGaveUp = staRetried && (reason == WIFI_REASON_AUTH_FAIL || (reason >= 210 && reason <= 212));
+    staRetried = true;
     fire(ARDUINO_EVENT_WIFI_STA_DISCONNECTED, reason);
 }
 wl_status_t WiFiClass::status()
@@ -449,7 +463,7 @@ size_t prefPut(const std::string& ns, bool open, bool readOnly, const char* key,
     v.type = type;
     v.bytes.assign((const uint8_t*)p, (const uint8_t*)p + n);
     auto& slot = cur->prefs[ns][key];
-    if (slot.type != v.type || slot.bytes != v.bytes) cur->flashWrites++;
+    if (slot.type != v.type || slot.bytes != v.bytes) { cur->flashWrites++; if (cur->atFlashWrite) cur->atFlashWrite(); }
     slot = v;
     return n;
 }

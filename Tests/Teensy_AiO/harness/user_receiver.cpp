@@ -528,12 +528,33 @@ SCENARIO(User::FieldFailures, "xiao-update-given-up", "AutoSteer tried in the pr
     const size_t mark = w.aio.logMark();
     const uint8_t begin[] = { 1, 0, 0x40, 0x42, 0x0F, 0x00, 'n', 'e', 'w', '.', 'h', 'e', 'x' }, cancel[] = { 4, 0, 0 };
     // (the module does not come back from loop() until the update is over: what happens meanwhile is done by the clock)
-    uint64_t t0 = w.now();
     uint32_t onMs = 0;
     size_t waitMax = 0;
     bool over = false;
+    // how old the newest position sent is, by its own time against the clock (their offset is the one of before the update)
+    auto age = [&]() -> int64_t {
+        for (size_t i = w.aow.nmea.size(); i-- > 0;)
+        {
+            const std::string& l = w.aow.nmea[i];
+            const size_t c = l.find(',');
+            if (c == std::string::npos || (l.find("GGA") == std::string::npos && l.find("$PA") != 0)) continue;
+            const double hms = atof(l.c_str() + c + 1);
+            const int64_t at = (int64_t)(((int)(hms / 10000)) * 3600 + ((int)(hms / 100) % 100) * 60) * 1000 + llround(fmod(hms, 100) * 1000);
+            return (int64_t)w.now() - at;
+        }
+        return 0;
+    };
+    w.aow.nmea.clear();                                     // (it keeps 400 lines)
+    w.run(1000);
+    const int64_t before = age();
+    w.aow.nmea.clear();
+    int64_t oldest = 0;
+    const uint64_t t0 = w.now();
+    uint32_t lines = w.aow.nmeaLines, after = 0;
     w.watchers.push_back([&] {
         const uint64_t t = w.now() - t0;
+        if (t > 10300 && w.aow.nmeaLines != lines) { oldest = std::max(oldest, age() - before); after++; }
+        lines = w.aow.nmeaLines;
         if (t == 500) { w.tractor.kmh = 6; engage(w, true); }
         if (t == 10000) engage(w, false);
         if (t == 10300) w.xiao.frame(145, cancel, sizeof(cancel));
@@ -549,6 +570,7 @@ SCENARIO(User::FieldFailures, "xiao-update-given-up", "AutoSteer tried in the pr
     must("program-packets-dropped", waitMax <= 8, "The program's packets do not pile up meanwhile (the stack's memory is for the page and the tablet)",
          fmt("up to %zu packets waiting", waitMax));
     must("never-steers", onMs == 0, "... and never steers by what the program asked before", fmt("steering for %u ms", onMs));
+    must("no-old-position", before != 0 && after > 10 && oldest < 400, "No position of before it is sent once it is over, and they go on", fmt("up to %.1f s old, %u messages", oldest / 1000.0, after));
     steerFor(w, 6, 3000);
     must("steers-again", w.engaged(), "AutoSteer asked now: it steers");
     reportRules(w);

@@ -267,6 +267,52 @@ SCENARIO(User::FieldFailures, "was-converter-late",
     reportRules(w);
 }
 
+// Found by CodeRabbit: the sections were taken with the steering data, which a module with no converter leaves alone
+SCENARIO(User::FieldFailures, "was-converter-none-sections",
+         "The board's converter never answers, and the sprayer's sections 1 to 3 are on in the program: the Machine tab shows them asked for", { Kit::PumaCytron, Kit::Um982Keya })
+{
+    World w(kit);
+    w.aio.dev.i2c[1].erase(0x48);
+    w.startUp();
+    w.aow.sections = 0x0107;
+    fake::UdpPacket p;                          // the sprayer module's PGN 160, a broadcast: with it the page has the tab
+    p.us = fake::clockUs;
+    p.src = IPAddress(192, 168, 5, 123);
+    p.dst = IPAddress(192, 168, 5, 255);
+    p.srcPort = p.dstPort = 9999;
+    p.data = { 0x80, 0x81, 0x7B, 0xA0, 10, 235, 0, 0xE2, 0x04, 100, 0, 0, 0, 1, 0x07, 0 };
+    for (size_t i = 2; i < p.data.size() - 1; i++) p.data.back() += p.data[i];
+    w.aio.dev.udpIn[9999].push_back(p);
+    w.run(2000);
+    const Json st = w.status();
+    must("asked", st["mach"]["cmd"].str().find("107") != std::string::npos, "The Machine tab shows the sections the program asks for", st["mach"]["cmd"].str());
+    must("off-without", w.engagedMs == 0, "No steering without the converter");
+    reportRules(w);
+}
+
+// Found by CodeRabbit: the Teensy core's write waits up to 120 ms for a computer that has the port open and does not read
+SCENARIO(User::FieldFailures, "usb-laptop-stops-reading", "A laptop on the USB port with the serial monitor open goes to sleep: the module's lines find no room while it steers",
+         { Kit::PumaCytron, Kit::Um982Keya })
+{
+    World w(kit);
+    w.startUp();
+    steerFor(w, 8, 4000);
+    const std::string before = w.http("GET", "/api/log").body;
+    const int next = atoi(before.c_str() + std::min(before.size(), before.find("\"next\":") + 7));
+    w.aio.dev.serial[0].usbStuck = true;
+    w.aio.resetLoopMax();
+    engage(w, false);
+    w.run(1000);
+    engage(w, true);
+    w.run(4000);
+    must("loop-time", w.aio.loopMaxUs < 50000, "No loop() pass longer than 50 ms while steering", fmt("%.1f ms", w.aio.loopMaxUs / 1000.0));
+    must("steers", w.engaged(), "It steers on");
+    const std::string page = w.http("GET", fmt("/api/log?after=%d", next - 1)).body;
+    w.aio.dev.serial[0].usbStuck = false;
+    must("line-told", next > 1 && page.find("Autosteer OFF") != std::string::npos, "The page has the lines written meanwhile", page.substr(0, 300));
+    reportRules(w);
+}
+
 SCENARIO(User::FieldFailures, "was-converter-late-cable-out",
          "The same, with the network cable out for 15 s while the converter comes back: AutoSteer is still on in the program when the cable is in again",
          { Kit::PumaCytron, Kit::F9pIbt2, Kit::F9pDanfoss, Kit::Um982Keya })

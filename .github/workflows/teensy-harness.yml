@@ -42,7 +42,7 @@ jobs:
     name: users
     runs-on: ubuntu-26.04
     # 7 to 13 min on main in Dec 2026, over 15 on a slow runner: room to grow
-    timeout-minutes: 25
+    timeout-minutes: 45   # 14 to 18 usually, over 25 on a slow runner
     steps:
       - uses: actions/checkout@v7
 
@@ -83,6 +83,19 @@ jobs:
       - name: Report in the summary
         if: always()
         run: cat Tests/Teensy_AiO/build/report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  flash:
+    name: last copy of an update
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the 32-bit compiler parts
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends g++-multilib
+
+      - name: The last copy of an update, on a pretend flash
+        run: Tests/Teensy_AiO/flash/run.sh
 
   fault:
     name: crash hook

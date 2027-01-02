@@ -185,7 +185,7 @@ void Module::unload()
     dev.wifiMode = WIFI_OFF;
     dev.apOn = false;
     dev.staBegun = false;
-    dev.staLinked = false;
+    dev.staLinked = dev.staGaveUp = dev.staRetried = false;
     dev.staEventAt = 0;
     dev.staStatic = false;
     dev.ethBegun = dev.ethOk = false;

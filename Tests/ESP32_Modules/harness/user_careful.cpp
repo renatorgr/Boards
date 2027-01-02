@@ -1195,6 +1195,43 @@ SCENARIO(User::Careful, "sprayer-calibration-while-lowering", "types the flow me
     must("not-wrong-way", wrong == 0, "twice the flow read by the new value is not the valve going the wrong way", seen);
 }
 
+// Found by CodeRabbit: the save writes flash first, and the relay that was a section's stayed on for as long
+SCENARIO(User::Careful, "sprayer-valve-on-a-section-s-relay", "gives the regulating valve two relays, one of them a section's that is open", sprayerBoards())
+{
+    World w;
+    Module& m = readyModule(w, board);
+    w.aow.startup();
+    driveAndCompare(w, m, first(8), inARow(m.bi.relays, 1, 8), 2000);
+    must("open", ((m.relays() >> 6) & 3) == 3, "sections 7 and 8 are open");
+    int writes = 0, on = 0;
+    m.dev.atFlashWrite = [&] { writes++; on += ((m.relays() >> 6) & 3) != 0; };
+    Http r = saveRateControl(m, false);
+    m.dev.atFlashWrite = nullptr;
+    must("saved", r.code == 200 && writes > 0, "the page saves the valve's two relays", fmt("answer %d, %d writes", r.code, writes));
+    must("at-rest", on == 0, "both are off before the save is written", fmt("on at %d of %d writes", on, writes));
+}
+
+// Found by CodeRabbit: the relays' timer closes the sections with the loop held up, and nobody ended the count
+SCENARIO(User::Careful, "sprayer-litres-with-the-loop-held", "closes every section while a slow browser holds the module up for 12 s, and water runs back through the meter", sprayerBoards())
+{
+    double added[2] = { 0, 0 };
+    for (int held = 0; held < 2; held++)
+    {
+        World w;
+        Module& m = carefulSprayer(w, board);
+        driveAndCompare(w, m, first(8), inARow(m.bi.relays, 1, 8), 5000);
+        w.rig->backflowLpm = 60;
+        const double before = m.status()["spr"]["total"].num();
+        w.aow.on = false;                                   // (the program is gone: closed within 2 s either way)
+        m.loopStuck = held;
+        w.run(12000);
+        m.loopStuck = false;
+        w.run(3000);
+        added[held] = m.status()["spr"]["total"].num() - before;
+    }
+    must("same-litres", fabs(added[1] - added[0]) < 1.5, "the litres applied are those of a module that was not held up", fmt("%.1f L held up, %.1f L not", added[1], added[0]));
+}
+
 // The rate followed by the flow meter, and the pressure sensor's plug comes off: nothing would stop the valve at the
 // maximum pressure, so it stands still until the sensor is back.
 SCENARIO(User::Careful, "sprayer-rate-control-pressure-sensor-off", "sprays with the rate control on by the flow meter when the pressure sensor's plug comes off, and speeds up",

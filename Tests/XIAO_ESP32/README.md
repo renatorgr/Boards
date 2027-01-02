@@ -29,6 +29,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 2 Jan 2027 | `careful-other-network`: the router also lets nobody in for a while, and is slow to give the address ([The users](#the-users)). |
 | 1 Jan 2027 | A sixth user: mistakes and failures drawn at random, new ones every night ([The users](#the-users)). |
 | 25 Dec 2026 | Rates written in Hz; the checks read the XIAO's new wording. |
 | 6 Dec 2026 | Nine scenarios for fixes after Sourcery's old reviews: memory short, the official machine module, a restart then autosteer, a search in a page wait, the bridge tied to its own WiFi; [found](#what-it-found) no. 3 fixed ([The users](#the-users)). |

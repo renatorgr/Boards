@@ -89,6 +89,22 @@ static void staWhyTick()
     told = why;
     if (*why) logEvent("tractor network '%s' not joined: %s", cfg.staSsid.c_str(), why);
 }
+
+// At 1 Hz (wifiWatch): not joined for STA_RETRY_MS, tried again. The core joins again by itself after most failures (STA.cpp,
+// _is_staReconnectableReason), not after every one: refused (202, a weak signal does it too) or heard too weak or with another
+// security (210 to 212), it tries no more, and the module stayed off the network until it was started again. Not in the middle
+// of the page's search, nor joined and waiting for its address (idle): it would be dropped. With a try under way it
+// changes nothing.
+#define STA_RETRY_MS 30000UL
+static void staRetry()
+{
+    static uint32_t sinceMs = 0;
+    const uint32_t now = millis();
+    if (!cfg.staOn || !cfg.staSsid.length() || staUp()) { sinceMs = now; return; }
+    if (now - sinceMs < STA_RETRY_MS || WiFi.scanComplete() == WIFI_SCAN_RUNNING || WiFi.status() == WL_IDLE_STATUS) return;
+    sinceMs = now;
+    WiFi.reconnect();
+}
 // ==== end shared "wifi-why"
 
 // ---------------------------------------------------------------- Wi-Fi
@@ -134,6 +150,7 @@ void wifiWatch()
         else logEvent("network cable: no link (unplugged, or the switch is off)");
     }
     staWhyTick();
+    staRetry();
     const bool up = staUp();
     if (up == staWasUp) return;
     staWasUp = up;

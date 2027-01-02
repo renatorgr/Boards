@@ -307,7 +307,7 @@ static void rcSet(uint8_t state)
 void rcSaved()
 {
     rcStop();
-    cfg.rcWrong = 0;                        // (apiRcPost saved it so already)
+    cfg.rcWrong = 0;                        // (as apiRcPost has it)
     rcState = RC_NO_VALVE;
     rcError = 0;
     rcSkip = false;
