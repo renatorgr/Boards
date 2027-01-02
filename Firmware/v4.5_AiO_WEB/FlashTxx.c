@@ -4,8 +4,8 @@
    Frank Boesing (public domain, notes kept below).
    Changed 2 Nov 2026 by Claude (Anthropic) for renatorgr: flash_move() leaves the sectors between flash_keep_start
    and flash_keep_end alone when it erases the rest of the flash after the copy (the copy of the previous firmware
-   that zOTA.ino keeps, so the module can go back to it). 2 Jan 2027: on a Teensy 4 the copy is read back sector by
-   sector (flash_move_sector). Nothing else was changed.
+   that zOTA.ino keeps, so the module can go back to it), and on a Teensy 4 the copy is read back sector by sector
+   (flash_move_sector). Nothing else was changed.
    Licence: public domain (FlasherX); this firmware as a whole: GNU GPL v3 or later (COPYING).
 */
 // FlasherX (https://github.com/joepasquariello/FlasherX, public domain), used by zOTA.ino. Two changes, see above.

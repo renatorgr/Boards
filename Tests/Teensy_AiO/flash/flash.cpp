@@ -43,7 +43,8 @@ extern "C" void eepromemu_flash_erase_sector(void* addr)
 }
 extern "C" void eepromemu_flash_erase_32K_block(void*) {}
 extern "C" void eepromemu_flash_erase_64K_block(void*) {}
-static void onReboot(int) { siglongjmp(rebooted, 1); }  // REBOOT writes the chip's reset register, a page nobody may write here
+// REBOOT writes the chip's reset register (SCB_AIRCR), a page nobody may write here; a fault anywhere else is a bug
+static void onReboot(int, siginfo_t* at, void*) { siglongjmp(rebooted, at->si_addr == (void*)0xE000ED0C ? 1 : 2); }
 
 static int failures = 0;
 static void move(const char* what, uint32_t size, std::set<int> noWrite, std::set<int> noErase, double wMs, double eMs)
@@ -63,10 +64,12 @@ static void move(const char* what, uint32_t size, std::set<int> noWrite, std::se
     lostWrites = noWrite; lostErases = noErase;
     writes = erases = 0;
     ms = fedMs = longestMs = 0; writeMs = wMs; eraseMs = eMs;
-    if (!sigsetjmp(rebooted, 1)) flash_move(FLASH_BASE_ADDR, SRC, size);
+    const int ended = sigsetjmp(rebooted, 1);
+    if (!ended) flash_move(FLASH_BASE_ADDR, SRC, size);
     bool blank = true;
     for (uint32_t a = 0x400000; a < TOP; a++) blank &= flash[a] == 0xFF;
-    const char* bad = memcmp(flash, fresh.data(), size) ? "a damaged program is started"
+    const char* bad = ended != 1 ? "it did not end in a restart"
+                    : memcmp(flash, fresh.data(), size) ? "a damaged program is started"
                     : memcmp((void*)KEEP, kept.data(), kept.size()) ? "the previous program was not left alone"
                     : memcmp(flash + TOP, settings.data(), settings.size()) ? "the settings were not left alone"
                     : !blank ? "the update's buffer was not erased"
@@ -81,7 +84,10 @@ int main()
     if (mmap(flash, FLASH_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != flash ||
         mmap((void*)0xE000E000, 4096, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != (void*)0xE000E000)
     { perror("the pretend flash"); return 1; }
-    signal(SIGSEGV, onReboot);
+    struct sigaction fault = {};
+    fault.sa_sigaction = onReboot;
+    fault.sa_flags = SA_SIGINFO;
+    sigaction(SIGSEGV, &fault, nullptr);
     const uint32_t now = 950272;
     move("an update", now, {}, {}, 0.4, 45);
     move("its last sector only in part", now + 1000, {}, {}, 0.4, 45);

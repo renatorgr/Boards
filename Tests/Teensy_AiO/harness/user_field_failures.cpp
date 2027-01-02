@@ -297,6 +297,8 @@ SCENARIO(User::FieldFailures, "usb-laptop-stops-reading", "A laptop on the USB p
     World w(kit);
     w.startUp();
     steerFor(w, 8, 4000);
+    const std::string before = w.http("GET", "/api/log").body;
+    const int next = atoi(before.c_str() + std::min(before.size(), before.find("\"next\":") + 7));
     w.aio.dev.serial[0].usbStuck = true;
     w.aio.resetLoopMax();
     engage(w, false);
@@ -305,9 +307,9 @@ SCENARIO(User::FieldFailures, "usb-laptop-stops-reading", "A laptop on the USB p
     w.run(4000);
     must("loop-time", w.aio.loopMaxUs < 50000, "No loop() pass longer than 50 ms while steering", fmt("%.1f ms", w.aio.loopMaxUs / 1000.0));
     must("steers", w.engaged(), "It steers on");
-    const std::string page = w.http("GET", "/api/log").body;
+    const std::string page = w.http("GET", fmt("/api/log?after=%d", next - 1)).body;
     w.aio.dev.serial[0].usbStuck = false;
-    must("line-told", page.find("utosteer") != std::string::npos, "The page has the lines", page.substr(page.size() > 300 ? page.size() - 300 : 0));
+    must("line-told", next > 1 && page.find("Autosteer OFF") != std::string::npos, "The page has the lines written meanwhile", page.substr(0, 300));
     reportRules(w);
 }
 

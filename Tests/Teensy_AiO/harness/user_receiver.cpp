@@ -550,10 +550,10 @@ SCENARIO(User::FieldFailures, "xiao-update-given-up", "AutoSteer tried in the pr
     w.aow.nmea.clear();
     int64_t oldest = 0;
     const uint64_t t0 = w.now();
-    uint32_t lines = w.aow.nmeaLines;
+    uint32_t lines = w.aow.nmeaLines, after = 0;
     w.watchers.push_back([&] {
         const uint64_t t = w.now() - t0;
-        if (t > 10300 && w.aow.nmeaLines != lines) oldest = std::max(oldest, age() - before);
+        if (t > 10300 && w.aow.nmeaLines != lines) { oldest = std::max(oldest, age() - before); after++; }
         lines = w.aow.nmeaLines;
         if (t == 500) { w.tractor.kmh = 6; engage(w, true); }
         if (t == 10000) engage(w, false);
@@ -570,7 +570,7 @@ SCENARIO(User::FieldFailures, "xiao-update-given-up", "AutoSteer tried in the pr
     must("program-packets-dropped", waitMax <= 8, "The program's packets do not pile up meanwhile (the stack's memory is for the page and the tablet)",
          fmt("up to %zu packets waiting", waitMax));
     must("never-steers", onMs == 0, "... and never steers by what the program asked before", fmt("steering for %u ms", onMs));
-    must("no-old-position", before != 0 && oldest < 400, "No position of before it is sent once it is over", fmt("up to %.1f s old", oldest / 1000.0));
+    must("no-old-position", before != 0 && after > 10 && oldest < 400, "No position of before it is sent once it is over, and they go on", fmt("up to %.1f s old, %u messages", oldest / 1000.0, after));
     steerFor(w, 6, 3000);
     must("steers-again", w.engaged(), "AutoSteer asked now: it steers");
     reportRules(w);
