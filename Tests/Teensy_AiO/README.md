@@ -36,7 +36,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | [The crash hook](#the-crash-hook) on a pretend Cortex-M7. 18 scenarios ([The users](#the-users)): the receiver's set-up, a wheel IMU in steps, old WAS readings, the IMU's restarts, a tractor steered by CAN, damaged Keya frames. A port's speed changed loses what was not sent yet. |
+| 2 Jan 2027 | [The crash hook](#the-crash-hook) on a pretend Cortex-M7. 18 scenarios ([The users](#the-users)): the receiver's set-up, a wheel IMU in steps, old WAS readings, the IMU's restarts, a tractor steered by CAN, damaged Keya frames. |
 | 1 Jan 2027 | A seventh user: [mistakes and failures drawn at random](#mistakes-and-failures-drawn-at-random), some with a wheel IMU or a tractor steered by CAN. 29 scenarios ([The users](#the-users)): `was-converter-late*`, `wheel-imu-was-*yaw*`, `tm171-*`, `bno085-i2c-*`, `imu-*`, the receiver. |
 | 31 Dec 2026 | 11 scenarios ([The users](#the-users)): backing up far or out of the shed (`*-backs-*`), `wimu-tractor-imu-froze`, `keya-no-was-short-blip`, `startdir-raw-off-not-taken`, `*-switch`, `switch-on-turning-the-wheel`, `gps-tool-while-steering`. |
 | 28 Dec 2026 | The wheel's TM171 wired straight to the radio port (Serial3): a fourth choice of [the wheel IMU's set-ups](#the-wheel-imu-as-the-was), 3456 of them now, and 8 scenarios. A Keya set soft near the set point: 4 (`*keya-soft*`). |
