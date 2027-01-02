@@ -512,6 +512,7 @@ struct Router
 {
     bool        on = true;
     bool        refuses = false;            // it lets nobody in (reason 202, as a weak signal gives too)
+    uint32_t    dhcpMs = 0;                 // how long it takes to give an address, once joined
     std::string ssid = "Farm", pass = "farm12345";
     uint8_t     subnet[3] = { 192, 168, 1 };
     int         channel = 6;
@@ -555,6 +556,7 @@ struct Device
     int         apStations = 0;             // devices on the XIAO's own network (set by the harness)
     int         apMaxStations = 4;          // how many the program lets in (softAP)
     bool        staBegun = false, staAuto = true, staJoined = false;
+    uint64_t    staLinkAt = 0;              // joined, its address not there yet (0: not joined)
     bool        staRetried = false, staGaveUp = false;  // the core's one try again after any failure; it tries no more
     std::string staSsid, staPass;
     uint64_t    staTryAt = 0;               // when the search for the other network (re)started

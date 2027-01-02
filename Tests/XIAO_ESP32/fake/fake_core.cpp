@@ -81,6 +81,7 @@ bool Device::staSearching() const
 void Device::step()
 {
     const bool there = router.on && staSsid == router.ssid && staPass == router.pass;
+    if (!there) staLinkAt = 0;
     if (staJoined && (!there || !staBegun || !(wifiMode & WIFI_STA)))
     {
         staJoined = false;
@@ -90,7 +91,7 @@ void Device::step()
     else if (!staJoined && there && staSearching() && clockMs - staTryAt >= 1500)
     {
         // refused: the core tries again after the first failure of all, then not after this one (STA.cpp of Arduino-ESP32 3.3.12)
-        if (!router.refuses) staJoined = true;
+        if (!router.refuses) { if (!staLinkAt) staLinkAt = clockMs; staJoined = clockMs - staLinkAt >= router.dhcpMs; }
         else if (staRetried) staGaveUp = true;
         else { staRetried = true; staTryAt = clockMs; }
     }
@@ -191,6 +192,7 @@ void Device::stopped(esp_reset_reason_t why)
     apIp = IPAddress(192, 168, 4, 1);
     apIfNum = 2; staIfNum = 1;
     staBegun = staJoined = staRetried = staGaveUp = false;
+    staLinkAt = 0;
     staAuto = true;
     scanState = -2;
     mdnsOn = dnsOn = webListening = false;
@@ -401,13 +403,15 @@ wl_status_t WiFiClass::begin(const char* ssid, const char* pass)
     cur->staPass = pass ? pass : "";
     cur->staBegun = true;
     cur->staJoined = cur->staGaveUp = false;
+    cur->staLinkAt = 0;
     cur->staTryAt = fake::clockMs;
     cur->staBegins++;
     return WL_DISCONNECTED;
 }
 bool WiFiClass::reconnect()
 {
-    if (!cur->staBegun || cur->staSearching()) return false;    // (a try under way: the chip says so and goes on with it)
+    if (!cur->staBegun || (cur->staSearching() && !cur->staLinkAt)) return false;   // (a try under way: the chip says so and goes on with it)
+    cur->staLinkAt = 0;                                     // joined: dropped first, as the core does
     if (cur->staJoined) { cur->staJoined = false; cur->staLost++; }
     cur->staGaveUp = false;
     cur->staTryAt = fake::clockMs;
@@ -417,12 +421,13 @@ bool WiFiClass::disconnect()
 {
     if (cur->staJoined) cur->staLost++;
     cur->staBegun = cur->staJoined = false;
+    cur->staLinkAt = 0;
     return true;
 }
 wl_status_t WiFiClass::status()
 {
     if (cur->staJoined) return WL_CONNECTED;
-    if (!cur->staBegun) return WL_IDLE_STATUS;
+    if (!cur->staBegun || cur->staLinkAt) return WL_IDLE_STATUS;
     return cur->router.on && cur->staSsid == cur->router.ssid ? WL_DISCONNECTED : WL_NO_SSID_AVAIL;
 }
 IPAddress WiFiClass::localIP() { return cur->staJoined ? cur->staIp() : IPAddress(); }

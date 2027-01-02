@@ -1492,14 +1492,15 @@ static void wifiStart()
 // At 2 Hz (wifiWatch): not joined for STA_RETRY_MS, tried again, as the sprayer and the seed drill modules do. The core joins
 // again by itself after most failures (STA.cpp, _is_staReconnectableReason), not after every one: refused (202, a weak
 // signal does it too) or heard too weak or with another security (210 to 212), it tries no more, and the XIAO stayed off
-// that network until a restart. Not while it is left on purpose, nor in the middle of the page's search.
+// that network until a restart. Not while it is left on purpose, in the middle of the page's search, or joined and waiting
+// for its address (idle; a router that is starting can take a minute): it would be dropped, every 30 s.
 #define STA_RETRY_MS 30000UL
 static void staRetry(bool up)
 {
     static uint32_t sinceMs = 0;
     const uint32_t now = millis();
     if (up || !cfg.staOn || cfg.staSsid.length() == 0 || staSame || bridge.staPaused) { sinceMs = now; return; }
-    if (now - sinceMs < STA_RETRY_MS || WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;
+    if (now - sinceMs < STA_RETRY_MS || WiFi.scanComplete() == WIFI_SCAN_RUNNING || WiFi.status() == WL_IDLE_STATUS) return;
     sinceMs = now;
     WiFi.reconnect();
 }

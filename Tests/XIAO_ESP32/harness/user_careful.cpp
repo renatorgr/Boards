@@ -164,6 +164,14 @@ SCENARIO(User::Careful, "careful-other-network", "The XIAO also joins the farm's
     w.run(20000);
     w.dev.router.refuses = false;
     must("back-after-refused", w.runUntil([&]() { return w.dev.staJoined; }, 32000), "The router lets nobody in for 20 s as it starts: it joins within half a minute of being let in", "still out after 32 s");
+
+    // ... and a router slow to give the address: the XIAO is joined and waits for it
+    w.dev.router.on = false;
+    w.run(5000);
+    w.dev.router.on = true;
+    w.dev.router.dhcpMs = 45000;
+    must("back-after-slow-address", w.runUntil([&]() { return w.dev.staJoined; }, 60000), "The router takes 45 s to give the address: it waits for it, joined", "no address after a minute");
+    w.dev.router.dhcpMs = 0;
     rules(w);
 }
 
