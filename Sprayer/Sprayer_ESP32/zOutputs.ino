@@ -85,6 +85,8 @@ static void cutOffRun(void*);
 static void relaysSet(uint32_t bits, uint64_t open)
 {
     if (relayLock) xSemaphoreTake(relayLock, portMAX_DELAY);
+    // the program silent for too long since bits were made (the loop held up just here): the timer has switched them off
+    if (bits && millis() - last239Ms >= NO_DATA_TIMEOUT_MS) { bits = 0; open = 0; }
     for (uint8_t i = 0; i < NUM_RELAYS; i++)                // the timer ended the lift (hydEndNow) since bits were made
     {
         const uint8_t f = relayFn(i);

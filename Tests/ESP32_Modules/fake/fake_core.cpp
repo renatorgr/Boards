@@ -544,6 +544,12 @@ bool UpdateClass::isRunning() { return cur->updBegun; }
 SemaphoreHandle_t xSemaphoreCreateMutex() { return (SemaphoreHandle_t)++cur->locks; }
 int xSemaphoreTake(SemaphoreHandle_t lock, uint32_t wait)
 {
+    while (cur->heldAtLockMs && wait && (uintptr_t)lock == cur->locks)
+    {
+        cur->heldAtLockMs--;
+        fake::clockMs++;
+        cur->tickTimers();
+    }
     if (cur->timersAtLock && wait && (uintptr_t)lock == cur->locks)                           // the timers' task comes in just before the loop
     {
         cur->timersAtLock = false;

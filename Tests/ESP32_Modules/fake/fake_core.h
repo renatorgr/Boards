@@ -550,6 +550,7 @@ struct Device
     bool timersFail = false;                // esp_timer_create fails (no memory)
     std::string timerFailName;              // or only for the timer of this name ("pressure peak", "rate valve")
     uintptr_t locks = 0;                    // locks made; the relays' is the last one both programs make
+    uint32_t heldAtLockMs = 0;              // as the loop takes the relays' lock, it is held up for this long first (the timers run on)
     bool timersAtLock = false;              // as the loop takes the relays' lock, every periodic timer runs first (the timers' task came in between)
     bool lockBusy = false;                  // a lock between tasks (xSemaphoreTake) is held by the other task for a moment: a take that does not wait fails, one that waits gets it
     void tickTimers();                      // run those that are due

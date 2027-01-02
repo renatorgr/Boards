@@ -198,6 +198,7 @@ On GitHub the **Module harness** check runs it on every pull request that change
 
 - `network-drops`.
 - `garbage-packets`: random bytes, bad checksums, other senders, cut messages.
+- `silent-as-it-writes`: the program silent and the loop held up just before it writes the relays: they stay off, as the timer left them.
 - `long-messages`: messages of 301 and 1400 bytes on the module's port, 129 and 1400 on the one for the other modules, and empty ones: it works on, and still hears the other module.
 - `flood`: PGN 239 at 5000 Hz.
 - `uptime-49-days`: the clock wraps round.
