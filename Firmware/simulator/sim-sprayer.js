@@ -268,7 +268,7 @@ function calibPost(b) {
 // apiSprayPost: target rate, nozzles, pressure limits, flow tolerance (argFloat: digits and one dot)
 function sprayPost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
- const num = (k, lo, hi) => { const v = String(b[k] === undefined ? X[k] : b[k]);   // (what does not come stays)
+ const num = (k, lo, hi) => { if (b[k] === undefined) return X[k]; const v = String(b[k]);   // (what does not come stays)
   return /^\d*\.?\d*$/.test(v) && v.length >= 1 && v.length <= 8 && v !== "." && +v >= lo && +v <= hi ? +v : null; };
  const v = {rate: num("rate", 0, 2000), nzSp: num("nzSp", 0, 5), nzFl: num("nzFl", 0, 50), nzBar: num("nzBar", 0.1, 50), pLow: num("pLow", 0, 50), pHigh: num("pHigh", 0, 50), fTol: num("fTol", 1, 100)};
  if (v.rate === null) return S.err(400, "target rate: 0 to 2000 L/ha");
@@ -290,7 +290,7 @@ function rcPost(b) {
  if (b.pw !== X.pass) return S.err(403, "wrong password");
  const int = (k, lo, hi) => b[k] === undefined ? X.rc[k] : number(b[k], lo, hi) ? +b[k] : null;   // (what does not come stays)
  const on = int("on", 0, 1), up = int("up", 0, RC_OUTPUTS), down = int("down", 0, RC_OUTPUTS), by = int("by", 0, 1), band = int("band", 1, 20), gain = int("gain", 1, 10);
- const tv = String(b.travel === undefined ? X.rc.travel : b.travel), travel = /^\d*\.?\d*$/.test(tv) && tv.length >= 1 && tv.length <= 8 && tv !== "." && +tv >= 2 && +tv <= 60 ? +tv : null;
+ const tv = String(b.travel), travel = b.travel === undefined ? X.rc.travel : /^\d*\.?\d*$/.test(tv) && tv.length >= 1 && tv.length <= 8 && tv !== "." && +tv >= 2 && +tv <= 60 ? +tv : null;
  if (on === null) return S.err(400, "automatic: 0 or 1");
  if (up === null || down === null) return S.err(400, "the valve: two outputs of this board, or none and none for no valve");
  if (!up !== !down || (up && up === down)) return S.err(400, "the valve needs two different outputs (none and none: no valve)");

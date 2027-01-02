@@ -26,7 +26,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 2 Jan 2027 | The careful user also saves one field alone (the rest must stay) and the litres of another flow meter test (refused). |
+| 2 Jan 2027 | The careful user also saves one field alone (the rest must stay) and the litres of another flow meter test (refused) ([The users](#the-users)). |
 | 1 Jan 2027 | A sixth user: mistakes and failures drawn at random, new ones every night ([The users](#the-users)). Seven scenarios: `settings-not-kept`, `sprayer-rate-control-*`, `sprayer-valve-*`, `sprayer-limits-*`, `lift-with-slow-page`, `program-upload-broken-off`. |
 | 31 Dec 2026 | Three scenarios: `loop-held-tablet-off`, `left-on-for-50-days`, `kc868-chip-misses-the-cut-off`; each socket keeps 6 packets, as the chip ([The users](#the-users)). |
 | 25 Dec 2026 | Two scenarios: each module's events reach AgOpenWeb's day log (UDP 9991), once each, and again when AgOpenWeb comes back. Rates written in Hz. |

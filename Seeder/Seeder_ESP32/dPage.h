@@ -423,7 +423,7 @@ async function post(url,fields,msgId,pass){
     if(r.status===403)pwForget(p);   // the module refused the password: the boxes ask for it again
     // saved: the fields show what the module kept, before "done" (a restart: once it is back)
     if(d.ok&&d.restart)settingsLoaded=false;
-    else if(d.ok)try{await loadSettings()}catch(e){settingsLoaded=false}   // not read: asked again at the next status answer
+    else if(d.ok)try{await loadSettings()}catch(e){settingsLoaded=false;firstLoaded=fields.first??firstLoaded;secsLoaded=fields.secs??secsLoaded}   // not read: asked again at the next status answer
     if(d.ok)say(m,'ok','done'+(d.restart?', restarting: reconnect in 10 s':''));else say(m,'bad',d.error);
     return d;
   }catch(e){m.innerHTML='<span class="bad">no answer</span>'}
@@ -464,7 +464,9 @@ async function scanNets(){const m=$('scanMsg'),b=$('scan');m.textContent='search
   finally{b.disabled=false}}
 // only what was changed here goes out: a page left open does not put back what another page changed meanwhile
 let firstLoaded='',secsLoaded='';
-function saveRelays(){const f={},a=$('first').value,b=$('drillSecs').value;if(a!==firstLoaded)f.first=a;if(b!==secsLoaded)f.secs=b;post('/api/relays',f,'msgRelays')}
+let turn=Promise.resolve();   // one save at a time: each is told against what the one before left (a value put back while that one is on its way)
+function saveRelays(){const a=$('first').value,b=$('drillSecs').value;
+  turn=turn.then(()=>{const f={};if(a!==firstLoaded)f.first=a;if(b!==secsLoaded)f.secs=b;return post('/api/relays',f,'msgRelays')}).catch(()=>{})}
 // the report for an analysis: every answer of the module in one .json file, downloaded by this browser
 async function report(){
   const b=$('dumpBtn'),m=$('dumpMsg');b.disabled=true;m.className='note';m.textContent='Gathering…';

@@ -776,6 +776,7 @@ bool rxCkUbx(uint8_t port, uint8_t cls, uint8_t id, const uint8_t* p, uint16_t l
         ckGot = 1;
         return true;
     }
+    if (cls == 0x0A && id == 0x04 && ckWait == 5) return true;       // it is there: counted as valid data
     if (cls == 0x0A && id == 0x04 && ckWait == 3 && len >= 40)
     {
         // UBX-MON-VER: swVersion[30], hwVersion[10], then 30-character extensions (MOD=, FWVER=)
@@ -1352,7 +1353,12 @@ FLASHMEM static void ckOpLoad(uint32_t now)
     {
         if (rxCkGood[ckPort] - ckGoodAt < CK_GOOD_FOUND)
         {
-            if (now - ckT0 < CK_BAUD_OK_MS) return;
+            if (now - ckT0 < CK_BAUD_OK_MS)
+            {
+                // asked who it is meanwhile: with its positions off until a later message it sends nothing by itself
+                if (ckTimedOut(now, 700)) ckSendUbx(ckPort, 0x0A, 0x04, nullptr, 0);
+                return;
+            }
             // not there: back to the speed it was found at, where it still answers
             ckBegin(ckPort, ckRunBaud[ckPort]);
             if (ckPort == RXCK_GPS2) dualF9pRestart();

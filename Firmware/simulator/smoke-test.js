@@ -88,6 +88,17 @@ async function saveSends(pg, what, url, save, want) {
   window.fetch = f; return body === null ? "(nothing)" : [...new URLSearchParams(body)].filter(x => x[0] !== "pw").map(x => x.join("=")).join("&"); }, [url, save]);
  if (sent !== want) fail.push(what + ": the save sends «" + sent + "», expected «" + want + "»");
 }
+// a value saved, then put back and saved again while the first save is on its way (1 s): the module ends with the last one. `el`: the
+// field, `save`: what the page runs, `key`: the setting in GET `url0`
+async function savedTwice(pg, what, el, save, url, url0, key) {
+ const [was, now] = await pg.evaluate(async ([el, run, url, url0, key]) => {
+  const f = window.fetch, e = document.querySelector(el), was = e.value, other = e.options ? [...e.options].map(o => o.value).find(v => v !== was) : String(+was + 1);
+  window.fetch = async (a, o) => { if (String(a) === url && o && o.method === "POST") await new Promise(r => setTimeout(r, 1000)); return f(a, o); };
+  e.value = other; new Function(run)(); await new Promise(r => setTimeout(r, 300)); e.value = was; new Function(run)();
+  await new Promise(r => setTimeout(r, 4000)); window.fetch = f;
+  const j = await (await f(url0)).json(), s = j.settings || j; return [was, String(s[key])]; }, [el, save, url, url0, key]);
+ if (now !== was) fail.push(what + ": a value put back while its save was on its way is lost: the module has «" + now + "», not «" + was + "»");
+}
 // a module that stops answering part way: the readings go pale instead of staying as if they were now, and come back with it
 async function goesPale(pg, what, tab, ms) {
  await pg.evaluate(() => { window.__f = window.fetch;
@@ -758,6 +769,9 @@ async function teensyPages(browser, port) {
   await pg.selectOption('#fs select[name="steerMaxKmh"]', {index: 1});
   await saveSends(pg, what, "/api/settings", 'document.getElementById("fs").requestSubmit()', "steerMaxKmh=" + await pg.inputValue('#fs select[name="steerMaxKmh"]'));
   await expectSoon(pg, what, "#setMsg", /^Saved/);
+  await savedTwice(pg, what, '#fs select[name="steerMaxKmh"]', 'document.getElementById("fs").requestSubmit()', "/api/settings", "/api/settings", "steerMaxKmh");
+  await pg.evaluate(() => { window.__f = window.fetch; window.fetch = async () => { throw new Error("gone"); }; document.getElementById("fs").requestSubmit(); });
+  await expectSoon(pg, what, "#setMsg", /^No connection to the module/); await pg.evaluate(() => { window.fetch = window.__f; });
   await answerAsk(pg);
   await pg.click('nav button[data-t="imu"]'); await pg.waitForTimeout(300);
   await pg.click("#tmCalBtn"); await pg.waitForTimeout(2500);
@@ -1018,6 +1032,13 @@ async function modulePages(browser, port) {
   await expect(pg, what, "#ghVer", /^[\d.]+(, built .+)? installed$/);
   if (await pg.locator('nav button[data-t="prog"].new').count()) fail.push(what + ": the Firmware tab is marked new with nothing newer");
   await expect(pg, what, "#xBr", /^off \(WiFi tab\)$/);          // the WiFi bridge: off from new
+  // the XIAO answers and the Teensy does not: its card's last readings go pale, and come back with it
+  const pale = async o => { try { await pg.waitForFunction(v => getComputedStyle(document.getElementById("mFix").closest(".card").children[1]).opacity === v, o, {timeout: 6000}); return true; } catch (e) { return false; } };
+  await pg.evaluate(() => { const f = window.__f = window.fetch;
+   window.fetch = async (u, o) => { const r = await f(u, o); return String(u) === "/api/teensy" ? new Response(JSON.stringify(Object.assign(await r.json(), {ago: 60}))) : r; }; });
+  if (!await pale("0.45")) fail.push(what + ": the module's readings of a minute ago show as if they were now");
+  await pg.evaluate(() => { window.fetch = window.__f; });
+  if (!await pale("1")) fail.push(what + ": the module's readings stay pale with the module answering again");
   await shot(pg, "xiao-status");
   for (const t of ["log", "wifi", "prog"]) {
    await pg.click('nav button[data-t="' + t + '"]'); await pg.waitForTimeout(800);
@@ -1188,6 +1209,7 @@ async function modulePages(browser, port) {
   await expectSoon(pg, what, "#msgRelays", /done/);
   await expectSoon(pg, what, "#log", /relays follow the program's pin config/);
   await expect(pg, what, "#relayNote", /^24 relays, 8 of them sections: what each relay does comes from the program/);
+  await savedTwice(pg, what, "#first", "saveRelays()", "/api/relays", "/api/settings", "first");
   await shot(pg, "seeder-settings");
   await pg.click('nav button[data-t="work"]'); await goesPale(pg, what, "#t-work", 5000);
   await pg.click('nav button[data-t="module"]'); await pg.waitForTimeout(700);
@@ -1400,6 +1422,7 @@ async function modulePages(browser, port) {
   await expectSoon(pg, what, "#rcNow", /^Now: off, the valve is moved by hand/);
   await pg.fill("#rcGain", "4");
   await saveSends(pg, what, "/api/rc", "saveRc()", "gain=4");
+  await pg.waitForTimeout(1000); await savedTwice(pg, what, "#rcGain", "saveRc()", "/api/rc", "/api/settings", "rcGain");
   await pg.fill("#rate", "400");
   await saveSends(pg, what, "/api/spray", "saveSpray()", "rate=400"); await pg.waitForTimeout(800);
   await expectSoon(pg, what, "#msgSpray", /done/);

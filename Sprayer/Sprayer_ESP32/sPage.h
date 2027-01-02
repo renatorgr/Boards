@@ -552,6 +552,10 @@ async function refresh(){
 let filled={};
 const fields=ids=>{const f={};for(const k in ids){const e=$(ids[k]);f[k]=e.type==='checkbox'||e.type==='radio'?(e.checked?'1':'0'):e.value.trim()}return f};
 const changed=(card,now)=>{const was=filled[card]||{},f={};for(const k in now)if(String(now[k])!==String(was[k]))f[k]=now[k];return f};
+const kept=f=>{for(const c of Object.values(filled))for(const k in f)if(k in c)c[k]=f[k];if(f.ppl!==undefined)pplLoaded=parseFloat(f.ppl)};   // saved, and the fields not read again yet
+// one save at a time: each is told against what the one before left (a value put back while that one is on its way)
+let turn=Promise.resolve();
+const saveCard=(url,msgId,what)=>{turn=turn.then(()=>post(url,what(),msgId)).catch(()=>{})};
 // a read with no answer in 8 s fails (the module went down meanwhile), and the next status answer asks again
 async function loadSettings(){
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
@@ -577,7 +581,7 @@ async function post(url,fields,msgId,pass){
     if(r.status===403)pwForget(p);   // the module refused the password: the boxes ask for it again
     // saved: the fields show what the module kept, before "done" (a restart: once it is back)
     if(d.ok&&d.restart)settingsLoaded=false;
-    else if(d.ok)try{await loadSettings()}catch(e){settingsLoaded=false}   // not read: asked again at the next status answer
+    else if(d.ok)try{await loadSettings()}catch(e){settingsLoaded=false;kept(fields)}   // not read: asked again at the next status answer
     if(d.ok)say(m,'ok','done'+(d.restart?', restarting: reconnect in 10 s':''));else say(m,'bad',d.error);
     return d;
   }catch(e){m.innerHTML='<span class="bad">no answer</span>'}
@@ -619,10 +623,10 @@ async function scanNets(){const m=$('scanMsg'),b=$('scan');m.textContent='search
 // the pulses per litre goes only when it was changed here: a page left open with an older value must not put it back
 // over the one a flow meter test saved meanwhile (the module keeps the value in use when none comes)
 const calibNow=()=>({sensors:ticked(),pmax:$('pmax').value,pdiv:$('pdiv').value});
-function saveCalib(){const f=changed('calib',calibNow());
-  if(parseFloat($('ppl').value)!==pplLoaded)f.ppl=$('ppl').value;post('/api/calib',f,'msgCalib')}
+function saveCalib(){const now=calibNow(),ppl=$('ppl').value;
+  saveCard('/api/calib','msgCalib',()=>{const f=changed('calib',now);if(parseFloat(ppl)!==pplLoaded)f.ppl=ppl;return f})}
 const RCF={on:'rcOn',by:'rcByP',up:'rcUp',down:'rcDown',band:'rcBand',gain:'rcGain',travel:'rcTravel'};
-function saveRc(){post('/api/rc',changed('rc',fields(RCF)),'msgRc')}
+function saveRc(){const now=fields(RCF);saveCard('/api/rc','msgRc',()=>changed('rc',now))}
 function rcMove(dir){post('/api/rc/move',{dir:dir},'msgRcMove')}
 // what the valve can be on: none, the board's valve pins (numbered after the relays), a relay
 function rcOuts(relays,pins){for(const id of ['rcUp','rcDown']){const s=$(id);s.textContent='';
@@ -677,7 +681,7 @@ async function ftList(){
       (t.s>0?', '+f1(t.l*60/t.s)+' L/min':'')+(t.bar>=0?', '+f1(t.bar)+' bar':'');
     box.appendChild(p)}}
 const SPRAY={rate:'rate',nzSp:'nzSp',nzFl:'nzFl',nzBar:'nzBar',pLow:'pLow',pHigh:'pHigh',fTol:'fTol'};
-function saveSpray(){post('/api/spray',changed('spray',fields(SPRAY)),'msgSpray')}
+function saveSpray(){const now=fields(SPRAY);saveCard('/api/spray','msgSpray',()=>changed('spray',now))}
 // the report for an analysis: every answer of the module in one .json file, downloaded by this browser
 async function report(){
   const b=$('dumpBtn'),m=$('dumpMsg');b.disabled=true;m.className='note';m.textContent='Gathering…';

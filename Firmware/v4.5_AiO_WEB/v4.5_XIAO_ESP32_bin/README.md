@@ -4,7 +4,7 @@ The same program (`v4.5_XIAO_ESP32`, for the Teensy firmware v4.5_AiO_WEB), comp
 
 The ESP32C3 and the ESP32S3 are different chips: each needs its own file.
 
-**Built:** 1 Jan 2027 (C3 23:33, S3 23:34 UTC). This build has:
+**Built:** 2 Jan 2027 (C3 00:12, S3 00:12 UTC). This build has:
 
 - rates written in Hz on the page, in Messages and in Status ("PGN 254 100 Hz", not "100/s")
 - the WiFi bridge: a tablet with no network cable runs the program on the XIAO's network (off from new, switched on in the WiFi tab)

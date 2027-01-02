@@ -74,7 +74,7 @@ button.act,label.act{border:0;background:var(--acc);color:var(--accInk);border-r
 button.sec{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button.danger{border:1px solid var(--bad);background:transparent;color:var(--bad);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
-.stale #t-status{opacity:.45}
+.stale #t-status,.card.old>:not(h2){opacity:.45}
 .field{display:flex;flex-direction:column;gap:3px;margin:8px 0}
 .field span{color:var(--mute);font-size:13.5px}
 input[type=text],input[type=password],select{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
@@ -309,7 +309,7 @@ function renderModule(t){
  lastTeensy=t;renderTeensyFw();
  if(!t||!t.s){set("mAge","no data from the module","warn");set("mFix","–");return;}
  const s=t.s,g=s.gnss||{},d=s.dual||{},m=s.tm||{},st=s.steer||{},n=s.net||{};
- set("mAge",ago(t.ago>3?t.ago:0),t.ago>3?"warn":"");
+ set("mAge",ago(t.ago>3?t.ago:0),t.ago>3?"warn":"");$("mAge").closest(".card").classList.toggle("old",t.ago>5);   // the XIAO answers, the Teensy does not: its last readings go pale
  const fixCls=g.gga&&g.fix>0?"ok":"bad";   // green with a position (the name says how good), red without one
  set("mFix",g.gga?(g.fixName):"no data from the receiver",fixCls);
  set("mSats",g.sats||"–");set("mHdop",g.hdop||"–");set("mAge2",g.age?g.age+" s":"–");

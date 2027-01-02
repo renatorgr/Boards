@@ -1666,9 +1666,11 @@ $("fs").ledMode.addEventListener("change",ledHelp);ledHelp();
 function roleShow(j){const d=j.roleNow!==undefined&&j.settings.role!=j.roleNow;$("roleRow").classList.toggle("hidden",!d);
  if(d)$("roleMsg").textContent=(j.settings.role==1?"Implement":"Tractor")+" saved: it takes effect when the module restarts.";}
 let setSeq=0;   // the saves sent: a read asked before one, its answer late, does not put the older values (nor an empty message) over it
-async function loadSettings(){const q=setSeq;try{const j=await getJ("/api/settings");if(j.ok&&q===setSeq){fillSettings(j.settings);roleShow(j);const m=$("setMsg");m.className="note";m.textContent=j.saved?"":"(defaults: nothing saved yet)";}}catch(e){}}
-async function postSettings(body){
- const m=$("setMsg");setSeq++;
+async function loadSettings(){const q=setSeq;try{const j=await getJ("/api/settings");if(j.ok&&q===setSeq){fillSettings(j.settings);roleShow(j);const m=$("setMsg");m.className="note";m.textContent=j.saved?"":"(defaults: nothing saved yet)";return true;}}catch(e){}return false;}
+let setTurn=Promise.resolve();   // one save at a time: what was changed is told against what the one before left
+function postSettings(body){return setTurn=setTurn.then(()=>postSettings1(typeof body==="function"?body():body));}
+async function postSettings1(body){
+ const m=$("setMsg");if(body===null)return;setSeq++;
  try{const j=await getJ("/api/settings",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:body});
   if(j.ok){fillSettings(j.settings);roleShow(j);m.textContent="Saved.";m.className="note ok";}else{m.textContent="Error"+": "+ptErr(j.error);m.className="note bad";}
  }catch(e){m.textContent="No connection to the module.";m.className="note bad";}
@@ -1722,9 +1724,9 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
  // the LEDs only when chosen here (as the role): a page open since before another changed them keeps theirs
  if(lastSet&&f.ledMode.value!==String(lastSet.ledMode===undefined?0:lastSet.ledMode))p.set("ledMode",f.ledMode.value);
  // only what was changed here goes out: a page left open does not put back what another page changed meanwhile (the WAS check, a speed limit)
- if(lastSet)for(const [k,v] of [...p])if(String(lastSet[k])===v)p.delete(k);
- if(![...p].length){await loadSettings();const m=$("setMsg");m.className="note";m.textContent="Nothing was changed on this page: these are the module's settings.";return;}
- postSettings(p.toString());});
+ postSettings(()=>{if(lastSet)for(const [k,v] of [...p])if(String(lastSet[k])===v)p.delete(k);
+  if([...p].length)return p.toString();
+  loadSettings().then(ok=>{const m=$("setMsg");m.className="note"+(ok?"":" bad");m.textContent=ok?"Nothing was changed on this page: these are the module's settings.":"No connection to the module.";});return null;});});
 $("roleRestart").addEventListener("click",async()=>{if(!await ask("Restart the Teensy now? GPS stops for a few seconds."))return;
  try{await getJ("/api/reboot",{method:"POST"});}catch(e){}$("roleMsg").textContent="Restarting…";});
 $("defaults").addEventListener("click",async()=>{if(await ask(document.body.classList.contains("impl")?"Restore the defaults of this page? The steering settings, not shown on an implement's GPS, go back to their defaults too.":"Restore the defaults of this page?"))postSettings("defaults=1");});

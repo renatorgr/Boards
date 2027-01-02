@@ -551,9 +551,9 @@ FLASHMEM void blockedSay()
     }
     if (rxBlock)                          // no position meanwhile (zRxCheck.ino rxSteerCheck)
     {
-        snprintf(m, sizeof(m), rxBlock == 1 ? PSTR("GPS receiver being set up: autosteer waits") : rxBlock == 3 ? PSTR("AgIO's GPS tool is open: close it to steer")
+        if (rxBlock != 2 || !live) snprintf(m, sizeof(m), rxBlock == 1 ? PSTR("GPS receiver being set up: autosteer waits") : rxBlock == 3 ? PSTR("AgIO's GPS tool is open: close it to steer")
                                                                                                           : PSTR("GPS receiver ready: steer switch off and on"));
-        live = rxBlock != 2;
+        live = live || rxBlock != 2;
         StatusLog.line(rxBlock == 1 ? PSTR("[status] The program asks to steer: autosteer stays off while the GPS receiver is being set up")
                        : rxBlock == 3 ? PSTR("[status] The program asks to steer: autosteer stays off, AgIO's GPS tool has the receiver. Close it, or restart the module if it was cut off")
                                     : PSTR("[status] The program asks to steer: the GPS receiver is ready - turn the steer switch off and on again"));

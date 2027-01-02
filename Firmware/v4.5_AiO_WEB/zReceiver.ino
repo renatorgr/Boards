@@ -929,7 +929,7 @@ static void umEnd(uint8_t res)
 
 // No answer to the first command after Serial7 followed a CONFIG COMx 460800: the receiver did not take it (the command
 // was lost on the way) and still listens at the speed it was found at. Back there; the command goes once more, then the
-// rest at that speed.
+// rest at that speed. (Only its answers lost, several in a row: the receiver check finds it at 460800 afterwards.)
 static bool umBaudBack()
 {
     if (umGot) umBaudWas = 0;

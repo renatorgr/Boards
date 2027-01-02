@@ -41,6 +41,7 @@ struct Ublox : Hears
     std::map<uint32_t, int64_t> lastWrite;   // the settings of the last write it got
     int writes = 0, layers = 0;
     bool speedRefused = false;          // a write with its port's speed is refused, whatever the layers
+    bool quietAfterSpeed = false;       // it sends nothing by itself from the speed taken to the next write (its positions off until then)
     std::string late;                   // the answer on its way
     uint64_t lateAt = 0;
     uint32_t readMs = 0, firstReadMs = 0;    // how long it takes to answer a read, and the next one alone (0: as the others)
@@ -116,7 +117,8 @@ struct Ublox : Hears
         }
         const auto speed = lastWrite.find(0x40520001u);        // CFG-UART1-BAUDRATE
         const bool refused = ((layers & 4) && !flashTaken) || (speed != lastWrite.end() && speedRefused);
-        if (!refused && speed != lastWrite.end()) { w.rx.baud = (uint32_t)speed->second; w.rx.rateHz = 10; }   // (its answer comes at the new speed)
+        if (!refused && speed != lastWrite.end()) { w.rx.baud = (uint32_t)speed->second; w.rx.rateHz = quietAfterSpeed ? 0 : 10; }   // (its answer comes at the new speed)
+        else if (!refused && w.rx.rateHz == 0) w.rx.rateHz = 10;
         late = frame(0x05, refused ? 0x00 : 0x01, std::string("\x06\x8A"));
         lateAt = fake::clockUs + writeMs * 1000ull;
     }
@@ -128,6 +130,7 @@ struct Um982 : Hears
     uint32_t com[3];
     int wired;                          // the module's port, 0..2
     int speedLost = 0;                  // so many commands with another speed for that port do not reach it whole
+    int answersLost = 0;                // at 460800 so many of its answers do not reach the module
     Um982(World& w_, std::array<uint32_t, 3> c, int wired_) : Hears(w_), com{ c[0], c[1], c[2] }, wired(wired_) { w.rx.baud = com[wired]; }
     static std::string line(const std::string& s)
     {
@@ -159,6 +162,7 @@ struct Um982 : Hears
             com[k - 1] = (uint32_t)b;
             if (k - 1 == wired) w.rx.baud = (uint32_t)b;               // (its answer comes at the new speed)
         }
+        if (answersLost > 0 && com[wired] == 460800) { answersLost--; return; }
         send(line("$command," + c + ",response: OK"));
         if (c == "VERSIONA") send("#VERSIONA,97,GPS,FINE,2294,472398000,0,0,18,921;\"UM982\",\"R4.10Build11826\",\"HRPT00-S10C-P\"*6e81c92f\r\n");
         if (c == "CONFIG")
@@ -258,11 +262,13 @@ SCENARIO(User::Careless, "ublox-write-twice", "Presses Write on the GPS tab, cha
 SCENARIO(User::WrongWiring, "ublox-other-speed", "A new ZED-F9P still at its factory speed, or one that does not take another", { Kit::F9pIbt2 })
 {
     for (const uint32_t speed : { 9600u, 38400u })
-        for (const bool refuses : { false, true })
+        for (const char* how : { "", "-refused", "-quiet" })
         {
+            const bool refuses = !strcmp(how, "-refused");
             World w(kit);
             Ublox r(w);
             r.speedRefused = refuses;
+            r.quietAfterSpeed = !strcmp(how, "-quiet");
             w.rx.baud = speed;
             w.rx.rateHz = speed == 9600 ? 1 : 10;       // (no more fits through at 9600)
             answers(w, r);
@@ -271,7 +277,7 @@ SCENARIO(User::WrongWiring, "ublox-other-speed", "A new ZED-F9P still at its fac
             w.startUp(5000);
             w.runUntil([&] { return w.aio.logHas("receiver check: ") && w.aio.logHas("AgOpenGPS settings (Single.txt)"); }, 120000);
             w.run(25000);
-            const std::string n = fmt("%u%s", speed, refuses ? "-refused" : "");
+            const std::string n = fmt("%u%s", speed, how);
             const uint32_t mine = w.aio.dev.serial[w.rx.port].baud;
             must("same-speed-" + n, mine == w.rx.baud && w.rx.baud == (refuses ? speed : 460800u),
                  refuses ? "A change of speed it refuses: the module stays at the receiver's own" : "The receiver ends at 460800, the module with it",
@@ -332,19 +338,21 @@ SCENARIO(User::WrongWiring, "um982-other-port-fast", "A UM982 whose port to the 
 }
 
 // The command that sets the UM982's port to 460800 does not arrive whole: the receiver stays where it was
-SCENARIO(User::FieldFailures, "um982-speed-command-lost", "A UM982 at 115200: the command with the new speed is lost on the way, once or every time", { Kit::PumaCytron })
+SCENARIO(User::FieldFailures, "um982-speed-command-lost", "A UM982 at 115200: the command with the new speed is lost on the way, once or every time, or the answers after it", { Kit::PumaCytron })
 {
-    for (const int lost : { 1, 9 })
+    for (const int lost : { 1, 9, 0 })
     {
         World w(kit);
         Um982 r(w, { 115200, 115200, 115200 }, 1);
         r.speedLost = lost;
+        r.answersLost = lost ? 0 : 3;                       // (the speed's own, and the next command's twice)
         answers(w, r);
         w.startUp(60000);
         const uint32_t mine = w.aio.dev.serial[7].baud;
-        const std::string n = lost == 1 ? "once" : "always";
-        must("same-speed-" + n, mine == r.com[1] && mine == (lost == 1 ? 460800u : 115200u),
-             lost == 1 ? "It goes back, sends the command again, and both end at 460800" : "It stays at the receiver's own speed",
+        const std::string n = lost == 1 ? "once" : lost ? "always" : "answers";
+        must("same-speed-" + n, mine == r.com[1] && mine == (lost == 9 ? 115200u : 460800u),
+             lost == 1 ? "It goes back, sends the command again, and both end at 460800" : lost ? "It stays at the receiver's own speed"
+                       : "With only the answers lost, it finds the receiver at 460800",
              fmt("port at %u, module at %u; %s", r.com[1], mine, w.aio.logLine("no answer at 460800").c_str()));
         const uint32_t before = w.aow.nmeaGga;
         w.run(3000);
